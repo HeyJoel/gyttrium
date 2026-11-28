@@ -12,8 +12,12 @@
   let committing = $derived(store.isUncommittedView && store.changes.length > 0);
 
   /** Files (repo paths) at or under a folder in the change list. */
-  function filesUnder(dir: string) {
-    return store.changes.filter((f) => f.path.startsWith(dir + "/")).map((f) => f.path);
+  function filesUnder(dir: string, section: "main" | "tests") {
+    const grouped = store.prefs.groupTests;
+    return store.changes
+      .filter((f) => f.path.startsWith(dir + "/"))
+      .filter((f) => !grouped || store.isTestPath(f.path) === (section === "tests"))
+      .map((f) => f.path);
   }
   function checkState(paths: string[]) {
     const n = paths.filter((p) => store.commitChecked[p]).length;
@@ -145,6 +149,14 @@
       <span class="match">{store.visibleFiles.length}/{store.changes.length}</span>
     {/if}
     <button
+      class="tool"
+      class:on={store.prefs.groupTests}
+      title={store.prefs.groupTests ? "Tests grouped separately — click to mix them in" : "Group test files separately"}
+      onclick={() => store.setPref("groupTests", !store.prefs.groupTests)}
+    >
+      <Icon name="flask" size={13} />
+    </button>
+    <button
       class="seg"
       title={store.fileView.tree ? "Folder tree — click for flat list" : "Flat list — click for folder tree"}
       onclick={() => store.setFileTree(!store.fileView.tree)}
@@ -195,8 +207,37 @@
       <div class="empty">No files match “{store.fileFilter}”.</div>
     {/if}
 
-    {#each store.fileRows as row (row.kind === "dir" ? "d:" + row.path : "f:" + row.file.path)}
-      {#if row.kind === "dir"}
+    {#each store.fileRows as row (row.kind === "file" ? "f:" + row.file.path : row.key)}
+      {#if row.kind === "section"}
+        {@const testFiles = store.changes.filter((f) => store.isTestPath(f.path)).map((f) => f.path)}
+        {@const st = checkState(testFiles)}
+        <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
+        <div
+          class="section-row"
+          role="treeitem"
+          tabindex="-1"
+          aria-selected="false"
+          aria-expanded={row.open}
+          title="Files matching your test patterns (Settings › Files)"
+          onclick={() => store.toggleDir(row.key)}
+        >
+          <span class="chev" class:open={row.open}><Icon name="chevron" size={11} /></span>
+          {#if committing}
+            <input
+              class="check"
+              type="checkbox"
+              checked={st.all}
+              use:indeterminate={st.some}
+              onmousedown={(e) => e.stopPropagation()}
+              onclick={(e) => e.stopPropagation()}
+              onchange={(e) => store.setChecked(testFiles, e.currentTarget.checked)}
+            />
+          {/if}
+          <Icon name="flask" size={13} />
+          <span>Tests</span>
+          <span class="dcount">{row.count}</span>
+        </div>
+      {:else if row.kind === "dir"}
         <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
         <div
           class="dir-row"
@@ -206,12 +247,12 @@
           aria-selected="false"
           aria-expanded={row.open}
           title={row.path}
-          onclick={() => store.toggleDir(row.path)}
+          onclick={() => store.toggleDir(row.key)}
           oncontextmenu={(e) => openMenu(e, row.path, true)}
         >
           <span class="chev" class:open={row.open}><Icon name="chevron" size={11} /></span>
           {#if committing}
-            {@const under = filesUnder(row.path)}
+            {@const under = filesUnder(row.path, row.section)}
             {@const st = checkState(under)}
             <input
               class="check"
@@ -332,6 +373,22 @@
   .seg span { display: inline-flex; padding: 1px 5px; border-radius: 4px; color: var(--fg-dim); }
   .seg span.on { background: var(--bg-sel); color: var(--accent); }
 
+  .tool { padding: 3px 5px; flex: none; color: var(--fg-dim); }
+  .tool.on { color: var(--accent); background: var(--bg-sel); }
+  .section-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    margin-top: 6px;
+    padding: 0 10px 0 8px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-pane);
+    color: var(--fg-dim);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .section-row:hover { color: var(--fg); }
   .check { margin: 0 2px 0 0; flex: none; accent-color: var(--accent); }
   .dir-row {
     display: flex;

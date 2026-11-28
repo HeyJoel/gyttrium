@@ -17,6 +17,8 @@
     sidebar: "M2.5 3h11v10h-11zM6 3v10",
     clock: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 5v3l2 1.5",
     file: "M4 2h5l3 3v9H4zM9 2v3h3",
+    flask: "M6 2h4M7 2v4.5L3.6 12.6A1 1 0 0 0 4.5 14h7a1 1 0 0 0 .9-1.4L9 6.5V2M5 10.5h6",
+    keyboard: "M2 4.5h12v7H2zM4.5 7h0M7 7h0M9.5 7h0M12 7h0M5 9.5h6",
     sliders: "M3 4.5h6M12 4.5h1M3 11.5h1M7 11.5h6M10.5 3v3M5.5 10v3",
     search: "M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.5 10.5L14 14",
     tree: "M3 3h4M3 3v10M5 8h4M5 13h4M3 8h2M3 13h2M11 3h2M11 8h2M11 13h2",

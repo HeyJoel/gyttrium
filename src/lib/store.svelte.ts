@@ -1,6 +1,7 @@
 import { api } from "./api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { buildFileRows, type FileRow } from "./filetree";
+import { buildFileRows, buildGroupedRows, type FileRow } from "./filetree";
+import { compileGlobs, DEFAULT_TEST_PATTERNS } from "./globs";
 import {
   EMPTY_TREE,
   SINCE,
@@ -17,7 +18,13 @@ import {
 
 const PAGE_SIZE = 500;
 
-export const DEFAULT_PREFS = { uiScale: 1, diffFontSize: 13 };
+export const DEFAULT_PREFS = {
+  uiScale: 1,
+  diffFontSize: 13,
+  /** Show test files in their own section of the changed-files list. */
+  groupTests: true,
+  testPatterns: DEFAULT_TEST_PATTERNS,
+};
 
 /** Scale the whole webview (like browser zoom). */
 export function applyZoom(scale: number) {
@@ -157,17 +164,28 @@ class Store {
   changesError = $state<string | null>(null);
   private changesToken = 0;
 
+  // Declared early: derived fields below read it.
+  prefs = $state(loadJson("gw.prefs", DEFAULT_PREFS));
   fileView = $state<{ tree: boolean }>(loadJson("gw.files", { tree: true }));
   fileFilter = $state("");
   /** Folder paths the user has collapsed in the tree view. */
   collapsedDirs = $state<Record<string, boolean>>({});
 
+  /** Matches test files per the configured patterns (Settings > Files). */
+  isTestPath = $derived(compileGlobs(this.prefs.testPatterns));
+
   fileRows = $derived<FileRow[]>(
-    buildFileRows(this.changes, {
-      tree: this.fileView.tree,
-      filter: this.fileFilter,
-      collapsed: this.collapsedDirs,
-    }),
+    this.prefs.groupTests
+      ? buildGroupedRows(this.changes, this.isTestPath, {
+          tree: this.fileView.tree,
+          filter: this.fileFilter,
+          collapsed: this.collapsedDirs,
+        })
+      : buildFileRows(this.changes, {
+          tree: this.fileView.tree,
+          filter: this.fileFilter,
+          collapsed: this.collapsedDirs,
+        }),
   );
   /** Files in on-screen order (for keyboard navigation and auto-select). */
   visibleFiles = $derived(
@@ -184,7 +202,6 @@ class Store {
   private pairToken = 0;
 
   // --- preferences ----------------------------------------------------------
-  prefs = $state(loadJson("gw.prefs", DEFAULT_PREFS));
   showSettings = $state(false);
 
   /** Interface size as a webview zoom factor (Monaco is compensated separately). */
@@ -194,6 +211,11 @@ class Store {
     saveJson("gw.prefs", this.prefs);
     applyZoom(next);
     if (announce) this.showToast(`Text size ${Math.round(next * 100)}%`);
+  }
+
+  setPref<K extends keyof typeof DEFAULT_PREFS>(key: K, value: (typeof DEFAULT_PREFS)[K]) {
+    this.prefs[key] = value;
+    saveJson("gw.prefs", this.prefs);
   }
 
   setDiffFontSize(v: number, announce = false) {

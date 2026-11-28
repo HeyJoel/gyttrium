@@ -1,10 +1,96 @@
 <script lang="ts">
   import { store, DEFAULT_PREFS } from "$lib/store.svelte";
+  import { compileGlobs, globToRegex } from "$lib/globs";
   import Icon from "./Icon.svelte";
 
-  const mod = /Mac/.test(navigator.platform) ? "⌘" : "Ctrl+";
-  const alt = /Mac/.test(navigator.platform) ? "⌥" : "Alt+";
+  const mac = /Mac/.test(navigator.platform);
+  const mod = mac ? "⌘" : "Ctrl+";
+  const alt = mac ? "⌥" : "Alt+";
+  const shift = mac ? "⇧" : "Shift+";
   let p = $derived(store.prefs);
+
+  type Category = "appearance" | "files" | "keyboard";
+  const CATEGORIES: { id: Category; label: string; icon: string }[] = [
+    { id: "appearance", label: "Appearance", icon: "sliders" },
+    { id: "files", label: "Files", icon: "file" },
+    { id: "keyboard", label: "Keyboard", icon: "keyboard" },
+  ];
+  let category = $state<Category>("appearance");
+
+  // --- test patterns: edit a draft, validate, try it against a sample path ---
+  let patterns = $state(store.prefs.testPatterns);
+  let sample = $state("src/MyLib.IntegrationTests/OrderTests.cs");
+  let invalid = $derived(
+    patterns
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith("#"))
+      .filter((l) => {
+        try {
+          globToRegex(l);
+          return false;
+        } catch {
+          return true;
+        }
+      }),
+  );
+  let sampleIsTest = $derived(compileGlobs(patterns)(sample.trim()));
+  function savePatterns() {
+    store.setPref("testPatterns", patterns);
+  }
+
+  const SHORTCUTS: { group: string; items: [string, string][] }[] = [
+    {
+      group: "General",
+      items: [
+        ["Settings", `${mod},`],
+        ["Reload interface", `${mod}R`],
+        ["Show / hide sidebar", `${mod}B`],
+        ["Close dialog", "Esc"],
+        ["Confirm dialog / commit", `${mod}↩`],
+      ],
+    },
+    {
+      group: "Text size",
+      items: [
+        ["Interface larger / smaller / reset", `${mod}+  ${mod}−  ${mod}0`],
+        ["Interface size with the mouse", `${mod}scroll (outside the diff)`],
+        ["Diff code larger / smaller / reset", `${alt}${mod}+  ${alt}${mod}−  ${alt}${mod}0`],
+        ["Diff code size with the mouse", `${mod}scroll over the diff`],
+      ],
+    },
+    {
+      group: "Commit list",
+      items: [
+        ["Move selection", "↑  ↓  PgUp  PgDn"],
+        ["Extend selection", `${shift}↑  ${shift}↓  ·  ${shift}click`],
+        ["Add / remove a commit", `${mod}click`],
+        ["Commit actions", "Right-click"],
+      ],
+    },
+    {
+      group: "Changed files",
+      items: [
+        ["Move / extend selection", `↑  ↓  ·  ${shift}↑  ${shift}↓`],
+        ["Add / remove a file", `${mod}click`],
+        ["Tick / untick selected files", "Space"],
+        ["Filter: jump to list / clear", "↓ or ↩  ·  Esc"],
+      ],
+    },
+    {
+      group: "Diff",
+      items: [
+        ["Next / previous change", `F7  ${shift}F7  ·  ${alt}↓  ${alt}↑`],
+      ],
+    },
+    {
+      group: "File browser",
+      items: [
+        ["Open / close folder", "→  ←"],
+        ["File history", "↩ or double-click"],
+      ],
+    },
+  ];
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && (store.showSettings = false)} />
@@ -15,65 +101,130 @@
   onmousedown={(e) => e.target === e.currentTarget && (store.showSettings = false)}
 >
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Settings">
-    <div class="head">
-      <span class="title">Settings</span>
-      <button title="Close (Esc)" onclick={() => (store.showSettings = false)}><Icon name="close" /></button>
+    <nav>
+      <div class="title">Settings</div>
+      {#each CATEGORIES as c}
+        <button class:on={category === c.id} onclick={() => (category = c.id)}>
+          <Icon name={c.icon} size={14} />
+          {c.label}
+        </button>
+      {/each}
+    </nav>
+
+    <div class="content">
+      <button class="close" title="Close (Esc)" onclick={() => (store.showSettings = false)}>
+        <Icon name="close" />
+      </button>
+
+      {#if category === "appearance"}
+        <h2>Appearance</h2>
+        <div class="label">Text size</div>
+        <div class="setting">
+          <div class="name">
+            Interface
+            <span class="keys">{mod}+ / {mod}− / {mod}0 · {mod}scroll</span>
+          </div>
+          <div class="control">
+            <button onclick={() => store.setUiScale(p.uiScale - 0.05)} title="Smaller">−</button>
+            <input
+              type="range"
+              min="0.7"
+              max="1.6"
+              step="0.05"
+              value={p.uiScale}
+              oninput={(e) => store.setUiScale(+e.currentTarget.value)}
+            />
+            <button onclick={() => store.setUiScale(p.uiScale + 0.05)} title="Larger">+</button>
+            <span class="value">{Math.round(p.uiScale * 100)}%</span>
+            <button
+              class="reset"
+              disabled={p.uiScale === DEFAULT_PREFS.uiScale}
+              onclick={() => store.setUiScale(DEFAULT_PREFS.uiScale)}>Reset</button
+            >
+          </div>
+        </div>
+        <div class="setting">
+          <div class="name">
+            Code in diff viewer
+            <span class="keys">{alt}{mod}+ / {alt}{mod}− · {mod}scroll over the diff</span>
+          </div>
+          <div class="control">
+            <button onclick={() => store.setDiffFontSize(p.diffFontSize - 0.5)} title="Smaller">−</button>
+            <input
+              type="range"
+              min="9"
+              max="24"
+              step="0.5"
+              value={p.diffFontSize}
+              oninput={(e) => store.setDiffFontSize(+e.currentTarget.value)}
+            />
+            <button onclick={() => store.setDiffFontSize(p.diffFontSize + 0.5)} title="Larger">+</button>
+            <span class="value">{p.diffFontSize}px</span>
+            <button
+              class="reset"
+              disabled={p.diffFontSize === DEFAULT_PREFS.diffFontSize}
+              onclick={() => store.setDiffFontSize(DEFAULT_PREFS.diffFontSize)}>Reset</button
+            >
+          </div>
+        </div>
+        <p class="hint">The diff code size is independent of the interface size.</p>
+      {:else if category === "files"}
+        <h2>Files</h2>
+        <div class="label">Test files</div>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={p.groupTests}
+            onchange={(e) => store.setPref("groupTests", e.currentTarget.checked)}
+          />
+          Show tests in a separate section below the other changed files
+        </label>
+        <p class="hint">
+          Also toggled by the <Icon name="flask" size={12} /> button next to the file filter. A file counts as
+          a test if its path matches any pattern below.
+        </p>
+        <textarea
+          class="patterns"
+          spellcheck="false"
+          rows="10"
+          bind:value={patterns}
+          onblur={savePatterns}
+        ></textarea>
+        <p class="hint">
+          One glob per line, matched case-sensitively against the repo-relative path: <code>**</code> any
+          folders, <code>*</code> any characters except <code>/</code>, <code>?</code> one character. A pattern
+          without <code>/</code> matches the file name anywhere. <code>#</code> starts a comment.
+        </p>
+        {#if invalid.length}<div class="error">Invalid: {invalid.join(", ")}</div>{/if}
+        <div class="try">
+          <span>Try a path</span>
+          <input spellcheck="false" bind:value={sample} />
+          <span class="verdict" class:yes={sampleIsTest}>{sampleIsTest ? "test" : "not a test"}</span>
+        </div>
+        <div class="row-actions">
+          <button
+            class="reset"
+            disabled={patterns === DEFAULT_PREFS.testPatterns}
+            onclick={() => {
+              patterns = DEFAULT_PREFS.testPatterns;
+              savePatterns();
+            }}>Reset patterns to defaults</button
+          >
+          <button class="primary" disabled={patterns === p.testPatterns} onclick={savePatterns}>Apply</button>
+        </div>
+      {:else}
+        <h2>Keyboard</h2>
+        <p class="hint top">Shortcuts currently available. Custom key bindings are coming.</p>
+        {#each SHORTCUTS as g}
+          <div class="label">{g.group}</div>
+          <div class="shortcuts">
+            {#each g.items as [what, keys]}
+              <span>{what}</span><kbd>{keys}</kbd>
+            {/each}
+          </div>
+        {/each}
+      {/if}
     </div>
-
-    <section>
-      <div class="label">Text size</div>
-
-      <div class="setting">
-        <div class="name">
-          Interface
-          <span class="keys">{mod}+ / {mod}− / {mod}0 · {mod}scroll</span>
-        </div>
-        <div class="control">
-          <button onclick={() => store.setUiScale(p.uiScale - 0.05)} title="Smaller">−</button>
-          <input
-            type="range"
-            min="0.7"
-            max="1.6"
-            step="0.05"
-            value={p.uiScale}
-            oninput={(e) => store.setUiScale(+e.currentTarget.value)}
-          />
-          <button onclick={() => store.setUiScale(p.uiScale + 0.05)} title="Larger">+</button>
-          <span class="value">{Math.round(p.uiScale * 100)}%</span>
-          <button
-            class="reset"
-            disabled={p.uiScale === DEFAULT_PREFS.uiScale}
-            onclick={() => store.setUiScale(DEFAULT_PREFS.uiScale)}>Reset</button
-          >
-        </div>
-      </div>
-
-      <div class="setting">
-        <div class="name">
-          Code in diff viewer
-          <span class="keys">{alt}{mod}+ / {alt}{mod}− · {mod}scroll over the diff</span>
-        </div>
-        <div class="control">
-          <button onclick={() => store.setDiffFontSize(p.diffFontSize - 0.5)} title="Smaller">−</button>
-          <input
-            type="range"
-            min="9"
-            max="24"
-            step="0.5"
-            value={p.diffFontSize}
-            oninput={(e) => store.setDiffFontSize(+e.currentTarget.value)}
-          />
-          <button onclick={() => store.setDiffFontSize(p.diffFontSize + 0.5)} title="Larger">+</button>
-          <span class="value">{p.diffFontSize}px</span>
-          <button
-            class="reset"
-            disabled={p.diffFontSize === DEFAULT_PREFS.diffFontSize}
-            onclick={() => store.setDiffFontSize(DEFAULT_PREFS.diffFontSize)}>Reset</button
-          >
-        </div>
-      </div>
-      <p class="hint">The diff code size is independent of the interface size.</p>
-    </section>
   </div>
 </div>
 
@@ -88,22 +239,37 @@
     padding: 24px;
   }
   .dialog {
-    width: min(560px, 100%);
+    width: min(760px, 100%);
+    height: min(600px, 90vh);
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 10px;
     box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
-    padding: 12px 16px 16px;
+    display: grid;
+    grid-template-columns: 170px minmax(0, 1fr);
+    overflow: hidden;
   }
-  .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-  .title { font-weight: 600; font-size: 15px; }
+  nav {
+    background: var(--bg-pane);
+    border-right: 1px solid var(--border);
+    padding: 12px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  nav .title { font-weight: 600; font-size: 14px; padding: 2px 8px 10px; }
+  nav button { justify-content: flex-start; gap: 8px; padding: 5px 8px; color: var(--fg-dim); }
+  nav button.on { background: var(--bg-sel); color: var(--accent); }
+  .content { position: relative; overflow-y: auto; padding: 14px 20px 20px; }
+  .close { position: absolute; top: 10px; right: 10px; }
+  h2 { margin: 0 0 6px; font-size: 15px; }
   .label {
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--fg-dim);
-    margin: 6px 0 4px;
+    margin: 14px 0 6px;
   }
   .setting {
     display: flex;
@@ -127,5 +293,64 @@
   input[type="range"] { width: 130px; accent-color: var(--accent); }
   .value { width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
   .reset { font-size: 12px; color: var(--accent); }
-  .hint { font-size: 11.5px; color: var(--fg-faint); margin: 10px 0 0; }
+  .hint { font-size: 11.5px; color: var(--fg-faint); margin: 8px 0 0; line-height: 1.45; }
+  .hint.top { margin: 0 0 4px; }
+  .hint code, .patterns { font-family: var(--mono); }
+  .check { display: flex; align-items: center; gap: 8px; }
+  .check input { margin: 0; accent-color: var(--accent); }
+  .patterns {
+    width: 100%;
+    margin-top: 10px;
+    resize: vertical;
+    font-size: 12px;
+    line-height: 1.5;
+    padding: 8px 10px;
+    color: var(--fg);
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .patterns:focus { border-color: var(--accent); }
+  .try { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--fg-dim); }
+  .try input {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 3px 7px;
+    color: var(--fg);
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .verdict { font-weight: 600; color: var(--fg-dim); white-space: nowrap; }
+  .verdict.yes { color: var(--add); }
+  .row-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+  .primary { background: var(--accent); color: white; border-color: var(--accent); padding: 3px 14px; }
+  .primary:disabled { background: var(--accent); opacity: 0.4; }
+  .error { margin: 8px 0 0; }
+  .shortcuts {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 5px 16px;
+    font-size: 12.5px;
+    align-items: center;
+  }
+  kbd {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 1px 7px;
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--bg-pane);
+    white-space: nowrap;
+    justify-self: end;
+  }
 </style>

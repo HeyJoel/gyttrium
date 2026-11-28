@@ -1,8 +1,21 @@
 import type { FileChange } from "./types";
 
+export type Section = "main" | "tests";
+
 export type FileRow =
-  | { kind: "dir"; path: string; name: string; depth: number; count: number; open: boolean }
-  | { kind: "file"; file: FileChange; name: string; dir: string; depth: number };
+  | {
+      kind: "dir";
+      path: string;
+      /** Unique per section (collapse state, list keys). */
+      key: string;
+      name: string;
+      depth: number;
+      count: number;
+      open: boolean;
+      section: Section;
+    }
+  | { kind: "file"; file: FileChange; name: string; dir: string; depth: number; section: Section }
+  | { kind: "section"; key: string; section: Section; count: number; open: boolean };
 
 interface Dir {
   name: string;
@@ -36,14 +49,16 @@ function dirName(path: string) {
  */
 export function buildFileRows(
   files: FileChange[],
-  opts: { tree: boolean; filter: string; collapsed: Record<string, boolean> },
+  opts: { tree: boolean; filter: string; collapsed: Record<string, boolean>; section?: Section },
 ): FileRow[] {
+  const section = opts.section ?? "main";
+  const prefix = section === "main" ? "" : section + ":";
   const matching = files.filter((f) => matchesFilter(f, opts.filter));
 
   if (!opts.tree) {
     return [...matching]
       .sort((a, b) => a.path.localeCompare(b.path))
-      .map((f) => ({ kind: "file", file: f, name: baseName(f.path), dir: dirName(f.path), depth: 0 }));
+      .map((f) => ({ kind: "file", file: f, name: baseName(f.path), dir: dirName(f.path), depth: 0, section }));
   }
 
   const root: Dir = { name: "", path: "", dirs: new Map(), files: [], count: 0 };
@@ -82,14 +97,37 @@ export function buildFileRows(
         d = d.dirs.values().next().value!;
         name += "/" + d.name;
       }
-      const open = filtering || !opts.collapsed[d.path];
-      rows.push({ kind: "dir", path: d.path, name, depth, count: d.count, open });
+      const key = prefix + d.path;
+      const open = filtering || !opts.collapsed[key];
+      rows.push({ kind: "dir", path: d.path, key, name, depth, count: d.count, open, section });
       if (open) walk(d, depth + 1);
     }
     for (const f of [...dir.files].sort((a, b) => cmp(baseName(a.path), baseName(b.path)))) {
-      rows.push({ kind: "file", file: f, name: baseName(f.path), dir: dirName(f.path), depth });
+      rows.push({ kind: "file", file: f, name: baseName(f.path), dir: dirName(f.path), depth, section });
     }
   };
   walk(root, 0);
+  return rows;
+}
+
+/**
+ * Rows with test files split into a collapsible section after the rest.
+ * `isTest` decides which files count as tests.
+ */
+export function buildGroupedRows(
+  files: FileChange[],
+  isTest: (path: string) => boolean,
+  opts: { tree: boolean; filter: string; collapsed: Record<string, boolean> },
+): FileRow[] {
+  const tests = files.filter((f) => isTest(f.path));
+  if (!tests.length) return buildFileRows(files, opts);
+  const main = files.filter((f) => !isTest(f.path));
+  const testRows = buildFileRows(tests, { ...opts, section: "tests" });
+  const count = testRows.filter((r) => r.kind === "file").length;
+  const filtering = opts.filter.trim().length > 0;
+  const open = filtering || !opts.collapsed["section:tests"];
+  const rows = buildFileRows(main, opts);
+  if (count) rows.push({ kind: "section", key: "section:tests", section: "tests", count, open });
+  if (open) rows.push(...testRows);
   return rows;
 }
