@@ -1,5 +1,6 @@
 mod files;
 mod git;
+mod manage;
 mod menu;
 mod rewrite;
 mod watcher;
@@ -7,7 +8,7 @@ mod watcher;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 // ---------------------------------------------------------------------------
 // Persisted repo list
@@ -23,6 +24,8 @@ struct AppState {
     config_path: PathBuf,
     /// The live file watcher for the selected repo (replaced on switch).
     watch: Mutex<Option<watcher::Session>>,
+    /// The clone in progress, if any (for cancelling).
+    clone: manage::CloneSlot,
 }
 
 impl AppState {
@@ -36,7 +39,7 @@ impl AppState {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        Self { config: Mutex::new(config), config_path, watch: Mutex::new(None) }
+        Self { config: Mutex::new(config), config_path, watch: Mutex::new(None), clone: Default::default() }
     }
 
     fn save(&self, cfg: &Config) -> Result<(), String> {
@@ -270,6 +273,71 @@ async fn commit_paths(
     blocking(move || files::commit(Path::new(&worktree), &message, &paths, amend)).await
 }
 
+#[tauri::command]
+async fn scan_repos(root: String, depth: usize) -> Result<Vec<manage::FoundRepo>, String> {
+    blocking(move || Ok(manage::scan_repos(&manage::expand_home(&root), depth.min(3)))).await
+}
+
+#[tauri::command]
+fn repo_name_from_url(url: String) -> String {
+    manage::repo_name_from_url(&url)
+}
+
+/// Clone `url` into `dest`, emitting `clone-progress` lines; returns the path.
+#[tauri::command]
+async fn clone_repo(app: AppHandle, url: String, dest: String) -> Result<String, String> {
+    let slot = app.state::<AppState>().clone.clone();
+    let emitter = app.clone();
+    blocking(move || {
+        manage::clone(&url, &manage::expand_home(&dest), slot, |line| {
+            let _ = emitter.emit("clone-progress", line.to_string());
+        })
+        .map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+#[tauri::command]
+fn cancel_clone(state: State<'_, AppState>) {
+    if let Some(child) = state.clone.lock().unwrap().as_mut() {
+        let _ = child.kill();
+    }
+}
+
+#[tauri::command]
+async fn add_worktree(
+    repo: String,
+    path: String,
+    new_branch: Option<String>,
+    start: Option<String>,
+) -> Result<String, String> {
+    blocking(move || {
+        let path = manage::expand_home(&path).to_string_lossy().into_owned();
+        manage::add_worktree(Path::new(&repo), &path, new_branch.as_deref(), start.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn worktree_remove_info(repo: String, path: String) -> Result<manage::RemoveInfo, String> {
+    blocking(move || manage::remove_info(Path::new(&repo), &path)).await
+}
+
+#[tauri::command]
+async fn remove_worktree(repo: String, path: String, force: bool, delete_branch: String) -> Result<(), String> {
+    blocking(move || manage::remove_worktree(Path::new(&repo), &path, force, &delete_branch)).await
+}
+
+#[tauri::command]
+async fn unlock_worktree(repo: String, path: String) -> Result<(), String> {
+    blocking(move || manage::unlock_worktree(Path::new(&repo), &path)).await
+}
+
+#[tauri::command]
+async fn prune_worktrees(repo: String) -> Result<(), String> {
+    blocking(move || manage::prune_worktrees(Path::new(&repo))).await
+}
+
 /// Watch `repo`'s worktrees for changes, replacing any previous watch.
 /// Returns a warning if file watching had to be limited.
 #[tauri::command]
@@ -322,6 +390,15 @@ pub fn run() {
             path_history,
             revert_paths,
             commit_paths,
+            scan_repos,
+            repo_name_from_url,
+            clone_repo,
+            cancel_clone,
+            add_worktree,
+            worktree_remove_info,
+            remove_worktree,
+            unlock_worktree,
+            prune_worktrees,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

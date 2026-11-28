@@ -13,7 +13,8 @@ diff viewer, built around worktrees.
 
 | Action | How |
 | --- | --- |
-| Add a repo | `+` in the sidebar, then pick any folder in the repo or one of its worktrees |
+| Add repos | `+` in the Repository section: add a folder, clone a URL, or scan a folder (e.g. `~/dev`) for repos one or two levels down |
+| New / remove worktrees | `+` in the Worktrees section, or right-click a worktree (remove, unlock, reveal, copy path) |
 | Everything on this branch | "All changes since main" (selected by default): fork point → working tree |
 | Change what the branch is compared against | The "vs" picker in the history toolbar (saved per worktree) |
 | Earlier commits on main | Expand the "Earlier commits on main" divider |

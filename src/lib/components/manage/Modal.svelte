@@ -1,0 +1,109 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+
+  // Shared shell for the management dialogs.
+  let {
+    title,
+    width = 520,
+    busy = false,
+    onclose,
+    children,
+    actions,
+  }: {
+    title: string;
+    width?: number;
+    busy?: boolean;
+    onclose: () => void;
+    children: Snippet;
+    actions: Snippet;
+  } = $props();
+</script>
+
+<svelte:window onkeydown={(e) => e.key === "Escape" && !busy && onclose()} />
+
+<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && onclose()}>
+  <div class="dialog" role="dialog" aria-modal="true" aria-label={title} style="width:min({width}px, 100%)">
+    <div class="title">{title}</div>
+    <div class="body">{@render children()}</div>
+    <div class="actions">{@render actions()}</div>
+  </div>
+</div>
+
+<style>
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 420;
+    background: rgb(0 0 0 / 0.28);
+    display: grid;
+    place-items: center;
+    padding: 24px;
+  }
+  .dialog {
+    max-height: 88vh;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .title { font-weight: 600; font-size: 14px; }
+  .body { display: flex; flex-direction: column; gap: 9px; overflow-y: auto; min-height: 0; }
+  .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+
+  /* Shared form styling for the dialogs that use this shell. */
+  .dialog :global(.field) { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-dim); }
+  .dialog :global(.field input[type="text"]),
+  .dialog :global(.field select) {
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--fg);
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 8px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .dialog :global(.field input[type="text"]:focus),
+  .dialog :global(.field select:focus) { border-color: var(--accent); }
+  .dialog :global(.mono) { font-family: var(--mono); }
+  .dialog :global(.inline) { display: flex; gap: 6px; align-items: center; }
+  .dialog :global(.inline > input) { flex: 1; min-width: 0; }
+  .dialog :global(.check) { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--fg); }
+  .dialog :global(.check input) { margin: 0; accent-color: var(--accent); }
+  .dialog :global(.note) { font-size: 12px; color: var(--fg-dim); line-height: 1.45; margin: 0; }
+  .dialog :global(.warn) {
+    font-size: 12px;
+    padding: 6px 9px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--mod) 14%, transparent);
+    color: var(--mod);
+    line-height: 1.4;
+  }
+  .dialog :global(.danger-text) { color: var(--del); }
+  .dialog :global(.error) { margin: 0; }
+  .dialog :global(.actions button), .dialog :global(.field button) { border-color: var(--border); padding: 4px 12px; }
+  .dialog :global(button.primary) { background: var(--accent); color: white; border-color: var(--accent); }
+  .dialog :global(button.danger) { background: var(--del); color: white; border-color: var(--del); }
+  .dialog :global(button.primary:disabled), .dialog :global(button.danger:disabled) { opacity: 0.45; }
+  .dialog :global(.seg-choice) { display: flex; gap: 6px; }
+  .dialog :global(.seg-choice label) {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 12.5px;
+    color: var(--fg);
+    cursor: pointer;
+  }
+  .dialog :global(.seg-choice label.on) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  .dialog :global(.seg-choice input) { margin: 0; accent-color: var(--accent); }
+</style>

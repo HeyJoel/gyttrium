@@ -11,6 +11,7 @@ export interface Worktree {
   detached: boolean;
   bare: boolean;
   locked: boolean;
+  lockReason: string | null;
   prunable: boolean;
   isMain: boolean;
 }

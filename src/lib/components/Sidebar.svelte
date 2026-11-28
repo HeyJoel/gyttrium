@@ -3,6 +3,64 @@
   import { store } from "$lib/store.svelte";
   import type { Worktree } from "$lib/types";
   import Icon from "./Icon.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import { copyText } from "$lib/clipboard";
+  import { api } from "$lib/api";
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import ScanDialog from "./manage/ScanDialog.svelte";
+  import CloneDialog from "./manage/CloneDialog.svelte";
+  import NewWorktreeDialog from "./manage/NewWorktreeDialog.svelte";
+  import RemoveWorktreeDialog from "./manage/RemoveWorktreeDialog.svelte";
+
+  type Dialog =
+    | { kind: "scan" }
+    | { kind: "clone" }
+    | { kind: "newWorktree"; repo: string }
+    | { kind: "removeWorktree"; repo: string; worktree: Worktree };
+  let dialog = $state<Dialog | null>(null);
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const isMac = /Mac/.test(navigator.platform);
+  const revealLabel = isMac ? "Reveal in Finder" : /Win/.test(navigator.platform) ? "Show in Explorer" : "Show in file manager";
+
+  function addMenu(e: MouseEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = {
+      x: r.left,
+      y: r.bottom + 4,
+      items: [
+        { label: "Add existing folder…", action: addRepo },
+        { label: "Clone repository…", action: () => (dialog = { kind: "clone" }) },
+        { label: "Add all repositories in a folder…", action: () => (dialog = { kind: "scan" }) },
+      ],
+    };
+  }
+
+  function worktreeMenu(e: MouseEvent, repoPath: string, wt: Worktree) {
+    e.preventDefault();
+    const items: MenuItem[] = [
+      { label: "New worktree…", action: () => (dialog = { kind: "newWorktree", repo: repoPath }) },
+      { label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") },
+    ];
+    if (!wt.prunable) items.push({ label: revealLabel, action: () => revealItemInDir(wt.path).catch(() => {}) });
+    if (wt.locked) {
+      items.push({
+        label: "Unlock",
+        separator: true,
+        action: async () => {
+          await api.unlockWorktree(repoPath, wt.path).catch((err) => (error = String(err)));
+          await store.worktreesChanged(repoPath);
+        },
+      });
+    }
+    if (!wt.isMain) {
+      items.push({
+        label: wt.prunable ? "Clean up missing worktree…" : "Remove worktree…",
+        separator: !wt.locked,
+        action: () => (dialog = { kind: "removeWorktree", repo: repoPath, worktree: wt }),
+      });
+    }
+    menu = { x: e.clientX, y: e.clientY, items };
+  }
 
   let error = $state<string | null>(null);
   let confirmRemove = $state<string | null>(null);
@@ -64,7 +122,7 @@
       {/if}
     </button>
     {#if panel === "repos"}
-      <button title="Add repository…" onclick={addRepo}><Icon name="plus" /></button>
+      <button title="Add, clone or scan for repositories" onclick={addMenu}><Icon name="plus" /></button>
     {/if}
     <button title="Hide sidebar (⌘B)" onclick={() => store.toggleSidebar()}><Icon name="sidebar" /></button>
   </div>
@@ -76,7 +134,7 @@
       {#if store.repos.length === 0}
         <div class="empty">
           No repositories yet.<br />
-          <button class="primary" onclick={addRepo}><Icon name="plus" /> Add repository</button>
+          <button class="primary" onclick={addMenu}><Icon name="plus" /> Add repository</button>
         </div>
       {/if}
       {#each store.repos as r (r.path)}
@@ -136,6 +194,9 @@
         <span class="head-count">{wts.length || ""}</span>
       </button>
       {#if panel === "worktrees"}
+        <button title="New worktree…" onclick={() => (dialog = { kind: "newWorktree", repo: store.selectedRepo! })}>
+          <Icon name="plus" />
+        </button>
         <button title="Refresh" onclick={refreshAll}><Icon name="refresh" /></button>
       {/if}
     </div>
@@ -157,13 +218,14 @@
             title={wt.path}
             onclick={() => !wt.bare && store.selectWorktree(store.selectedRepo!, wt.path)}
             onkeydown={(e) => e.key === "Enter" && store.selectWorktree(store.selectedRepo!, wt.path)}
+            oncontextmenu={(e) => worktreeMenu(e, store.selectedRepo!, wt)}
           >
             <span class="wt-icon"><Icon name="branch" /></span>
             <span class="wt-text">
               <span class="branch" class:detached={wt.detached}>{label(wt)}</span>
               <span class="folder">
                 {folderName(wt.path)}{#if wt.isMain}<span class="tag">main</span>{/if}
-                {#if wt.locked}<span class="tag">locked</span>{/if}
+                {#if wt.locked}<span class="tag" title={wt.lockReason ?? "Locked"}>locked</span>{/if}
                 {#if wt.prunable}<span class="tag">missing</span>{/if}
               </span>
             </span>
@@ -174,6 +236,19 @@
     {/if}
   {/if}
 </aside>
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
+{#if dialog?.kind === "scan"}
+  <ScanDialog onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "clone"}
+  <CloneDialog onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "newWorktree"}
+  <NewWorktreeDialog repo={dialog.repo} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "removeWorktree"}
+  <RemoveWorktreeDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
+{/if}
 
 <style>
   .sidebar {

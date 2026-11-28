@@ -27,11 +27,15 @@ import { errorHandler, isCancellationError } from "monaco-esm/base/common/errors
 // Monaco reports cancelled diff computations (e.g. when options or models
 // change mid-diff) as errors; they're expected, so keep them out of the log.
 errorHandler.unexpectedErrorHandler = (e: unknown) => {
-  if (isCancellationError(e)) return;
+  if (isCanceled(e)) return;
   console.error(e);
 };
+// Matched by name too: Vite can load more than one copy of Monaco's errors
+// module, so `instanceof` checks alone miss some of them.
+const isCanceled = (e: unknown) =>
+  isCancellationError(e) || (e instanceof Error && e.name === "Canceled" && e.message === "Canceled");
 window.addEventListener("unhandledrejection", (e) => {
-  if (isCancellationError(e.reason)) e.preventDefault();
+  if (isCanceled(e.reason)) e.preventDefault();
 });
 
 export * from "monaco-esm/editor/editor.api.js";

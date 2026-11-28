@@ -16,7 +16,7 @@ pub const WORKTREE: &str = "WORKTREE";
 
 const MAX_BLOB_BYTES: usize = 10 * 1024 * 1024;
 
-fn git_binary() -> &'static str {
+pub fn binary() -> &'static str {
     static BIN: OnceLock<String> = OnceLock::new();
     BIN.get_or_init(|| {
         if let Ok(p) = std::env::var("GITWOMBLE_GIT") {
@@ -49,7 +49,7 @@ pub fn run_with(
     use std::io::Write;
     use std::process::Stdio;
 
-    let mut cmd = Command::new(git_binary());
+    let mut cmd = Command::new(binary());
     cmd.args(["-c", "core.quotepath=off", "-c", "color.ui=false", "--no-pager"])
         .args(args)
         .current_dir(cwd)
@@ -135,6 +135,8 @@ pub struct Worktree {
     pub detached: bool,
     pub bare: bool,
     pub locked: bool,
+    /// Why it was locked (`git worktree lock --reason`), if given.
+    pub lock_reason: Option<String>,
     pub prunable: bool,
     pub is_main: bool,
 }
@@ -166,6 +168,7 @@ pub fn list_worktrees(repo: &Path) -> Result<Vec<Worktree>, String> {
                 detached: false,
                 bare: false,
                 locked: false,
+                lock_reason: None,
                 prunable: false,
                 is_main: result.is_empty(),
             });
@@ -179,7 +182,10 @@ pub fn list_worktrees(repo: &Path) -> Result<Vec<Worktree>, String> {
             }
             "detached" => wt.detached = true,
             "bare" => wt.bare = true,
-            "locked" => wt.locked = true,
+            "locked" => {
+                wt.locked = true;
+                wt.lock_reason = (!val.is_empty()).then(|| val.to_string());
+            }
             "prunable" => wt.prunable = true,
             _ => {}
         }

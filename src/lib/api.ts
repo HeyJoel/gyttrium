@@ -29,6 +29,22 @@ export const api = {
     invoke<number>("revert_paths", { worktree, paths }),
   commitPaths: (worktree: string, message: string, paths: string[], amend: boolean) =>
     invoke<string>("commit_paths", { worktree, message, paths, amend }),
+  scanRepos: (root: string, depth: number) =>
+    invoke<{ path: string; name: string }[]>("scan_repos", { root, depth }),
+  repoNameFromUrl: (url: string) => invoke<string>("repo_name_from_url", { url }),
+  cloneRepo: (url: string, dest: string) => invoke<string>("clone_repo", { url, dest }),
+  cancelClone: () => invoke<void>("cancel_clone"),
+  addWorktree: (repo: string, path: string, newBranch: string | null, start: string | null) =>
+    invoke<string>("add_worktree", { repo, path, newBranch, start }),
+  worktreeRemoveInfo: (repo: string, path: string) =>
+    invoke<{ branch: string | null; dirty: number; locked: boolean; lockReason: string | null; merged: boolean }>(
+      "worktree_remove_info",
+      { repo, path },
+    ),
+  removeWorktree: (repo: string, path: string, force: boolean, deleteBranch: "none" | "safe" | "force") =>
+    invoke<void>("remove_worktree", { repo, path, force, deleteBranch }),
+  unlockWorktree: (repo: string, path: string) => invoke<void>("unlock_worktree", { repo, path }),
+  pruneWorktrees: (repo: string) => invoke<void>("prune_worktrees", { repo }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit }),

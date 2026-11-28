@@ -1,0 +1,120 @@
+<script lang="ts">
+  import { open } from "@tauri-apps/plugin-dialog";
+  import { api } from "$lib/api";
+  import { store } from "$lib/store.svelte";
+  import Modal from "./Modal.svelte";
+
+  let { onclose }: { onclose: () => void } = $props();
+
+  let root = $state("");
+  let deeper = $state(false);
+  let found = $state.raw<{ path: string; name: string }[]>([]);
+  let picked = $state<Record<string, boolean>>({});
+  let scanning = $state(false);
+  let adding = $state(false);
+  let scanned = $state(false);
+  let error = $state<string | null>(null);
+
+  let known = $derived(new Set(store.repos.map((r) => r.path)));
+  let selected = $derived(found.filter((f) => picked[f.path] && !known.has(f.path)));
+
+  async function browse() {
+    const p = await open({ directory: true, title: "Folder containing repositories" });
+    if (typeof p === "string") {
+      root = p;
+      scan();
+    }
+  }
+
+  async function scan() {
+    if (!root) return;
+    scanning = true;
+    error = null;
+    try {
+      found = await api.scanRepos(root, deeper ? 2 : 1);
+      picked = Object.fromEntries(found.map((f) => [f.path, !known.has(f.path)]));
+      scanned = true;
+    } catch (e) {
+      error = String(e);
+    } finally {
+      scanning = false;
+    }
+  }
+
+  async function add() {
+    adding = true;
+    await store.addRepos(selected.map((f) => f.path));
+    adding = false;
+    onclose();
+  }
+
+  function rel(p: string) {
+    return p.startsWith(root) ? p.slice(root.length).replace(/^[\\/]/, "") || "." : p;
+  }
+</script>
+
+<Modal title="Add repositories from a folder" width={560} busy={adding} {onclose}>
+  <div class="field">
+    Folder to scan
+    <div class="inline">
+      <input type="text" class="mono" placeholder="e.g. ~/dev" bind:value={root} onchange={scan} />
+      <button onclick={browse}>Browse…</button>
+    </div>
+  </div>
+  <label class="check">
+    <input type="checkbox" bind:checked={deeper} onchange={scan} />
+    Also look one level deeper (e.g. <span class="mono">~/dev/work/repo</span>)
+  </label>
+
+  {#if error}<div class="error">{error}</div>{/if}
+  {#if scanning}<p class="note">Scanning…</p>{/if}
+
+  {#if scanned && !scanning}
+    {#if !found.length}
+      <p class="note">No repositories found {deeper ? "within two levels" : "directly inside this folder"}.</p>
+    {:else}
+      <div class="results">
+        {#each found as f (f.path)}
+          {@const isKnown = known.has(f.path)}
+          <label class="check result" class:known={isKnown} title={f.path}>
+            <input type="checkbox" disabled={isKnown} checked={isKnown || !!picked[f.path]} onchange={(e) => (picked[f.path] = e.currentTarget.checked)} />
+            <span class="rname">{f.name}</span>
+            <span class="rpath mono">{rel(f.path)}</span>
+            {#if isKnown}<span class="tag">added</span>{/if}
+          </label>
+        {/each}
+      </div>
+    {/if}
+  {/if}
+
+  {#snippet actions()}
+    {#if found.length}
+      <button
+        onclick={() => (picked = Object.fromEntries(found.map((f) => [f.path, selected.length === 0])))}
+        >{selected.length ? "Select none" : "Select all"}</button
+      >
+    {/if}
+    <span style="flex:1"></span>
+    <button onclick={onclose} disabled={adding}>Cancel</button>
+    <button class="primary" disabled={!selected.length || adding} onclick={add}>
+      {adding ? "Adding…" : `Add ${selected.length || ""}`}
+    </button>
+  {/snippet}
+</Modal>
+
+<style>
+  .results {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    max-height: 320px;
+    overflow-y: auto;
+  }
+  .result { padding: 5px 9px; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+  .result:last-child { border-bottom: none; }
+  .result.known { color: var(--fg-faint); }
+  .rname { font-weight: 500; }
+  .rpath { font-size: 11px; color: var(--fg-faint); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { font-size: 10px; padding: 0 5px; border-radius: 3px; background: var(--bg-hover); }
+</style>

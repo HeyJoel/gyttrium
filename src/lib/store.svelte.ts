@@ -468,6 +468,36 @@ class Store {
     if (wt) await this.selectWorktree(info.path, wt.path);
   }
 
+  /** Add several repos at once (from a folder scan); selects the first. */
+  async addRepos(paths: string[]) {
+    const added: string[] = [];
+    for (const p of paths) {
+      try {
+        const info = await api.addRepo(p);
+        if (!this.repos.some((r) => r.path === info.path)) this.repos = [...this.repos, info];
+        added.push(info.path);
+        this.refreshWorktrees(info.path);
+      } catch {
+        /* skip anything that isn't a repo after all */
+      }
+    }
+    this.showToast(`Added ${added.length} repositor${added.length === 1 ? "y" : "ies"}`);
+    return added;
+  }
+
+  /** After creating/removing worktrees: re-read the list (and watch it). */
+  async worktreesChanged(repo: string, select?: string) {
+    await this.refreshWorktrees(repo);
+    if (select) {
+      const wt = this.worktrees[repo]?.find((w) => w.path === select);
+      await this.selectWorktree(repo, wt?.path ?? select);
+    } else if (this.selectedRepo === repo && !this.worktrees[repo]?.some((w) => w.path === this.selectedWorktree)) {
+      // The selected worktree went away: fall back to the main one.
+      const main = this.worktrees[repo]?.find((w) => w.isMain) ?? this.worktrees[repo]?.[0];
+      if (main) await this.selectWorktree(repo, main.path);
+    }
+  }
+
   async removeRepo(path: string) {
     await api.removeRepo(path);
     this.repos = this.repos.filter((r) => r.path !== path);
