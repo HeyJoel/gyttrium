@@ -92,11 +92,15 @@
     if (panel === "branches" && store.selectedRepo) untrack(() => store.loadBranches());
   });
 
-  function branchMenu(e: MouseEvent, name: string, hasWorktree: boolean) {
+  function branchMenu(e: MouseEvent, name: string, hasWorktree: boolean, remote = false) {
     e.preventDefault();
+    const repo = store.selectedRepo!;
     const items: MenuItem[] = [
-      { label: hasWorktree ? "Open its worktree" : "View history", action: () => store.selectBranch(store.selectedRepo!, name) },
-      { label: "Copy branch name", action: () => copyText(name, "Copied branch name") },
+      { label: hasWorktree ? "Open its worktree" : "View history", action: () => store.selectBranch(repo, name) },
+      remote
+        ? { label: "Fetch", action: () => store.fetchRemoteBranch(repo, name) }
+        : { label: "Pull (fast-forward)", action: () => store.pullBranch(repo, name) },
+      { label: "Copy branch name", separator: true, action: () => copyText(name, "Copied branch name") },
     ];
     if (!hasWorktree) {
       items.push({
@@ -124,12 +128,29 @@
     };
   }
 
+  function repoMenu(e: MouseEvent, path: string) {
+    e.preventDefault();
+    menu = {
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "Fetch", action: () => store.fetchRepo(path) },
+        { label: "Copy path", separator: true, action: () => copyText(path, "Copied path") },
+        { label: revealLabel, action: () => revealItemInDir(path).catch(() => {}) },
+        { label: "Remove from list", separator: true, action: () => store.removeRepo(path) },
+      ],
+    };
+  }
+
   function worktreeMenu(e: MouseEvent, repoPath: string, wt: Worktree) {
     e.preventDefault();
     const items: MenuItem[] = [
       { label: "New worktree…", action: () => (dialog = { kind: "newWorktree", repo: repoPath }) },
-      { label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") },
     ];
+    if (wt.branch && !wt.prunable) {
+      items.push({ label: "Pull (fast-forward)", separator: true, action: () => store.pullWorktree(repoPath, wt.path, wt.branch!) });
+    }
+    items.push({ label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") });
     if (!wt.prunable) {
       items.push({ label: `Open in ${store.terminalName}`, action: () => store.openTerminal(wt.path) });
       items.push({ label: revealLabel, action: () => revealItemInDir(wt.path).catch(() => {}) });
@@ -206,6 +227,7 @@
     tabindex="0"
     title={tildify(r.path)}
     onclick={() => store.selectRepo(r.path)}
+    oncontextmenu={(e) => repoMenu(e, r.path)}
     onkeydown={(e) => e.key === "Enter" && store.selectRepo(r.path)}
     onmouseleave={() => confirmRemove === r.path && (confirmRemove = null)}
   >
@@ -358,11 +380,27 @@
           <span class="head-count">{store.branchRefs.length || ""}</span>
         {/if}
       </button>
+      {#if panel === "branches"}
+        {@const fetching = !!store.busy[`fetch:${store.selectedRepo}`]}
+        <button title="Fetch all remotes" disabled={fetching} onclick={() => store.fetchRepo(store.selectedRepo!)}>
+          <span class:spin={fetching}><Icon name="download" /></span>
+        </button>
+      {/if}
     </div>
     <div class="body" class:open={panel === "branches"} inert={panel !== "branches"}>
       <div class="branch-filter">
         <Icon name="search" size={12} />
-        <input placeholder="Filter branches" spellcheck="false" bind:value={branchFilter} />
+        <input
+          placeholder="Filter branches"
+          spellcheck="false"
+          bind:value={branchFilter}
+          onkeydown={(e) => {
+            if (e.key === "Escape") {
+              branchFilter = "";
+              e.currentTarget.blur();
+            }
+          }}
+        />
         <button
           class="bopts-btn"
           class:on={showBranchOpts}
@@ -419,7 +457,7 @@
                 title="{b.name}\n{b.subject}\n{b.author} · {compactDate(b.time)}"
                 onclick={() => store.selectBranch(store.selectedRepo!, b.name)}
                 onkeydown={(e) => e.key === "Enter" && store.selectBranch(store.selectedRepo!, b.name)}
-                oncontextmenu={(e) => branchMenu(e, b.name, !!wtFor)}
+                oncontextmenu={(e) => branchMenu(e, b.name, !!wtFor, b.remote)}
               >
                 <span class="wt-icon"><Icon name="branch" /></span>
                 <span class="wt-text">
@@ -671,6 +709,8 @@
     letter-spacing: 0.05em;
     color: var(--fg-faint);
   }
+  .spin { display: inline-flex; animation: pulse 0.9s ease-in-out infinite alternate; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: 0.35; } }
   .bopts-btn { padding: 2px 3px; color: var(--fg-faint); }
   .bopts-btn.on { color: var(--accent); }
   .bopts {

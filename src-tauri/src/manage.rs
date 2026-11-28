@@ -350,3 +350,153 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Fetch / pull
+// ---------------------------------------------------------------------------
+
+/// A short, human summary of git's (stderr) output for a network command.
+fn summarize(out: &str, fallback: &str) -> String {
+    let lines: Vec<&str> = out.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    if lines.is_empty() { fallback.to_string() } else { lines.join("\n") }
+}
+
+/// Run a network-touching git command, capturing stderr (where git reports).
+fn run_net(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut cmd = Command::new(crate::git::binary());
+    cmd.args(["-c", "color.ui=false"])
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().map_err(|e| format!("failed to run git: {e}"))?;
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    if out.status.success() { Ok(text) } else { Err(summarize(&text, "git failed")) }
+}
+
+/// Turn `git fetch` output into "Up to date" / "3 branches updated, 1 removed".
+fn fetch_summary(out: &str) -> String {
+    let updated = out.lines().filter(|l| l.contains(" -> ") && !l.contains("[deleted]")).count();
+    let deleted = out.lines().filter(|l| l.contains("[deleted]")).count();
+    match (updated, deleted) {
+        (0, 0) => "up to date".into(),
+        (u, 0) => format!("{u} branch{} updated", if u == 1 { "" } else { "es" }),
+        (0, d) => format!("{d} deleted branch{} removed", if d == 1 { "" } else { "es" }),
+        (u, d) => format!("{u} updated, {d} removed"),
+    }
+}
+
+/// `git fetch --all --prune`.
+pub fn fetch_all(repo: &Path) -> Result<String, String> {
+    run_net(repo, &["fetch", "--all", "--prune"]).map(|o| fetch_summary(&o))
+}
+
+/// Turn `git pull` / ref-update output into "up to date" / "fast-forwarded a → b".
+fn pull_summary(out: &str) -> String {
+    if out.contains("Already up to date") || out.contains("up to date") && !out.contains("..") {
+        return "already up to date".into();
+    }
+    out.lines()
+        .find_map(|l| {
+            let l = l.trim();
+            let range = l.strip_prefix("Updating ").or_else(|| l.split_whitespace().next().filter(|w| w.contains("..")))?;
+            let (a, b) = range.split_once("..")?;
+            Some(format!("fast-forwarded {} → {}", &a[..a.len().min(7)], &b.trim_matches('.')[..b.trim_matches('.').len().min(7)]))
+        })
+        .unwrap_or_else(|| "updated".into())
+}
+
+/// Fast-forward-only pull in a worktree.
+pub fn pull_worktree(worktree: &Path) -> Result<String, String> {
+    run_net(worktree, &["pull", "--ff-only"]).map_err(|e| {
+        if e.contains("Not possible to fast-forward") || e.contains("diverging") {
+            "This branch and its upstream have diverged, so it can't be fast-forwarded. Merge or rebase it in a terminal.".into()
+        } else {
+            e
+        }
+    }).map(|o| pull_summary(&o))
+}
+
+/// Fast-forward a local branch that isn't checked out to its upstream:
+/// `git fetch <remote> <merge>:refs/heads/<branch>` (refuses non-fast-forward).
+pub fn update_branch(repo: &Path, branch: &str) -> Result<String, String> {
+    if branch.starts_with('-') {
+        return Err("invalid branch".into());
+    }
+    let remote = run_str(repo, &["config", &format!("branch.{branch}.remote")])
+        .map(|s| s.trim().to_string())
+        .map_err(|_| format!("{branch} has no upstream branch to pull from"))?;
+    let merge = run_str(repo, &["config", &format!("branch.{branch}.merge")])
+        .map(|s| s.trim().to_string())
+        .map_err(|_| format!("{branch} has no upstream branch to pull from"))?;
+    let spec = format!("{merge}:refs/heads/{branch}");
+    run_net(repo, &["fetch", &remote, &spec])
+        .map(|o| pull_summary(&o))
+        .map_err(|e| if e.contains("non-fast-forward") || e.contains("rejected") {
+            format!("{branch} has diverged from its upstream, so it can't be fast-forwarded")
+        } else {
+            e
+        })
+}
+
+/// Fetch a single remote branch, e.g. `origin/feature/x`.
+pub fn fetch_remote_branch(repo: &Path, remote_branch: &str) -> Result<String, String> {
+    let (remote, branch) = remote_branch.split_once('/').ok_or("not a remote branch")?;
+    if remote.starts_with('-') || branch.starts_with('-') {
+        return Err("invalid branch".into());
+    }
+    run_net(repo, &["fetch", remote, &format!("refs/heads/{branch}:refs/remotes/{remote}/{branch}")])
+        .map(|o| fetch_summary(&o))
+}
+
+#[cfg(test)]
+mod net_tests {
+    use super::*;
+
+    #[test]
+    fn fetch_pull_and_update() {
+        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gitwomble-net-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
+        // An "upstream" repo, and a clone of it.
+        let up = root.join("up");
+        std::fs::create_dir_all(&up).unwrap();
+        g(&up, &["init", "-q", "-b", "main"]);
+        g(&up, &["config", "user.email", "t@t"]);
+        g(&up, &["config", "user.name", "T"]);
+        std::fs::write(up.join("f"), "1\n").unwrap();
+        g(&up, &["add", "-A"]);
+        g(&up, &["commit", "-qm", "one"]);
+        g(&up, &["branch", "other"]);
+        let clone = root.join("clone");
+        g(&root, &["clone", "-q", up.to_str().unwrap(), clone.to_str().unwrap()]);
+        g(&clone, &["branch", "--track", "other", "origin/other"]);
+
+        // New upstream commits on both branches.
+        std::fs::write(up.join("f"), "2\n").unwrap();
+        g(&up, &["commit", "-qam", "two"]);
+        g(&up, &["checkout", "-q", "other"]);
+        std::fs::write(up.join("g"), "x\n").unwrap();
+        g(&up, &["add", "-A"]);
+        g(&up, &["commit", "-qm", "other two"]);
+        g(&up, &["checkout", "-q", "main"]);
+
+        assert_eq!(fetch_all(&clone).unwrap(), "2 branches updated");
+        assert_eq!(g(&clone, &["log", "-1", "--format=%s", "origin/main"]).trim(), "two");
+        assert!(pull_worktree(&clone).unwrap().starts_with("fast-forwarded"));
+        assert_eq!(pull_worktree(&clone).unwrap(), "already up to date");
+        assert_eq!(g(&clone, &["log", "-1", "--format=%s", "HEAD"]).trim(), "two");
+        // A local branch that isn't checked out fast-forwards in place.
+        assert!(update_branch(&clone, "other").unwrap().starts_with("fast-forwarded"));
+        assert_eq!(g(&clone, &["log", "-1", "--format=%s", "other"]).trim(), "other two");
+        assert!(update_branch(&clone, "main-nope").is_err());
+        fetch_remote_branch(&clone, "origin/main").unwrap();
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

@@ -449,6 +449,26 @@ async fn prune_worktrees(repo: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn fetch_repo(repo: String) -> Result<String, String> {
+    blocking(move || manage::fetch_all(Path::new(&repo))).await
+}
+
+#[tauri::command]
+async fn pull_worktree(worktree: String) -> Result<String, String> {
+    blocking(move || manage::pull_worktree(Path::new(&worktree))).await
+}
+
+#[tauri::command]
+async fn update_branch(repo: String, branch: String) -> Result<String, String> {
+    blocking(move || manage::update_branch(Path::new(&repo), &branch)).await
+}
+
+#[tauri::command]
+async fn fetch_remote_branch(repo: String, branch: String) -> Result<String, String> {
+    blocking(move || manage::fetch_remote_branch(Path::new(&repo), &branch)).await
+}
+
+#[tauri::command]
 fn terminal_presets() -> Vec<terminal::Preset> {
     terminal::presets()
 }
@@ -526,6 +546,10 @@ pub fn run() {
             unlock_worktree,
             prune_worktrees,
             terminal_presets,
+            fetch_repo,
+            pull_worktree,
+            update_branch,
+            fetch_remote_branch,
             open_terminal,
         ])
         .run(tauri::generate_context!())

@@ -547,6 +547,53 @@ class Store {
     }
   }
 
+  // --- network operations (fetch / pull) -------------------------------------
+  /** Operations in progress, keyed by repo/worktree/branch, with a label. */
+  busy = $state<Record<string, string>>({});
+
+  private async network(key: string, label: string, run: () => Promise<string>, repo: string) {
+    if (this.busy[key]) return;
+    this.busy[key] = label;
+    this.showToast(`${label}…`, 60000);
+    try {
+      const out = await run();
+      // git's own summary can be long; the first meaningful line is enough.
+      const line = out.split("\n").find((l) => l.trim() && !l.startsWith("Fetching")) ?? out;
+      this.showToast(`${label}: ${line.length > 120 ? line.slice(0, 117) + "…" : line}`, 3500);
+    } catch (e) {
+      this.showToast(`${label} failed: ${errMsg(e)}`, 8000);
+    } finally {
+      delete this.busy[key];
+      // The watcher picks up ref changes too; this makes it immediate.
+      if (repo === this.selectedRepo) {
+        this.pending.set("", { git: true, files: false });
+        await this.flush();
+        this.loadBranches();
+      } else this.refreshWorktrees(repo);
+    }
+  }
+
+  fetchRepo(repo: string) {
+    const name = this.repos.find((r) => r.path === repo)?.name ?? "repo";
+    return this.network(`fetch:${repo}`, `Fetching ${name}`, () => api.fetchRepo(repo), repo);
+  }
+
+  pullWorktree(repo: string, worktree: string, branch: string) {
+    return this.network(`pull:${worktree}`, `Pulling ${branch}`, () => api.pullWorktree(worktree), repo);
+  }
+
+  /** Pull a branch: in its worktree if it has one, else fast-forward in place. */
+  pullBranch(repo: string, branch: string) {
+    const wt = this.worktrees[repo]?.find((w) => w.branch === branch);
+    if (wt) return this.pullWorktree(repo, wt.path, branch);
+    const main = this.worktrees[repo]?.find((w) => w.isMain) ?? this.worktrees[repo]?.[0];
+    return this.network(`pull:${repo}#${branch}`, `Pulling ${branch}`, () => api.updateBranch(main?.path ?? repo, branch), repo);
+  }
+
+  fetchRemoteBranch(repo: string, branch: string) {
+    return this.network(`fetch:${repo}#${branch}`, `Fetching ${branch}`, () => api.fetchRemoteBranch(repo, branch), repo);
+  }
+
   /** Watch a folder: its repos are listed and kept up to date automatically. */
   async watchFolder(path: string, depth: number, hidden: string[]) {
     await api.addRoot(path, depth, hidden);

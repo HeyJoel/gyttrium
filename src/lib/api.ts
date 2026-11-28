@@ -54,6 +54,10 @@ export const api = {
   terminalPresets: () => invoke<{ id: string; label: string }[]>("terminal_presets"),
   openTerminal: (path: string, preset: string, custom: string) =>
     invoke<void>("open_terminal", { path, preset, custom }),
+  fetchRepo: (repo: string) => invoke<string>("fetch_repo", { repo }),
+  pullWorktree: (worktree: string) => invoke<string>("pull_worktree", { worktree }),
+  updateBranch: (repo: string, branch: string) => invoke<string>("update_branch", { repo, branch }),
+  fetchRemoteBranch: (repo: string, branch: string) => invoke<string>("fetch_remote_branch", { repo, branch }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit }),
