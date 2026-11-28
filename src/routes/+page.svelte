@@ -99,7 +99,10 @@
   {:else}
     <button class="rail" title="Show sidebar (⌘B)" onclick={() => store.toggleSidebar()}>
       <Icon name="sidebar" />
-      {#if wt}<span class="rail-label">{wt.branch ?? wt.head?.slice(0, 7)}</span>{/if}
+      {#if wt}
+        {@const repoName = store.repos.find((r) => r.path === store.selectedRepo)?.name}
+        <span class="rail-label">{repoName ? `${repoName}: ` : ""}{wt.branch ?? wt.head?.slice(0, 7)}</span>
+      {/if}
     </button>
     <div class="sep"></div>
   {/if}
