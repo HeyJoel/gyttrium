@@ -189,7 +189,7 @@
     overflow: hidden;
   }
   .app > :global(:not(.splitter)) { min-width: 0; min-height: 0; overflow: hidden; }
-  .sep { background: var(--border); }
+  .sep { background: var(--divider); }
   .rail {
     flex-direction: column;
     justify-content: flex-start;

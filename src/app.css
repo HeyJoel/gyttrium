@@ -5,6 +5,8 @@
   /* Neutral graphite: set apart by brightness, since every hue already
      means something (blue = selection, green/amber/red = file status). */
   --bg-bar: #e1e3e7;
+  /* The seams between panes (splitters): stronger than ordinary borders. */
+  --divider: #c3c7ce;
   --bar-h: 38px;
   --bar-pad: 10px;
   --bg-hover: #eceef1;
@@ -38,6 +40,7 @@
     --bg: #1e1f22;
     --bg-pane: #25262a;
     --bg-bar: #33363d;
+    --divider: #0d0e10;
     --bg-hover: #2e3036;
     --bg-sel: #213a5e;
     --bg-sel-inactive: #34373d;

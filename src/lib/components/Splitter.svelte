@@ -46,7 +46,7 @@
 <style>
   .splitter {
     flex: none;
-    background: var(--border);
+    background: var(--divider);
     position: relative;
     z-index: 5;
   }
