@@ -75,10 +75,10 @@
     requestAnimationFrame(syncTitleBar);
   });
 
-  // Window title: where you are, e.g. "Cofoundry — feature/x".
+  // Window title: where you are, e.g. "Cofoundry: feature/x".
   $effect(() => {
     const repo = store.repos.find((r) => r.path === store.selectedRepo)?.name;
-    const title = repo ? `${repo} — ${store.viewName ?? ""}`.replace(/ — $/, "") : "GitWomble";
+    const title = repo ? (store.viewName ? `${repo}: ${store.viewName}` : repo) : "GitWomble";
     getCurrentWindow().setTitle(title).catch(() => {});
   });
 
