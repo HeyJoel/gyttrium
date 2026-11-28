@@ -27,6 +27,34 @@ export type HistoryRow =
   | { kind: "divider"; id: "DIVIDER" }
   | { kind: "empty-branch"; id: "EMPTY_BRANCH" };
 
+export interface HistoryOptions {
+  author: "full" | "first" | "initials" | "off";
+  /** Hide the author on your own commits (matched by git user.email). */
+  hideOwnAuthor: boolean;
+  date: "compact" | "absolute" | "off";
+  sha: boolean;
+  localBranches: boolean;
+  remoteBranches: boolean;
+  tags: boolean;
+  /** Put branch/tag labels after the message so messages line up. */
+  labelsAfter: boolean;
+  compact: boolean;
+  headers: boolean;
+}
+
+export const DEFAULT_HISTORY_OPTIONS: HistoryOptions = {
+  author: "full",
+  hideOwnAuthor: false,
+  date: "compact",
+  sha: false,
+  localBranches: true,
+  remoteBranches: true,
+  tags: true,
+  labelsAfter: true,
+  compact: false,
+  headers: false,
+};
+
 export interface DiffOptions {
   sideBySide: boolean;
   ignoreWhitespace: boolean;
@@ -141,6 +169,27 @@ class Store {
   loadingPair = $state(false);
   pairError = $state<string | null>(null);
   private pairToken = 0;
+
+  toast = $state<string | null>(null);
+  private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  showToast(msg: string) {
+    this.toast = msg;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => (this.toast = null), 1600);
+  }
+
+  historyOptions = $state<HistoryOptions>(loadJson("gw.history", DEFAULT_HISTORY_OPTIONS));
+  userEmail = $state<string | null>(null);
+
+  setHistoryOption<K extends keyof HistoryOptions>(key: K, value: HistoryOptions[K]) {
+    this.historyOptions[key] = value;
+    saveJson("gw.history", this.historyOptions);
+  }
+
+  resetHistoryOptions() {
+    this.historyOptions = { ...DEFAULT_HISTORY_OPTIONS };
+    saveJson("gw.history", this.historyOptions);
+  }
 
   diffOptions = $state<DiffOptions>(
     loadJson("gw.diff", { sideBySide: true, ignoreWhitespace: false, hideUnchanged: true }),
@@ -260,6 +309,10 @@ class Store {
     this.selectedWorktree = worktree;
     this.baseExpanded = false;
     saveJson("gw.last", { repo, worktree });
+    api
+      .getUserEmail(worktree)
+      .then((e) => (this.userEmail = e))
+      .catch(() => (this.userEmail = null));
     await this.reloadLog();
   }
 

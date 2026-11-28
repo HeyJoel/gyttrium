@@ -15,6 +15,7 @@ export const api = {
   removeRepo: (path: string) => invoke<void>("remove_repo", { path }),
   reorderRepos: (paths: string[]) => invoke<void>("reorder_repos", { paths }),
   listWorktrees: (repo: string) => invoke<Worktree[]>("list_worktrees", { repo }),
+  getUserEmail: (worktree: string) => invoke<string | null>("get_user_email", { worktree }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit }),

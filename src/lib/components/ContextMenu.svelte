@@ -1,0 +1,76 @@
+<script lang="ts" module>
+  export interface MenuItem {
+    label: string;
+    hint?: string;
+    action: () => void;
+  }
+</script>
+
+<script lang="ts">
+  let {
+    x,
+    y,
+    items,
+    onclose,
+  }: { x: number; y: number; items: MenuItem[]; onclose: () => void } = $props();
+
+  let el: HTMLDivElement;
+  let pos = $state({ left: 0, top: 0 });
+  $effect(() => {
+    const r = el.getBoundingClientRect();
+    pos = {
+      left: Math.min(x, window.innerWidth - r.width - 6),
+      top: Math.min(y, window.innerHeight - r.height - 6),
+    };
+  });
+
+  function outside(e: MouseEvent) {
+    if (!el.contains(e.target as Node)) onclose();
+  }
+</script>
+
+<svelte:window
+  onmousedown={outside}
+  onkeydown={(e) => e.key === "Escape" && onclose()}
+  onblur={onclose}
+  onresize={onclose}
+/>
+
+<div class="menu" bind:this={el} style="left:{pos.left}px; top:{pos.top}px" role="menu">
+  {#each items as item}
+    <button
+      role="menuitem"
+      onclick={() => {
+        item.action();
+        onclose();
+      }}
+    >
+      <span>{item.label}</span>
+      {#if item.hint}<span class="hint">{item.hint}</span>{/if}
+    </button>
+  {/each}
+</div>
+
+<style>
+  .menu {
+    position: fixed;
+    z-index: 200;
+    min-width: 190px;
+    padding: 4px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 8px 28px rgb(0 0 0 / 0.2);
+    display: flex;
+    flex-direction: column;
+  }
+  button {
+    justify-content: space-between;
+    padding: 4px 10px;
+    border-radius: 5px;
+    text-align: left;
+    gap: 16px;
+  }
+  button:hover { background: var(--accent); color: white; }
+  .hint { font-family: var(--mono); font-size: 11px; opacity: 0.6; }
+</style>

@@ -1,0 +1,117 @@
+<script lang="ts">
+  import { api } from "$lib/api";
+  import { compactDate, fullDate } from "$lib/historyFormat";
+  import type { Commit, CommitDetails } from "$lib/types";
+
+  let {
+    commit,
+    worktree,
+    x,
+    y,
+  }: { commit: Commit; worktree: string; x: number; y: number } = $props();
+
+  // Full messages are fetched on demand and cached across hovers.
+  const cache = (globalThis as any).__gwDetailsCache ??= new Map<string, CommitDetails>();
+  let details = $state<CommitDetails | null>(null);
+
+  $effect(() => {
+    const sha = commit.sha;
+    details = cache.get(sha) ?? null;
+    if (!details) {
+      api
+        .getCommitDetails(worktree, sha)
+        .then((d) => {
+          cache.set(sha, d);
+          if (commit.sha === sha) details = d;
+        })
+        .catch(() => {});
+    }
+  });
+
+  let body = $derived.by(() => {
+    const msg = details?.message ?? "";
+    const lines = msg.split("\n").slice(1).join("\n").trim().split("\n");
+    const clipped = lines.slice(0, 14).join("\n");
+    return lines.length > 14 ? clipped + "\n…" : clipped;
+  });
+
+  let el: HTMLDivElement;
+  let pos = $state({ left: 0, top: 0 });
+  $effect(() => {
+    // Keep the tooltip on screen: flip above / shift left as needed.
+    x; y; details;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    let left = x + 14;
+    let top = y + 18;
+    if (left + r.width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - r.width - 8);
+    if (top + r.height > window.innerHeight - 8) top = Math.max(8, y - r.height - 10);
+    pos = { left, top };
+  });
+</script>
+
+<div class="tip" bind:this={el} style="left:{pos.left}px; top:{pos.top}px" role="tooltip">
+  <div class="subject">{commit.subject}</div>
+  {#if body}<pre class="body">{body}</pre>{/if}
+  {#if commit.refs.length}
+    <div class="refs">
+      {#each commit.refs as r}<span class="ref {r.kind}" class:current={r.current}>{r.name}</span>{/each}
+    </div>
+  {/if}
+  <div class="grid">
+    <span>Author</span><span>{commit.author} &lt;{commit.email}&gt;</span>
+    <span>Date</span><span>{fullDate(commit.time)} ({compactDate(commit.time)} ago)</span>
+    {#if details && details.committer !== details.author}
+      <span>Committer</span><span>{details.committer} · {fullDate(details.commitTime)}</span>
+    {/if}
+    <span>SHA</span><span class="mono">{commit.sha}</span>
+    {#if commit.parents.length > 1}
+      <span>Merge</span><span class="mono">{commit.parents.map((p) => p.slice(0, 8)).join(" + ")}</span>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .tip {
+    position: fixed;
+    z-index: 100;
+    max-width: 520px;
+    min-width: 260px;
+    padding: 9px 11px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 8px 28px rgb(0 0 0 / 0.2);
+    pointer-events: none;
+    font-size: 12.5px;
+  }
+  .subject { font-weight: 600; line-height: 1.35; }
+  .body {
+    margin: 6px 0 0;
+    font-family: var(--sans);
+    font-size: 12px;
+    white-space: pre-wrap;
+    color: var(--fg-dim);
+  }
+  .refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+  .grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 10px;
+    margin-top: 8px;
+    font-size: 11.5px;
+  }
+  .grid > span:nth-child(odd) { color: var(--fg-faint); }
+  .mono { font-family: var(--mono); font-size: 11px; }
+  .ref {
+    font-size: 11px;
+    line-height: 16px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-weight: 500;
+  }
+  .ref.branch { background: var(--badge-branch); color: var(--badge-branch-fg); }
+  .ref.remote { background: var(--badge-remote); color: var(--badge-remote-fg); }
+  .ref.tag { background: var(--badge-tag); color: var(--badge-tag-fg); }
+  .ref.head, .ref.current { background: var(--badge-head); color: var(--badge-head-fg); }
+</style>

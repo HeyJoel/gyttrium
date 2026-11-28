@@ -1,9 +1,75 @@
 <script lang="ts">
   import { store, shortSha } from "$lib/store.svelte";
   import { SINCE } from "$lib/types";
+  import { displayRefs, formatAuthor, formatDate } from "$lib/historyFormat";
+  import type { Commit } from "$lib/types";
   import Icon from "./Icon.svelte";
+  import HistoryOptionsMenu from "./HistoryOptionsMenu.svelte";
+  import CommitTooltip from "./CommitTooltip.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import { copyText } from "$lib/clipboard";
 
-  const ROW_H = 24;
+  // --- right-click menu --------------------------------------------------------
+  const isMac = /Mac/.test(navigator.platform);
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  function openMenu(e: MouseEvent, c: Commit) {
+    e.preventDefault();
+    // On macOS Ctrl-click also fires contextmenu; that gesture is multi-select.
+    if (isMac && e.ctrlKey) return;
+    hoverEnd();
+    menu = {
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "Copy SHA", hint: shortSha(c.sha) + "…", action: () => copyText(c.sha, "Copied SHA") },
+        { label: "Copy short SHA", hint: c.sha.slice(0, 7), action: () => copyText(c.sha.slice(0, 7), "Copied short SHA") },
+        { label: "Copy subject line", action: () => copyText(c.subject, "Copied subject") },
+      ],
+    };
+  }
+
+  const MAX_LABELS = 2;
+  let opts = $derived(store.historyOptions);
+  let ROW_H = $derived(opts.compact ? 20 : 24);
+
+  // Columns: bullet, message, then whichever optional columns are enabled.
+  let cols = $derived(
+    [
+      "22px",
+      "minmax(120px, 1fr)",
+      opts.author === "off" ? null : opts.author === "initials" ? "34px" : opts.author === "first" ? "minmax(40px, 80px)" : "minmax(50px, 120px)",
+      opts.date === "off" ? null : opts.date === "absolute" ? "112px" : "58px",
+      opts.sha ? "70px" : null,
+    ].filter(Boolean).join(" "),
+  );
+  let extraCols = $derived(
+    (opts.author === "off" ? 0 : 1) + (opts.date === "off" ? 0 : 1) + (opts.sha ? 1 : 0),
+  );
+
+  function authorText(c: Commit) {
+    if (opts.hideOwnAuthor && store.userEmail && c.email.toLowerCase() === store.userEmail.toLowerCase()) return "";
+    return formatAuthor(c.author, opts.author);
+  }
+
+  // --- hover tooltip ---------------------------------------------------------
+  let tip = $state<{ commit: Commit; x: number; y: number } | null>(null);
+  let tipTimer: ReturnType<typeof setTimeout> | undefined;
+  let mouse = { x: 0, y: 0 };
+  function hoverStart(c: Commit) {
+    clearTimeout(tipTimer);
+    if (tip) {
+      tip = { commit: c, ...mouse };
+      return;
+    }
+    tipTimer = setTimeout(() => (tip = { commit: c, ...mouse }), 550);
+  }
+  function hoverEnd() {
+    clearTimeout(tipTimer);
+    tip = null;
+  }
+  function hoverMove(e: MouseEvent) {
+    mouse = { x: e.clientX, y: e.clientY };
+  }
   const OVERSCAN = 10;
 
   let viewport: HTMLDivElement;
@@ -25,6 +91,7 @@
   });
 
   function onScroll() {
+    hoverEnd();
     scrollTop = viewport.scrollTop;
     if (scrollTop + height > rows.length * ROW_H - ROW_H * 100) store.loadMore();
   }
@@ -59,23 +126,6 @@
     else if (top + ROW_H > viewport.scrollTop + height) viewport.scrollTop = top + ROW_H - height;
   }
 
-  const dateFmt = new Intl.DateTimeFormat(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const rel = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-  function when(t: number) {
-    const diff = Date.now() / 1000 - t;
-    if (diff < 60) return "just now";
-    if (diff < 3600) return rel.format(-Math.floor(diff / 60), "minute");
-    if (diff < 86400) return rel.format(-Math.floor(diff / 3600), "hour");
-    if (diff < 86400 * 7) return rel.format(-Math.floor(diff / 86400), "day");
-    return dateFmt.format(new Date(t * 1000));
-  }
-
   function plural(n: number, word: string) {
     return `${n} ${word}${n === 1 ? "" : "s"}`;
   }
@@ -91,8 +141,12 @@
       {#if wt}{wt.branch ?? `detached @ ${wt.head?.slice(0, 7)}`}{:else}History{/if}
     </span>
     {#if store.hasBase && info}
-      <span class="meta" title="Compared with {store.baseName}">
-        {info.ahead} ahead{#if info.behind} · {info.behind} behind{/if}
+      <span
+        class="meta"
+        title="{info.ahead} commit{info.ahead === 1 ? '' : 's'} ahead of {store.baseName}, {info.behind} behind"
+      >
+        <span class="ahead">+{info.ahead}</span>
+        <span class="behind">−{info.behind}</span>
       </span>
     {/if}
     <span class="spacer"></span>
@@ -119,6 +173,7 @@
         </select>
       </label>
     {/if}
+    <HistoryOptionsMenu />
     <button title="Reload history" onclick={() => store.reloadLog(true)} disabled={!wt}>
       <Icon name="refresh" />
     </button>
@@ -128,6 +183,7 @@
     {@const sel = selected.has(SINCE)}
     <div
       class="since"
+      style="height:{ROW_H + 6}px"
       class:sel
       role="button"
       tabindex="-1"
@@ -135,11 +191,12 @@
       oncontextmenu={(e) => e.preventDefault()}
     >
       <!-- An asterisk in the bullet column: "all of the commits below". -->
+      <!-- Same 9px footprint as the commit dots. -->
       <svg class="bullet since-icon" width="22" height="24" aria-hidden="true">
-        <g stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round">
-          <line x1="11" y1="6.5" x2="11" y2="17.5" />
-          <line x1="6.24" y1="9.25" x2="15.76" y2="14.75" />
-          <line x1="6.24" y1="14.75" x2="15.76" y2="9.25" />
+        <g stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round">
+          <line x1="11" y1="7.5" x2="11" y2="16.5" />
+          <line x1="7.1" y1="9.75" x2="14.9" y2="14.25" />
+          <line x1="7.1" y1="14.25" x2="14.9" y2="9.75" />
         </g>
       </svg>
       <span class="since-label">All changes since <b>{store.baseName}</b></span>
@@ -149,9 +206,14 @@
     </div>
   {/if}
 
-  <div class="header">
-    <span></span><span>Message</span><span>Author</span><span>Date</span><span>SHA</span>
-  </div>
+  {#if opts.headers}
+    <div class="header" style="grid-template-columns:{cols}">
+      <span></span><span>Message</span>
+      {#if opts.author !== "off"}<span>Author</span>{/if}
+      {#if opts.date !== "off"}<span>Date</span>{/if}
+      {#if opts.sha}<span>SHA</span>{/if}
+    </div>
+  {/if}
 
   <div
     class="viewport"
@@ -159,6 +221,8 @@
     bind:clientHeight={height}
     onscroll={onScroll}
     onkeydown={keydown}
+    onmousemove={hoverMove}
+    onmouseleave={hoverEnd}
     tabindex="0"
     role="listbox"
     aria-multiselectable="true"
@@ -177,7 +241,7 @@
         {#if row.kind === "divider"}
           <div
             class="divider"
-            style="top:{top}px"
+            style="top:{top}px; height:{ROW_H}px"
             role="button"
             tabindex="-1"
             onmousedown={(e) => {
@@ -195,7 +259,7 @@
             {#if store.baseExpanded && store.baseHistory?.loading}<span class="fork">loading…</span>{/if}
           </div>
         {:else if row.kind === "empty-branch"}
-          <div class="row note" style="top:{top}px">
+          <div class="row note" style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}">
             <span></span><span>No commits on this branch yet</span>
           </div>
         {:else}
@@ -207,12 +271,16 @@
             class:sel={selected.has(row.id)}
             class:cursor={store.cursor === row.id}
             class:base={row.kind === "commit" && row.section === "base"}
-            style="top:{top}px"
+            style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}"
             role="option"
             aria-selected={selected.has(row.id)}
             tabindex="-1"
-            onmousedown={(e) => pointerSelect(e, row.id)}
-            oncontextmenu={(e) => e.preventDefault()}
+            onmousedown={(e) => {
+              hoverEnd();
+              pointerSelect(e, row.id);
+            }}
+            onmouseenter={() => (row.kind === "commit" && !menu ? hoverStart(row.commit) : hoverEnd())}
+            oncontextmenu={(e) => (row.kind === "commit" ? openMenu(e, row.commit) : e.preventDefault())}
           >
             <!-- A timeline bullet: line joins neighbouring rows of the same section. -->
             <svg class="bullet" width="22" height={ROW_H} aria-hidden="true">
@@ -237,22 +305,39 @@
               {/if}
             </svg>
             {#if row.kind === "commit"}
-              <span class="subject">
-                {#each row.commit.refs as ref}
-                  <span class="ref {ref.kind}" class:current={ref.current}>{ref.name}</span>
-                {/each}
+              {@const refs = displayRefs(row.commit.refs, opts)}
+              {@const shown = refs.slice(0, MAX_LABELS)}
+              {@const hidden = refs.slice(MAX_LABELS)}
+              <span class="subject" class:after={opts.labelsAfter}>
                 <span class="text">{row.commit.subject}</span>
+                {#if refs.length}
+                  <span class="refs">
+                    {#each shown as ref}
+                      <span
+                        class="ref {ref.kind}"
+                        class:current={ref.current}
+                        title={ref.alsoOn.length ? `${ref.name} (= ${ref.alsoOn.join(", ")})` : ref.name}
+                        >{ref.name}{#if ref.alsoOn.length}<span class="synced">⇅</span>{/if}</span
+                      >
+                    {/each}
+                    {#if hidden.length}
+                      <span class="ref more" title={hidden.map((r) => r.name).join("\n")}>+{hidden.length}</span>
+                    {/if}
+                  </span>
+                {/if}
               </span>
-              <span class="author" title={row.commit.email}>{row.commit.author}</span>
-              <span class="date" title={dateFmt.format(new Date(row.commit.time * 1000))}
-                >{when(row.commit.time)}</span
-              >
-              <span class="sha">{shortSha(row.commit.sha)}</span>
+              {#if opts.author !== "off"}
+                <span class="author">{authorText(row.commit)}</span>
+              {/if}
+              {#if opts.date !== "off"}
+                <span class="date">{formatDate(row.commit.time, opts.date)}</span>
+              {/if}
+              {#if opts.sha}<span class="sha">{shortSha(row.commit.sha)}</span>{/if}
             {:else}
               <span class="subject wt-subject">
                 Uncommitted changes <span class="count">{row.count}</span>
               </span>
-              <span></span><span></span><span></span>
+              {#each { length: extraCols } as _}<span></span>{/each}
             {/if}
           </div>
         {/if}
@@ -264,6 +349,14 @@
   </div>
 </section>
 
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
+
+{#if tip && store.selectedWorktree && !menu}
+  <CommitTooltip commit={tip.commit} worktree={store.selectedWorktree} x={tip.x} y={tip.y} />
+{/if}
+
 <style>
   .history {
     display: flex;
@@ -274,7 +367,9 @@
     overflow: hidden;
     background: var(--bg);
   }
-  .meta { color: var(--fg-dim); font-size: 12px; white-space: nowrap; }
+  .meta { font-size: 12px; white-space: nowrap; display: flex; gap: 5px; font-family: var(--mono); }
+  .ahead { color: var(--add); }
+  .behind { color: var(--fg-dim); }
 
   .base-pick {
     display: flex;
@@ -298,7 +393,6 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 30px;
     padding: 0 10px 0 0;
     border-bottom: 1px solid var(--border);
     background: color-mix(in srgb, var(--accent) 6%, var(--bg));
@@ -314,7 +408,6 @@
 
   .header, .row {
     display: grid;
-    grid-template-columns: 22px minmax(120px, 1fr) minmax(60px, 130px) 118px 72px;
     align-items: center;
   }
   .header {
@@ -341,7 +434,6 @@
     position: absolute;
     left: 0;
     right: 0;
-    height: 24px;
     white-space: nowrap;
   }
   .row:hover { background: var(--bg-hover); }
@@ -351,7 +443,7 @@
   .bullet { display: block; margin-left: 4px; }
   .bullet line { stroke-width: 1.5; }
   .row > span {
-    padding: 0 8px;
+    padding: 0 6px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -374,8 +466,15 @@
   .chev.open { transform: rotate(90deg); }
   .fork { color: var(--fg-faint); font-family: var(--mono); font-size: 11px; }
 
-  .subject { display: flex; align-items: center; gap: 4px; min-width: 0; }
-  .subject .text { overflow: hidden; text-overflow: ellipsis; }
+  .subject { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .subject .text { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+  .subject:not(.after) .refs { order: -1; }
+  /* Labels may shrink away, but the message always keeps at least 60%. */
+  .refs { display: flex; gap: 3px; flex: 0 10 auto; min-width: 0; max-width: 40%; overflow: hidden; }
+  .subject:not(.after) .refs { max-width: 50%; }
+  .synced { margin-left: 3px; opacity: 0.7; font-size: 10px; }
+  .refs .ref { flex: 0 1 auto; min-width: 0; }
+  .ref.more { background: var(--bg-hover); color: var(--fg-dim); }
   .wt-subject { color: var(--mod); font-weight: 500; }
   .count {
     font-size: 11px;
@@ -384,7 +483,8 @@
     background: color-mix(in srgb, var(--mod) 18%, transparent);
   }
   .author { color: var(--fg-dim); }
-  .date { color: var(--fg-dim); font-size: 12px; }
+  .date { color: var(--fg-dim); font-size: 12px; text-align: right; }
+  .author { font-size: 12.5px; }
   .sha { font-family: var(--mono); font-size: 11.5px; color: var(--fg-faint); }
 
   .ref {

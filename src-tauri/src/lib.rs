@@ -119,6 +119,18 @@ async fn list_worktrees(repo: String) -> Result<Vec<git::Worktree>, String> {
     blocking(move || git::list_worktrees(Path::new(&repo))).await
 }
 
+/// The user's configured email for this repo, used to de-emphasise own commits.
+#[tauri::command]
+async fn get_user_email(worktree: String) -> Result<Option<String>, String> {
+    blocking(move || {
+        Ok(git::run_str(Path::new(&worktree), &["config", "user.email"])
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()))
+    })
+    .await
+}
+
 #[tauri::command]
 async fn status_count(worktree: String) -> Result<usize, String> {
     blocking(move || git::status_count(Path::new(&worktree))).await
@@ -203,6 +215,7 @@ pub fn run() {
             reorder_repos,
             list_worktrees,
             status_count,
+            get_user_email,
             get_log,
             get_branch_info,
             get_commit_details,

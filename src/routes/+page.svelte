@@ -55,6 +55,8 @@
   <DiffPane />
 </main>
 
+{#if store.toast}<div class="toast" role="status">{store.toast}</div>{/if}
+
 {#if initError}<div class="error init">{initError}</div>{/if}
 
 <style>
@@ -75,5 +77,19 @@
     overflow: hidden;
   }
   .app > :global(:not(.splitter)) { min-width: 0; min-height: 0; overflow: hidden; }
+  .toast {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 300;
+    padding: 6px 14px;
+    border-radius: 7px;
+    background: var(--fg);
+    color: var(--bg);
+    font-size: 12.5px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+    pointer-events: none;
+  }
   .init { position: fixed; bottom: 8px; left: 8px; right: 8px; }
 </style>

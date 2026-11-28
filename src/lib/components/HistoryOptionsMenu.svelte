@@ -1,0 +1,139 @@
+<script lang="ts">
+  import { store, type HistoryOptions } from "$lib/store.svelte";
+  import Icon from "./Icon.svelte";
+
+  let open = $state(false);
+  let root: HTMLDivElement;
+  let o = $derived(store.historyOptions);
+
+  function outside(e: MouseEvent) {
+    if (open && root && !root.contains(e.target as Node)) open = false;
+  }
+  function key(e: KeyboardEvent) {
+    if (open && e.key === "Escape") open = false;
+  }
+
+  type Choice<K extends keyof HistoryOptions> = { value: HistoryOptions[K]; label: string }[];
+  const authorChoices: Choice<"author"> = [
+    { value: "full", label: "Full" },
+    { value: "first", label: "First" },
+    { value: "initials", label: "Initials" },
+    { value: "off", label: "Off" },
+  ];
+  const dateChoices: Choice<"date"> = [
+    { value: "compact", label: "Compact" },
+    { value: "absolute", label: "Full" },
+    { value: "off", label: "Off" },
+  ];
+</script>
+
+<svelte:window onmousedown={outside} onkeydown={key} />
+
+<div class="wrap" bind:this={root}>
+  <button class:on={open} title="Display options" onclick={() => (open = !open)}>
+    <Icon name="sliders" />
+  </button>
+  {#if open}
+    <div class="menu" role="dialog" aria-label="History display options">
+      <div class="group">
+        <div class="label">Author</div>
+        <div class="seg">
+          {#each authorChoices as c}
+            <button class:on={o.author === c.value} onclick={() => store.setHistoryOption("author", c.value)}
+              >{c.label}</button
+            >
+          {/each}
+        </div>
+        <label class="check" class:disabled={o.author === "off"}>
+          <input
+            type="checkbox"
+            checked={o.hideOwnAuthor}
+            disabled={o.author === "off"}
+            onchange={(e) => store.setHistoryOption("hideOwnAuthor", e.currentTarget.checked)}
+          />
+          Hide on my own commits
+        </label>
+      </div>
+
+      <div class="group">
+        <div class="label">Date</div>
+        <div class="seg">
+          {#each dateChoices as c}
+            <button class:on={o.date === c.value} onclick={() => store.setHistoryOption("date", c.value)}
+              >{c.label}</button
+            >
+          {/each}
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="label">Labels</div>
+        {#each [["localBranches", "Local branches"], ["remoteBranches", "Remote branches"], ["tags", "Tags"], ["labelsAfter", "Show after message"]] as [k, text]}
+          {@const key = k as "localBranches" | "remoteBranches" | "tags" | "labelsAfter"}
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={o[key]}
+              onchange={(e) => store.setHistoryOption(key, e.currentTarget.checked)}
+            />
+            {text}
+          </label>
+        {/each}
+        <div class="hint">Remotes level with a local branch are folded into it.</div>
+      </div>
+
+      <div class="group">
+        <div class="label">Layout</div>
+        {#each [["compact", "Compact rows"], ["sha", "SHA column"], ["headers", "Column headers"]] as [k, text]}
+          {@const key = k as "compact" | "sha" | "headers"}
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={o[key]}
+              onchange={(e) => store.setHistoryOption(key, e.currentTarget.checked)}
+            />
+            {text}
+          </label>
+        {/each}
+      </div>
+
+      <button class="reset" onclick={() => store.resetHistoryOptions()}>Reset to defaults</button>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .wrap { position: relative; }
+  .menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 50;
+    width: 240px;
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-weight: 400;
+  }
+  .group { display: flex; flex-direction: column; gap: 5px; }
+  .label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--fg-dim);
+  }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; padding: 1px; }
+  .seg button { flex: 1; justify-content: center; padding: 2px 4px; font-size: 12px; }
+  .check { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
+  .check.disabled { color: var(--fg-faint); }
+  .check input { margin: 0; accent-color: var(--accent); }
+  .hint { font-size: 11px; color: var(--fg-faint); line-height: 1.35; }
+  .reset { align-self: flex-start; font-size: 12px; color: var(--accent); padding: 2px 0; }
+  .reset:hover { background: none; text-decoration: underline; }
+</style>
