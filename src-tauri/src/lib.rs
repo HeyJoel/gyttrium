@@ -1,0 +1,214 @@
+mod git;
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::{AppHandle, Manager, State};
+
+// ---------------------------------------------------------------------------
+// Persisted repo list
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Deserialize, Default)]
+struct Config {
+    repos: Vec<String>,
+}
+
+struct AppState {
+    config: Mutex<Config>,
+    config_path: PathBuf,
+}
+
+impl AppState {
+    fn load(app: &AppHandle) -> Self {
+        let dir = app
+            .path()
+            .app_config_dir()
+            .unwrap_or_else(|_| PathBuf::from("."));
+        let config_path = dir.join("repos.json");
+        let config = std::fs::read(&config_path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        Self { config: Mutex::new(config), config_path }
+    }
+
+    fn save(&self, cfg: &Config) -> Result<(), String> {
+        if let Some(dir) = self.config_path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let json = serde_json::to_vec_pretty(cfg).map_err(|e| e.to_string())?;
+        std::fs::write(&self.config_path, json).map_err(|e| e.to_string())
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RepoInfo {
+    path: String,
+    name: String,
+    /// False if the folder has gone missing or is no longer a repo.
+    ok: bool,
+}
+
+fn repo_info(path: &str) -> RepoInfo {
+    let p = Path::new(path);
+    RepoInfo {
+        path: path.to_string(),
+        name: p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.to_string()),
+        ok: p.exists(),
+    }
+}
+
+/// Run blocking git work off the main thread so the UI stays responsive.
+async fn blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+// ---------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+fn list_repos(state: State<'_, AppState>) -> Vec<RepoInfo> {
+    let cfg = state.config.lock().unwrap();
+    cfg.repos.iter().map(|r| repo_info(r)).collect()
+}
+
+#[tauri::command]
+async fn add_repo(path: String, state: State<'_, AppState>) -> Result<RepoInfo, String> {
+    let root = blocking(move || git::resolve_repo_root(Path::new(&path))).await?;
+    let root = root.to_string_lossy().into_owned();
+    let mut cfg = state.config.lock().unwrap();
+    if !cfg.repos.contains(&root) {
+        cfg.repos.push(root.clone());
+        state.save(&cfg)?;
+    }
+    Ok(repo_info(&root))
+}
+
+#[tauri::command]
+fn remove_repo(path: String, state: State<'_, AppState>) -> Result<(), String> {
+    let mut cfg = state.config.lock().unwrap();
+    cfg.repos.retain(|r| r != &path);
+    state.save(&cfg)
+}
+
+#[tauri::command]
+fn reorder_repos(paths: Vec<String>, state: State<'_, AppState>) -> Result<(), String> {
+    let mut cfg = state.config.lock().unwrap();
+    // Only accept a permutation of what we already have.
+    if paths.len() == cfg.repos.len() && paths.iter().all(|p| cfg.repos.contains(p)) {
+        cfg.repos = paths;
+        state.save(&cfg)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn list_worktrees(repo: String) -> Result<Vec<git::Worktree>, String> {
+    blocking(move || git::list_worktrees(Path::new(&repo))).await
+}
+
+#[tauri::command]
+async fn status_count(worktree: String) -> Result<usize, String> {
+    blocking(move || git::status_count(Path::new(&worktree))).await
+}
+
+#[tauri::command]
+async fn get_log(
+    worktree: String,
+    rev: String,
+    skip: usize,
+    limit: usize,
+) -> Result<Vec<git::Commit>, String> {
+    blocking(move || git::log(Path::new(&worktree), &rev, skip, limit)).await
+}
+
+#[tauri::command]
+async fn get_branch_info(
+    worktree: String,
+    branch: Option<String>,
+    base: Option<String>,
+) -> Result<git::BranchInfo, String> {
+    blocking(move || {
+        Ok(git::branch_info(Path::new(&worktree), branch.as_deref(), base.as_deref()))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn get_commit_details(worktree: String, sha: String) -> Result<git::CommitDetails, String> {
+    blocking(move || git::commit_details(Path::new(&worktree), &sha)).await
+}
+
+#[tauri::command]
+async fn get_changes(
+    worktree: String,
+    base: String,
+    target: String,
+) -> Result<Vec<git::FileChange>, String> {
+    blocking(move || git::changes(Path::new(&worktree), &base, &target)).await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FilePair {
+    original: git::Blob,
+    modified: git::Blob,
+}
+
+#[tauri::command]
+async fn get_file_pair(
+    worktree: String,
+    base: String,
+    target: String,
+    old_path: Option<String>,
+    path: String,
+) -> Result<FilePair, String> {
+    blocking(move || {
+        let wt = Path::new(&worktree);
+        let old = old_path.as_deref().unwrap_or(&path);
+        Ok(FilePair {
+            original: git::read_blob(wt, &base, old),
+            modified: git::read_blob(wt, &target, &path),
+        })
+    })
+    .await
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let state = AppState::load(app.handle());
+            app.manage(state);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            list_repos,
+            add_repo,
+            remove_repo,
+            reorder_repos,
+            list_worktrees,
+            status_count,
+            get_log,
+            get_branch_info,
+            get_commit_details,
+            get_changes,
+            get_file_pair,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

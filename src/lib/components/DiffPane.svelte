@@ -1,0 +1,128 @@
+<script lang="ts">
+  import { store } from "$lib/store.svelte";
+  import type { Blob } from "$lib/types";
+  import DiffView from "./DiffView.svelte";
+  import Icon from "./Icon.svelte";
+
+  let view = $state<ReturnType<typeof DiffView> | null>(null);
+  // Mount Monaco lazily (first time there's text to show), then keep it alive.
+  let mounted = $state(false);
+
+  let file = $derived(store.selectedFile);
+  let pair = $derived(store.pair);
+
+  function problem(b: Blob): string | null {
+    if (b.binary) return "binary";
+    if (b.tooLarge) return "too large";
+    return null;
+  }
+
+  let message = $derived.by(() => {
+    if (!file) return store.comparison ? "Select a file to view its diff." : "";
+    if (store.pairError) return null;
+    if (!pair) return store.loadingPair ? "" : "";
+    const p = problem(pair.original) ?? problem(pair.modified);
+    if (p) {
+      const size = Math.max(pair.original.size, pair.modified.size);
+      return `File is ${p} (${(size / 1024).toFixed(1)} KB) — no text diff shown.`;
+    }
+    return null;
+  });
+
+  let showText = $derived(!!pair && !!file && message === null && !store.pairError);
+  $effect(() => {
+    if (showText) mounted = true;
+  });
+
+  let original = $derived(pair?.original.text ?? "");
+  let modified = $derived(pair?.modified.text ?? "");
+
+  function keydown(e: KeyboardEvent) {
+    // F7 / Shift+F7 like VS Code; Alt+Up/Down as an alternative.
+    if (e.key === "F7" || (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp"))) {
+      e.preventDefault();
+      view?.navigate(e.shiftKey || e.key === "ArrowUp" ? "previous" : "next");
+    }
+  }
+</script>
+
+<svelte:window onkeydown={keydown} />
+
+<section class="diff">
+  <div class="toolbar">
+    <span class="title selectable" title={file?.path}>
+      {#if file}
+        {#if file.oldPath}<span class="old">{file.oldPath} →</span>{/if}
+        {file.path}
+      {:else}Diff{/if}
+    </span>
+    <span class="spacer"></span>
+    <button title="Previous change (Shift+F7)" disabled={!showText} onclick={() => view?.navigate("previous")}>
+      <Icon name="up" />
+    </button>
+    <button title="Next change (F7)" disabled={!showText} onclick={() => view?.navigate("next")}>
+      <Icon name="down" />
+    </button>
+    <span class="sep"></span>
+    <div class="seg">
+      <button
+        class:on={store.diffOptions.sideBySide}
+        title="Side by side"
+        onclick={() => store.setDiffOption("sideBySide", true)}><Icon name="split" /></button
+      >
+      <button
+        class:on={!store.diffOptions.sideBySide}
+        title="Inline"
+        onclick={() => store.setDiffOption("sideBySide", false)}><Icon name="inline" /></button
+      >
+    </div>
+    <button
+      class:on={store.diffOptions.ignoreWhitespace}
+      title="Ignore leading/trailing whitespace"
+      onclick={() => store.setDiffOption("ignoreWhitespace", !store.diffOptions.ignoreWhitespace)}
+      ><Icon name="whitespace" /></button
+    >
+    <button
+      class:on={store.diffOptions.hideUnchanged}
+      title="Collapse unchanged regions"
+      onclick={() => store.setDiffOption("hideUnchanged", !store.diffOptions.hideUnchanged)}
+      ><Icon name="fold" /></button
+    >
+  </div>
+
+  <div class="body">
+    {#if mounted}
+      <div class="editor" class:hidden={!showText}>
+        <DiffView
+          bind:this={view}
+          {original}
+          {modified}
+          path={file?.path ?? ""}
+          options={store.diffOptions}
+        />
+      </div>
+    {/if}
+    {#if store.pairError}
+      <div class="error">{store.pairError}</div>
+    {:else if message}
+      <div class="empty">{message}</div>
+    {/if}
+  </div>
+</section>
+
+<style>
+  .diff {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    background: var(--bg);
+  }
+  .old { color: var(--fg-dim); font-weight: 400; }
+  .sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; padding: 1px; }
+  .seg button { padding: 1px 5px; }
+  .body { position: relative; flex: 1; min-height: 0; }
+  .editor { position: absolute; inset: 0; }
+  .editor.hidden { visibility: hidden; }
+</style>

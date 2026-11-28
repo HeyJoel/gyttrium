@@ -1,0 +1,34 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  BranchInfo,
+  Commit,
+  CommitDetails,
+  FileChange,
+  FilePair,
+  RepoInfo,
+  Worktree,
+} from "./types";
+
+export const api = {
+  listRepos: () => invoke<RepoInfo[]>("list_repos"),
+  addRepo: (path: string) => invoke<RepoInfo>("add_repo", { path }),
+  removeRepo: (path: string) => invoke<void>("remove_repo", { path }),
+  reorderRepos: (paths: string[]) => invoke<void>("reorder_repos", { paths }),
+  listWorktrees: (repo: string) => invoke<Worktree[]>("list_worktrees", { repo }),
+  statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
+  getLog: (worktree: string, rev: string, skip: number, limit: number) =>
+    invoke<Commit[]>("get_log", { worktree, rev, skip, limit }),
+  getBranchInfo: (worktree: string, branch: string | null, base: string | null) =>
+    invoke<BranchInfo>("get_branch_info", { worktree, branch, base }),
+  getCommitDetails: (worktree: string, sha: string) =>
+    invoke<CommitDetails>("get_commit_details", { worktree, sha }),
+  getChanges: (worktree: string, base: string, target: string) =>
+    invoke<FileChange[]>("get_changes", { worktree, base, target }),
+  getFilePair: (
+    worktree: string,
+    base: string,
+    target: string,
+    path: string,
+    oldPath: string | null,
+  ) => invoke<FilePair>("get_file_pair", { worktree, base, target, path, oldPath }),
+};

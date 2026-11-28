@@ -1,0 +1,552 @@
+import { api } from "./api";
+import {
+  EMPTY_TREE,
+  SINCE,
+  WORKTREE,
+  type BranchInfo,
+  type Commit,
+  type CommitDetails,
+  type Comparison,
+  type FileChange,
+  type FilePair,
+  type RepoInfo,
+  type Worktree,
+} from "./types";
+
+const PAGE_SIZE = 500;
+
+/**
+ * A row in the history list. Commits are split into two sections: those on
+ * this worktree's branch, and (collapsed by default, behind a divider) the
+ * earlier commits on the base branch it forked from.
+ */
+export type HistoryRow =
+  | { kind: "worktree"; id: typeof WORKTREE; count: number }
+  | { kind: "commit"; id: string; commit: Commit; section: "branch" | "base" }
+  | { kind: "divider"; id: "DIVIDER" }
+  | { kind: "empty-branch"; id: "EMPTY_BRANCH" };
+
+export interface DiffOptions {
+  sideBySide: boolean;
+  ignoreWhitespace: boolean;
+  hideUnchanged: boolean;
+}
+
+function loadJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveJson(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* ignore */
+  }
+}
+
+function errMsg(e: unknown): string {
+  return typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
+}
+
+export function shortSha(sha: string) {
+  return sha.slice(0, 8);
+}
+
+const isSelectable = (r: HistoryRow) => r.kind === "commit" || r.kind === "worktree";
+
+/** A paged list of commits for one rev range. */
+class CommitPager {
+  commits = $state.raw<Commit[]>([]);
+  hasMore = $state(true);
+  loading = $state(false);
+
+  constructor(
+    private worktree: string,
+    private rev: string,
+  ) {}
+
+  async more(isCurrent: () => boolean) {
+    if (!this.hasMore || this.loading) return;
+    this.loading = true;
+    try {
+      const page = await api.getLog(this.worktree, this.rev, this.commits.length, PAGE_SIZE);
+      if (!isCurrent()) return;
+      this.commits = [...this.commits, ...page];
+      this.hasMore = page.length === PAGE_SIZE;
+    } finally {
+      this.loading = false;
+    }
+  }
+}
+
+class Store {
+  // --- navigation -----------------------------------------------------------
+  repos = $state<RepoInfo[]>([]);
+  worktrees = $state<Record<string, Worktree[]>>({});
+  worktreeErrors = $state<Record<string, string>>({});
+  dirty = $state<Record<string, number>>({});
+  collapsed = $state<Record<string, boolean>>(loadJson("gw.collapsed", {}));
+  selectedRepo = $state<string | null>(null);
+  selectedWorktree = $state<string | null>(null);
+
+  // --- history --------------------------------------------------------------
+  /** User-chosen base branch per worktree path (absent = auto-detect). */
+  baseOverrides = $state<Record<string, string>>(loadJson("gw.base", {}));
+  branchInfo = $state<BranchInfo | null>(null);
+  branch = $state.raw<CommitPager | null>(null);
+  baseHistory = $state.raw<CommitPager | null>(null);
+  baseExpanded = $state(false);
+  logError = $state<string | null>(null);
+  private logToken = 0;
+
+  selection = $state<string[]>([]);
+  /** Where a Shift-click range starts. */
+  anchor = $state<string | null>(null);
+  /** The row the keyboard is on (last clicked / moved to). */
+  cursor = $state<string | null>(null);
+
+  // --- changes & diff -------------------------------------------------------
+  comparison = $state<Comparison | null>(null);
+  details = $state<CommitDetails | null>(null);
+  changes = $state.raw<FileChange[]>([]);
+  loadingChanges = $state(false);
+  changesError = $state<string | null>(null);
+  private changesToken = 0;
+
+  selectedFile = $state<FileChange | null>(null);
+  pair = $state.raw<FilePair | null>(null);
+  loadingPair = $state(false);
+  pairError = $state<string | null>(null);
+  private pairToken = 0;
+
+  diffOptions = $state<DiffOptions>(
+    loadJson("gw.diff", { sideBySide: true, ignoreWhitespace: false, hideUnchanged: true }),
+  );
+
+  get currentWorktree(): Worktree | null {
+    if (!this.selectedRepo || !this.selectedWorktree) return null;
+    return (
+      this.worktrees[this.selectedRepo]?.find((w) => w.path === this.selectedWorktree) ?? null
+    );
+  }
+
+  /** True when this worktree's branch is compared against a base branch. */
+  hasBase = $derived(!!this.branchInfo?.mergeBase && !this.branchInfo.onBase);
+
+  /** Display name of the base branch, e.g. "main" or "origin/main". */
+  baseName = $derived(this.branchInfo?.base ?? "main");
+
+  dirtyCount = $derived(this.selectedWorktree ? (this.dirty[this.selectedWorktree] ?? 0) : 0);
+
+  rows = $derived.by<HistoryRow[]>(() => {
+    const out: HistoryRow[] = [];
+    if (this.dirtyCount > 0) out.push({ kind: "worktree", id: WORKTREE, count: this.dirtyCount });
+    for (const c of this.branch?.commits ?? []) {
+      out.push({ kind: "commit", id: c.sha, commit: c, section: "branch" });
+    }
+    if (this.hasBase) {
+      if (this.branch && !this.branch.hasMore && !this.branch.commits.length) {
+        out.push({ kind: "empty-branch", id: "EMPTY_BRANCH" });
+      }
+      out.push({ kind: "divider", id: "DIVIDER" });
+      if (this.baseExpanded) {
+        for (const c of this.baseHistory?.commits ?? []) {
+          out.push({ kind: "commit", id: c.sha, commit: c, section: "base" });
+        }
+      }
+    }
+    return out;
+  });
+
+  /** Ids in keyboard-navigation order: the "since" entry, then list rows. */
+  private navIds = $derived.by(() => {
+    const ids: string[] = this.hasBase ? [SINCE] : [];
+    for (const r of this.rows) if (isSelectable(r)) ids.push(r.id);
+    return ids;
+  });
+
+  loadingLog = $derived(!!(this.branch?.loading || this.baseHistory?.loading));
+  hasMore = $derived(
+    !!(this.branch?.hasMore || (this.hasBase && this.baseExpanded && this.baseHistory?.hasMore)),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Repos & worktrees
+  // ---------------------------------------------------------------------------
+
+  async init() {
+    this.repos = await api.listRepos();
+    const last = loadJson<{ repo?: string; worktree?: string }>("gw.last", {});
+    await Promise.all(this.repos.map((r) => this.refreshWorktrees(r.path)));
+    const repo = this.repos.find((r) => r.path === last.repo) ?? this.repos[0];
+    if (repo) {
+      const wts = this.worktrees[repo.path] ?? [];
+      const wt = wts.find((w) => w.path === last.worktree) ?? wts[0];
+      if (wt) await this.selectWorktree(repo.path, wt.path);
+    }
+  }
+
+  async addRepo(path: string) {
+    const info = await api.addRepo(path);
+    if (!this.repos.some((r) => r.path === info.path)) this.repos = [...this.repos, info];
+    await this.refreshWorktrees(info.path);
+    const wts = this.worktrees[info.path] ?? [];
+    // If the user picked a linked worktree folder, select that one.
+    const wt = wts.find((w) => path.startsWith(w.path) && w.path !== info.path) ?? wts[0];
+    if (wt) await this.selectWorktree(info.path, wt.path);
+  }
+
+  async removeRepo(path: string) {
+    await api.removeRepo(path);
+    this.repos = this.repos.filter((r) => r.path !== path);
+    delete this.worktrees[path];
+    if (this.selectedRepo === path) {
+      this.selectedRepo = null;
+      this.selectedWorktree = null;
+      this.clearHistory();
+    }
+  }
+
+  toggleCollapsed(path: string) {
+    this.collapsed[path] = !this.collapsed[path];
+    saveJson("gw.collapsed", this.collapsed);
+  }
+
+  async refreshWorktrees(repo: string) {
+    try {
+      const wts = await api.listWorktrees(repo);
+      this.worktrees[repo] = wts;
+      delete this.worktreeErrors[repo];
+      // Dirty counts are fetched in the background; they're just badges.
+      for (const wt of wts) {
+        if (wt.bare || wt.prunable) continue;
+        api
+          .statusCount(wt.path)
+          .then((n) => (this.dirty[wt.path] = n))
+          .catch(() => {});
+      }
+    } catch (e) {
+      this.worktreeErrors[repo] = errMsg(e);
+      this.worktrees[repo] = [];
+    }
+  }
+
+  async selectWorktree(repo: string, worktree: string) {
+    if (this.selectedRepo === repo && this.selectedWorktree === worktree) return;
+    this.selectedRepo = repo;
+    this.selectedWorktree = worktree;
+    this.baseExpanded = false;
+    saveJson("gw.last", { repo, worktree });
+    await this.reloadLog();
+  }
+
+  /** Change what this worktree is compared against (null = auto-detect). */
+  async setBase(base: string | null) {
+    const wt = this.selectedWorktree;
+    if (!wt) return;
+    if (base) this.baseOverrides[wt] = base;
+    else delete this.baseOverrides[wt];
+    saveJson("gw.base", this.baseOverrides);
+    await this.reloadLog();
+  }
+
+  /** Called when the window regains focus: pick up external changes. */
+  async refresh() {
+    const repo = this.selectedRepo;
+    const wtPath = this.selectedWorktree;
+    if (!repo || !wtPath) return;
+    const prevHead = this.currentWorktree?.head;
+    const prevDirty = this.dirty[wtPath] ?? 0;
+    await this.refreshWorktrees(repo);
+    const dirty = await api.statusCount(wtPath).catch(() => prevDirty);
+    this.dirty[wtPath] = dirty;
+    if (this.currentWorktree?.head !== prevHead) {
+      await this.reloadLog(true);
+    } else if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
+      if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault();
+      else await this.loadChanges(true);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // History
+  // ---------------------------------------------------------------------------
+
+  private clearHistory() {
+    this.branchInfo = null;
+    this.branch = null;
+    this.baseHistory = null;
+    this.logError = null;
+    this.selection = [];
+    this.anchor = null;
+    this.cursor = null;
+    this.comparison = null;
+    this.details = null;
+    this.changes = [];
+    this.selectedFile = null;
+    this.pair = null;
+  }
+
+  async reloadLog(keepSelection = false) {
+    const wtPath = this.selectedWorktree;
+    const wt = this.currentWorktree;
+    const prevSelection = keepSelection ? this.selection : [];
+    this.clearHistory();
+    if (!wtPath) return;
+    const token = ++this.logToken;
+    const current = () => token === this.logToken;
+
+    try {
+      const info = await api.getBranchInfo(
+        wtPath,
+        wt?.branch ?? null,
+        this.baseOverrides[wtPath] ?? null,
+      );
+      if (!current()) return;
+      this.branchInfo = info;
+      const range = info.mergeBase && !info.onBase ? `${info.mergeBase}..HEAD` : "HEAD";
+      this.branch = new CommitPager(wtPath, range);
+      this.baseHistory = info.mergeBase ? new CommitPager(wtPath, info.mergeBase) : null;
+      await this.branch.more(current);
+      if (this.baseExpanded) await this.baseHistory?.more(current);
+    } catch (e) {
+      if (current()) this.logError = errMsg(e);
+      return;
+    }
+    if (!current()) return;
+
+    const valid = prevSelection.filter((id) => this.navIds.includes(id));
+    if (valid.length) {
+      this.selection = valid;
+      this.anchor = this.cursor = valid[valid.length - 1];
+      await this.loadChanges();
+    } else {
+      this.selectDefault();
+    }
+  }
+
+  /** Default view: everything since the base branch, else the newest row. */
+  selectDefault() {
+    this.selectRow(this.navIds[0] ?? null);
+  }
+
+  async loadMore() {
+    const current = () => token === this.logToken;
+    const token = this.logToken;
+    try {
+      if (this.branch?.hasMore) await this.branch.more(current);
+      else if (this.hasBase && this.baseExpanded) await this.baseHistory?.more(current);
+    } catch (e) {
+      if (current()) this.logError = errMsg(e);
+    }
+  }
+
+  async toggleBaseExpanded() {
+    this.baseExpanded = !this.baseExpanded;
+    if (this.baseExpanded && this.baseHistory && !this.baseHistory.commits.length) {
+      const token = this.logToken;
+      await this.baseHistory.more(() => token === this.logToken).catch((e) => {
+        this.logError = errMsg(e);
+      });
+    }
+    if (!this.baseExpanded) {
+      // Drop any selection of now-hidden commits.
+      const visible = this.selection.filter((id) => this.navIds.includes(id));
+      if (visible.length !== this.selection.length) {
+        if (visible.length) {
+          this.selection = visible;
+          this.loadChanges();
+        } else this.selectDefault();
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Selection
+  // ---------------------------------------------------------------------------
+
+  private posOf(id: string) {
+    return this.navIds.indexOf(id);
+  }
+
+  selectRow(id: string | null) {
+    this.selection = id ? [id] : [];
+    this.anchor = this.cursor = id;
+    this.loadChanges();
+  }
+
+  /**
+   * Handle a click on a row, Finder/TortoiseGit style:
+   *  - plain click selects just that row
+   *  - ⌘/Ctrl-click adds or removes it
+   *  - Shift-click selects the range from the anchor (⌘⇧ adds the range)
+   */
+  clickRow(id: string, e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) {
+    const toggle = e.metaKey || e.ctrlKey;
+    // "Since base" is a view on its own; it doesn't combine with commits.
+    if (id === SINCE) return this.selectRow(SINCE);
+    const base = this.selection.filter((s) => s !== SINCE);
+
+    if (e.shiftKey && this.anchor && this.anchor !== SINCE) {
+      const a = this.posOf(this.anchor);
+      const b = this.posOf(id);
+      if (a !== -1 && b !== -1) {
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        const range = this.navIds.slice(lo, hi + 1).filter((x) => x !== SINCE);
+        this.selection = toggle ? [...new Set([...base, ...range])] : range;
+        this.cursor = id;
+        this.loadChanges();
+        return;
+      }
+    }
+
+    if (toggle) {
+      const next = base.includes(id) ? base.filter((s) => s !== id) : [...base, id];
+      if (!next.length) return; // never leave nothing selected
+      this.selection = next;
+      this.anchor = this.cursor = id;
+      this.loadChanges();
+      return;
+    }
+
+    this.selectRow(id);
+  }
+
+  moveSelection(delta: number, extend = false) {
+    const ids = this.navIds;
+    const cur = this.cursor ? ids.indexOf(this.cursor) : -1;
+    const next = Math.max(0, Math.min(ids.length - 1, cur + delta));
+    const id = ids[next];
+    if (!id) return;
+    if (extend) this.clickRow(id, { shiftKey: true, metaKey: false, ctrlKey: false });
+    else this.selectRow(id);
+    if (next >= ids.length - 50) this.loadMore();
+  }
+
+  private computeComparison(): Comparison | null {
+    const ids = this.selection;
+    if (!ids.length) return null;
+    const info = this.branchInfo;
+    const commitOf = (id: string) => this.rows.find((r) => r.id === id && r.kind === "commit");
+    const parentOf = (id: string) => {
+      const r = commitOf(id);
+      return r && r.kind === "commit" ? (r.commit.parents[0] ?? EMPTY_TREE) : null;
+    };
+    const label = (id: string) => (id === WORKTREE ? "working tree" : shortSha(id));
+
+    if (ids.length === 1) {
+      const id = ids[0];
+      if (id === SINCE) {
+        if (!info?.mergeBase) return null;
+        const dirty = this.dirtyCount > 0;
+        return {
+          base: info.mergeBase,
+          target: dirty ? WORKTREE : "HEAD",
+          label: `All changes since ${this.baseName}${dirty ? " (incl. uncommitted)" : ""}`,
+        };
+      }
+      if (id === WORKTREE) return { base: "HEAD", target: WORKTREE, label: "Uncommitted changes" };
+      const base = parentOf(id);
+      return base ? { base, target: id, label: shortSha(id) } : null;
+    }
+
+    const sorted = [...ids].sort((a, b) => this.posOf(a) - this.posOf(b));
+    const newest = sorted[0];
+    const oldest = sorted[sorted.length - 1];
+    const positions = sorted.map((id) => this.posOf(id));
+    const contiguous = positions.every((p, i) => i === 0 || p === positions[i - 1] + 1);
+
+    // Exactly two separate commits: compare them directly.
+    if (!contiguous && ids.length === 2) {
+      return { base: oldest, target: newest, label: `${label(oldest)} ↔ ${label(newest)}` };
+    }
+    // A run of commits: everything they changed together.
+    const base = parentOf(oldest);
+    if (!base) return null;
+    return {
+      base,
+      target: newest,
+      label: `${ids.length} commits: ${label(oldest)}^ → ${label(newest)}`,
+    };
+  }
+
+  async loadChanges(keepFile = false) {
+    const wt = this.selectedWorktree;
+    const cmp = this.computeComparison();
+    const prevFile = keepFile ? this.selectedFile : null;
+    this.comparison = cmp;
+    const token = ++this.changesToken;
+    if (!keepFile) {
+      this.changes = [];
+      this.selectedFile = null;
+      this.pair = null;
+    }
+    this.changesError = null;
+
+    const single =
+      this.selection.length === 1 && this.selection[0] !== WORKTREE && this.selection[0] !== SINCE;
+    if (!single) this.details = null;
+    if (!wt || !cmp) return;
+
+    this.loadingChanges = true;
+    if (single) {
+      api
+        .getCommitDetails(wt, this.selection[0])
+        .then((d) => token === this.changesToken && (this.details = d))
+        .catch(() => {});
+    }
+    try {
+      const files = await api.getChanges(wt, cmp.base, cmp.target);
+      if (token !== this.changesToken) return;
+      this.changes = files;
+      const keep = prevFile && files.find((f) => f.path === prevFile.path);
+      this.selectFile(keep || files[0] || null, !!keep);
+    } catch (e) {
+      if (token === this.changesToken) this.changesError = errMsg(e);
+    } finally {
+      if (token === this.changesToken) this.loadingChanges = false;
+    }
+  }
+
+  async selectFile(file: FileChange | null, force = false) {
+    if (!force && file && this.selectedFile?.path === file.path) return;
+    this.selectedFile = file;
+    this.pairError = null;
+    const wt = this.selectedWorktree;
+    const cmp = this.comparison;
+    const token = ++this.pairToken;
+    if (!file || !wt || !cmp) {
+      this.pair = null;
+      return;
+    }
+    this.loadingPair = true;
+    try {
+      const pair = await api.getFilePair(wt, cmp.base, cmp.target, file.path, file.oldPath);
+      if (token === this.pairToken) this.pair = pair;
+    } catch (e) {
+      if (token === this.pairToken) this.pairError = errMsg(e);
+    } finally {
+      if (token === this.pairToken) this.loadingPair = false;
+    }
+  }
+
+  moveFile(delta: number) {
+    const i = this.selectedFile
+      ? this.changes.findIndex((f) => f.path === this.selectedFile!.path)
+      : -1;
+    const next = this.changes[Math.max(0, Math.min(this.changes.length - 1, i + delta))];
+    if (next) this.selectFile(next);
+  }
+
+  setDiffOption<K extends keyof DiffOptions>(key: K, value: DiffOptions[K]) {
+    this.diffOptions[key] = value;
+    saveJson("gw.diff", this.diffOptions);
+  }
+}
+
+export const store = new Store();

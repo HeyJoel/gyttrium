@@ -1,0 +1,712 @@
+//! Thin wrapper around the `git` CLI plus parsers for its output.
+//!
+//! We shell out to git rather than using libgit2/gix so that worktrees,
+//! config, credential helpers, attributes etc. all behave exactly as they do
+//! on the command line.
+
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::OnceLock;
+
+/// Git's well-known empty tree object, used as the base for root commits.
+pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+/// Pseudo revision meaning "the files on disk in this worktree".
+pub const WORKTREE: &str = "WORKTREE";
+
+const MAX_BLOB_BYTES: usize = 10 * 1024 * 1024;
+
+fn git_binary() -> &'static str {
+    static BIN: OnceLock<String> = OnceLock::new();
+    BIN.get_or_init(|| {
+        if let Ok(p) = std::env::var("GITWOMBLE_GIT") {
+            return p;
+        }
+        // Apps launched from Finder/desktop launchers get a minimal PATH, so
+        // prefer well-known install locations before falling back to PATH.
+        #[cfg(target_os = "macos")]
+        for p in ["/opt/homebrew/bin/git", "/usr/local/bin/git"] {
+            if Path::new(p).exists() {
+                return p.to_string();
+            }
+        }
+        "git".to_string()
+    })
+}
+
+/// Run git in `cwd`, returning raw stdout bytes or stderr as the error.
+pub fn run(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let mut cmd = Command::new(git_binary());
+    cmd.args(["-c", "core.quotepath=off", "-c", "color.ui=false", "--no-pager"])
+        .args(args)
+        .current_dir(cwd)
+        // Read-only operations shouldn't take the index lock.
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_TERMINAL_PROMPT", "0");
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let out = cmd
+        .output()
+        .map_err(|e| format!("failed to run git: {e}"))?;
+    if out.status.success() {
+        Ok(out.stdout)
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(if err.is_empty() {
+            format!("git {} failed", args.first().unwrap_or(&""))
+        } else {
+            err
+        })
+    }
+}
+
+pub fn run_str(cwd: &Path, args: &[&str]) -> Result<String, String> {
+    run(cwd, args).map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+// ---------------------------------------------------------------------------
+// Repositories & worktrees
+// ---------------------------------------------------------------------------
+
+/// Resolve any path inside a repo (or any of its worktrees) to the main
+/// worktree root, which we use as the repo's identity.
+pub fn resolve_repo_root(path: &Path) -> Result<PathBuf, String> {
+    let common = run_str(
+        path,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )
+    .map_err(|_| format!("{} is not a git repository", path.display()))?;
+    let common = PathBuf::from(common.trim());
+    // Non-bare: <root>/.git. Bare: the common dir is the repo itself.
+    let root = if common.file_name().is_some_and(|n| n == ".git") {
+        common.parent().map(Path::to_path_buf).unwrap_or(common)
+    } else {
+        common
+    };
+    Ok(dunce_canonical(&root))
+}
+
+fn dunce_canonical(p: &Path) -> PathBuf {
+    match p.canonicalize() {
+        Ok(c) => {
+            // Strip Windows' \\?\ verbatim prefix so paths stay readable.
+            let s = c.to_string_lossy();
+            match s.strip_prefix(r"\\?\") {
+                Some(rest) => PathBuf::from(rest),
+                None => c,
+            }
+        }
+        Err(_) => p.to_path_buf(),
+    }
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Worktree {
+    pub path: String,
+    pub head: Option<String>,
+    /// Short branch name, e.g. `feature/foo`. None when detached.
+    pub branch: Option<String>,
+    pub detached: bool,
+    pub bare: bool,
+    pub locked: bool,
+    pub prunable: bool,
+    pub is_main: bool,
+}
+
+pub fn list_worktrees(repo: &Path) -> Result<Vec<Worktree>, String> {
+    let out = run(repo, &["worktree", "list", "--porcelain", "-z"])?;
+    let text = String::from_utf8_lossy(&out);
+    let mut result = Vec::new();
+    let mut cur: Option<Worktree> = None;
+
+    // With -z, each attribute is NUL-terminated and records are separated by
+    // an empty attribute (i.e. a double NUL).
+    for field in text.split('\0') {
+        if field.is_empty() {
+            if let Some(wt) = cur.take() {
+                result.push(wt);
+            }
+            continue;
+        }
+        let (key, val) = field.split_once(' ').unwrap_or((field, ""));
+        if key == "worktree" {
+            if let Some(wt) = cur.take() {
+                result.push(wt);
+            }
+            cur = Some(Worktree {
+                path: val.to_string(),
+                head: None,
+                branch: None,
+                detached: false,
+                bare: false,
+                locked: false,
+                prunable: false,
+                is_main: result.is_empty(),
+            });
+            continue;
+        }
+        let Some(wt) = cur.as_mut() else { continue };
+        match key {
+            "HEAD" => wt.head = Some(val.to_string()),
+            "branch" => {
+                wt.branch = Some(val.strip_prefix("refs/heads/").unwrap_or(val).to_string())
+            }
+            "detached" => wt.detached = true,
+            "bare" => wt.bare = true,
+            "locked" => wt.locked = true,
+            "prunable" => wt.prunable = true,
+            _ => {}
+        }
+    }
+    if let Some(wt) = cur.take() {
+        result.push(wt);
+    }
+    Ok(result)
+}
+
+/// Number of uncommitted changes (staged, unstaged and untracked).
+pub fn status_count(worktree: &Path) -> Result<usize, String> {
+    let out = run(worktree, &["status", "--porcelain=v1", "-z", "--untracked-files=normal"])?;
+    // Renames take two NUL-separated entries; count entries that start with a
+    // status code ("XY path").
+    let text = String::from_utf8_lossy(&out);
+    let mut count = 0;
+    let mut skip_next = false;
+    for entry in text.split('\0') {
+        if skip_next {
+            skip_next = false;
+            continue;
+        }
+        if entry.len() < 3 {
+            continue;
+        }
+        count += 1;
+        let xy = &entry[..2];
+        if xy.contains('R') || xy.contains('C') {
+            skip_next = true;
+        }
+    }
+    Ok(count)
+}
+
+// ---------------------------------------------------------------------------
+// History
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct RefLabel {
+    pub name: String,
+    /// "branch" | "remote" | "tag" | "head"
+    pub kind: &'static str,
+    /// True for the branch HEAD points at.
+    pub current: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Commit {
+    pub sha: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub email: String,
+    pub time: i64,
+    pub refs: Vec<RefLabel>,
+    pub subject: String,
+}
+
+fn parse_refs(decor: &str) -> Vec<RefLabel> {
+    let mut refs = Vec::new();
+    for part in decor.split(", ").map(str::trim).filter(|s| !s.is_empty()) {
+        let (part, current) = match part.strip_prefix("HEAD -> ") {
+            Some(rest) => (rest, true),
+            None => (part, false),
+        };
+        let (name, kind) = if let Some(t) = part.strip_prefix("tag: ") {
+            (t.strip_prefix("refs/tags/").unwrap_or(t), "tag")
+        } else if let Some(b) = part.strip_prefix("refs/heads/") {
+            (b, "branch")
+        } else if let Some(r) = part.strip_prefix("refs/remotes/") {
+            if r.ends_with("/HEAD") {
+                continue; // origin/HEAD is noise
+            }
+            (r, "remote")
+        } else if part == "HEAD" {
+            ("HEAD", "head")
+        } else if part.starts_with("refs/stash") {
+            ("stash", "tag")
+        } else {
+            (part, "branch")
+        };
+        refs.push(RefLabel { name: name.to_string(), kind, current });
+    }
+    refs
+}
+
+/// Commits reachable from `rev` (any rev-list spec, e.g. `base..HEAD`).
+pub fn log(worktree: &Path, rev: &str, skip: usize, limit: usize) -> Result<Vec<Commit>, String> {
+    if rev.starts_with('-') {
+        return Err("invalid revision".into());
+    }
+    let skip_arg = format!("--skip={skip}");
+    let limit_arg = format!("--max-count={limit}");
+    let args = [
+        "log",
+        "--topo-order",
+        "--decorate=full",
+        "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e",
+        &skip_arg,
+        &limit_arg,
+        rev,
+        "--",
+    ];
+
+    let out = match run(worktree, &args) {
+        Ok(o) => o,
+        // A freshly-initialised repo has no HEAD yet.
+        Err(e) if e.contains("does not have any commits") || e.contains("unknown revision") => {
+            return Ok(Vec::new())
+        }
+        Err(e) => return Err(e),
+    };
+    let text = String::from_utf8_lossy(&out);
+    let mut commits = Vec::with_capacity(limit);
+    for rec in text.split('\x1e') {
+        let rec = rec.trim_start_matches('\n');
+        if rec.is_empty() {
+            continue;
+        }
+        let f: Vec<&str> = rec.splitn(7, '\x1f').collect();
+        if f.len() < 7 {
+            continue;
+        }
+        commits.push(Commit {
+            sha: f[0].to_string(),
+            parents: f[1].split_whitespace().map(String::from).collect(),
+            author: f[2].to_string(),
+            email: f[3].to_string(),
+            time: f[4].parse().unwrap_or(0),
+            refs: parse_refs(f[5]),
+            subject: f[6].to_string(),
+        });
+    }
+    Ok(commits)
+}
+
+// ---------------------------------------------------------------------------
+// Branch relationship (what a worktree's branch forked from)
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchInfo {
+    /// The ref we compare against, e.g. `origin/main` or `main`.
+    pub base: Option<String>,
+    /// Where HEAD forked from `base`.
+    pub merge_base: Option<String>,
+    /// True when HEAD *is* the base branch (e.g. the main worktree on main).
+    pub on_base: bool,
+    /// Commits on HEAD that aren't on base.
+    pub ahead: usize,
+    /// Commits on base that aren't on HEAD.
+    pub behind: usize,
+    /// Branch names offered in the "compare against" picker.
+    pub candidates: Vec<String>,
+}
+
+fn rev_exists(worktree: &Path, rev: &str) -> bool {
+    run(worktree, &["rev-parse", "--verify", "-q", &format!("{rev}^{{commit}}")]).is_ok()
+}
+
+fn count(worktree: &Path, range: &str) -> usize {
+    run_str(worktree, &["rev-list", "--count", range, "--"])
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0)
+}
+
+pub fn list_branches(worktree: &Path) -> Vec<String> {
+    run_str(
+        worktree,
+        &["for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes"],
+    )
+    .map(|s| {
+        s.lines()
+            // origin/HEAD shortens to just "origin"; it's a pointer, not a branch.
+            .filter(|l| !l.is_empty() && !l.ends_with("/HEAD") && *l != "origin")
+            .map(String::from)
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// The repo's default branch name (`main`, `master`, ...).
+fn default_branch(worktree: &Path) -> Option<String> {
+    if let Ok(s) = run_str(worktree, &["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]) {
+        if let Some(name) = s.trim().strip_prefix("origin/") {
+            return Some(name.to_string());
+        }
+    }
+    ["main", "master", "develop", "trunk"]
+        .into_iter()
+        .find(|b| rev_exists(worktree, b) || rev_exists(worktree, &format!("origin/{b}")))
+        .map(String::from)
+}
+
+/// Work out what HEAD should be compared against. `requested` is a
+/// user-chosen base; otherwise we use the default branch, picking whichever of
+/// the local and `origin/` copies forked most recently (fewest commits ahead),
+/// since either may be stale.
+pub fn branch_info(worktree: &Path, current: Option<&str>, requested: Option<&str>) -> BranchInfo {
+    let candidates = list_branches(worktree);
+    let mut info = BranchInfo {
+        base: None,
+        merge_base: None,
+        on_base: false,
+        ahead: 0,
+        behind: 0,
+        candidates,
+    };
+    if !rev_exists(worktree, "HEAD") {
+        return info;
+    }
+
+    let options: Vec<String> = match requested.filter(|r| !r.is_empty() && !r.starts_with('-')) {
+        Some(r) => vec![r.to_string()],
+        None => match default_branch(worktree) {
+            Some(d) => {
+                if current == Some(d.as_str()) {
+                    info.on_base = true;
+                    info.base = Some(d);
+                    return info;
+                }
+                vec![d.clone(), format!("origin/{d}")]
+            }
+            None => return info,
+        },
+    };
+
+    let best = options
+        .into_iter()
+        .filter(|b| rev_exists(worktree, b))
+        .map(|b| {
+            let ahead = count(worktree, &format!("{b}..HEAD"));
+            (b, ahead)
+        })
+        .min_by_key(|(_, ahead)| *ahead);
+
+    if let Some((base, ahead)) = best {
+        if current == Some(base.as_str()) {
+            info.on_base = true;
+        } else if let Ok(mb) = run_str(worktree, &["merge-base", "HEAD", &base]) {
+            info.merge_base = Some(mb.trim().to_string());
+            info.ahead = ahead;
+            info.behind = count(worktree, &format!("HEAD..{base}"));
+        }
+        info.base = Some(base);
+    }
+    info
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitDetails {
+    pub sha: String,
+    pub author: String,
+    pub email: String,
+    pub author_time: i64,
+    pub committer: String,
+    pub committer_email: String,
+    pub commit_time: i64,
+    pub message: String,
+}
+
+pub fn commit_details(worktree: &Path, sha: &str) -> Result<CommitDetails, String> {
+    let out = run_str(
+        worktree,
+        &[
+            "show",
+            "-s",
+            "--format=%H%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%B",
+            sha,
+            "--",
+        ],
+    )?;
+    let f: Vec<&str> = out.splitn(8, '\x1f').collect();
+    if f.len() < 8 {
+        return Err("unexpected git show output".into());
+    }
+    Ok(CommitDetails {
+        sha: f[0].to_string(),
+        author: f[1].to_string(),
+        email: f[2].to_string(),
+        author_time: f[3].parse().unwrap_or(0),
+        committer: f[4].to_string(),
+        committer_email: f[5].to_string(),
+        commit_time: f[6].parse().unwrap_or(0),
+        message: f[7].trim_end().to_string(),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Changed files
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FileChange {
+    pub path: String,
+    pub old_path: Option<String>,
+    /// Single letter: A M D R C T U, or "?" for untracked.
+    pub status: String,
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
+    pub binary: bool,
+}
+
+fn has_head(worktree: &Path) -> bool {
+    run(worktree, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok()
+}
+
+/// Files changed between `base` and `target`. `target` may be [`WORKTREE`].
+pub fn changes(worktree: &Path, base: &str, target: &str) -> Result<Vec<FileChange>, String> {
+    let base = if target == WORKTREE && base == "HEAD" && !has_head(worktree) {
+        EMPTY_TREE
+    } else {
+        base
+    };
+
+    let mut ns_args = vec!["diff", "--name-status", "-z", "-M", base];
+    let mut num_args = vec!["diff", "--numstat", "-z", "-M", base];
+    if target != WORKTREE {
+        ns_args.push(target);
+        num_args.push(target);
+    }
+    ns_args.push("--");
+    num_args.push("--");
+
+    let ns = run(worktree, &ns_args)?;
+    let ns = String::from_utf8_lossy(&ns);
+    let mut files: Vec<FileChange> = Vec::new();
+    let mut it = ns.split('\0').filter(|s| !s.is_empty());
+    while let Some(code) = it.next() {
+        let letter = code.chars().next().unwrap_or('M');
+        if letter == 'R' || letter == 'C' {
+            let old = it.next().unwrap_or_default().to_string();
+            let new = it.next().unwrap_or_default().to_string();
+            files.push(FileChange {
+                path: new,
+                old_path: Some(old),
+                status: letter.to_string(),
+                additions: None,
+                deletions: None,
+                binary: false,
+            });
+        } else {
+            let p = it.next().unwrap_or_default().to_string();
+            files.push(FileChange {
+                path: p,
+                old_path: None,
+                status: letter.to_string(),
+                additions: None,
+                deletions: None,
+                binary: false,
+            });
+        }
+    }
+
+    // numstat -z: "add\tdel\tpath\0" or, for renames, "add\tdel\t\0old\0new\0".
+    if let Ok(num) = run(worktree, &num_args) {
+        let num = String::from_utf8_lossy(&num);
+        let mut it = num.split('\0');
+        while let Some(head) = it.next() {
+            if head.is_empty() {
+                continue;
+            }
+            let mut cols = head.splitn(3, '\t');
+            let add = cols.next().unwrap_or("-");
+            let del = cols.next().unwrap_or("-");
+            let mut path = cols.next().unwrap_or("").to_string();
+            if path.is_empty() {
+                let _old = it.next();
+                path = it.next().unwrap_or_default().to_string();
+            }
+            if let Some(f) = files.iter_mut().find(|f| f.path == path) {
+                f.binary = add == "-";
+                f.additions = add.parse().ok();
+                f.deletions = del.parse().ok();
+            }
+        }
+    }
+
+    if target == WORKTREE {
+        let untracked = run(worktree, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+        for p in String::from_utf8_lossy(&untracked).split('\0').filter(|s| !s.is_empty()) {
+            files.push(FileChange {
+                path: p.to_string(),
+                old_path: None,
+                status: "?".into(),
+                additions: None,
+                deletions: None,
+                binary: false,
+            });
+        }
+    }
+
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
+}
+
+// ---------------------------------------------------------------------------
+// File contents
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Blob {
+    pub text: Option<String>,
+    pub missing: bool,
+    pub binary: bool,
+    pub too_large: bool,
+    pub size: usize,
+}
+
+fn to_blob(bytes: Vec<u8>) -> Blob {
+    let size = bytes.len();
+    if size > MAX_BLOB_BYTES {
+        return Blob { too_large: true, size, ..Default::default() };
+    }
+    let sniff = &bytes[..size.min(8000)];
+    if sniff.contains(&0) {
+        return Blob { binary: true, size, ..Default::default() };
+    }
+    let body = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+    Blob {
+        text: Some(String::from_utf8_lossy(body).into_owned()),
+        size,
+        ..Default::default()
+    }
+}
+
+/// Read `file` (repo-relative) at `rev`, or from disk when rev is WORKTREE.
+pub fn read_blob(worktree: &Path, rev: &str, file: &str) -> Blob {
+    if rev == EMPTY_TREE {
+        return Blob { missing: true, ..Default::default() };
+    }
+    if rev == WORKTREE {
+        return match std::fs::read(worktree.join(file)) {
+            Ok(b) => to_blob(b),
+            Err(_) => Blob { missing: true, ..Default::default() },
+        };
+    }
+    let spec = format!("{rev}:{file}");
+    match run(worktree, &["cat-file", "blob", &spec]) {
+        Ok(b) => to_blob(b),
+        Err(_) => Blob { missing: true, ..Default::default() },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_decorations() {
+        let r = parse_refs(
+            "HEAD -> refs/heads/main, refs/remotes/origin/main, refs/remotes/origin/HEAD, tag: refs/tags/v1.0",
+        );
+        assert_eq!(r.len(), 3);
+        assert_eq!(r[0].name, "main");
+        assert!(r[0].current);
+        assert_eq!(r[1].kind, "remote");
+        assert_eq!(r[2].kind, "tag");
+        assert_eq!(r[2].name, "v1.0");
+    }
+
+    /// End-to-end check of the git plumbing against a throwaway repo with a
+    /// merge, a rename, a linked worktree and uncommitted changes.
+    #[test]
+    fn plumbing_against_real_repo() {
+        let root = std::env::temp_dir().join(format!("gitwomble-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let repo = root.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
+        g(&repo, &["init", "-q", "-b", "main"]);
+        g(&repo, &["config", "user.email", "t@t"]);
+        g(&repo, &["config", "user.name", "T"]);
+        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        g(&repo, &["add", "-A"]);
+        g(&repo, &["commit", "-qm", "first"]);
+        g(&repo, &["checkout", "-qb", "side"]);
+        std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
+        g(&repo, &["commit", "-qam", "side change"]);
+        g(&repo, &["checkout", "-q", "main"]);
+        std::fs::write(repo.join("b.txt"), "b\n").unwrap();
+        g(&repo, &["add", "-A"]);
+        g(&repo, &["commit", "-qm", "main change"]);
+        g(&repo, &["merge", "-q", "--no-ff", "side", "-m", "merge"]);
+        g(&repo, &["mv", "b.txt", "c.txt"]);
+        g(&repo, &["commit", "-qm", "rename"]);
+        let wt = root.join("wt");
+        g(&repo, &["worktree", "add", "-q", "-b", "feat", wt.to_str().unwrap()]);
+        std::fs::write(wt.join("a.txt"), "changed\n").unwrap();
+        std::fs::write(wt.join("new.txt"), "x\n").unwrap();
+
+        // Resolving from the linked worktree gives the main repo root.
+        assert_eq!(resolve_repo_root(&wt).unwrap(), dunce_canonical(&repo));
+
+        let wts = list_worktrees(&repo).unwrap();
+        assert_eq!(wts.len(), 2);
+        assert!(wts[0].is_main);
+        assert_eq!(wts[0].branch.as_deref(), Some("main"));
+        assert_eq!(wts[1].branch.as_deref(), Some("feat"));
+
+        let commits = log(&repo, "HEAD", 0, 100).unwrap();
+        assert_eq!(commits.len(), 5);
+        assert_eq!(commits[0].subject, "rename");
+        assert!(commits.iter().any(|c| c.parents.len() == 2));
+        assert!(commits[0].refs.iter().any(|r| r.name == "main" && r.current));
+
+        let rename = changes(&repo, &commits[0].parents[0], &commits[0].sha).unwrap();
+        assert_eq!(rename.len(), 1);
+        assert_eq!(rename[0].status, "R");
+        assert_eq!(rename[0].old_path.as_deref(), Some("b.txt"));
+        assert_eq!(rename[0].path, "c.txt");
+
+        let root_commit = commits.last().unwrap();
+        let first = changes(&repo, EMPTY_TREE, &root_commit.sha).unwrap();
+        assert_eq!(first[0].status, "A");
+        assert_eq!(first[0].additions, Some(1));
+
+        assert_eq!(status_count(&wt).unwrap(), 2);
+        let dirty = changes(&wt, "HEAD", WORKTREE).unwrap();
+        let st: Vec<_> = dirty.iter().map(|f| (f.path.as_str(), f.status.as_str())).collect();
+        assert_eq!(st, vec![("a.txt", "M"), ("new.txt", "?")]);
+
+        let before = read_blob(&wt, "HEAD", "a.txt");
+        let after = read_blob(&wt, WORKTREE, "a.txt");
+        assert_eq!(before.text.as_deref(), Some("one\ntwo\n"));
+        assert_eq!(after.text.as_deref(), Some("changed\n"));
+        assert!(read_blob(&wt, "HEAD", "new.txt").missing);
+
+        let bi = branch_info(&wt, Some("feat"), None);
+        assert_eq!(bi.base.as_deref(), Some("main"));
+        assert_eq!(bi.merge_base.as_deref(), Some(commits[0].sha.as_str()));
+        assert_eq!(bi.ahead, 0);
+        assert!(branch_info(&repo, Some("main"), None).on_base);
+        assert!(bi.candidates.contains(&"side".to_string()));
+
+        let d = commit_details(&repo, &commits[0].sha).unwrap();
+        assert_eq!(d.message, "rename");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

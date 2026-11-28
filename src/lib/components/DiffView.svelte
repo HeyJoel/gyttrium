@@ -1,0 +1,109 @@
+<script lang="ts">
+  import { onDestroy, onMount } from "svelte";
+  import { loadMonaco, languageFor } from "$lib/monaco";
+  import type { DiffOptions } from "$lib/store.svelte";
+
+  let {
+    original,
+    modified,
+    path,
+    options,
+  }: { original: string; modified: string; path: string; options: DiffOptions } = $props();
+
+  type Monaco = Awaited<ReturnType<typeof loadMonaco>>;
+  let el: HTMLDivElement;
+  let monaco: Monaco | null = null;
+  let editor: ReturnType<Monaco["editor"]["createDiffEditor"]> | null = null;
+  let ready = $state(false);
+  let pendingReveal = false;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const applyTheme = () => monaco?.editor.setTheme(media.matches ? "gw-dark" : "gw-light");
+
+  onMount(async () => {
+    monaco = await loadMonaco();
+    monaco.editor.defineTheme("gw-light", {
+      base: "vs",
+      inherit: true,
+      rules: [],
+      colors: { "editor.background": "#ffffff" },
+    });
+    monaco.editor.defineTheme("gw-dark", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [],
+      colors: { "editor.background": "#1e1f22", "editorGutter.background": "#1e1f22" },
+    });
+    applyTheme();
+    media.addEventListener("change", applyTheme);
+
+    editor = monaco.editor.createDiffEditor(el, {
+      readOnly: true,
+      originalEditable: false,
+      automaticLayout: true,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--mono"),
+      fontSize: 12.5,
+      lineHeight: 19,
+      renderLineHighlight: "none",
+      renderOverviewRuler: true,
+      diffAlgorithm: "advanced",
+      useInlineViewWhenSpaceIsLimited: false,
+      renderGutterMenu: false,
+      stickyScroll: { enabled: true },
+      experimental: { showMoves: true },
+      scrollbar: { alwaysConsumeMouseWheel: false },
+    });
+    editor.onDidUpdateDiff(() => {
+      if (pendingReveal) {
+        pendingReveal = false;
+        editor?.revealFirstDiff();
+      }
+    });
+    ready = true;
+  });
+
+  onDestroy(() => {
+    media.removeEventListener("change", applyTheme);
+    const model = editor?.getModel();
+    editor?.dispose();
+    model?.original.dispose();
+    model?.modified.dispose();
+  });
+
+  $effect(() => {
+    if (!ready || !monaco || !editor) return;
+    const lang = languageFor(monaco, path);
+    const o = monaco.editor.createModel(original, lang);
+    const m = monaco.editor.createModel(modified, lang);
+    const old = editor.getModel();
+    pendingReveal = true;
+    editor.setModel({ original: o, modified: m });
+    old?.original.dispose();
+    old?.modified.dispose();
+  });
+
+  $effect(() => {
+    if (!ready || !editor) return;
+    editor.updateOptions({
+      renderSideBySide: options.sideBySide,
+      ignoreTrimWhitespace: options.ignoreWhitespace,
+      hideUnchangedRegions: {
+        enabled: options.hideUnchanged,
+        contextLineCount: 4,
+        minimumLineCount: 6,
+        revealLineCount: 20,
+      },
+    });
+  });
+
+  export function navigate(dir: "next" | "previous") {
+    editor?.goToDiff(dir);
+  }
+</script>
+
+<div class="monaco" bind:this={el}></div>
+
+<style>
+  .monaco { position: absolute; inset: 0; }
+</style>

@@ -1,0 +1,86 @@
+export interface RepoInfo {
+  path: string;
+  name: string;
+  ok: boolean;
+}
+
+export interface Worktree {
+  path: string;
+  head: string | null;
+  branch: string | null;
+  detached: boolean;
+  bare: boolean;
+  locked: boolean;
+  prunable: boolean;
+  isMain: boolean;
+}
+
+export interface RefLabel {
+  name: string;
+  kind: "branch" | "remote" | "tag" | "head";
+  current: boolean;
+}
+
+export interface Commit {
+  sha: string;
+  parents: string[];
+  author: string;
+  email: string;
+  time: number;
+  refs: RefLabel[];
+  subject: string;
+}
+
+export interface CommitDetails {
+  sha: string;
+  author: string;
+  email: string;
+  authorTime: number;
+  committer: string;
+  committerEmail: string;
+  commitTime: number;
+  message: string;
+}
+
+export interface FileChange {
+  path: string;
+  oldPath: string | null;
+  status: string;
+  additions: number | null;
+  deletions: number | null;
+  binary: boolean;
+}
+
+export interface Blob {
+  text: string | null;
+  missing: boolean;
+  binary: boolean;
+  tooLarge: boolean;
+  size: number;
+}
+
+export interface FilePair {
+  original: Blob;
+  modified: Blob;
+}
+
+export interface BranchInfo {
+  base: string | null;
+  mergeBase: string | null;
+  onBase: boolean;
+  ahead: number;
+  behind: number;
+  candidates: string[];
+}
+
+/** What the file list / diff pane is currently comparing. */
+export interface Comparison {
+  base: string;
+  target: string;
+  label: string;
+}
+
+export const WORKTREE = "WORKTREE";
+/** Selection id for "all changes since the base branch". */
+export const SINCE = "SINCE";
+export const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
