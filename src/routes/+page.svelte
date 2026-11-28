@@ -34,20 +34,11 @@
   const RAIL = 34;
   let docked = $derived(store.layout.sidebarDocked);
   let collapsedHistory = $derived(store.layout.historyCollapsed);
-  let flyoutEl = $state<HTMLDivElement | null>(null);
 
   function windowKey(e: KeyboardEvent) {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
       e.preventDefault();
-      store.setSidebarDocked(!docked);
-    } else if (e.key === "Escape" && store.sidebarFlyout) {
-      store.sidebarFlyout = false;
-    }
-  }
-  function windowDown(e: MouseEvent) {
-    if (store.sidebarFlyout && flyoutEl && !flyoutEl.contains(e.target as Node)) {
-      const rail = (e.target as HTMLElement).closest?.(".rail");
-      if (!rail) store.sidebarFlyout = false;
+      store.toggleSidebar();
     }
   }
   let wt = $derived(store.currentWorktree);
@@ -61,7 +52,7 @@
   });
 </script>
 
-<svelte:window onkeydown={windowKey} onmousedown={windowDown} />
+<svelte:window onkeydown={windowKey} />
 
 <main
   class="app"
@@ -71,12 +62,7 @@
     <Sidebar />
     <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
   {:else}
-    <button
-      class="rail"
-      class:open={store.sidebarFlyout}
-      title="Show repositories (⌘B to dock)"
-      onclick={() => (store.sidebarFlyout = !store.sidebarFlyout)}
-    >
+    <button class="rail" title="Show sidebar (⌘B)" onclick={() => store.toggleSidebar()}>
       <Icon name="sidebar" />
       {#if wt}<span class="rail-label">{wt.branch ?? wt.head?.slice(0, 7)}</span>{/if}
     </button>
@@ -104,12 +90,6 @@
   <Splitter onresize={(d) => (middle = clamp(middle + d, 360, window.innerWidth - left - 300))} ondone={save} />
   <DiffPane />
 </main>
-
-{#if !docked && store.sidebarFlyout}
-  <div class="flyout" bind:this={flyoutEl} style="left:{RAIL + 1}px; width:{left}px">
-    <Sidebar />
-  </div>
-{/if}
 
 {#if store.toast}<div class="toast" role="status">{store.toast}</div>{/if}
 
@@ -143,7 +123,7 @@
     background: var(--bg-pane);
     color: var(--fg-dim);
   }
-  .rail:hover, .rail.open { background: var(--bg-hover); color: var(--fg); }
+  .rail:hover { background: var(--bg-hover); color: var(--fg); }
   .rail-label {
     writing-mode: vertical-rl;
     font-size: 12px;
@@ -152,14 +132,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     max-height: 70vh;
-  }
-  .flyout {
-    position: fixed;
-    top: 0;
-    bottom: 0;
-    z-index: 60;
-    border-right: 1px solid var(--border);
-    box-shadow: 6px 0 24px rgb(0 0 0 / 0.18);
   }
   .toast {
     position: fixed;

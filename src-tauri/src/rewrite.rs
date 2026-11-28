@@ -1,0 +1,215 @@
+//! History rewriting for the checked-out branch: rewording and squashing.
+//!
+//! Rather than running an interactive rebase (which needs a clean working
+//! tree and touches files on disk), we rebuild the affected commits with
+//! `git commit-tree`. Neither operation changes any commit's *content*, so
+//! every rebuilt commit reuses its original tree, the final tree equals the
+//! current HEAD's, and the working tree and index are left untouched.
+
+use crate::git::{run, run_str, run_with};
+use std::path::Path;
+
+/// A commit as needed to recreate it.
+struct Entry {
+    sha: String,
+    tree: String,
+    author_name: String,
+    author_email: String,
+    author_date: String,
+    message: String,
+}
+
+fn read_entry(wt: &Path, sha: &str) -> Result<Entry, String> {
+    let out = run_str(
+        wt,
+        &["show", "-s", "--date=raw", "--format=%T%x1f%an%x1f%ae%x1f%ad%x1f%B", sha, "--"],
+    )?;
+    let f: Vec<&str> = out.splitn(5, '\x1f').collect();
+    if f.len() < 5 {
+        return Err(format!("could not read commit {sha}"));
+    }
+    Ok(Entry {
+        sha: sha.to_string(),
+        tree: f[0].to_string(),
+        author_name: f[1].to_string(),
+        author_email: f[2].to_string(),
+        author_date: f[3].to_string(),
+        message: f[4].trim_end().to_string(),
+    })
+}
+
+/// The first-parent chain from `oldest` up to HEAD (oldest first), checking
+/// that it's linear and that HEAD is a branch we can safely move.
+fn chain_to_head(wt: &Path, oldest: &str) -> Result<(String, Vec<String>, Option<String>), String> {
+    run(wt, &["symbolic-ref", "-q", "HEAD"])
+        .map_err(|_| "HEAD is detached; check out a branch first".to_string())?;
+    let head = run_str(wt, &["rev-parse", "HEAD"])?.trim().to_string();
+
+    // "sha parent..." lines, newest first.
+    let out = run_str(wt, &["rev-list", "--first-parent", "--parents", "--max-count=5000", "HEAD"])?;
+    let mut chain = Vec::new();
+    let mut base_parent = None;
+    let mut found = false;
+    for line in out.lines() {
+        let mut parts = line.split_whitespace();
+        let sha = parts.next().unwrap_or_default().to_string();
+        let parents: Vec<&str> = parts.collect();
+        if parents.len() > 1 {
+            return Err(format!(
+                "{} is a merge commit; editing history across merges isn't supported",
+                &sha[..8.min(sha.len())]
+            ));
+        }
+        let is_oldest = sha.starts_with(oldest) || oldest.starts_with(&sha);
+        chain.push(sha);
+        if is_oldest {
+            base_parent = parents.first().map(|p| p.to_string());
+            found = true;
+            break;
+        }
+    }
+    if !found {
+        return Err("that commit isn't on the current branch".into());
+    }
+    chain.reverse();
+    Ok((head, chain, base_parent))
+}
+
+fn commit_tree(wt: &Path, e: &Entry, parent: Option<&str>) -> Result<String, String> {
+    let mut args = vec!["commit-tree", e.tree.as_str()];
+    if let Some(p) = parent {
+        args.extend(["-p", p]);
+    }
+    let msg = format!("{}\n", e.message.trim_end());
+    let out = run_with(
+        wt,
+        &args,
+        &[
+            ("GIT_AUTHOR_NAME", &e.author_name),
+            ("GIT_AUTHOR_EMAIL", &e.author_email),
+            ("GIT_AUTHOR_DATE", &e.author_date),
+        ],
+        Some(msg.as_bytes()),
+    )?;
+    Ok(String::from_utf8_lossy(&out).trim().to_string())
+}
+
+/// Recreate `entries` on top of `parent`, then move HEAD's branch to the
+/// result (failing if HEAD moved in the meantime). Returns the new SHA of
+/// the entry at `mark`.
+fn replay(
+    wt: &Path,
+    old_head: &str,
+    parent: Option<String>,
+    entries: &[Entry],
+    mark: usize,
+    reason: &str,
+) -> Result<String, String> {
+    let mut parent = parent;
+    let mut marked = String::new();
+    for (i, e) in entries.iter().enumerate() {
+        let new = commit_tree(wt, e, parent.as_deref())?;
+        if i == mark {
+            marked = new.clone();
+        }
+        parent = Some(new);
+    }
+    let new_head = parent.ok_or("nothing to rewrite")?;
+    // Updating through HEAD records the change in both reflogs, so it can be
+    // undone with `git reset --soft HEAD@{1}` / the branch reflog.
+    run(wt, &["update-ref", "-m", reason, "HEAD", &new_head, old_head])?;
+    Ok(marked)
+}
+
+/// Change the message of `sha` (on the current branch). Returns its new SHA.
+pub fn reword(wt: &Path, sha: &str, message: &str) -> Result<String, String> {
+    if message.trim().is_empty() {
+        return Err("the commit message can't be empty".into());
+    }
+    let (head, chain, base_parent) = chain_to_head(wt, sha)?;
+    let mut entries = chain.iter().map(|c| read_entry(wt, c)).collect::<Result<Vec<_>, _>>()?;
+    entries[0].message = message.to_string();
+    let short = &entries[0].sha[..8];
+    replay(wt, &head, base_parent, &entries, 0, &format!("gitwomble: reword {short}"))
+}
+
+/// Squash the consecutive commits `oldest..=newest` into one commit with
+/// `message`, keeping the oldest's author. Returns the new commit's SHA.
+pub fn squash(wt: &Path, oldest: &str, newest: &str, message: &str) -> Result<String, String> {
+    if message.trim().is_empty() {
+        return Err("the commit message can't be empty".into());
+    }
+    let (head, chain, base_parent) = chain_to_head(wt, oldest)?;
+    let end = chain
+        .iter()
+        .position(|c| c.starts_with(newest) || newest.starts_with(c.as_str()))
+        .ok_or("the selected commits must be consecutive on the current branch")?;
+    if end == 0 {
+        return Err("select at least two commits to combine".into());
+    }
+    let mut entries = Vec::new();
+    let first = read_entry(wt, &chain[0])?;
+    let last = read_entry(wt, &chain[end])?;
+    entries.push(Entry { tree: last.tree, message: message.to_string(), ..first });
+    for c in &chain[end + 1..] {
+        entries.push(read_entry(wt, c)?);
+    }
+    let reason = format!("gitwomble: squash {} commits", end + 1);
+    replay(wt, &head, base_parent, &entries, 0, &reason)
+}
+
+/// Remote branches that already contain `sha` (rewriting it will need a force push).
+pub fn remotes_containing(wt: &Path, sha: &str) -> Vec<String> {
+    run_str(wt, &["branch", "-r", "--contains", sha, "--format=%(refname:short)"])
+        .map(|s| s.lines().filter(|l| !l.ends_with("/HEAD")).map(String::from).collect())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::{log, run_str};
+
+    #[test]
+    fn reword_and_squash_keep_tree_and_worktree() {
+        let root = std::env::temp_dir().join(format!("gitwomble-rewrite-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let g = |args: &[&str]| run_str(&root, args).unwrap();
+        g(&["init", "-q", "-b", "main"]);
+        g(&["config", "user.email", "t@t"]);
+        g(&["config", "user.name", "T"]);
+        for (i, name) in ["a", "b", "c", "d"].iter().enumerate() {
+            std::fs::write(root.join(name), format!("{i}\n")).unwrap();
+            g(&["add", "-A"]);
+            g(&["commit", "-qm", &format!("commit {name}")]);
+        }
+        // Uncommitted work must survive.
+        std::fs::write(root.join("a"), "dirty\n").unwrap();
+        let tree_before = g(&["rev-parse", "HEAD^{tree}"]);
+
+        let c = log(&root, "HEAD", 0, 10).unwrap();
+        let new_b = reword(&root, &c[2].sha, "commit B (edited)\n\nbody").unwrap();
+        let after = log(&root, "HEAD", 0, 10).unwrap();
+        assert_eq!(after[2].sha, new_b);
+        assert_eq!(after[2].subject, "commit B (edited)");
+        assert_eq!(after[3].sha, c[3].sha, "commits before the edit are untouched");
+        assert_eq!(g(&["rev-parse", "HEAD^{tree}"]), tree_before);
+
+        // Squash b..c (indices 2 and 1) into one.
+        let squashed = squash(&root, &after[2].sha, &after[1].sha, "b and c").unwrap();
+        let after2 = log(&root, "HEAD", 0, 10).unwrap();
+        assert_eq!(after2.len(), 3);
+        assert_eq!(after2[1].sha, squashed);
+        assert_eq!(after2[1].subject, "b and c");
+        assert_eq!(after2[0].subject, "commit d");
+        assert_eq!(g(&["rev-parse", "HEAD^{tree}"]), tree_before);
+        assert_eq!(std::fs::read_to_string(root.join("a")).unwrap(), "dirty\n");
+
+        // Rewording the root commit works too.
+        reword(&root, &after2[2].sha, "root").unwrap();
+        assert_eq!(log(&root, "HEAD", 0, 10).unwrap()[2].subject, "root");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

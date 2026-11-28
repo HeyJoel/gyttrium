@@ -36,13 +36,30 @@ fn git_binary() -> &'static str {
 
 /// Run git in `cwd`, returning raw stdout bytes or stderr as the error.
 pub fn run(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    run_with(cwd, args, &[], None)
+}
+
+/// Like [`run`], with extra environment variables and optional stdin.
+pub fn run_with(
+    cwd: &Path,
+    args: &[&str],
+    env: &[(&str, &str)],
+    stdin: Option<&[u8]>,
+) -> Result<Vec<u8>, String> {
+    use std::io::Write;
+    use std::process::Stdio;
+
     let mut cmd = Command::new(git_binary());
     cmd.args(["-c", "core.quotepath=off", "-c", "color.ui=false", "--no-pager"])
         .args(args)
         .current_dir(cwd)
         // Read-only operations shouldn't take the index lock.
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GIT_TERMINAL_PROMPT", "0");
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .envs(env.iter().copied())
+        .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
 
     #[cfg(windows)]
     {
@@ -51,9 +68,11 @@ pub fn run(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
-    let out = cmd
-        .output()
-        .map_err(|e| format!("failed to run git: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| format!("failed to run git: {e}"))?;
+    if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
+        pipe.write_all(input).map_err(|e| e.to_string())?;
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if out.status.success() {
         Ok(out.stdout)
     } else {

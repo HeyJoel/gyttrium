@@ -25,6 +25,12 @@ export const api = {
     invoke<CommitDetails>("get_commit_details", { worktree, sha }),
   getChanges: (worktree: string, base: string, target: string) =>
     invoke<FileChange[]>("get_changes", { worktree, base, target }),
+  rewordCommit: (worktree: string, sha: string, message: string) =>
+    invoke<string>("reword_commit", { worktree, sha, message }),
+  squashCommits: (worktree: string, oldest: string, newest: string, message: string) =>
+    invoke<string>("squash_commits", { worktree, oldest, newest, message }),
+  remotesContaining: (worktree: string, sha: string) =>
+    invoke<string[]>("remotes_containing", { worktree, sha }),
   getFilePair: (
     worktree: string,
     base: string,

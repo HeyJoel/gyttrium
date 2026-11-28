@@ -40,15 +40,9 @@
     <span class="spacer"></span>
     <button title="Refresh" onclick={refreshAll}><Icon name="refresh" /></button>
     <button title="Add repository…" onclick={addRepo}><Icon name="plus" /></button>
-    {#if store.layout.sidebarDocked}
-      <button title="Collapse sidebar (⌘B)" onclick={() => store.setSidebarDocked(false)}>
-        <Icon name="sidebar" />
-      </button>
-    {:else}
-      <button class="on" title="Dock sidebar (⌘B)" onclick={() => store.setSidebarDocked(true)}>
-        <Icon name="pin" />
-      </button>
-    {/if}
+    <button title="Hide sidebar (⌘B)" onclick={() => store.toggleSidebar()}>
+      <Icon name="sidebar" />
+    </button>
   </div>
 
   {#if error}<div class="error">{error}</div>{/if}

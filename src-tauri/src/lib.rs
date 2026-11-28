@@ -1,4 +1,5 @@
 mod git;
+mod rewrite;
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -198,6 +199,26 @@ async fn get_file_pair(
     .await
 }
 
+#[tauri::command]
+async fn reword_commit(worktree: String, sha: String, message: String) -> Result<String, String> {
+    blocking(move || rewrite::reword(Path::new(&worktree), &sha, &message)).await
+}
+
+#[tauri::command]
+async fn squash_commits(
+    worktree: String,
+    oldest: String,
+    newest: String,
+    message: String,
+) -> Result<String, String> {
+    blocking(move || rewrite::squash(Path::new(&worktree), &oldest, &newest, &message)).await
+}
+
+#[tauri::command]
+async fn remotes_containing(worktree: String, sha: String) -> Result<Vec<String>, String> {
+    blocking(move || Ok(rewrite::remotes_containing(Path::new(&worktree), &sha))).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -221,6 +242,9 @@ pub fn run() {
             get_commit_details,
             get_changes,
             get_file_pair,
+            reword_commit,
+            squash_commits,
+            remotes_containing,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

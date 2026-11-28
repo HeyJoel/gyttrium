@@ -2,6 +2,8 @@
   export interface MenuItem {
     label: string;
     hint?: string;
+    /** Draw a divider above this item. */
+    separator?: boolean;
     action: () => void;
   }
 </script>
@@ -38,6 +40,7 @@
 
 <div class="menu" bind:this={el} style="left:{pos.left}px; top:{pos.top}px" role="menu">
   {#each items as item}
+    {#if item.separator}<div class="sep"></div>{/if}
     <button
       role="menuitem"
       onclick={() => {
@@ -72,5 +75,6 @@
     gap: 16px;
   }
   button:hover { background: var(--accent); color: white; }
+  .sep { height: 1px; margin: 4px 6px; background: var(--border); }
   .hint { font-family: var(--mono); font-size: 11px; opacity: 0.6; }
 </style>

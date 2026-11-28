@@ -8,6 +8,8 @@
   import CommitTooltip from "./CommitTooltip.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "$lib/clipboard";
+  import { api } from "$lib/api";
+  import MessageDialog from "./MessageDialog.svelte";
 
   // --- right-click menu --------------------------------------------------------
   const isMac = /Mac/.test(navigator.platform);
@@ -17,14 +19,78 @@
     // On macOS Ctrl-click also fires contextmenu; that gesture is multi-select.
     if (isMac && e.ctrlKey) return;
     hoverEnd();
-    menu = {
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        { label: "Copy SHA", hint: shortSha(c.sha) + "…", action: () => copyText(c.sha, "Copied SHA") },
-        { label: "Copy short SHA", hint: c.sha.slice(0, 7), action: () => copyText(c.sha.slice(0, 7), "Copied short SHA") },
-        { label: "Copy subject line", action: () => copyText(c.subject, "Copied subject") },
-      ],
+    // Right-clicking outside the selection selects that commit first.
+    if (!store.selection.includes(c.sha)) store.selectRow(c.sha);
+
+    const items: MenuItem[] = [
+      { label: "Copy SHA", hint: shortSha(c.sha) + "…", action: () => copyText(c.sha, "Copied SHA") },
+      { label: "Copy short SHA", hint: c.sha.slice(0, 7), action: () => copyText(c.sha.slice(0, 7), "Copied short SHA") },
+      { label: "Copy subject line", action: () => copyText(c.subject, "Copied subject") },
+    ];
+    const canEdit = store.isBranchCommit(c.sha) && !!store.currentWorktree?.branch;
+    const run = store.selectedRun;
+    if (canEdit && run) {
+      items.push({ label: `Combine ${run.length} commits…`, separator: true, action: () => openSquash(run) });
+    }
+    if (canEdit) {
+      items.push({ label: "Edit message…", separator: !run, action: () => openReword(c) });
+    }
+    menu = { x: e.clientX, y: e.clientY, items };
+  }
+
+  // --- reword / squash dialog -----------------------------------------------------
+  let dialog = $state<{
+    title: string;
+    initial: string;
+    confirmLabel: string;
+    note: string;
+    warnings: string[];
+    run: (msg: string) => Promise<void>;
+  } | null>(null);
+
+  async function pushedWarning(sha: string) {
+    const wt = store.selectedWorktree!;
+    const remotes = await api.remotesContaining(wt, sha).catch(() => []);
+    return remotes.length
+      ? [`Already pushed to ${remotes.join(", ")} — you'll need to force-push after this.`]
+      : [];
+  }
+
+  async function openReword(c: Commit) {
+    const wt = store.selectedWorktree!;
+    const [d, warnings] = await Promise.all([api.getCommitDetails(wt, c.sha), pushedWarning(c.sha)]);
+    dialog = {
+      title: `Edit message · ${shortSha(c.sha)}`,
+      initial: d.message,
+      confirmLabel: "Save message",
+      note: "Rewrites this commit and the ones after it. Files and uncommitted changes aren't touched.",
+      warnings,
+      run: async (msg) => {
+        await store.rewordCommit(c.sha, msg);
+        dialog = null;
+      },
+    };
+  }
+
+  async function openSquash(run: Commit[]) {
+    const wt = store.selectedWorktree!;
+    const newest = run[0];
+    const oldest = run[run.length - 1];
+    const [details, warnings] = await Promise.all([
+      Promise.all([...run].reverse().map((c) => api.getCommitDetails(wt, c.sha))),
+      pushedWarning(oldest.sha),
+    ]);
+    dialog = {
+      title: `Combine ${run.length} commits into one`,
+      // Oldest first, like `git rebase -i` squash.
+      initial: details.map((d) => d.message).join("\n\n"),
+      confirmLabel: "Combine",
+      note: `${shortSha(oldest.sha)} … ${shortSha(newest.sha)} become one commit with the earliest commit's author. The resulting files are identical.`,
+      warnings,
+      run: async (msg) => {
+        await store.squashCommits(oldest.sha, newest.sha, msg);
+        dialog = null;
+      },
     };
   }
 
@@ -37,7 +103,7 @@
     [
       "22px",
       "minmax(120px, 1fr)",
-      opts.author === "off" ? null : opts.author === "initials" ? "34px" : opts.author === "first" ? "minmax(40px, 80px)" : "minmax(50px, 120px)",
+      opts.author === "off" ? null : opts.author === "initials" ? "34px" : opts.author === "first" ? "minmax(4ch, 9ch)" : "minmax(5ch, 11ch)",
       opts.date === "off" ? null : opts.date === "absolute" ? "112px" : "58px",
       opts.sha ? "70px" : null,
     ].filter(Boolean).join(" "),
@@ -362,6 +428,18 @@
   </div>
   {/if}
 </section>
+
+{#if dialog}
+  <MessageDialog
+    title={dialog.title}
+    initial={dialog.initial}
+    confirmLabel={dialog.confirmLabel}
+    note={dialog.note}
+    warnings={dialog.warnings}
+    onconfirm={dialog.run}
+    oncancel={() => (dialog = null)}
+  />
+{/if}
 
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />

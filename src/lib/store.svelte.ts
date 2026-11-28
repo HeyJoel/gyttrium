@@ -172,12 +172,9 @@ class Store {
 
   // --- layout ---------------------------------------------------------------
   layout = $state(loadJson("gw.layout", { sidebarDocked: true, historyCollapsed: false }));
-  /** When the sidebar is undocked, whether it's currently flown out. */
-  sidebarFlyout = $state(false);
 
-  setSidebarDocked(docked: boolean) {
-    this.layout.sidebarDocked = docked;
-    this.sidebarFlyout = false;
+  toggleSidebar() {
+    this.layout.sidebarDocked = !this.layout.sidebarDocked;
     saveJson("gw.layout", this.layout);
   }
 
@@ -320,11 +317,7 @@ class Store {
   }
 
   async selectWorktree(repo: string, worktree: string) {
-    if (this.selectedRepo === repo && this.selectedWorktree === worktree) {
-      this.sidebarFlyout = false;
-      return;
-    }
-    this.sidebarFlyout = false;
+    if (this.selectedRepo === repo && this.selectedWorktree === worktree) return;
     this.selectedRepo = repo;
     this.selectedWorktree = worktree;
     this.baseExpanded = false;
@@ -455,6 +448,52 @@ class Store {
         } else this.selectDefault();
       }
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // History editing
+  // ---------------------------------------------------------------------------
+
+  /** True if `sha` is one of this branch's own commits (safe to rewrite). */
+  isBranchCommit(sha: string) {
+    return !!this.branch?.commits.some((c) => c.sha === sha) && this.hasBase;
+  }
+
+  /**
+   * The selection as a run of consecutive branch commits (newest first), if
+   * it is one with at least two commits. Used to offer "Combine".
+   */
+  get selectedRun(): Commit[] | null {
+    const commits = this.branch?.commits ?? [];
+    const idx = this.selection
+      .map((id) => commits.findIndex((c) => c.sha === id))
+      .sort((a, b) => a - b);
+    if (idx.length < 2 || idx.some((i) => i < 0)) return null;
+    if (!idx.every((v, i) => i === 0 || v === idx[i - 1] + 1)) return null;
+    return idx.map((i) => commits[i]);
+  }
+
+  /** After rewriting history: reload and select the rewritten commit. */
+  private async afterRewrite(newSha: string) {
+    if (this.selectedRepo) await this.refreshWorktrees(this.selectedRepo);
+    await this.reloadLog();
+    if (this.rows.some((r) => r.id === newSha)) this.selectRow(newSha);
+  }
+
+  async rewordCommit(sha: string, message: string) {
+    const wt = this.selectedWorktree;
+    if (!wt) return;
+    const newSha = await api.rewordCommit(wt, sha, message);
+    await this.afterRewrite(newSha);
+    this.showToast("Commit message updated");
+  }
+
+  async squashCommits(oldest: string, newest: string, message: string) {
+    const wt = this.selectedWorktree;
+    if (!wt) return;
+    const newSha = await api.squashCommits(wt, oldest, newest, message);
+    await this.afterRewrite(newSha);
+    this.showToast("Commits combined");
   }
 
   // ---------------------------------------------------------------------------
