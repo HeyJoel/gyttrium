@@ -38,9 +38,11 @@
     }
   }
 
-  // New worktree: start from a fresh root.
+  // New worktree (or the browser just opened): start from a fresh root and
+  // load which files have uncommitted changes.
   $effect(() => {
     wt;
+    store.loadDirty();
     children = {};
     expanded = {};
     cursor = null;
@@ -72,15 +74,19 @@
     return out;
   });
 
-  /** Folders containing uncommitted changes (for the change dot). */
-  let dirtyDirs = $derived.by(() => {
-    const set = new Set<string>();
+  /** Folder → number of uncommitted files inside it (at any depth). */
+  let dirtyCounts = $derived.by(() => {
+    const counts = new Map<string, number>();
     for (const p of Object.keys(store.dirtyMap)) {
       const parts = p.split("/");
-      for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join("/"));
+      for (let i = 1; i < parts.length; i++) {
+        const d = parts.slice(0, i).join("/");
+        counts.set(d, (counts.get(d) ?? 0) + 1);
+      }
     }
-    return set;
+    return counts;
   });
+  let dirtyDirs = $derived(new Set(dirtyCounts.keys()));
 
   function statusClass(path: string) {
     const s = store.dirtyMap[path];
@@ -185,7 +191,11 @@
           <span class="icon"><Icon name="file" size={13} /></span>
         {/if}
         <span class="name {statusClass(entry.path)}" class:dirty-dir={entry.isDir && dirty}>{entry.name}</span>
-        {#if dirty}<span class="dot {entry.isDir ? 'mod' : statusClass(entry.path)}"></span>{/if}
+        {#if entry.isDir && dirty}
+          <span class="dcount" title="{dirtyCounts.get(entry.path)} uncommitted file(s) inside">{dirtyCounts.get(entry.path)}</span>
+        {:else if dirty}
+          <span class="dot {statusClass(entry.path)}"></span>
+        {/if}
       </div>
     {/each}
   </div>
@@ -227,6 +237,16 @@
   .name.mod { color: var(--mod); }
   .name.del { color: var(--del); }
   .name.dirty-dir { color: var(--mod); }
+  .dcount {
+    flex: none;
+    margin-left: 4px;
+    padding: 0 5px;
+    border-radius: 8px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--mod);
+    background: color-mix(in srgb, var(--mod) 18%, transparent);
+  }
   .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; margin-left: 4px; background: var(--mod); }
   .dot.add { background: var(--add); }
   .dot.del { background: var(--del); }
