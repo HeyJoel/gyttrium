@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { api } from "$lib/api";
   import { store } from "$lib/store.svelte";
   import { fileMenuItems } from "$lib/fileMenu";
@@ -62,7 +63,85 @@
     entry: DirEntry;
     depth: number;
   }
+  // --- filter: search every file (from git's index), shown as a tree ---
+  const FILTER_CAP = 1000;
+  let filter = $state("");
+  let filterInput: HTMLInputElement;
+  let filtering = $derived(filter.trim().length > 0);
+  let allFiles = $state.raw<string[] | null>(null);
+  let allKey = "";
+  let loadingAll = $state(false);
+  /** Folders collapsed while filtering (all start open). */
+  let filterCollapsed = $state<Record<string, boolean>>({});
+
+  async function ensureAllFiles() {
+    const w = wt;
+    const key = `${w}#${store.fsTick}`;
+    if (!w || (allKey === key && allFiles)) return;
+    allKey = key;
+    loadingAll = true;
+    try {
+      const files = await api.allFiles(w);
+      if (allKey === key) allFiles = files;
+    } finally {
+      loadingAll = false;
+    }
+  }
+  // Fetch the full list once a filter is typed; refresh it when files change.
+  $effect(() => {
+    if (!filtering) return;
+    wt;
+    store.fsTick;
+    untrack(() => ensureAllFiles());
+  });
+  $effect(() => {
+    wt;
+    allFiles = null;
+    allKey = "";
+  });
+
+  let matches = $derived.by(() => {
+    if (!filtering || !allFiles) return [] as string[];
+    const terms = filter.toLowerCase().split(/\s+/).filter(Boolean);
+    const out: string[] = [];
+    for (const p of allFiles) {
+      const lower = p.toLowerCase();
+      if (terms.every((t) => lower.includes(t))) out.push(p);
+    }
+    return out;
+  });
+
+  /** Matching files as a tree (folders first, then files, alphabetical). */
+  let filteredRows = $derived.by(() => {
+    type Node = { dirs: Map<string, Node>; files: string[] };
+    const root: Node = { dirs: new Map(), files: [] };
+    for (const p of matches.slice(0, FILTER_CAP)) {
+      const parts = p.split("/");
+      let n = root;
+      for (const d of parts.slice(0, -1)) {
+        if (!n.dirs.has(d)) n.dirs.set(d, { dirs: new Map(), files: [] });
+        n = n.dirs.get(d)!;
+      }
+      n.files.push(p);
+    }
+    const out: Row[] = [];
+    const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
+    const walk = (n: Node, prefix: string, depth: number) => {
+      for (const name of [...n.dirs.keys()].sort(cmp)) {
+        const path = prefix ? `${prefix}/${name}` : name;
+        out.push({ entry: { name, path, isDir: true }, depth });
+        if (!filterCollapsed[path]) walk(n.dirs.get(name)!, path, depth + 1);
+      }
+      for (const p of n.files.sort((a, b) => cmp(a.split("/").pop()!, b.split("/").pop()!))) {
+        out.push({ entry: { name: p.split("/").pop()!, path: p, isDir: false }, depth });
+      }
+    };
+    walk(root, "", 0);
+    return out;
+  });
+
   let rows = $derived.by(() => {
+    if (filtering) return filteredRows;
     const out: Row[] = [];
     const walk = (dir: string, depth: number) => {
       for (const e of children[dir] ?? []) {
@@ -96,7 +175,15 @@
     return "mod";
   }
 
+  function isOpen(e: DirEntry) {
+    return filtering ? !filterCollapsed[e.path] : !!expanded[e.path];
+  }
+
   function toggle(e: DirEntry) {
+    if (filtering) {
+      filterCollapsed[e.path] = !filterCollapsed[e.path];
+      return;
+    }
     expanded[e.path] = !expanded[e.path];
     if (expanded[e.path] && !children[e.path]) load(e.path);
   }
@@ -131,10 +218,10 @@
     if (ev.key === "ArrowDown") go(i + 1);
     else if (ev.key === "ArrowUp") go(i - 1);
     else if (ev.key === "ArrowRight" && row?.entry.isDir) {
-      if (!expanded[row.entry.path]) toggle(row.entry);
+      if (!isOpen(row.entry)) toggle(row.entry);
       else go(i + 1);
     } else if (ev.key === "ArrowLeft" && row) {
-      if (row.entry.isDir && expanded[row.entry.path]) toggle(row.entry);
+      if (row.entry.isDir && isOpen(row.entry)) toggle(row.entry);
       else {
         const parent = row.entry.path.split("/").slice(0, -1).join("/");
         const pi = rows.findIndex((r) => r.entry.path === parent);
@@ -159,7 +246,43 @@
     <button title="Collapse all folders" disabled={!wt} onclick={collapseAll}><Icon name="fold" /></button>
   </div>
 
+  <div class="filterbar">
+    <label class="filter">
+      <Icon name="search" size={13} />
+      <input
+        bind:this={filterInput}
+        bind:value={filter}
+        placeholder="Filter files"
+        spellcheck="false"
+        autocomplete="off"
+        oninput={() => (filterCollapsed = {})}
+        onkeydown={(e) => {
+          if (e.key === "Escape") {
+            filter = "";
+            filterInput.blur();
+          } else if (e.key === "ArrowDown" || e.key === "Enter") {
+            e.preventDefault();
+            list?.focus();
+            const first = rows.find((r) => !r.entry.isDir);
+            if (first) activate(first.entry);
+          }
+        }}
+      />
+      {#if filter}
+        <button class="clear" title="Clear filter (Esc)" onclick={() => (filter = "")}><Icon name="close" size={11} /></button>
+      {/if}
+    </label>
+    {#if filtering && allFiles}
+      <span class="match">{matches.length.toLocaleString()} file{matches.length === 1 ? "" : "s"}</span>
+    {/if}
+  </div>
+
   <div class="list" bind:this={list} tabindex="0" role="tree" onkeydown={keydown}>
+    {#if filtering && loadingAll && !allFiles}
+      <div class="empty">Loading file list…</div>
+    {:else if filtering && allFiles && !matches.length}
+      <div class="empty">No files match “{filter}”.</div>
+    {/if}
     {#if !wt}
       <div class="empty">Select a worktree on the left to browse its files.</div>
     {:else if error}
@@ -175,15 +298,16 @@
         role="treeitem"
         tabindex="-1"
         aria-selected={store.previewPath === entry.path}
-        aria-expanded={entry.isDir ? !!expanded[entry.path] : undefined}
+        aria-expanded={entry.isDir ? (filtering ? !filterCollapsed[entry.path] : !!expanded[entry.path]) : undefined}
         title={entry.path}
         onmousedown={(ev) => ev.button === 0 && activate(entry)}
         ondblclick={() => !entry.isDir && (store.historyTarget = { path: entry.path, isDir: false })}
         oncontextmenu={(ev) => openMenu(ev, entry)}
       >
         {#if entry.isDir}
-          <span class="chev" class:open={expanded[entry.path]}><Icon name="chevron" size={11} /></span>
-          <span class="icon dir"><Icon name={expanded[entry.path] ? "folderOpen" : "folder"} size={14} /></span>
+          {@const open = filtering ? !filterCollapsed[entry.path] : !!expanded[entry.path]}
+          <span class="chev" class:open><Icon name="chevron" size={11} /></span>
+          <span class="icon dir"><Icon name={open ? "folderOpen" : "folder"} size={14} /></span>
         {:else}
           <span class="chev-space"></span>
           <span class="icon"><Icon name="file" size={13} /></span>
@@ -196,6 +320,9 @@
         {/if}
       </div>
     {/each}
+    {#if filtering && matches.length > FILTER_CAP}
+      <div class="more-note">Showing the first {FILTER_CAP.toLocaleString()} of {matches.length.toLocaleString()} matches — type more to narrow it down.</div>
+    {/if}
   </div>
 </section>
 
@@ -215,6 +342,43 @@
   }
   .list { flex: 1; overflow: auto; outline: none; min-height: 0; padding-bottom: 8px; }
   .meta { color: var(--fg-dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .filterbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .filter {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 4px 0 7px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-input);
+    color: var(--fg-faint);
+  }
+  .filter:focus-within { border-color: var(--accent); }
+  .filter input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .clear { padding: 2px; color: var(--fg-dim); }
+  .match { color: var(--fg-dim); font-size: 11.5px; white-space: nowrap; }
+  .more-note { padding: 6px 12px; font-size: 11.5px; color: var(--fg-faint); }
   .row {
     display: flex;
     align-items: center;

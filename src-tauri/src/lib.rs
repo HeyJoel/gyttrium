@@ -349,6 +349,11 @@ async fn list_dir(worktree: String, dir: String) -> Result<Vec<files::DirEntry>,
 }
 
 #[tauri::command]
+async fn all_files(worktree: String) -> Result<Vec<String>, String> {
+    blocking(move || files::all_files(Path::new(&worktree))).await
+}
+
+#[tauri::command]
 async fn dirty_paths(worktree: String) -> Result<Vec<files::DirtyPath>, String> {
     blocking(move || files::dirty_paths(Path::new(&worktree))).await
 }
@@ -533,6 +538,7 @@ pub fn run() {
             watch_repo,
             list_dir,
             dirty_paths,
+            all_files,
             path_history,
             revert_paths,
             commit_paths,

@@ -64,6 +64,21 @@ pub fn list_dir(worktree: &Path, dir: &str) -> Result<Vec<DirEntry>, String> {
     Ok(out)
 }
 
+/// Every file in the worktree that git would consider: tracked, plus
+/// untracked files that aren't ignored. Reads git's index rather than
+/// walking the disk, so it's fast even for very large repos.
+pub fn all_files(worktree: &Path) -> Result<Vec<String>, String> {
+    let out = run(worktree, &["ls-files", "--cached", "--others", "--exclude-standard", "-z"])?;
+    let mut files: Vec<String> = String::from_utf8_lossy(&out)
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(String::from)
+        .collect();
+    files.sort_unstable();
+    files.dedup();
+    Ok(files)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DirtyPath {

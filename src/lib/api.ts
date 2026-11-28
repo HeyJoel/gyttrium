@@ -28,6 +28,7 @@ export const api = {
   watchRepo: (repo: string, worktrees: string[]) =>
     invoke<string | null>("watch_repo", { repo, worktrees }),
   listDir: (worktree: string, dir: string) => invoke<DirEntry[]>("list_dir", { worktree, dir }),
+  allFiles: (worktree: string) => invoke<string[]>("all_files", { worktree }),
   dirtyPaths: (worktree: string) => invoke<DirtyPath[]>("dirty_paths", { worktree }),
   pathHistory: (worktree: string, rev: string, path: string, isDir: boolean, skip: number, limit: number) =>
     invoke<HistoryEntry[]>("path_history", { worktree, rev, path, isDir, skip, limit }),
