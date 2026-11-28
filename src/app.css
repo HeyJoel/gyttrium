@@ -4,9 +4,14 @@
   /* Pane header bars: tweak these to change every header at once. */
   /* Neutral graphite: set apart by brightness, since every hue already
      means something (blue = selection, green/amber/red = file status). */
-  --bg-bar: #e1e3e7;
-  /* The seams between panes (splitters): stronger than ordinary borders. */
-  --divider: #c3c7ce;
+  --bg-bar: #eceef1;
+  /* Seams between panes and under header bars. */
+  --divider: #d6d9de;
+  /* Popups (menus, dialogs, tooltips) sit one step above everything. */
+  --bg-raised: #ffffff;
+  --border-raised: #d3d7dd;
+  --shadow-pop: 0 10px 32px rgb(15 20 30 / 0.16), 0 1px 3px rgb(15 20 30 / 0.08);
+  --backdrop: rgb(20 24 32 / 0.28);
   --bar-h: 38px;
   --bar-pad: 10px;
   --bg-hover: #eceef1;
@@ -37,18 +42,24 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    /* Surfaces, darkest to lightest: content → panes → header bars → popups. */
     --bg: #1e1f22;
-    --bg-pane: #25262a;
-    --bg-bar: #33363d;
-    --divider: #0d0e10;
-    --bg-hover: #2e3036;
-    --bg-sel: #213a5e;
-    --bg-sel-inactive: #34373d;
-    --bg-input: #1b1c1f;
-    --border: #3a3c42;
-    --fg: #dfe1e5;
-    --fg-dim: #9da3ad;
-    --fg-faint: #6f757e;
+    --bg-pane: #232529;
+    --bg-bar: #2b2d31;
+    --bg-raised: #2d2f34;
+    --divider: #141518;
+    --bg-hover: #2c2e33;
+    --bg-sel: #233a5b;
+    --bg-sel-inactive: #303237;
+    --bg-input: #1a1b1e;
+    --border: #35373c;
+    --border-raised: #40434a;
+    --shadow-pop: 0 12px 36px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
+    --backdrop: rgb(0 0 0 / 0.45);
+    /* Slightly softened text to cut glare on the dark background. */
+    --fg: #d9dce1;
+    --fg-dim: #989ea8;
+    --fg-faint: #6b7079;
     --accent: #5a9cf8;
     --add: #4ec26b;
     --del: #f0656b;
@@ -106,7 +117,7 @@ button.on { background: var(--bg-sel); color: var(--accent); }
   gap: 6px;
   height: var(--bar-h);
   padding: 0 var(--bar-pad);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--divider);
   background: var(--bg-bar);
   flex: none;
   min-width: 0;
@@ -199,8 +210,8 @@ select:disabled { opacity: 0.5; cursor: default; }
    outlines, hovers and toggles match whichever header colour is chosen. */
 .toolbar,
 .section-head {
-  --border: color-mix(in srgb, var(--bg-bar) 72%, var(--fg) 28%);
-  --bg-hover: color-mix(in srgb, var(--bg-bar) 84%, var(--fg) 16%);
+  --border: color-mix(in srgb, var(--bg-bar) 80%, var(--fg) 20%);
+  --bg-hover: color-mix(in srgb, var(--bg-bar) 88%, var(--fg) 12%);
   --bg-input: color-mix(in srgb, var(--bg-bar) 70%, var(--bg) 30%);
   --bg-sel: color-mix(in srgb, var(--bg-bar) 62%, var(--accent) 38%);
   --bg-sel-inactive: color-mix(in srgb, var(--bg-bar) 80%, var(--fg) 20%);

@@ -60,10 +60,10 @@
     z-index: 200;
     min-width: 190px;
     padding: 4px;
-    background: var(--bg);
-    border: 1px solid var(--border);
+    background: var(--bg-raised);
+    border: 1px solid var(--border-raised);
     border-radius: 8px;
-    box-shadow: 0 8px 28px rgb(0 0 0 / 0.2);
+    box-shadow: var(--shadow-pop);
     display: flex;
     flex-direction: column;
   }

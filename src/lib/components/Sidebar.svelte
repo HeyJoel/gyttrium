@@ -301,10 +301,10 @@
     gap: 2px;
     height: var(--bar-h);
     padding: 0 calc(var(--bar-pad) - 4px) 0 calc(var(--bar-pad) - 6px);
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--divider);
     background: var(--bg-bar);
   }
-  .body + .section-head { border-top: 1px solid var(--border); }
+  .body + .section-head { border-top: 1px solid var(--divider); }
   .section-head > button:not(.head-main) {
     min-width: 28px;
     height: 28px;

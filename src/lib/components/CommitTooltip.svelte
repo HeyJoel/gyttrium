@@ -82,10 +82,10 @@
     max-width: 520px;
     min-width: 260px;
     padding: 9px 11px;
-    background: var(--bg);
-    border: 1px solid var(--border);
+    background: var(--bg-raised);
+    border: 1px solid var(--border-raised);
     border-radius: 8px;
-    box-shadow: 0 8px 28px rgb(0 0 0 / 0.2);
+    box-shadow: var(--shadow-pop);
     pointer-events: none;
     font-size: 12.5px;
   }

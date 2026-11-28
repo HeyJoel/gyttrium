@@ -333,7 +333,7 @@
     position: fixed;
     inset: 0;
     z-index: 400;
-    background: rgb(0 0 0 / 0.28);
+    background: var(--backdrop);
     display: grid;
     place-items: center;
     padding: 24px;
@@ -341,10 +341,10 @@
   .dialog {
     width: min(760px, 100%);
     height: min(600px, 90vh);
-    background: var(--bg);
-    border: 1px solid var(--border);
+    background: var(--bg-raised);
+    border: 1px solid var(--border-raised);
     border-radius: 10px;
-    box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
+    box-shadow: var(--shadow-pop);
     display: grid;
     grid-template-columns: 170px minmax(0, 1fr);
     overflow: hidden;

@@ -40,7 +40,7 @@
 
   const RAIL = 34;
   /** Width of the seams between panes (keep in step with Splitter.svelte). */
-  const SEP = 2;
+  const SEP = 1;
   let docked = $derived(store.layout.sidebarDocked);
   let browsing = $derived(store.layout.middle === "files");
   let collapsedHistory = $derived(store.layout.historyCollapsed && !browsing);

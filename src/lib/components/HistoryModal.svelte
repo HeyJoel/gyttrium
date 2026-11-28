@@ -271,7 +271,7 @@
     position: fixed;
     inset: 0;
     z-index: 350;
-    background: rgb(0 0 0 / 0.3);
+    background: var(--backdrop);
     display: grid;
     place-items: center;
     padding: 24px;
@@ -280,9 +280,9 @@
     width: min(1500px, 94vw);
     height: 88vh;
     background: var(--bg);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-raised);
     border-radius: 10px;
-    box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
+    box-shadow: var(--shadow-pop);
     display: flex;
     flex-direction: column;
     overflow: hidden;
