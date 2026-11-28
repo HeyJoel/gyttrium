@@ -10,7 +10,7 @@
   title={files ? "Files — click for commit history" : "History — click to browse files"}
   onclick={() => store.setMiddleMode(files ? "history" : "files")}
 >
-  <span class:on={!files}><Icon name="clock" size={13} /></span>
+  <span class:on={!files}><Icon name="timeline" size={13} /></span>
   <span class:on={files}><Icon name="folder" size={13} /></span>
 </button>
 
