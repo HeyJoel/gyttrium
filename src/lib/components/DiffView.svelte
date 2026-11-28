@@ -48,6 +48,9 @@
       renderOverviewRuler: true,
       diffAlgorithm: "advanced",
       useInlineViewWhenSpaceIsLimited: false,
+      // Inline mode: show only the new file's line numbers (no old-number
+      // column). Supported by Monaco but missing from its public typings.
+      ...({ hideOriginalLineNumbers: true } as object),
       renderGutterMenu: false,
       stickyScroll: { enabled: true },
       experimental: { showMoves: true },
