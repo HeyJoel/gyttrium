@@ -2,7 +2,7 @@
   --bg: #ffffff;
   --bg-pane: #f7f7f8;
   /* Pane header bars: tweak these to change every header at once. */
-  --bg-bar: #e6edf8; /* faint blue so header bars stand apart from the panes */
+  --bg-bar: #d5e2f6; /* blue so header bars stand apart from the panes */
   --bar-h: 38px;
   --bar-pad: 10px;
   --bg-hover: #eceef1;
@@ -35,7 +35,7 @@
   :root {
     --bg: #1e1f22;
     --bg-pane: #25262a;
-    --bg-bar: #252c38;
+    --bg-bar: #213049;
     --bg-hover: #2e3036;
     --bg-sel: #213a5e;
     --bg-sel-inactive: #34373d;
@@ -117,7 +117,10 @@ button.on { background: var(--bg-sel); color: var(--accent); }
 .toolbar button:not(.seg) { padding: 0 6px; }
 .toolbar button > svg,
 .toolbar .seg svg { width: 16px; height: 16px; }
-.toolbar .seg { align-items: center; }
+.toolbar .seg { align-items: stretch; }
+/* Two-way toggles: each half fills the full button height, so the active
+   highlight covers the whole half rather than a band in the middle. */
+.seg > span { align-self: stretch; align-items: center; justify-content: center; }
 .toolbar select { height: 28px; }
 .toolbar .title {
   font-weight: 600;
