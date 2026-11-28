@@ -16,7 +16,8 @@
         "width": 1500,
         "height": 920,
         "minWidth": 900,
-        "minHeight": 500
+        "minHeight": 500,
+        "titleBarStyle": "Transparent"
       }
     ],
     "security": {

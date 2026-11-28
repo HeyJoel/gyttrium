@@ -5,6 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { api } from "$lib/api";
   import { initHome } from "$lib/paths";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
   import SettingsDialog from "$lib/components/SettingsDialog.svelte";
   import FileBrowser from "$lib/components/FileBrowser.svelte";
   import HistoryModal from "$lib/components/HistoryModal.svelte";
@@ -62,6 +63,25 @@
     }
   }
 
+  // macOS: the title bar is transparent (tauri.conf.json), showing the
+  // window's background colour — keep that in step with the header bars.
+  const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
+  function syncTitleBar() {
+    const bar = getComputedStyle(document.documentElement).getPropertyValue("--bg-bar").trim();
+    if (bar) getCurrentWindow().setBackgroundColor(bar).catch(() => {});
+  }
+  $effect(() => {
+    store.prefs.barColor;
+    requestAnimationFrame(syncTitleBar);
+  });
+
+  // Window title: where you are, e.g. "Cofoundry — feature/x".
+  $effect(() => {
+    const repo = store.repos.find((r) => r.path === store.selectedRepo)?.name;
+    const title = repo ? `${repo} — ${store.viewName ?? ""}`.replace(/ — $/, "") : "GitWomble";
+    getCurrentWindow().setTitle(title).catch(() => {});
+  });
+
   // Cmd/Ctrl + scroll (and trackpad pinch, which arrives as ctrl+wheel):
   // over the diff it sizes the code, anywhere else the whole interface.
   let wheelAcc = 0;
@@ -84,6 +104,7 @@
     initHome().then(() => store.init()).catch((e) => (initError = String(e)));
     applyZoom(store.prefs.uiScale);
     applyBarColor(store.prefs.barColor);
+    darkMedia.addEventListener("change", syncTitleBar);
     const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
     // Capture phase so Monaco can't swallow it first; non-passive to block page zoom.
     window.addEventListener("wheel", onWheel, { capture: true, passive: false });
@@ -103,6 +124,7 @@
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener("focus", onFocus);
+      darkMedia.removeEventListener("change", syncTitleBar);
       document.removeEventListener("visibilitychange", onVisible);
       unlistenFs.then((f) => f());
       unlistenRepos.then((f) => f());
