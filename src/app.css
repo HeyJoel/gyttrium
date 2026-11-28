@@ -125,21 +125,26 @@ button.on { background: var(--bg-sel); color: var(--accent); }
 /* Header buttons: a comfortable 28px hit area with 16px icons. */
 .toolbar button,
 .toolbar .seg {
-  min-width: 28px;
-  height: 28px;
+  min-width: 26px;
+  height: 26px;
   justify-content: center;
   flex: none;
 }
 .toolbar button:not(.seg) { padding: 0 6px; }
 .toolbar button > svg,
-.toolbar .seg svg { width: 16px; height: 16px; }
+.toolbar .seg svg { width: 15px; height: 15px; }
+/* Icons sitting directly in a header never shrink (they'd be clipped). */
+.toolbar > svg { flex: none; }
+/* Two-row headers: a title row, then a slightly shorter controls row. */
+.toolbar.top { border-bottom: none; }
+.toolbar.sub { height: calc(var(--bar-h) - 6px); }
 .toolbar .seg { align-items: stretch; }
 /* Two-way toggles: each half fills the full button height, so the active
    highlight covers the whole half rather than a band in the middle. */
 .seg > span { align-self: stretch; align-items: center; justify-content: center; }
 .toolbar button.seg,
 .filterbar button.seg { padding: 0; overflow: hidden; }
-.toolbar select { height: 28px; }
+.toolbar select { height: 26px; }
 .toolbar .title {
   font-weight: 600;
   white-space: nowrap;

@@ -208,8 +208,8 @@
 </script>
 
 <section class="history" class:collapsed={store.layout.historyCollapsed}>
-  <div class="toolbar">
-    <ModeToggle />
+  <!-- Row 1: what you're looking at. Row 2: view controls. -->
+  <div class="toolbar top">
     <Icon name="branch" />
     <span class="title">
       {#if wt}{wt.branch ?? `detached @ ${wt.head?.slice(0, 7)}`}{:else}History{/if}
@@ -226,7 +226,9 @@
     {#if store.layout.historyCollapsed && store.comparison}
       <span class="collapsed-sel" title={store.comparison.label}>· {store.comparison.label}</span>
     {/if}
-    <span class="spacer"></span>
+  </div>
+  <div class="toolbar sub">
+    <ModeToggle />
     {#if wt && info && !store.layout.historyCollapsed}
       <label class="base-pick" title="Branch this worktree is compared against">
         <span>vs</span>
@@ -250,6 +252,7 @@
         </select>
       </label>
     {/if}
+    <span class="spacer"></span>
     <HistoryOptionsMenu />
     <button
       class="collapse"

@@ -306,14 +306,14 @@
   }
   .body + .section-head { border-top: 1px solid var(--divider); }
   .section-head > button:not(.head-main) {
-    min-width: 28px;
-    height: 28px;
+    min-width: 26px;
+    height: 26px;
     justify-content: center;
     padding: 0 6px;
     flex: none;
   }
-  .section-head > button:not(.head-main) > :global(svg) { width: 16px; height: 16px; }
-  .head-main { height: 28px; }
+  .section-head > button:not(.head-main) > :global(svg) { width: 15px; height: 15px; }
+  .head-main { height: 26px; }
   .head-main {
     flex: 1;
     min-width: 0;
