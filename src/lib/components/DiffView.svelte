@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { loadMonaco, languageFor } from "$lib/monaco";
-  import type { DiffOptions } from "$lib/store.svelte";
+  import { store, type DiffOptions } from "$lib/store.svelte";
 
   let {
     original,
@@ -43,8 +43,7 @@
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--mono"),
-      fontSize: 12.5,
-      lineHeight: 19,
+      mouseWheelZoom: false, // handled app-wide (Cmd/Ctrl + scroll)
       renderLineHighlight: "none",
       renderOverviewRuler: true,
       diffAlgorithm: "advanced",
@@ -81,6 +80,17 @@
     editor.setModel({ original: o, modified: m });
     old?.original.dispose();
     old?.modified.dispose();
+  });
+
+  // The whole webview is zoomed by the interface scale, so divide it back out
+  // to keep the code at exactly the chosen pixel size.
+  $effect(() => {
+    if (!ready || !editor) return;
+    const { diffFontSize, uiScale } = store.prefs;
+    editor.updateOptions({
+      fontSize: diffFontSize / uiScale,
+      lineHeight: Math.round(diffFontSize * 1.5) / uiScale,
+    });
   });
 
   $effect(() => {

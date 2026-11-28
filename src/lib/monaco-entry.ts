@@ -22,4 +22,16 @@ import "monaco-esm/editor/standalone/browser/quickAccess/standaloneGotoLineQuick
 import "monaco-esm/features/find/register.js";
 import "monaco-esm/basic-languages/monaco.contribution.js";
 
+import { errorHandler, isCancellationError } from "monaco-esm/base/common/errors.js";
+
+// Monaco reports cancelled diff computations (e.g. when options or models
+// change mid-diff) as errors; they're expected, so keep them out of the log.
+errorHandler.unexpectedErrorHandler = (e: unknown) => {
+  if (isCancellationError(e)) return;
+  console.error(e);
+};
+window.addEventListener("unhandledrejection", (e) => {
+  if (isCancellationError(e.reason)) e.preventDefault();
+});
+
 export * from "monaco-esm/editor/editor.api.js";

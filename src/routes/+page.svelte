@@ -1,7 +1,9 @@
 <script lang="ts">
   import "../app.css";
   import { onMount } from "svelte";
-  import { store } from "$lib/store.svelte";
+  import { store, applyZoom, DEFAULT_PREFS } from "$lib/store.svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import SettingsDialog from "$lib/components/SettingsDialog.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import CommitList from "$lib/components/CommitList.svelte";
   import FileList from "$lib/components/FileList.svelte";
@@ -35,24 +37,57 @@
   let docked = $derived(store.layout.sidebarDocked);
   let collapsedHistory = $derived(store.layout.historyCollapsed);
 
-  function windowKey(e: KeyboardEvent) {
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
-      e.preventDefault();
-      store.toggleSidebar();
+  // Native menu items (see src-tauri/src/menu.rs) arrive as events.
+  function onMenu(id: string) {
+    const p = store.prefs;
+    switch (id) {
+      case "settings": store.showSettings = true; break;
+      case "toggle_sidebar": store.toggleSidebar(); break;
+      case "ui_zoom_in": store.setUiScale(p.uiScale + 0.1, true); break;
+      case "ui_zoom_out": store.setUiScale(p.uiScale - 0.1, true); break;
+      case "ui_zoom_reset": store.setUiScale(DEFAULT_PREFS.uiScale, true); break;
+      case "diff_zoom_in": store.setDiffFontSize(p.diffFontSize + 1, true); break;
+      case "diff_zoom_out": store.setDiffFontSize(p.diffFontSize - 1, true); break;
+      case "diff_zoom_reset": store.setDiffFontSize(DEFAULT_PREFS.diffFontSize, true); break;
     }
+  }
+
+  // Cmd/Ctrl + scroll (and trackpad pinch, which arrives as ctrl+wheel):
+  // over the diff it sizes the code, anywhere else the whole interface.
+  let wheelAcc = 0;
+  function onWheel(e: WheelEvent) {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    wheelAcc += e.deltaY;
+    const STEP = 40;
+    if (Math.abs(wheelAcc) < STEP) return;
+    const dir = wheelAcc < 0 ? 1 : -1;
+    wheelAcc = 0;
+    const overDiff = (e.target as Element)?.closest?.(".diff .body");
+    if (overDiff) store.setDiffFontSize(store.prefs.diffFontSize + dir * 0.5, true);
+    else store.setUiScale(store.prefs.uiScale + dir * 0.05, true);
   }
   let wt = $derived(store.currentWorktree);
 
   onMount(() => {
     store.init().catch((e) => (initError = String(e)));
+    applyZoom(store.prefs.uiScale);
+    const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
+    // Capture phase so Monaco can't swallow it first; non-passive to block page zoom.
+    window.addEventListener("wheel", onWheel, { capture: true, passive: false });
     // Pick up commits/checkouts made outside the app.
     const onFocus = () => store.refresh();
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("wheel", onWheel, { capture: true });
+      unlisten.then((f) => f());
+    };
   });
 </script>
 
-<svelte:window onkeydown={windowKey} />
+
 
 <main
   class="app"
@@ -90,6 +125,8 @@
   <Splitter onresize={(d) => (middle = clamp(middle + d, 360, window.innerWidth - left - 300))} ondone={save} />
   <DiffPane />
 </main>
+
+{#if store.showSettings}<SettingsDialog />{/if}
 
 {#if store.toast}<div class="toast" role="status">{store.toast}</div>{/if}
 

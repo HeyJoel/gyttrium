@@ -23,6 +23,12 @@ diff viewer, built around worktrees.
 | Uncommitted changes | The "Uncommitted changes" row at the top (HEAD → files on disk, untracked files included) |
 | Next/previous change in a diff | F7 / Shift+F7, or Alt+↓ / Alt+↑ |
 
+| Interface text size | ⌘+ / ⌘− / ⌘0, or ⌘-scroll / pinch outside the diff (Ctrl on Linux/Windows) |
+| Diff code size | ⌥⌘+ / ⌥⌘− / ⌥⌘0, or ⌘-scroll over the diff |
+| Show/hide the sidebar | ⌘B |
+| Settings | GitWomble › Settings… (⌘,), or File › Preferences… on Linux/Windows |
+| Edit a commit message / combine commits | Right-click branch commits |
+
 The app refreshes when its window regains focus.
 
 ## Stack

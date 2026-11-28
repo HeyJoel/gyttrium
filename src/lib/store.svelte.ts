@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { buildFileRows, type FileRow } from "./filetree";
 import {
   EMPTY_TREE,
@@ -15,6 +16,15 @@ import {
 } from "./types";
 
 const PAGE_SIZE = 500;
+
+export const DEFAULT_PREFS = { uiScale: 1, diffFontSize: 13 };
+
+/** Scale the whole webview (like browser zoom). */
+export function applyZoom(scale: number) {
+  getCurrentWebview()
+    .setZoom(scale)
+    .catch(() => {});
+}
 
 /**
  * A row in the history list. Commits are split into two sections: those on
@@ -169,6 +179,26 @@ class Store {
   loadingPair = $state(false);
   pairError = $state<string | null>(null);
   private pairToken = 0;
+
+  // --- preferences ----------------------------------------------------------
+  prefs = $state(loadJson("gw.prefs", DEFAULT_PREFS));
+  showSettings = $state(false);
+
+  /** Interface size as a webview zoom factor (Monaco is compensated separately). */
+  setUiScale(v: number, announce = false) {
+    const next = Math.round(Math.max(0.7, Math.min(1.6, v)) * 20) / 20;
+    this.prefs.uiScale = next;
+    saveJson("gw.prefs", this.prefs);
+    applyZoom(next);
+    if (announce) this.showToast(`Text size ${Math.round(next * 100)}%`);
+  }
+
+  setDiffFontSize(v: number, announce = false) {
+    const next = Math.round(Math.max(9, Math.min(24, v)) * 2) / 2;
+    this.prefs.diffFontSize = next;
+    saveJson("gw.prefs", this.prefs);
+    if (announce) this.showToast(`Diff text ${next}px`);
+  }
 
   // --- layout ---------------------------------------------------------------
   layout = $state(loadJson("gw.layout", { sidebarDocked: true, historyCollapsed: false }));

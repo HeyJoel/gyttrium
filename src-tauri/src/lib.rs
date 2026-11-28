@@ -1,4 +1,5 @@
 mod git;
+mod menu;
 mod rewrite;
 
 use serde::{Deserialize, Serialize};
@@ -227,6 +228,7 @@ pub fn run() {
         .setup(|app| {
             let state = AppState::load(app.handle());
             app.manage(state);
+            menu::install(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
