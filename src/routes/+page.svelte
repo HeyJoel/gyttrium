@@ -39,6 +39,8 @@
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
   const RAIL = 34;
+  /** Width of the seams between panes (keep in step with Splitter.svelte). */
+  const SEP = 2;
   let docked = $derived(store.layout.sidebarDocked);
   let browsing = $derived(store.layout.middle === "files");
   let collapsedHistory = $derived(store.layout.historyCollapsed && !browsing);
@@ -114,7 +116,7 @@
 
 <main
   class="app"
-  style="grid-template-columns: {docked ? left : RAIL}px 1px {middle}px 1px minmax(0, 1fr)"
+  style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)"
 >
   {#if docked}
     <Sidebar />
@@ -135,8 +137,8 @@
     style="grid-template-rows: {browsing
       ? 'minmax(0, 1fr)'
       : collapsedHistory
-        ? 'auto 1px minmax(0, 1fr)'
-        : `minmax(0, ${history}fr) 1px minmax(0, ${1 - history}fr)`}"
+        ? `auto ${SEP}px minmax(0, 1fr)`
+        : `minmax(0, ${history}fr) ${SEP}px minmax(0, ${1 - history}fr)`}"
   >
     {#if browsing}
       <!-- Browsing shows the branch's current files: no changed-files list. -->
