@@ -121,6 +121,8 @@ button.on { background: var(--bg-sel); color: var(--accent); }
 /* Two-way toggles: each half fills the full button height, so the active
    highlight covers the whole half rather than a band in the middle. */
 .seg > span { align-self: stretch; align-items: center; justify-content: center; }
+.toolbar button.seg,
+.filterbar button.seg { padding: 0; overflow: hidden; }
 .toolbar select { height: 28px; }
 .toolbar .title {
   font-weight: 600;
