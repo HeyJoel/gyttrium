@@ -64,18 +64,15 @@
       <Icon name="down" />
     </button>
     <span class="sep"></span>
-    <div class="seg">
-      <button
-        class:on={store.diffOptions.sideBySide}
-        title="Side by side"
-        onclick={() => store.setDiffOption("sideBySide", true)}><Icon name="split" /></button
-      >
-      <button
-        class:on={!store.diffOptions.sideBySide}
-        title="Inline"
-        onclick={() => store.setDiffOption("sideBySide", false)}><Icon name="inline" /></button
-      >
-    </div>
+    <!-- One control: clicking anywhere switches between the two layouts. -->
+    <button
+      class="seg"
+      title={store.diffOptions.sideBySide ? "Side by side — click for inline" : "Inline — click for side by side"}
+      onclick={() => store.setDiffOption("sideBySide", !store.diffOptions.sideBySide)}
+    >
+      <span class:on={store.diffOptions.sideBySide}><Icon name="split" /></span>
+      <span class:on={!store.diffOptions.sideBySide}><Icon name="inline" /></span>
+    </button>
     <button
       class:on={store.diffOptions.ignoreWhitespace}
       title="Ignore leading/trailing whitespace"
@@ -120,8 +117,9 @@
   }
   .old { color: var(--fg-dim); font-weight: 400; }
   .sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
-  .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; padding: 1px; }
-  .seg button { padding: 1px 5px; }
+  .seg { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 6px; padding: 1px; }
+  .seg span { display: inline-flex; padding: 1px 5px; border-radius: 4px; color: var(--fg-dim); }
+  .seg span.on { background: var(--bg-sel); color: var(--accent); }
   .body { position: relative; flex: 1; min-height: 0; }
   .editor { position: absolute; inset: 0; }
   .editor.hidden { visibility: hidden; }

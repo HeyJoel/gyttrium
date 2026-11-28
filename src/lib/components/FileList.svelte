@@ -93,14 +93,14 @@
     {#if store.fileFilter && store.changes.length}
       <span class="match">{store.visibleFiles.length}/{store.changes.length}</span>
     {/if}
-    <div class="seg">
-      <button class:on={store.fileView.tree} title="Folder tree" onclick={() => store.setFileTree(true)}>
-        <Icon name="tree" size={13} />
-      </button>
-      <button class:on={!store.fileView.tree} title="Flat list" onclick={() => store.setFileTree(false)}>
-        <Icon name="list" size={13} />
-      </button>
-    </div>
+    <button
+      class="seg"
+      title={store.fileView.tree ? "Folder tree — click for flat list" : "Flat list — click for folder tree"}
+      onclick={() => store.setFileTree(!store.fileView.tree)}
+    >
+      <span class:on={store.fileView.tree}><Icon name="tree" size={13} /></span>
+      <span class:on={!store.fileView.tree}><Icon name="list" size={13} /></span>
+    </button>
   </div>
 
   {#if store.details}
@@ -242,8 +242,9 @@
   }
   .clear { padding: 2px; color: var(--fg-dim); }
   .match { color: var(--fg-dim); font-size: 11.5px; white-space: nowrap; }
-  .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; padding: 1px; flex: none; }
-  .seg button { padding: 1px 5px; }
+  .seg { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 6px; padding: 1px; flex: none; }
+  .seg span { display: inline-flex; padding: 1px 5px; border-radius: 4px; color: var(--fg-dim); }
+  .seg span.on { background: var(--bg-sel); color: var(--accent); }
 
   .dir-row {
     display: flex;
