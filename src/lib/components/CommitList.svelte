@@ -134,7 +134,14 @@
       onmousedown={(e) => pointerSelect(e, SINCE)}
       oncontextmenu={(e) => e.preventDefault()}
     >
-      <span class="since-icon"><Icon name="fold" /></span>
+      <!-- An asterisk in the bullet column: "all of the commits below". -->
+      <svg class="bullet since-icon" width="22" height="24" aria-hidden="true">
+        <g stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round">
+          <line x1="11" y1="6.5" x2="11" y2="17.5" />
+          <line x1="6.24" y1="9.25" x2="15.76" y2="14.75" />
+          <line x1="6.24" y1="14.75" x2="15.76" y2="9.25" />
+        </g>
+      </svg>
       <span class="since-label">All changes since <b>{store.baseName}</b></span>
       <span class="since-meta">
         {plural(info?.ahead ?? 0, "commit")}{#if store.dirtyCount} + uncommitted{/if}
@@ -292,7 +299,7 @@
     align-items: center;
     gap: 8px;
     height: 30px;
-    padding: 0 10px;
+    padding: 0 10px 0 0;
     border-bottom: 1px solid var(--border);
     background: color-mix(in srgb, var(--accent) 6%, var(--bg));
   }
@@ -301,7 +308,7 @@
     background: var(--bg-sel);
     box-shadow: inset 3px 0 0 var(--accent);
   }
-  .since-icon { display: inline-flex; color: var(--accent); }
+  .since-icon { flex: none; }
   .since-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .since-meta { color: var(--fg-dim); font-size: 12px; white-space: nowrap; }
 
