@@ -7,12 +7,17 @@
   let error = $state<string | null>(null);
   let confirmRemove = $state<string | null>(null);
 
+  let panel = $derived(store.selectedRepo ? store.sidebarPanel : "repos");
+  let repo = $derived(store.repos.find((r) => r.path === store.selectedRepo) ?? null);
+  let wts = $derived(store.selectedRepo ? (store.worktrees[store.selectedRepo] ?? []) : []);
+
   async function addRepo() {
     error = null;
     const picked = await open({ directory: true, multiple: false, title: "Add repository" });
     if (typeof picked !== "string") return;
     try {
       await store.addRepo(picked);
+      store.sidebarPanel = "worktrees";
     } catch (e) {
       error = String(e);
     }
@@ -27,57 +32,80 @@
     return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
   }
 
+  /** Shorten a path for display: ~ for the home folder. */
+  function shortPath(p: string) {
+    const home = p.match(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/)?.[0];
+    return home ? "~" + p.slice(home.length) : p;
+  }
+
   function label(wt: Worktree) {
     if (wt.bare) return "(bare)";
     if (wt.branch) return wt.branch;
     return `detached @ ${wt.head?.slice(0, 7) ?? "?"}`;
   }
+
+  function repoDirty(path: string) {
+    return (store.worktrees[path] ?? []).reduce((n, w) => n + (store.dirty[w.path] ?? 0), 0);
+  }
 </script>
 
 <aside class="sidebar">
-  <div class="toolbar">
-    <span class="title">Repositories</span>
-    <span class="spacer"></span>
-    <button title="Refresh" onclick={refreshAll}><Icon name="refresh" /></button>
-    <button title="Add repository…" onclick={addRepo}><Icon name="plus" /></button>
-    <button title="Hide sidebar (⌘B)" onclick={() => store.toggleSidebar()}>
-      <Icon name="sidebar" />
+  <!-- ── Repository section ───────────────────────────────────────────── -->
+  <div class="section-head" class:open={panel === "repos"}>
+    <button
+      class="head-main"
+      title={panel === "repos" ? "Repositories" : "Choose a different repository"}
+      onclick={() => (store.sidebarPanel = panel === "repos" && store.selectedRepo ? "worktrees" : "repos")}
+    >
+      <span class="chev" class:open={panel === "repos"}><Icon name="chevron" size={11} /></span>
+      <span class="head-label">Repository</span>
+      {#if panel !== "repos" && repo}
+        <span class="current" title={repo.path}>{repo.name}</span>
+      {/if}
     </button>
+    {#if panel === "repos"}
+      <button title="Add repository…" onclick={addRepo}><Icon name="plus" /></button>
+    {/if}
+    <button title="Hide sidebar (⌘B)" onclick={() => store.toggleSidebar()}><Icon name="sidebar" /></button>
   </div>
 
   {#if error}<div class="error">{error}</div>{/if}
 
-  <div class="list">
-    {#if store.repos.length === 0}
-      <div class="empty">
-        No repositories yet.<br />
-        <button class="primary" onclick={addRepo}><Icon name="plus" /> Add repository</button>
-      </div>
-    {/if}
-
-    {#each store.repos as repo (repo.path)}
-      {@const collapsed = store.collapsed[repo.path]}
-      {@const wts = store.worktrees[repo.path] ?? []}
-      <div class="repo" class:missing={!repo.ok}>
+  {#if panel === "repos"}
+    <div class="list">
+      {#if store.repos.length === 0}
+        <div class="empty">
+          No repositories yet.<br />
+          <button class="primary" onclick={addRepo}><Icon name="plus" /> Add repository</button>
+        </div>
+      {/if}
+      {#each store.repos as r (r.path)}
+        {@const dirty = repoDirty(r.path)}
+        {@const count = (store.worktrees[r.path] ?? []).length}
         <div
           class="repo-row"
+          class:selected={store.selectedRepo === r.path}
+          class:missing={!r.ok}
           role="button"
           tabindex="0"
-          title={repo.path}
-          onclick={() => store.toggleCollapsed(repo.path)}
-          onkeydown={(e) => e.key === "Enter" && store.toggleCollapsed(repo.path)}
-          onmouseleave={() => confirmRemove === repo.path && (confirmRemove = null)}
+          title={r.path}
+          onclick={() => store.selectRepo(r.path)}
+          onkeydown={(e) => e.key === "Enter" && store.selectRepo(r.path)}
+          onmouseleave={() => confirmRemove === r.path && (confirmRemove = null)}
         >
-          <span class="chev" class:open={!collapsed}><Icon name="chevron" size={12} /></span>
-          <Icon name="repo" />
-          <span class="name">{repo.name}</span>
-          <span class="count">{wts.length || ""}</span>
-          {#if confirmRemove === repo.path}
+          <span class="repo-icon"><Icon name="repo" /></span>
+          <span class="repo-text">
+            <span class="name">{r.name}</span>
+            <span class="path">{shortPath(r.path)}</span>
+          </span>
+          {#if dirty > 0}<span class="dirty" title="{dirty} uncommitted change(s) across worktrees">{dirty}</span>{/if}
+          <span class="count" title="{count} worktree(s)">{count || ""}</span>
+          {#if confirmRemove === r.path}
             <button
               class="remove confirm"
               onclick={(e) => {
                 e.stopPropagation();
-                store.removeRepo(repo.path);
+                store.removeRepo(r.path);
               }}>Remove</button
             >
           {:else}
@@ -86,45 +114,65 @@
               title="Remove from list"
               onclick={(e) => {
                 e.stopPropagation();
-                confirmRemove = repo.path;
+                confirmRemove = r.path;
               }}><Icon name="close" size={12} /></button
             >
           {/if}
         </div>
+      {/each}
+    </div>
+  {/if}
 
-        {#if !collapsed}
-          {#if store.worktreeErrors[repo.path]}
-            <div class="wt-error">{store.worktreeErrors[repo.path]}</div>
-          {/if}
-          {#each wts as wt (wt.path)}
-            {@const selected = store.selectedWorktree === wt.path}
-            {@const dirty = store.dirty[wt.path] ?? 0}
-            <div
-              class="wt"
-              class:selected
-              class:prunable={wt.prunable}
-              role="button"
-              tabindex="0"
-              title={wt.path}
-              onclick={() => !wt.bare && store.selectWorktree(repo.path, wt.path)}
-              onkeydown={(e) => e.key === "Enter" && store.selectWorktree(repo.path, wt.path)}
-            >
-              <span class="wt-icon"><Icon name="branch" /></span>
-              <span class="wt-text">
-                <span class="branch" class:detached={wt.detached}>{label(wt)}</span>
-                <span class="folder">
-                  {folderName(wt.path)}{#if wt.isMain}<span class="tag">main</span>{/if}
-                  {#if wt.locked}<span class="tag">locked</span>{/if}
-                  {#if wt.prunable}<span class="tag">missing</span>{/if}
-                </span>
-              </span>
-              {#if dirty > 0}<span class="dirty" title="{dirty} uncommitted change(s)">{dirty}</span>{/if}
-            </div>
-          {/each}
+  <!-- ── Worktree section ─────────────────────────────────────────────── -->
+  {#if store.selectedRepo}
+    <div class="section-head" class:open={panel === "worktrees"}>
+      <button
+        class="head-main"
+        title={panel === "worktrees" ? "Worktrees" : "Back to this repository's worktrees"}
+        onclick={() => (store.sidebarPanel = "worktrees")}
+      >
+        <span class="chev" class:open={panel === "worktrees"}><Icon name="chevron" size={11} /></span>
+        <span class="head-label">Worktrees</span>
+        <span class="head-count">{wts.length || ""}</span>
+      </button>
+      {#if panel === "worktrees"}
+        <button title="Refresh" onclick={refreshAll}><Icon name="refresh" /></button>
+      {/if}
+    </div>
+
+    {#if panel === "worktrees"}
+      <div class="list">
+        {#if store.worktreeErrors[store.selectedRepo]}
+          <div class="wt-error">{store.worktreeErrors[store.selectedRepo]}</div>
         {/if}
+        {#each wts as wt (wt.path)}
+          {@const selected = store.selectedWorktree === wt.path}
+          {@const dirty = store.dirty[wt.path] ?? 0}
+          <div
+            class="wt"
+            class:selected
+            class:prunable={wt.prunable}
+            role="button"
+            tabindex="0"
+            title={wt.path}
+            onclick={() => !wt.bare && store.selectWorktree(store.selectedRepo!, wt.path)}
+            onkeydown={(e) => e.key === "Enter" && store.selectWorktree(store.selectedRepo!, wt.path)}
+          >
+            <span class="wt-icon"><Icon name="branch" /></span>
+            <span class="wt-text">
+              <span class="branch" class:detached={wt.detached}>{label(wt)}</span>
+              <span class="folder">
+                {folderName(wt.path)}{#if wt.isMain}<span class="tag">main</span>{/if}
+                {#if wt.locked}<span class="tag">locked</span>{/if}
+                {#if wt.prunable}<span class="tag">missing</span>{/if}
+              </span>
+            </span>
+            {#if dirty > 0}<span class="dirty" title="{dirty} uncommitted change(s)">{dirty}</span>{/if}
+          </div>
+        {/each}
       </div>
-    {/each}
-  </div>
+    {/if}
+  {/if}
 </aside>
 
 <style>
@@ -139,27 +187,77 @@
     flex: 1;
     overflow-y: auto;
     padding: 4px 0 12px;
+    min-height: 0;
   }
+
+  /* Accordion headers; the open section's list fills the space. */
+  .section-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 34px;
+    padding: 0 6px 0 4px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-pane);
+  }
+  .list + .section-head { border-top: 1px solid var(--border); }
+  .head-main {
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 4px 6px;
+  }
+  .head-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--fg-dim);
+    flex: none;
+  }
+  .section-head.open .head-label { color: var(--fg); }
+  .current {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .head-count { font-size: 11px; color: var(--fg-faint); }
+  .chev { display: inline-flex; transition: transform 0.12s; color: var(--fg-dim); flex: none; }
+  .chev.open { transform: rotate(90deg); }
+
   .empty .primary {
     margin-top: 10px;
     border-color: var(--border);
     background: var(--bg);
   }
+
   .repo-row {
     display: flex;
     align-items: center;
-    gap: 5px;
-    padding: 5px 8px 5px 6px;
-    font-weight: 600;
-    color: var(--fg);
+    gap: 8px;
+    padding: 5px 8px 5px 12px;
+    border-left: 2px solid transparent;
   }
   .repo-row:hover { background: var(--bg-hover); }
+  .repo-row.selected { background: var(--bg-sel); border-left-color: var(--accent); }
+  .repo-icon { display: inline-flex; color: var(--fg-dim); flex: none; }
+  .repo-row.selected .repo-icon { color: var(--accent); }
+  .repo-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .path {
+    font-size: 11px;
+    color: var(--fg-faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .missing .name { color: var(--fg-faint); text-decoration: line-through; }
-  .chev { display: inline-flex; transition: transform 0.12s; color: var(--fg-dim); }
-  .chev.open { transform: rotate(90deg); }
-  .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .count { color: var(--fg-faint); font-weight: 400; font-size: 11px; }
-  .remove { visibility: hidden; padding: 1px 4px; color: var(--fg-dim); font-weight: 400; }
+  .count { color: var(--fg-faint); font-size: 11px; min-width: 10px; text-align: right; }
+  .remove { visibility: hidden; padding: 1px 4px; color: var(--fg-dim); }
   .repo-row:hover .remove, .remove.confirm { visibility: visible; }
   .remove.confirm { color: var(--del); font-size: 11px; border-color: var(--del); }
 
@@ -167,7 +265,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    padding: 4px 10px 4px 26px;
+    padding: 4px 10px 4px 12px;
     border-left: 2px solid transparent;
   }
   .wt:hover { background: var(--bg-hover); }
@@ -211,5 +309,5 @@
     font-weight: 600;
     text-align: center;
   }
-  .wt-error { color: var(--del); font-size: 11px; padding: 2px 10px 4px 28px; }
+  .wt-error { color: var(--del); font-size: 11px; padding: 2px 10px 4px 14px; }
 </style>

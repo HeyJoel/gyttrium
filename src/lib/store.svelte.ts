@@ -136,7 +136,6 @@ class Store {
   worktrees = $state<Record<string, Worktree[]>>({});
   worktreeErrors = $state<Record<string, string>>({});
   dirty = $state<Record<string, number>>({});
-  collapsed = $state<Record<string, boolean>>(loadJson("gw.collapsed", {}));
   selectedRepo = $state<string | null>(null);
   selectedWorktree = $state<string | null>(null);
 
@@ -480,10 +479,6 @@ class Store {
     }
   }
 
-  toggleCollapsed(path: string) {
-    this.collapsed[path] = !this.collapsed[path];
-    saveJson("gw.collapsed", this.collapsed);
-  }
 
   /**
    * Re-read a repo's worktrees. `badges` also re-counts uncommitted files in
@@ -604,8 +599,29 @@ class Store {
     if (this.previewPath) this.previewFile(this.previewPath);
   }
 
+  /** Which sidebar accordion section is open. */
+  sidebarPanel = $state<"repos" | "worktrees">("worktrees");
+  /** Last worktree used in each repo, so picking a repo returns you there. */
+  private lastWorktree = loadJson<Record<string, string>>("gw.lastWt", {});
+
+  /** Pick a repo: reopen its last-used worktree (or the main one). */
+  async selectRepo(repo: string) {
+    this.sidebarPanel = "worktrees";
+    if (!this.worktrees[repo]?.length) await this.refreshWorktrees(repo);
+    const wts = (this.worktrees[repo] ?? []).filter((w) => !w.bare);
+    const wt = wts.find((w) => w.path === this.lastWorktree[repo]) ?? wts.find((w) => w.isMain) ?? wts[0];
+    if (wt) await this.selectWorktree(repo, wt.path);
+    else {
+      this.selectedRepo = repo;
+      this.selectedWorktree = null;
+      this.clearHistory();
+    }
+  }
+
   async selectWorktree(repo: string, worktree: string) {
     if (this.selectedRepo === repo && this.selectedWorktree === worktree) return;
+    this.lastWorktree[repo] = worktree;
+    saveJson("gw.lastWt", this.lastWorktree);
     this.selectedRepo = repo;
     this.selectedWorktree = worktree;
     this.baseExpanded = false;
