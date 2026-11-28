@@ -170,6 +170,22 @@ class Store {
   pairError = $state<string | null>(null);
   private pairToken = 0;
 
+  // --- layout ---------------------------------------------------------------
+  layout = $state(loadJson("gw.layout", { sidebarDocked: true, historyCollapsed: false }));
+  /** When the sidebar is undocked, whether it's currently flown out. */
+  sidebarFlyout = $state(false);
+
+  setSidebarDocked(docked: boolean) {
+    this.layout.sidebarDocked = docked;
+    this.sidebarFlyout = false;
+    saveJson("gw.layout", this.layout);
+  }
+
+  toggleHistoryCollapsed() {
+    this.layout.historyCollapsed = !this.layout.historyCollapsed;
+    saveJson("gw.layout", this.layout);
+  }
+
   toast = $state<string | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   showToast(msg: string) {
@@ -304,7 +320,11 @@ class Store {
   }
 
   async selectWorktree(repo: string, worktree: string) {
-    if (this.selectedRepo === repo && this.selectedWorktree === worktree) return;
+    if (this.selectedRepo === repo && this.selectedWorktree === worktree) {
+      this.sidebarFlyout = false;
+      return;
+    }
+    this.sidebarFlyout = false;
     this.selectedRepo = repo;
     this.selectedWorktree = worktree;
     this.baseExpanded = false;

@@ -72,7 +72,7 @@
   }
   const OVERSCAN = 10;
 
-  let viewport: HTMLDivElement;
+  let viewport = $state<HTMLDivElement | null>(null);
   let scrollTop = $state(0);
   let height = $state(400);
 
@@ -92,7 +92,7 @@
 
   function onScroll() {
     hoverEnd();
-    scrollTop = viewport.scrollTop;
+    scrollTop = viewport!.scrollTop;
     if (scrollTop + height > rows.length * ROW_H - ROW_H * 100) store.loadMore();
   }
 
@@ -134,8 +134,15 @@
   let baseChoice = $derived(store.selectedWorktree ? (store.baseOverrides[store.selectedWorktree] ?? "") : "");
 </script>
 
-<section class="history">
+<section class="history" class:collapsed={store.layout.historyCollapsed}>
   <div class="toolbar">
+    <button
+      class="collapse"
+      title={store.layout.historyCollapsed ? "Show commit list" : "Collapse commit list"}
+      onclick={() => store.toggleHistoryCollapsed()}
+    >
+      <span class="chev" class:open={!store.layout.historyCollapsed}><Icon name="chevron" size={12} /></span>
+    </button>
     <Icon name="branch" />
     <span class="title">
       {#if wt}{wt.branch ?? `detached @ ${wt.head?.slice(0, 7)}`}{:else}History{/if}
@@ -149,8 +156,11 @@
         <span class="behind">−{info.behind}</span>
       </span>
     {/if}
+    {#if store.layout.historyCollapsed && store.comparison}
+      <span class="collapsed-sel" title={store.comparison.label}>· {store.comparison.label}</span>
+    {/if}
     <span class="spacer"></span>
-    {#if wt && info}
+    {#if wt && info && !store.layout.historyCollapsed}
       <label class="base-pick" title="Branch this worktree is compared against">
         <span>vs</span>
         <select
@@ -179,6 +189,9 @@
     </button>
   </div>
 
+  {#if store.layout.historyCollapsed}
+    <!-- Collapsed: only the toolbar shows. -->
+  {:else}
   {#if store.hasBase}
     {@const sel = selected.has(SINCE)}
     <div
@@ -347,6 +360,7 @@
       <div class="empty">Loading…</div>
     {/if}
   </div>
+  {/if}
 </section>
 
 {#if menu}
@@ -366,6 +380,16 @@
     min-width: 0;
     overflow: hidden;
     background: var(--bg);
+  }
+  .history.collapsed { height: auto; }
+  .collapse { padding: 2px 3px; margin-left: -3px; }
+  .collapsed-sel {
+    color: var(--fg-dim);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
   }
   .meta { font-size: 12px; white-space: nowrap; display: flex; gap: 5px; font-family: var(--mono); }
   .ahead { color: var(--add); }
