@@ -196,6 +196,15 @@
           </div>
         </div>
         <p class="hint">The diff code size is independent of the interface size.</p>
+
+        <div class="label">Header colour</div>
+        <div class="swatches">
+          {#each [["purple", "Purple"], ["teal", "Teal"], ["blue", "Blue"], ["graphite", "Graphite"]] as [id, name]}
+            <button class="swatch" class:on={p.barColor === id} data-swatch={id} onclick={() => store.setPref("barColor", id)}>
+              <span class="chip"></span>{name}
+            </button>
+          {/each}
+        </div>
       {:else if category === "files"}
         <h2>Files</h2>
         <div class="label">Test files</div>
@@ -446,6 +455,20 @@
   .examples { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
   .example { font-size: 12px; color: var(--fg-dim); padding: 2px 6px; }
   .example.on { color: var(--accent); background: var(--bg-sel); }
+  .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+  .swatch { gap: 7px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 7px; }
+  .swatch.on { border-color: var(--accent); background: var(--bg-sel); color: var(--fg); }
+  .chip { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--border); }
+  [data-swatch="purple"] .chip { background: #e7dff6; }
+  [data-swatch="teal"] .chip { background: #d3eceb; }
+  [data-swatch="blue"] .chip { background: #d5e2f6; }
+  [data-swatch="graphite"] .chip { background: #e1e3e7; }
+  @media (prefers-color-scheme: dark) {
+    [data-swatch="purple"] .chip { background: #3d3163; }
+    [data-swatch="teal"] .chip { background: #1d4b4f; }
+    [data-swatch="blue"] .chip { background: #213049; }
+    [data-swatch="graphite"] .chip { background: #33363d; }
+  }
   .shortcuts {
     display: grid;
     grid-template-columns: 1fr auto;

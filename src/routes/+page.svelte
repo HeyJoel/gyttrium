@@ -1,7 +1,7 @@
 <script lang="ts">
   import "../app.css";
   import { onMount } from "svelte";
-  import { store, applyZoom, DEFAULT_PREFS } from "$lib/store.svelte";
+  import { store, applyZoom, applyBarColor, DEFAULT_PREFS } from "$lib/store.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { api } from "$lib/api";
   import { initHome } from "$lib/paths";
@@ -81,6 +81,7 @@
   onMount(() => {
     initHome().then(() => store.init()).catch((e) => (initError = String(e)));
     applyZoom(store.prefs.uiScale);
+    applyBarColor(store.prefs.barColor);
     const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
     // Capture phase so Monaco can't swallow it first; non-passive to block page zoom.
     window.addEventListener("wheel", onWheel, { capture: true, passive: false });

@@ -181,3 +181,13 @@ select {
 }
 select:focus { border-color: var(--accent); }
 select:disabled { opacity: 0.5; cursor: default; }
+
+/* Header bar colour (Settings › Appearance). Set via <html data-bar="…">. */
+:root[data-bar="purple"] { --bg-bar: #e7dff6; }
+:root[data-bar="teal"] { --bg-bar: #d3eceb; }
+:root[data-bar="blue"] { --bg-bar: #d5e2f6; }
+@media (prefers-color-scheme: dark) {
+  :root[data-bar="purple"] { --bg-bar: #3d3163; }
+  :root[data-bar="teal"] { --bg-bar: #1d4b4f; }
+  :root[data-bar="blue"] { --bg-bar: #213049; }
+}

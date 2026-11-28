@@ -32,7 +32,14 @@ export const DEFAULT_PREFS = {
   terminal: "default",
   /** Custom terminal command; {path} is replaced with the folder. */
   terminalCustom: "",
+  /** Header bar colour: graphite | purple | teal | blue. */
+  barColor: "purple",
 };
+
+/** Header bar colour theme (see app.css). */
+export function applyBarColor(color: string) {
+  document.documentElement.dataset.bar = color;
+}
 
 /** Scale the whole webview (like browser zoom). */
 export function applyZoom(scale: number) {
@@ -223,6 +230,7 @@ class Store {
   setPref<K extends keyof typeof DEFAULT_PREFS>(key: K, value: (typeof DEFAULT_PREFS)[K]) {
     this.prefs[key] = value;
     saveJson("gw.prefs", this.prefs);
+    if (key === "barColor") applyBarColor(value as string);
   }
 
   setDiffFontSize(v: number, announce = false) {
