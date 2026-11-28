@@ -156,9 +156,6 @@
       <Icon name="clock" />
     </button>
     <button title="Collapse all folders" disabled={!wt} onclick={collapseAll}><Icon name="fold" /></button>
-    <button title="Reload" disabled={!wt} onclick={() => { store.loadDirty(); for (const d of ["", ...Object.keys(expanded)]) load(d); }}>
-      <Icon name="refresh" />
-    </button>
   </div>
 
   <div class="list" bind:this={list} tabindex="0" role="tree" onkeydown={keydown}>

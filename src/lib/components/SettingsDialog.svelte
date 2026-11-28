@@ -71,7 +71,8 @@
       group: "General",
       items: [
         ["Settings", `${mod},`],
-        ["Reload interface", `${mod}R`],
+        ["Refresh everything (repos, history, files)", `${mod}R`],
+        ["Reload interface", `${shift}${mod}R`],
         ["Show / hide sidebar", `${mod}B`],
         ["Close dialog", "Esc"],
         ["Confirm dialog / commit", `${mod}↩`],

@@ -767,6 +767,21 @@ class Store {
     }
   }
 
+  /**
+   * Re-read everything (View › Refresh). Live file watching normally makes
+   * this unnecessary; it's the fallback for network drives or anything stuck.
+   */
+  async refreshEverything() {
+    await this.reloadRepos();
+    await Promise.all(this.repos.map((r) => this.refreshWorktrees(r.path)));
+    if (this.selectedWorktree) {
+      await this.recount(this.selectedWorktree);
+      await this.reloadLog(true);
+      this.afterFilesChanged();
+    }
+    this.showToast("Refreshed");
+  }
+
   /** Window became visible/focused: catch up on queued changes. */
   async onActivate() {
     if (this.pending.size) await this.flush();

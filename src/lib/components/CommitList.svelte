@@ -251,9 +251,6 @@
       </label>
     {/if}
     <HistoryOptionsMenu />
-    <button title="Reload history" onclick={() => store.reloadLog(true)} disabled={!wt}>
-      <Icon name="refresh" />
-    </button>
     <button
       class="collapse"
       title={store.layout.historyCollapsed ? "Show commit list" : "Collapse commit list"}

@@ -26,7 +26,8 @@ pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
         .build()?;
 
     let view = SubmenuBuilder::new(app, "View")
-        .item(&item("reload", "Reload", "CmdOrCtrl+R")?)
+        .item(&item("refresh", "Refresh", "CmdOrCtrl+R")?)
+        .item(&item("reload", "Reload Interface", "CmdOrCtrl+Shift+R")?)
         .separator()
         .item(&item("toggle_sidebar", "Toggle Sidebar", "CmdOrCtrl+B")?)
         .separator()

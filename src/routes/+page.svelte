@@ -48,6 +48,7 @@
     const p = store.prefs;
     switch (id) {
       case "settings": store.showSettings = true; break;
+      case "refresh": store.refreshEverything(); break;
       case "reload": location.reload(); break;
       case "toggle_sidebar": store.toggleSidebar(); break;
       case "ui_zoom_in": store.setUiScale(p.uiScale + 0.1, true); break;

@@ -92,11 +92,6 @@
     }
   }
 
-  async function refreshAll() {
-    await Promise.all(store.repos.map((r) => store.refreshWorktrees(r.path)));
-    await store.refresh();
-  }
-
   function folderName(p: string) {
     return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
   }
@@ -221,7 +216,6 @@
         <button title="New worktree…" onclick={() => (dialog = { kind: "newWorktree", repo: store.selectedRepo! })}>
           <Icon name="plus" />
         </button>
-        <button title="Refresh" onclick={refreshAll}><Icon name="refresh" /></button>
       {/if}
     </div>
 
