@@ -209,21 +209,16 @@
   <div class="toolbar">
     <ModeToggle />
     <Icon name="branch" />
-    <span class="title">
+    <!-- Ahead/behind lives in the tooltip to keep the header uncluttered. -->
+    <span
+      class="title"
+      title={store.hasBase && info
+        ? `${store.viewName}\n${info.ahead} commit${info.ahead === 1 ? "" : "s"} ahead of ${store.baseName}, ${info.behind} behind`
+        : (store.viewName ?? "")}
+    >
       {store.viewName ?? "History"}
     </span>
     {#if store.viewRef}<span class="explore" title="Viewing this branch without a worktree — read-only">no worktree</span>{/if}
-    {#if store.hasBase && info}
-      <!-- Read-only summary; the base branch is chosen in the options popover. -->
-      <span
-        class="meta"
-        title="{info.ahead} commit{info.ahead === 1 ? '' : 's'} ahead of {store.baseName}, {info.behind} behind — change in display options"
-      >
-        <span class="ahead">+{info.ahead}</span>
-        <span class="behind">−{info.behind}</span>
-        <span class="vs">vs {store.baseName}</span>
-      </span>
-    {/if}
     {#if store.layout.historyCollapsed && store.comparison}
       <span class="collapsed-sel" title={store.comparison.label}>· {store.comparison.label}</span>
     {/if}
@@ -466,9 +461,6 @@
     white-space: nowrap;
   }
   .meta { font-size: 12px; white-space: nowrap; display: flex; gap: 5px; font-family: var(--mono); min-width: 0; overflow: hidden; }
-  .ahead { color: var(--add); }
-  .vs { color: var(--fg-faint); font-family: var(--sans); overflow: hidden; text-overflow: ellipsis; }
-  .behind { color: var(--fg-dim); }
 
 
   .since {
