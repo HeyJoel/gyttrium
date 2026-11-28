@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { api } from "$lib/api";
   import { compactDate, fullDate } from "$lib/historyFormat";
   import type { Commit, CommitDetails } from "$lib/types";
@@ -12,17 +13,20 @@
 
   // Full messages are fetched on demand and cached across hovers.
   const cache = (globalThis as any).__gwDetailsCache ??= new Map<string, CommitDetails>();
-  let details = $state<CommitDetails | null>(null);
+  // Raw state: cached objects are reused as-is, never re-wrapped in proxies
+  // (re-wrapping made every assignment look like a change and looped).
+  let details = $state.raw<CommitDetails | null>(null);
 
   $effect(() => {
     const sha = commit.sha;
-    details = cache.get(sha) ?? null;
-    if (!details) {
+    const cached = cache.get(sha);
+    details = cached ?? null;
+    if (!cached) {
       api
         .getCommitDetails(worktree, sha)
         .then((d) => {
           cache.set(sha, d);
-          if (commit.sha === sha) details = d;
+          if (untrack(() => commit.sha) === sha) details = d;
         })
         .catch(() => {});
     }
