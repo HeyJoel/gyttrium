@@ -220,6 +220,16 @@ async fn squash_commits(
 }
 
 #[tauri::command]
+async fn reset_info(worktree: String, sha: String) -> Result<rewrite::ResetInfo, String> {
+    blocking(move || rewrite::reset_info(Path::new(&worktree), &sha)).await
+}
+
+#[tauri::command]
+async fn reset_to(worktree: String, sha: String, mode: String) -> Result<(), String> {
+    blocking(move || rewrite::reset(Path::new(&worktree), &sha, &mode)).await
+}
+
+#[tauri::command]
 async fn remotes_containing(worktree: String, sha: String) -> Result<Vec<String>, String> {
     blocking(move || Ok(rewrite::remotes_containing(Path::new(&worktree), &sha))).await
 }
@@ -304,6 +314,8 @@ pub fn run() {
             reword_commit,
             squash_commits,
             remotes_containing,
+            reset_info,
+            reset_to,
             watch_repo,
             list_dir,
             dirty_paths,

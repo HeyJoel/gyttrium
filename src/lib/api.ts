@@ -42,6 +42,10 @@ export const api = {
     invoke<string>("reword_commit", { worktree, sha, message }),
   squashCommits: (worktree: string, oldest: string, newest: string, message: string) =>
     invoke<string>("squash_commits", { worktree, oldest, newest, message }),
+  resetInfo: (worktree: string, sha: string) =>
+    invoke<{ commits: number; pushedTo: string[] }>("reset_info", { worktree, sha }),
+  resetTo: (worktree: string, sha: string, mode: "soft" | "mixed" | "hard") =>
+    invoke<void>("reset_to", { worktree, sha, mode }),
   remotesContaining: (worktree: string, sha: string) =>
     invoke<string[]>("remotes_containing", { worktree, sha }),
   getFilePair: (

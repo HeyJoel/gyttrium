@@ -777,6 +777,19 @@ class Store {
     this.showToast("Commit message updated");
   }
 
+  /** Move the current branch to `sha` (see ResetDialog for the modes). */
+  async resetTo(sha: string, mode: "soft" | "mixed" | "hard") {
+    const wt = this.selectedWorktree;
+    if (!wt) return;
+    await api.resetTo(wt, sha, mode);
+    if (this.selectedRepo) await this.refreshWorktrees(this.selectedRepo, false);
+    await this.recount(wt);
+    await this.reloadLog();
+    // After a soft/mixed reset the work is now uncommitted: show it.
+    if (mode !== "hard" && this.rows.some((r) => r.id === WORKTREE)) this.selectRow(WORKTREE);
+    this.showToast(`Reset to ${shortSha(sha)}`);
+  }
+
   async squashCommits(oldest: string, newest: string, message: string) {
     const wt = this.selectedWorktree;
     if (!wt) return;

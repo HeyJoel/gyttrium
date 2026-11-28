@@ -158,6 +158,38 @@ pub fn squash(wt: &Path, oldest: &str, newest: &str, message: &str) -> Result<St
     replay(wt, &head, base_parent, &entries, 0, &reason)
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetInfo {
+    /// Commits on HEAD after `sha` that the reset would take off the branch.
+    pub commits: usize,
+    /// Remote branches that already have some of those commits.
+    pub pushed_to: Vec<String>,
+}
+
+pub fn reset_info(wt: &Path, sha: &str) -> Result<ResetInfo, String> {
+    let range = format!("{sha}..HEAD");
+    let out = run_str(wt, &["rev-list", "--reverse", &range, "--"])?;
+    let list: Vec<&str> = out.lines().filter(|l| !l.is_empty()).collect();
+    let pushed_to = list.first().map(|oldest| remotes_containing(wt, oldest)).unwrap_or_default();
+    Ok(ResetInfo { commits: list.len(), pushed_to })
+}
+
+/// `git reset --soft|--mixed|--hard <sha>` on the current HEAD.
+pub fn reset(wt: &Path, sha: &str, mode: &str) -> Result<(), String> {
+    let flag = match mode {
+        "soft" => "--soft",
+        "mixed" => "--mixed",
+        "hard" => "--hard",
+        _ => return Err(format!("unknown reset mode: {mode}")),
+    };
+    if sha.starts_with('-') {
+        return Err("invalid revision".into());
+    }
+    run(wt, &["reset", "-q", flag, sha, "--"])?;
+    Ok(())
+}
+
 /// Remote branches that already contain `sha` (rewriting it will need a force push).
 pub fn remotes_containing(wt: &Path, sha: &str) -> Vec<String> {
     run_str(wt, &["branch", "-r", "--contains", sha, "--format=%(refname:short)"])
@@ -209,6 +241,16 @@ mod tests {
         // Rewording the root commit works too.
         reword(&root, &after2[2].sha, "root").unwrap();
         assert_eq!(log(&root, "HEAD", 0, 10).unwrap()[2].subject, "root");
+
+        // Mixed reset keeps the files, removes the commits, leaves changes unstaged.
+        let before = log(&root, "HEAD", 0, 10).unwrap();
+        let info = reset_info(&root, &before[2].sha).unwrap();
+        assert_eq!(info.commits, 2);
+        reset(&root, &before[2].sha, "mixed").unwrap();
+        assert_eq!(log(&root, "HEAD", 0, 10).unwrap()[0].sha, before[2].sha);
+        assert_eq!(std::fs::read_to_string(root.join("d")).unwrap(), "3\n");
+        assert!(g(&["status", "--porcelain"]).contains("?? d"));
+        assert!(reset(&root, "HEAD", "bogus").is_err());
 
         let _ = std::fs::remove_dir_all(&root);
     }

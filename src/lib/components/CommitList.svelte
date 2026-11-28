@@ -11,6 +11,7 @@
   import { copyText } from "$lib/clipboard";
   import { api } from "$lib/api";
   import MessageDialog from "./MessageDialog.svelte";
+  import ResetDialog from "./ResetDialog.svelte";
 
   // --- right-click menu --------------------------------------------------------
   const isMac = /Mac/.test(navigator.platform);
@@ -36,8 +37,13 @@
     if (canEdit) {
       items.push({ label: "Edit message…", separator: !run, action: () => openReword(c) });
     }
+    if (c.sha !== store.currentWorktree?.head) {
+      items.push({ label: "Reset to this commit…", separator: true, action: () => (resetTarget = c) });
+    }
     menu = { x: e.clientX, y: e.clientY, items };
   }
+
+  let resetTarget = $state<Commit | null>(null);
 
   // --- reword / squash dialog -----------------------------------------------------
   let dialog = $state<{
@@ -441,6 +447,10 @@
     onconfirm={dialog.run}
     oncancel={() => (dialog = null)}
   />
+{/if}
+
+{#if resetTarget}
+  <ResetDialog commit={resetTarget} onclose={() => (resetTarget = null)} />
 {/if}
 
 {#if menu}
