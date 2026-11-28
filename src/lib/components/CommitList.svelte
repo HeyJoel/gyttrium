@@ -202,13 +202,6 @@
 
 <section class="history" class:collapsed={store.layout.historyCollapsed}>
   <div class="toolbar">
-    <button
-      class="collapse"
-      title={store.layout.historyCollapsed ? "Show commit list" : "Collapse commit list"}
-      onclick={() => store.toggleHistoryCollapsed()}
-    >
-      <span class="chev" class:open={!store.layout.historyCollapsed}><Icon name="chevron" size={12} /></span>
-    </button>
     <Icon name="branch" />
     <span class="title">
       {#if wt}{wt.branch ?? `detached @ ${wt.head?.slice(0, 7)}`}{:else}History{/if}
@@ -252,6 +245,13 @@
     <HistoryOptionsMenu />
     <button title="Reload history" onclick={() => store.reloadLog(true)} disabled={!wt}>
       <Icon name="refresh" />
+    </button>
+    <button
+      class="collapse"
+      title={store.layout.historyCollapsed ? "Show commit list" : "Collapse commit list"}
+      onclick={() => store.toggleHistoryCollapsed()}
+    >
+      <Icon name={store.layout.historyCollapsed ? "down" : "up"} />
     </button>
   </div>
 
@@ -460,7 +460,7 @@
     background: var(--bg);
   }
   .history.collapsed { height: auto; }
-  .collapse { padding: 2px 3px; margin-left: -3px; }
+  .collapse { padding: 2px 4px; }
   .collapsed-sel {
     color: var(--fg-dim);
     font-size: 12px;
