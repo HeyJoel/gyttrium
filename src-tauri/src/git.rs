@@ -395,6 +395,7 @@ fn default_branch(worktree: &Path) -> Option<String> {
 /// user-chosen base; otherwise we use the default branch, picking whichever of
 /// the local and `origin/` copies forked most recently (fewest commits ahead),
 /// since either may be stale.
+#[cfg_attr(not(test), allow(dead_code))] // the app uses branch_info_at; kept for tests
 pub fn branch_info(worktree: &Path, current: Option<&str>, requested: Option<&str>) -> BranchInfo {
     branch_info_at(worktree, "HEAD", current, requested)
 }
