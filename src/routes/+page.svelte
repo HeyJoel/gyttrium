@@ -42,7 +42,7 @@
   /** Width of the seams between panes (keep in step with Splitter.svelte). */
   const SEP = 1;
   let docked = $derived(store.layout.sidebarDocked);
-  let browsing = $derived(store.layout.middle === "files");
+  let browsing = $derived(store.layout.middle === "files" && !store.viewRef);
   let collapsedHistory = $derived(store.layout.historyCollapsed && !browsing);
 
   // Native menu items (see src-tauri/src/menu.rs) arrive as events.

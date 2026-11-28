@@ -37,7 +37,7 @@
     if (!hasMore || loading) return;
     loading = true;
     try {
-      const page = await api.pathHistory(wt, path, isDir, entries.length, PAGE);
+      const page = await api.pathHistory(wt, store.headRev, path, isDir, entries.length, PAGE);
       entries = [...entries, ...page];
       hasMore = page.length === PAGE;
       if (anchor == null && entries.length) select(0, false);

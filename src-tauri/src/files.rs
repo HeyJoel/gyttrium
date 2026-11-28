@@ -115,6 +115,7 @@ pub struct HistoryEntry {
 /// Commits on HEAD that touched `path` (a file is followed across renames).
 pub fn path_history(
     worktree: &Path,
+    rev: &str,
     path: &str,
     is_dir: bool,
     skip: usize,
@@ -122,6 +123,9 @@ pub fn path_history(
 ) -> Result<Vec<HistoryEntry>, String> {
     if !path.is_empty() {
         check_rel(path)?;
+    }
+    if rev.starts_with('-') {
+        return Err("invalid revision".into());
     }
     let skip_arg = format!("--skip={skip}");
     let limit_arg = format!("--max-count={limit}");
@@ -137,7 +141,7 @@ pub fn path_history(
     if !is_dir {
         args.push("--follow");
     }
-    args.extend(["HEAD", "--"]);
+    args.extend([rev, "--"]);
     let spec = if path.is_empty() { "." } else { path };
     args.push(spec);
 
@@ -308,12 +312,12 @@ mod tests {
         g(&["commit", "-qm", "rename"]);
 
         // File history follows the rename.
-        let h = path_history(&root, "src/renamed.cs", false, 0, 50).unwrap();
+        let h = path_history(&root, "HEAD", "src/renamed.cs", false, 0, 50).unwrap();
         assert_eq!(h.iter().map(|e| e.commit.subject.as_str()).collect::<Vec<_>>(), ["rename", "second", "first"]);
         assert_eq!(h[0].files[0].old_path.as_deref(), Some("src/a.cs"));
         assert_eq!(h[1].files[0].path, "src/a.cs");
         // Folder history lists changed files inside it.
-        let fh = path_history(&root, "src", true, 0, 50).unwrap();
+        let fh = path_history(&root, "HEAD", "src", true, 0, 50).unwrap();
         assert_eq!(fh.len(), 3);
         assert_eq!(fh[2].files.len(), 2);
 

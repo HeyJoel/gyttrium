@@ -4,6 +4,7 @@
   import type { Worktree } from "$lib/types";
   import Icon from "./Icon.svelte";
   import { tildify } from "$lib/paths";
+  import { compactDate } from "$lib/historyFormat";
   import type { RepoInfo } from "$lib/types";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "$lib/clipboard";
@@ -17,9 +18,46 @@
   type Dialog =
     | { kind: "scan" }
     | { kind: "clone" }
-    | { kind: "newWorktree"; repo: string }
+    | { kind: "newWorktree"; repo: string; branch?: string }
     | { kind: "removeWorktree"; repo: string; worktree: Worktree };
   let dialog = $state<Dialog | null>(null);
+
+  // --- Branches section ---
+  let branchFilter = $state("");
+  let branchGroups = $derived.by(() => {
+    const terms = branchFilter.toLowerCase().split(/\s+/).filter(Boolean);
+    const match = (n: string) => terms.every((t) => n.toLowerCase().includes(t));
+    const refs = store.branchRefs.filter((b) => match(b.name));
+    const remotes = [...new Set(refs.filter((b) => b.remote).map((b) => b.name.split("/")[0]))];
+    return [
+      { label: "Local", strip: "", items: refs.filter((b) => !b.remote) },
+      ...remotes.map((r) => ({ label: r, strip: r + "/", items: refs.filter((b) => b.remote && b.name.startsWith(r + "/")) })),
+    ];
+  });
+  function worktreeFor(b: { name: string; remote: boolean }) {
+    if (b.remote) return null;
+    return (store.worktrees[store.selectedRepo ?? ""] ?? []).find((w) => w.branch === b.name) ?? null;
+  }
+  // Keep the list current while the section is open.
+  $effect(() => {
+    if (panel === "branches" && store.selectedRepo) store.loadBranches();
+  });
+
+  function branchMenu(e: MouseEvent, name: string, hasWorktree: boolean) {
+    e.preventDefault();
+    const items: MenuItem[] = [
+      { label: hasWorktree ? "Open its worktree" : "View history", action: () => store.selectBranch(store.selectedRepo!, name) },
+      { label: "Copy branch name", action: () => copyText(name, "Copied branch name") },
+    ];
+    if (!hasWorktree) {
+      items.push({
+        label: "New worktree from this branch…",
+        separator: true,
+        action: () => (dialog = { kind: "newWorktree", repo: store.selectedRepo!, branch: name }),
+      });
+    }
+    menu = { x: e.clientX, y: e.clientY, items };
+  }
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const isMac = /Mac/.test(navigator.platform);
   const revealLabel = isMac ? "Reveal in Finder" : /Win/.test(navigator.platform) ? "Show in Explorer" : "Show in file manager";
@@ -225,7 +263,7 @@
           <div class="wt-error">{store.worktreeErrors[store.selectedRepo]}</div>
         {/if}
         {#each wts as wt (wt.path)}
-          {@const selected = store.selectedWorktree === wt.path}
+          {@const selected = store.selectedWorktree === wt.path && !store.viewRef}
           {@const dirty = store.dirty[wt.path] ?? 0}
           <div
             class="wt"
@@ -252,6 +290,62 @@
         {/each}
       </div>
     </div>
+
+    <!-- ── Branches section: explore any branch without a worktree ──────── -->
+    <div class="section-head" class:open={panel === "branches"}>
+      <button
+        class="head-main"
+        title="Look at any branch's history without creating a worktree"
+        onclick={() => {
+          store.sidebarPanel = "branches";
+          store.loadBranches();
+        }}
+      >
+        <span class="chev" class:open={panel === "branches"}><Icon name="chevron" size={11} /></span>
+        <span class="head-label">Branches</span>
+        {#if panel !== "branches" && store.viewRef}
+          <span class="current" title={store.viewRef}>{store.viewRef}</span>
+        {:else}
+          <span class="head-count">{store.branchRefs.length || ""}</span>
+        {/if}
+      </button>
+    </div>
+    <div class="body" class:open={panel === "branches"} inert={panel !== "branches"}>
+      <div class="branch-filter">
+        <Icon name="search" size={12} />
+        <input placeholder="Filter branches" spellcheck="false" bind:value={branchFilter} />
+      </div>
+      <div class="list">
+        {#each branchGroups as g (g.label)}
+          {#if g.items.length}
+            <div class="bgroup">{g.label}</div>
+            {#each g.items as b (b.name)}
+              {@const wtFor = worktreeFor(b)}
+              <div
+                class="wt branch-row"
+                class:selected={store.viewRef === b.name || (!store.viewRef && wtFor && store.selectedWorktree === wtFor.path)}
+                role="button"
+                tabindex="0"
+                title="{b.name}\n{b.subject}\n{b.author} · {compactDate(b.time)}"
+                onclick={() => store.selectBranch(store.selectedRepo!, b.name)}
+                onkeydown={(e) => e.key === "Enter" && store.selectBranch(store.selectedRepo!, b.name)}
+                oncontextmenu={(e) => branchMenu(e, b.name, !!wtFor)}
+              >
+                <span class="wt-icon"><Icon name="branch" /></span>
+                <span class="wt-text">
+                  <span class="branch">{g.strip ? b.name.slice(g.strip.length) : b.name}</span>
+                  <span class="folder">{compactDate(b.time)} · {b.author}</span>
+                </span>
+                {#if wtFor}<span class="tag" title="Checked out in {tildify(wtFor.path)}">worktree</span>{/if}
+              </div>
+            {/each}
+          {/if}
+        {/each}
+        {#if store.branchRefs.length && !branchGroups.some((g) => g.items.length)}
+          <div class="group-empty">No branches match “{branchFilter}”.</div>
+        {/if}
+      </div>
+    </div>
   {/if}
 </aside>
 
@@ -263,7 +357,7 @@
 {:else if dialog?.kind === "clone"}
   <CloneDialog onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "newWorktree"}
-  <NewWorktreeDialog repo={dialog.repo} onclose={() => (dialog = null)} />
+  <NewWorktreeDialog repo={dialog.repo} branch={dialog.branch ?? null} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "removeWorktree"}
   <RemoveWorktreeDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {/if}
@@ -434,6 +528,40 @@
     font-size: 11px;
     font-weight: 600;
     text-align: center;
+  }
+  .branch-filter {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 8px 2px;
+    padding: 0 8px;
+    height: 26px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-input);
+    color: var(--fg-faint);
+  }
+  .branch-filter:focus-within { border-color: var(--accent); }
+  .branch-filter input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .bgroup {
+    padding: 8px 12px 3px;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--fg-faint);
   }
   .wt-error { color: var(--del); font-size: 11px; padding: 2px 10px 4px 14px; }
 </style>

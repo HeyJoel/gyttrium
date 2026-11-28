@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { api } from "$lib/api";
   import { store } from "$lib/store.svelte";
@@ -6,12 +7,17 @@
   import { tildify } from "$lib/paths";
   import { branchSlug, worktreeFolder } from "$lib/worktreePath";
 
-  let { repo, onclose }: { repo: string; onclose: () => void } = $props();
+  let {
+    repo,
+    branch: presetBranch = null,
+    onclose,
+  }: { repo: string; branch?: string | null; onclose: () => void } = $props();
 
-  let mode = $state<"new" | "existing">("new");
+  // Opened from a branch ("New worktree from this branch…"): check it out.
+  let mode = $state<"new" | "existing">(untrack(() => (presetBranch ? "existing" : "new")));
   let branch = $state("");
   let start = $state("");
-  let existing = $state("");
+  let existing = $state(untrack(() => presetBranch ?? ""));
   let candidates = $state.raw<string[]>([]);
   let folder = $state("");
   let folderEdited = $state(false);
@@ -26,7 +32,7 @@
   $effect(() => {
     if (!main) return;
     api
-      .getBranchInfo(main.path, main.branch, null)
+      .getBranchInfo(main.path, main.branch, null, null)
       .then((info) => {
         candidates = info.candidates;
         start = info.base ?? (main.branch ?? "HEAD");

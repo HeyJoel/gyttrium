@@ -259,11 +259,18 @@ async fn get_branch_info(
     worktree: String,
     branch: Option<String>,
     base: Option<String>,
+    head: Option<String>,
 ) -> Result<git::BranchInfo, String> {
     blocking(move || {
-        Ok(git::branch_info(Path::new(&worktree), branch.as_deref(), base.as_deref()))
+        let head = head.as_deref().unwrap_or("HEAD");
+        Ok(git::branch_info_at(Path::new(&worktree), head, branch.as_deref(), base.as_deref()))
     })
     .await
+}
+
+#[tauri::command]
+async fn list_branch_refs(worktree: String) -> Result<Vec<git::BranchRef>, String> {
+    blocking(move || git::branch_refs(Path::new(&worktree))).await
 }
 
 #[tauri::command]
@@ -349,12 +356,16 @@ async fn dirty_paths(worktree: String) -> Result<Vec<files::DirtyPath>, String> 
 #[tauri::command]
 async fn path_history(
     worktree: String,
+    rev: Option<String>,
     path: String,
     is_dir: bool,
     skip: usize,
     limit: usize,
 ) -> Result<Vec<files::HistoryEntry>, String> {
-    blocking(move || files::path_history(Path::new(&worktree), &path, is_dir, skip, limit)).await
+    blocking(move || {
+        files::path_history(Path::new(&worktree), rev.as_deref().unwrap_or("HEAD"), &path, is_dir, skip, limit)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -490,6 +501,7 @@ pub fn run() {
             get_user_email,
             get_log,
             get_branch_info,
+            list_branch_refs,
             get_commit_details,
             get_changes,
             get_file_pair,

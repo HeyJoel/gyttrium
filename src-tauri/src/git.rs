@@ -396,6 +396,20 @@ fn default_branch(worktree: &Path) -> Option<String> {
 /// the local and `origin/` copies forked most recently (fewest commits ahead),
 /// since either may be stale.
 pub fn branch_info(worktree: &Path, current: Option<&str>, requested: Option<&str>) -> BranchInfo {
+    branch_info_at(worktree, "HEAD", current, requested)
+}
+
+/// Strip a remote prefix for comparing branch names (`origin/main` → `main`).
+fn local_name<'a>(name: &'a str, worktree: &Path) -> &'a str {
+    match name.split_once('/') {
+        Some((remote, rest)) if run(worktree, &["config", "--get", &format!("remote.{remote}.url")]).is_ok() => rest,
+        _ => name,
+    }
+}
+
+/// [`branch_info`] for any revision `head` (e.g. a branch being explored
+/// without a worktree), not just the checked-out HEAD.
+pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, requested: Option<&str>) -> BranchInfo {
     let candidates = list_branches(worktree);
     let mut info = BranchInfo {
         base: None,
@@ -405,15 +419,16 @@ pub fn branch_info(worktree: &Path, current: Option<&str>, requested: Option<&st
         behind: 0,
         candidates,
     };
-    if !rev_exists(worktree, "HEAD") {
+    if head.starts_with('-') || !rev_exists(worktree, head) {
         return info;
     }
+    let is_current = |b: &str| current.is_some_and(|c| c == b || local_name(c, worktree) == local_name(b, worktree));
 
     let options: Vec<String> = match requested.filter(|r| !r.is_empty() && !r.starts_with('-')) {
         Some(r) => vec![r.to_string()],
         None => match default_branch(worktree) {
             Some(d) => {
-                if current == Some(d.as_str()) {
+                if is_current(&d) {
                     info.on_base = true;
                     info.base = Some(d);
                     return info;
@@ -428,22 +443,70 @@ pub fn branch_info(worktree: &Path, current: Option<&str>, requested: Option<&st
         .into_iter()
         .filter(|b| rev_exists(worktree, b))
         .map(|b| {
-            let ahead = count(worktree, &format!("{b}..HEAD"));
+            let ahead = count(worktree, &format!("{b}..{head}"));
             (b, ahead)
         })
         .min_by_key(|(_, ahead)| *ahead);
 
     if let Some((base, ahead)) = best {
-        if current == Some(base.as_str()) {
+        if is_current(&base) {
             info.on_base = true;
-        } else if let Ok(mb) = run_str(worktree, &["merge-base", "HEAD", &base]) {
+        } else if let Ok(mb) = run_str(worktree, &["merge-base", head, &base]) {
             info.merge_base = Some(mb.trim().to_string());
             info.ahead = ahead;
-            info.behind = count(worktree, &format!("HEAD..{base}"));
+            info.behind = count(worktree, &format!("{head}..{base}"));
         }
         info.base = Some(base);
     }
     info
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchRef {
+    /// Short name, e.g. `feature/x` or `origin/feature/x`.
+    pub name: String,
+    pub remote: bool,
+    /// Last commit time (unix seconds) and subject, for the list.
+    pub time: i64,
+    pub subject: String,
+    pub author: String,
+}
+
+/// All local and remote branches, most recently committed first.
+pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
+    let out = run_str(
+        worktree,
+        &[
+            "for-each-ref",
+            "--sort=-committerdate",
+            "--format=%(refname)%1f%(committerdate:unix)%1f%(authorname)%1f%(subject)",
+            "refs/heads",
+            "refs/remotes",
+        ],
+    )?;
+    let mut refs = Vec::new();
+    for line in out.lines() {
+        let f: Vec<&str> = line.splitn(4, '\x1f').collect();
+        if f.len() < 4 || f[0].ends_with("/HEAD") {
+            continue;
+        }
+        let (name, remote) = if let Some(n) = f[0].strip_prefix("refs/heads/") {
+            (n, false)
+        } else if let Some(n) = f[0].strip_prefix("refs/remotes/") {
+            (n, true)
+        } else {
+            continue;
+        };
+        refs.push(BranchRef {
+            name: name.to_string(),
+            remote,
+            time: f[1].parse().unwrap_or(0),
+            author: f[2].to_string(),
+            subject: f[3].to_string(),
+        });
+    }
+    Ok(refs)
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -734,6 +797,14 @@ mod tests {
         assert_eq!(bi.ahead, 0);
         assert!(branch_info(&repo, Some("main"), None).on_base);
         assert!(bi.candidates.contains(&"side".to_string()));
+
+        // Exploring a branch without a worktree: compare `side` (merged) to main.
+        let side = branch_info_at(&repo, "side", Some("side"), None);
+        assert_eq!(side.base.as_deref(), Some("main"));
+        assert!(!side.on_base);
+        assert!(branch_info_at(&repo, "main", Some("main"), None).on_base);
+        let refs = branch_refs(&repo).unwrap();
+        assert!(refs.iter().any(|r| r.name == "side" && !r.remote));
 
         // A stale origin/HEAD (pointing at a deleted branch) is ignored.
         g(&repo, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"]);

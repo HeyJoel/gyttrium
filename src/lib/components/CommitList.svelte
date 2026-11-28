@@ -37,7 +37,7 @@
     if (canEdit) {
       items.push({ label: "Edit message…", separator: !run, action: () => openReword(c) });
     }
-    if (c.sha !== store.currentWorktree?.head) {
+    if (!store.viewRef && c.sha !== store.currentWorktree?.head) {
       items.push({ label: "Reset to this commit…", separator: true, action: () => (resetTarget = c) });
     }
     menu = { x: e.clientX, y: e.clientY, items };
@@ -204,7 +204,7 @@
   }
 
   const AUTO = "__auto__";
-  let baseChoice = $derived(store.selectedWorktree ? (store.baseOverrides[store.selectedWorktree] ?? "") : "");
+  let baseChoice = $derived(store.viewKey ? (store.baseOverrides[store.viewKey] ?? "") : "");
 </script>
 
 <section class="history" class:collapsed={store.layout.historyCollapsed}>
@@ -212,8 +212,9 @@
   <div class="toolbar top">
     <Icon name="branch" />
     <span class="title">
-      {#if wt}{wt.branch ?? `detached @ ${wt.head?.slice(0, 7)}`}{:else}History{/if}
+      {store.viewName ?? "History"}
     </span>
+    {#if store.viewRef}<span class="explore" title="Viewing this branch without a worktree — read-only">no worktree</span>{/if}
     {#if store.hasBase && info}
       <span
         class="meta"
@@ -247,7 +248,7 @@
           {/if}
           <option disabled>──────────</option>
           {#each info.candidates as c}
-            {#if c !== wt.branch && (baseChoice || c !== info.base)}<option value={c}>{c}</option>{/if}
+            {#if c !== store.viewName && (baseChoice || c !== info.base)}<option value={c}>{c}</option>{/if}
           {/each}
         </select>
       </label>
@@ -480,6 +481,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0;
+  }
+  .explore {
+    flex: none;
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 8px;
+    color: var(--fg-dim);
+    border: 1px solid var(--border);
+    white-space: nowrap;
   }
   .meta { font-size: 12px; white-space: nowrap; display: flex; gap: 5px; font-family: var(--mono); }
   .ahead { color: var(--add); }

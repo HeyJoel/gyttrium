@@ -424,7 +424,53 @@ class Store {
   /** Display name of the base branch, e.g. "main" or "origin/main". */
   baseName = $derived(this.branchInfo?.base ?? "main");
 
-  dirtyCount = $derived(this.selectedWorktree ? (this.dirty[this.selectedWorktree] ?? 0) : 0);
+  /**
+   * A branch being explored without a worktree (e.g. "origin/feature-x").
+   * The main worktree is used to run git, but nothing reads its files.
+   */
+  viewRef = $state<string | null>(null);
+  /** The revision the history is of: the explored branch, else HEAD. */
+  headRev = $derived(this.viewRef ?? "HEAD");
+  /** Key for per-view settings (base branch overrides). */
+  viewKey = $derived(this.viewRef ? `${this.selectedRepo}#${this.viewRef}` : (this.selectedWorktree ?? ""));
+  /** Branch name shown in headers. */
+  viewName = $derived(this.viewRef ?? this.currentWorktreeBranch());
+  private currentWorktreeBranch() {
+    const wt = this.currentWorktree;
+    return wt ? (wt.branch ?? `detached @ ${wt.head?.slice(0, 7)}`) : null;
+  }
+
+  dirtyCount = $derived(
+    this.selectedWorktree && !this.viewRef ? (this.dirty[this.selectedWorktree] ?? 0) : 0,
+  );
+
+  /** Branches of the selected repo (for the Branches sidebar section). */
+  branchRefs = $state.raw<import("./types").BranchRef[]>([]);
+  async loadBranches() {
+    const repo = this.selectedRepo;
+    const main = this.worktrees[repo ?? ""]?.find((w) => w.isMain) ?? this.worktrees[repo ?? ""]?.[0];
+    if (!repo || !main) return;
+    const refs = await api.listBranchRefs(main.path).catch(() => []);
+    if (repo === this.selectedRepo) this.branchRefs = refs;
+  }
+
+  /** Explore a branch's history without a worktree. */
+  async selectBranch(repo: string, ref: string) {
+    const wts = this.worktrees[repo] ?? [];
+    // A branch already checked out somewhere: just open that worktree.
+    const checkedOut = wts.find((w) => w.branch === ref);
+    if (checkedOut) return this.selectWorktree(repo, checkedOut.path);
+    const main = wts.find((w) => w.isMain) ?? wts[0];
+    if (!main) return;
+    this.selectedRepo = repo;
+    this.selectedWorktree = main.path;
+    this.viewRef = ref;
+    this.baseExpanded = false;
+    this.previewPath = null;
+    this.commitChecked = {};
+    this.ensureWatch();
+    await this.reloadLog();
+  }
 
   rows = $derived.by<HistoryRow[]>(() => {
     const out: HistoryRow[] = [];
@@ -694,13 +740,14 @@ class Store {
   }
 
   /** Which sidebar accordion section is open. */
-  sidebarPanel = $state<"repos" | "worktrees">("worktrees");
+  sidebarPanel = $state<"repos" | "worktrees" | "branches">("worktrees");
   /** Last worktree used in each repo, so picking a repo returns you there. */
   private lastWorktree = loadJson<Record<string, string>>("gw.lastWt", {});
 
   /** Pick a repo: reopen its last-used worktree (or the main one). */
   async selectRepo(repo: string) {
     this.sidebarPanel = "worktrees";
+    if (repo !== this.selectedRepo) this.branchRefs = [];
     if (!this.worktrees[repo]?.length) await this.refreshWorktrees(repo);
     const wts = (this.worktrees[repo] ?? []).filter((w) => !w.bare);
     const wt = wts.find((w) => w.path === this.lastWorktree[repo]) ?? wts.find((w) => w.isMain) ?? wts[0];
@@ -713,7 +760,8 @@ class Store {
   }
 
   async selectWorktree(repo: string, worktree: string) {
-    if (this.selectedRepo === repo && this.selectedWorktree === worktree) return;
+    if (this.selectedRepo === repo && this.selectedWorktree === worktree && !this.viewRef) return;
+    this.viewRef = null;
     this.lastWorktree[repo] = worktree;
     saveJson("gw.lastWt", this.lastWorktree);
     this.selectedRepo = repo;
@@ -735,10 +783,10 @@ class Store {
 
   /** Change what this worktree is compared against (null = auto-detect). */
   async setBase(base: string | null) {
-    const wt = this.selectedWorktree;
-    if (!wt) return;
-    if (base) this.baseOverrides[wt] = base;
-    else delete this.baseOverrides[wt];
+    const key = this.viewKey;
+    if (!key) return;
+    if (base) this.baseOverrides[key] = base;
+    else delete this.baseOverrides[key];
     saveJson("gw.base", this.baseOverrides);
     await this.reloadLog();
   }
@@ -751,6 +799,12 @@ class Store {
     const prevHead = this.currentWorktree?.head;
     await this.refreshWorktrees(repo, false);
     if (this.selectedWorktree !== wtPath) return;
+    if (this.viewRef) {
+      // Exploring a branch: refs may have moved (fetch); just reload.
+      this.loadBranches();
+      await this.reloadLog(true);
+      return;
+    }
     const dirty = await this.recount(wtPath);
     if (this.currentWorktree?.head !== prevHead) {
       await this.reloadLog(true);
@@ -760,7 +814,7 @@ class Store {
     // main in another worktree): refresh ahead/behind and the fork point.
     const wt = this.currentWorktree;
     const info = await api
-      .getBranchInfo(wtPath, wt?.branch ?? null, this.baseOverrides[wtPath] ?? null)
+      .getBranchInfo(wtPath, wt?.branch ?? null, this.baseOverrides[wtPath] ?? null, null)
       .catch(() => null);
     if (this.selectedWorktree !== wtPath) return;
     if (info && (info.mergeBase !== this.branchInfo?.mergeBase || info.ahead !== this.branchInfo?.ahead)) {
@@ -825,14 +879,16 @@ class Store {
     const current = () => token === this.logToken;
 
     try {
+      const head = this.headRev;
       const info = await api.getBranchInfo(
         wtPath,
-        wt?.branch ?? null,
-        this.baseOverrides[wtPath] ?? null,
+        this.viewRef ?? wt?.branch ?? null,
+        this.baseOverrides[this.viewKey] ?? null,
+        this.viewRef,
       );
       if (!current()) return;
       this.branchInfo = info;
-      const range = info.mergeBase && !info.onBase ? `${info.mergeBase}..HEAD` : "HEAD";
+      const range = info.mergeBase && !info.onBase ? `${info.mergeBase}..${head}` : head;
       this.branch = new CommitPager(wtPath, range);
       this.baseHistory = info.mergeBase ? new CommitPager(wtPath, info.mergeBase) : null;
       await this.branch.more(current);
@@ -895,6 +951,7 @@ class Store {
 
   /** True if `sha` is one of this branch's own commits (safe to rewrite). */
   isBranchCommit(sha: string) {
+    if (this.viewRef) return false; // no worktree to rewrite in
     return !!this.branch?.commits.some((c) => c.sha === sha) && this.hasBase;
   }
 
@@ -1028,7 +1085,7 @@ class Store {
         const dirty = this.dirtyCount > 0;
         return {
           base: info.mergeBase,
-          target: dirty ? WORKTREE : "HEAD",
+          target: dirty ? WORKTREE : this.headRev,
           label: `All changes since ${this.baseName}${dirty ? " (incl. uncommitted)" : ""}`,
         };
       }

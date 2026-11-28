@@ -6,6 +6,14 @@ export interface RepoInfo {
   root: string | null;
 }
 
+export interface BranchRef {
+  name: string;
+  remote: boolean;
+  time: number;
+  subject: string;
+  author: string;
+}
+
 export interface WatchedRoot {
   path: string;
   depth: number;

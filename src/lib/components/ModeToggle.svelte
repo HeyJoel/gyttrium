@@ -1,13 +1,18 @@
 <script lang="ts">
   import { store } from "$lib/store.svelte";
   import Icon from "./Icon.svelte";
-  let files = $derived(store.layout.middle === "files");
+  let files = $derived(store.layout.middle === "files" && !store.viewRef);
 </script>
 
 <!-- One click flips between commit history and the file browser. -->
 <button
   class="seg"
-  title={files ? "Files — click for commit history" : "History — click to browse files"}
+  disabled={!!store.viewRef}
+  title={store.viewRef
+    ? "Browsing files needs a worktree (this branch is being viewed without one)"
+    : files
+      ? "Files — click for commit history"
+      : "History — click to browse files"}
   onclick={() => store.setMiddleMode(files ? "history" : "files")}
 >
   <span class:on={!files}><Icon name="timeline" size={13} /></span>

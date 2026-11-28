@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  BranchRef,
   WatchedRoot,
   DirEntry,
   DirtyPath,
@@ -28,8 +29,8 @@ export const api = {
     invoke<string | null>("watch_repo", { repo, worktrees }),
   listDir: (worktree: string, dir: string) => invoke<DirEntry[]>("list_dir", { worktree, dir }),
   dirtyPaths: (worktree: string) => invoke<DirtyPath[]>("dirty_paths", { worktree }),
-  pathHistory: (worktree: string, path: string, isDir: boolean, skip: number, limit: number) =>
-    invoke<HistoryEntry[]>("path_history", { worktree, path, isDir, skip, limit }),
+  pathHistory: (worktree: string, rev: string, path: string, isDir: boolean, skip: number, limit: number) =>
+    invoke<HistoryEntry[]>("path_history", { worktree, rev, path, isDir, skip, limit }),
   revertPaths: (worktree: string, paths: string[]) =>
     invoke<number>("revert_paths", { worktree, paths }),
   commitPaths: (worktree: string, message: string, paths: string[], amend: boolean) =>
@@ -56,8 +57,9 @@ export const api = {
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit }),
-  getBranchInfo: (worktree: string, branch: string | null, base: string | null) =>
-    invoke<BranchInfo>("get_branch_info", { worktree, branch, base }),
+  getBranchInfo: (worktree: string, branch: string | null, base: string | null, head: string | null) =>
+    invoke<BranchInfo>("get_branch_info", { worktree, branch, base, head }),
+  listBranchRefs: (worktree: string) => invoke<BranchRef[]>("list_branch_refs", { worktree }),
   getCommitDetails: (worktree: string, sha: string) =>
     invoke<CommitDetails>("get_commit_details", { worktree, sha }),
   getChanges: (worktree: string, base: string, target: string) =>
