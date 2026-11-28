@@ -73,6 +73,28 @@ export interface BranchInfo {
   candidates: string[];
 }
 
+export interface DirEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+}
+
+export interface DirtyPath {
+  status: string;
+  path: string;
+}
+
+export interface PathChange {
+  status: string;
+  path: string;
+  oldPath: string | null;
+}
+
+export interface HistoryEntry {
+  commit: Commit;
+  files: PathChange[];
+}
+
 /** What the file list / diff pane is currently comparing. */
 export interface Comparison {
   base: string;

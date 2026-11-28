@@ -28,6 +28,8 @@ diff viewer, built around worktrees.
 | Show/hide the sidebar | ⌘B |
 | Settings | GitWomble › Settings… (⌘,), or File › Preferences… on Linux/Windows |
 | Edit a commit message / combine commits | Right-click branch commits |
+| Copy path/name, file or folder history, revert | Right-click a file or folder |
+| Browse the worktree | The history/files toggle at the left of the commit list header |
 
 The app refreshes when its window regains focus.
 

@@ -2,6 +2,17 @@
   import { store } from "$lib/store.svelte";
   import type { FileChange } from "$lib/types";
   import Icon from "./Icon.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import { fileMenuItems } from "$lib/fileMenu";
+  import { WORKTREE } from "$lib/types";
+
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  // Revert only makes sense when the list includes uncommitted changes.
+  let canRevert = $derived(store.comparison?.target === WORKTREE);
+  function openMenu(e: MouseEvent, path: string, isDir: boolean) {
+    e.preventDefault();
+    menu = { x: e.clientX, y: e.clientY, items: fileMenuItems({ path, isDir, canRevert }) };
+  }
 
   let showBody = $state(false);
   let list: HTMLDivElement;
@@ -156,6 +167,7 @@
           aria-expanded={row.open}
           title={row.path}
           onclick={() => store.toggleDir(row.path)}
+          oncontextmenu={(e) => openMenu(e, row.path, true)}
         >
           <span class="chev" class:open={row.open}><Icon name="chevron" size={11} /></span>
           <span class="folder-icon"><Icon name={row.open ? "folderOpen" : "folder"} size={14} /></span>
@@ -175,6 +187,7 @@
           aria-selected={store.selectedFile?.path === f.path}
           title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
           onclick={() => store.selectFile(f)}
+          oncontextmenu={(e) => openMenu(e, f.path, false)}
         >
           <span class="status {info.cls}" title={info.label}>{f.status === "?" ? "U" : f.status}</span>
           <span class="path">
@@ -195,6 +208,10 @@
     {/each}
   </div>
 </section>
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
 
 <style>
   .files {

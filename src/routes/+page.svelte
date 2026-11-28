@@ -4,6 +4,9 @@
   import { store, applyZoom, DEFAULT_PREFS } from "$lib/store.svelte";
   import { listen } from "@tauri-apps/api/event";
   import SettingsDialog from "$lib/components/SettingsDialog.svelte";
+  import FileBrowser from "$lib/components/FileBrowser.svelte";
+  import HistoryModal from "$lib/components/HistoryModal.svelte";
+  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import CommitList from "$lib/components/CommitList.svelte";
   import FileList from "$lib/components/FileList.svelte";
@@ -35,7 +38,8 @@
 
   const RAIL = 34;
   let docked = $derived(store.layout.sidebarDocked);
-  let collapsedHistory = $derived(store.layout.historyCollapsed);
+  let browsing = $derived(store.layout.middle === "files");
+  let collapsedHistory = $derived(store.layout.historyCollapsed && !browsing);
 
   // Native menu items (see src-tauri/src/menu.rs) arrive as events.
   function onMenu(id: string) {
@@ -121,7 +125,7 @@
       ? 'auto 1px minmax(0, 1fr)'
       : `minmax(0, ${history}fr) 1px minmax(0, ${1 - history}fr)`}"
   >
-    <CommitList />
+    {#if browsing}<FileBrowser />{:else}<CommitList />{/if}
     {#if collapsedHistory}
       <div class="sep"></div>
     {:else}
@@ -138,6 +142,12 @@
 </main>
 
 {#if store.showSettings}<SettingsDialog />{/if}
+{#if store.historyTarget}
+  {#key store.historyTarget}
+    <HistoryModal path={store.historyTarget.path} isDir={store.historyTarget.isDir} />
+  {/key}
+{/if}
+{#if store.confirm}<ConfirmDialog />{/if}
 
 {#if store.toast}<div class="toast" role="status">{store.toast}</div>{/if}
 

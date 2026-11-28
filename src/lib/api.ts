@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  DirEntry,
+  DirtyPath,
+  HistoryEntry,
   BranchInfo,
   Commit,
   CommitDetails,
@@ -18,6 +21,12 @@ export const api = {
   getUserEmail: (worktree: string) => invoke<string | null>("get_user_email", { worktree }),
   watchRepo: (repo: string, worktrees: string[]) =>
     invoke<string | null>("watch_repo", { repo, worktrees }),
+  listDir: (worktree: string, dir: string) => invoke<DirEntry[]>("list_dir", { worktree, dir }),
+  dirtyPaths: (worktree: string) => invoke<DirtyPath[]>("dirty_paths", { worktree }),
+  pathHistory: (worktree: string, path: string, isDir: boolean, skip: number, limit: number) =>
+    invoke<HistoryEntry[]>("path_history", { worktree, path, isDir, skip, limit }),
+  revertPaths: (worktree: string, paths: string[]) =>
+    invoke<number>("revert_paths", { worktree, paths }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit }),

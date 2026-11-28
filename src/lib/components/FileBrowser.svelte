@@ -1,0 +1,233 @@
+<script lang="ts">
+  import { api } from "$lib/api";
+  import { store } from "$lib/store.svelte";
+  import { fileMenuItems } from "$lib/fileMenu";
+  import type { DirEntry } from "$lib/types";
+  import Icon from "./Icon.svelte";
+  import ModeToggle from "./ModeToggle.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+
+  const INDENT = 14;
+
+  /** Directory listings, loaded lazily as folders are expanded. */
+  let children = $state.raw<Record<string, DirEntry[]>>({});
+  let expanded = $state<Record<string, boolean>>({});
+  let error = $state<string | null>(null);
+  let cursor = $state<string | null>(null);
+  let list: HTMLDivElement;
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  let wt = $derived(store.selectedWorktree);
+
+  async function load(dir: string) {
+    const w = wt;
+    if (!w) return;
+    try {
+      const entries = await api.listDir(w, dir);
+      if (w !== store.selectedWorktree) return;
+      children = { ...children, [dir]: entries };
+      error = null;
+    } catch (e) {
+      // A folder that vanished (deleted/renamed) just disappears.
+      if (dir === "") error = String(e);
+      else {
+        const { [dir]: _, ...rest } = children;
+        children = rest;
+        delete expanded[dir];
+      }
+    }
+  }
+
+  // New worktree: start from a fresh root.
+  $effect(() => {
+    wt;
+    children = {};
+    expanded = {};
+    cursor = null;
+    load("");
+  });
+
+  // Files changed on disk: re-read every folder currently on screen.
+  let lastTick = store.fsTick;
+  $effect(() => {
+    const tick = store.fsTick;
+    if (tick === lastTick) return;
+    lastTick = tick;
+    for (const dir of ["", ...Object.keys(expanded).filter((d) => expanded[d])]) load(dir);
+  });
+
+  interface Row {
+    entry: DirEntry;
+    depth: number;
+  }
+  let rows = $derived.by(() => {
+    const out: Row[] = [];
+    const walk = (dir: string, depth: number) => {
+      for (const e of children[dir] ?? []) {
+        out.push({ entry: e, depth });
+        if (e.isDir && expanded[e.path]) walk(e.path, depth + 1);
+      }
+    };
+    walk("", 0);
+    return out;
+  });
+
+  /** Folders containing uncommitted changes (for the change dot). */
+  let dirtyDirs = $derived.by(() => {
+    const set = new Set<string>();
+    for (const p of Object.keys(store.dirtyMap)) {
+      const parts = p.split("/");
+      for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join("/"));
+    }
+    return set;
+  });
+
+  function statusClass(path: string) {
+    const s = store.dirtyMap[path];
+    if (!s) return "";
+    if (s.includes("?") || s.includes("A")) return "add";
+    if (s.includes("D")) return "del";
+    return "mod";
+  }
+
+  function toggle(e: DirEntry) {
+    expanded[e.path] = !expanded[e.path];
+    if (expanded[e.path] && !children[e.path]) load(e.path);
+  }
+
+  function activate(e: DirEntry) {
+    cursor = e.path;
+    if (e.isDir) toggle(e);
+    else store.previewFile(e.path);
+  }
+
+  function collapseAll() {
+    expanded = {};
+  }
+
+  function openMenu(ev: MouseEvent, e: DirEntry) {
+    ev.preventDefault();
+    cursor = e.path;
+    const dirty = e.isDir ? dirtyDirs.has(e.path) : !!store.dirtyMap[e.path];
+    menu = { x: ev.clientX, y: ev.clientY, items: fileMenuItems({ path: e.path, isDir: e.isDir, canRevert: dirty }) };
+  }
+
+  function keydown(ev: KeyboardEvent) {
+    const i = rows.findIndex((r) => r.entry.path === cursor);
+    const row = rows[i];
+    const go = (j: number) => {
+      const r = rows[Math.max(0, Math.min(rows.length - 1, j))];
+      if (!r) return;
+      cursor = r.entry.path;
+      if (!r.entry.isDir) store.previewFile(r.entry.path);
+      requestAnimationFrame(() => list?.querySelector(".row.cursor")?.scrollIntoView({ block: "nearest" }));
+    };
+    if (ev.key === "ArrowDown") go(i + 1);
+    else if (ev.key === "ArrowUp") go(i - 1);
+    else if (ev.key === "ArrowRight" && row?.entry.isDir) {
+      if (!expanded[row.entry.path]) toggle(row.entry);
+      else go(i + 1);
+    } else if (ev.key === "ArrowLeft" && row) {
+      if (row.entry.isDir && expanded[row.entry.path]) toggle(row.entry);
+      else {
+        const parent = row.entry.path.split("/").slice(0, -1).join("/");
+        const pi = rows.findIndex((r) => r.entry.path === parent);
+        if (pi >= 0) go(pi);
+      }
+    } else if (ev.key === "Enter" && row) {
+      store.historyTarget = { path: row.entry.path, isDir: row.entry.isDir };
+    } else return;
+    ev.preventDefault();
+  }
+</script>
+
+<section class="browser">
+  <div class="toolbar">
+    <ModeToggle />
+    <span class="title">Files</span>
+    <span class="spacer"></span>
+    <button title="Show history of the whole worktree" disabled={!wt} onclick={() => (store.historyTarget = { path: "", isDir: true })}>
+      <Icon name="clock" />
+    </button>
+    <button title="Collapse all folders" disabled={!wt} onclick={collapseAll}><Icon name="fold" /></button>
+    <button title="Reload" disabled={!wt} onclick={() => { store.loadDirty(); for (const d of ["", ...Object.keys(expanded)]) load(d); }}>
+      <Icon name="refresh" />
+    </button>
+  </div>
+
+  <div class="list" bind:this={list} tabindex="0" role="tree" onkeydown={keydown}>
+    {#if !wt}
+      <div class="empty">Select a worktree on the left to browse its files.</div>
+    {:else if error}
+      <div class="error">{error}</div>
+    {/if}
+    {#each rows as { entry, depth } (entry.path)}
+      {@const dirty = entry.isDir ? dirtyDirs.has(entry.path) : !!store.dirtyMap[entry.path]}
+      <div
+        class="row"
+        class:cursor={cursor === entry.path}
+        class:sel={!entry.isDir && store.previewPath === entry.path}
+        style="padding-left:{8 + depth * INDENT}px"
+        role="treeitem"
+        tabindex="-1"
+        aria-selected={store.previewPath === entry.path}
+        aria-expanded={entry.isDir ? !!expanded[entry.path] : undefined}
+        title={entry.path}
+        onmousedown={(ev) => ev.button === 0 && activate(entry)}
+        ondblclick={() => !entry.isDir && (store.historyTarget = { path: entry.path, isDir: false })}
+        oncontextmenu={(ev) => openMenu(ev, entry)}
+      >
+        {#if entry.isDir}
+          <span class="chev" class:open={expanded[entry.path]}><Icon name="chevron" size={11} /></span>
+          <span class="icon dir"><Icon name={expanded[entry.path] ? "folderOpen" : "folder"} size={14} /></span>
+        {:else}
+          <span class="chev-space"></span>
+          <span class="icon"><Icon name="file" size={13} /></span>
+        {/if}
+        <span class="name {statusClass(entry.path)}" class:dirty-dir={entry.isDir && dirty}>{entry.name}</span>
+        {#if dirty}<span class="dot {entry.isDir ? 'mod' : statusClass(entry.path)}"></span>{/if}
+      </div>
+    {/each}
+  </div>
+</section>
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
+
+<style>
+  .browser {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .list { flex: 1; overflow: auto; outline: none; min-height: 0; padding-bottom: 8px; }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding-right: 10px;
+    white-space: nowrap;
+  }
+  .row:hover { background: var(--bg-hover); }
+  .row.sel { background: var(--bg-sel-inactive); }
+  .list:focus .row.sel { background: var(--bg-sel); }
+  .list:focus .row.cursor { box-shadow: inset 2px 0 0 var(--accent); }
+  .chev { display: inline-flex; transition: transform 0.12s; flex: none; color: var(--fg-dim); }
+  .chev.open { transform: rotate(90deg); }
+  .chev-space { width: 11px; flex: none; }
+  .icon { display: inline-flex; flex: none; color: var(--fg-faint); }
+  .name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .name.add { color: var(--add); }
+  .name.mod { color: var(--mod); }
+  .name.del { color: var(--del); }
+  .name.dirty-dir { color: var(--mod); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; margin-left: 4px; background: var(--mod); }
+  .dot.add { background: var(--add); }
+  .dot.del { background: var(--del); }
+</style>

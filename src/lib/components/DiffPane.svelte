@@ -54,6 +54,7 @@
       {#if file}
         {#if file.oldPath}<span class="old">{file.oldPath} →</span>{/if}
         {file.path}
+        {#if store.previewPath}<span class="old">· working copy vs HEAD</span>{/if}
       {:else}Diff{/if}
     </span>
     <span class="spacer"></span>

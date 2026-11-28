@@ -241,7 +241,7 @@ pub struct Commit {
     pub subject: String,
 }
 
-fn parse_refs(decor: &str) -> Vec<RefLabel> {
+pub fn parse_refs(decor: &str) -> Vec<RefLabel> {
     let mut refs = Vec::new();
     for part in decor.split(", ").map(str::trim).filter(|s| !s.is_empty()) {
         let (part, current) = match part.strip_prefix("HEAD -> ") {

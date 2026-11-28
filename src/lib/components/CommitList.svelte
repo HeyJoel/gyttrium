@@ -5,6 +5,7 @@
   import type { Commit } from "$lib/types";
   import Icon from "./Icon.svelte";
   import HistoryOptionsMenu from "./HistoryOptionsMenu.svelte";
+  import ModeToggle from "./ModeToggle.svelte";
   import CommitTooltip from "./CommitTooltip.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "$lib/clipboard";
@@ -202,6 +203,7 @@
 
 <section class="history" class:collapsed={store.layout.historyCollapsed}>
   <div class="toolbar">
+    <ModeToggle />
     <Icon name="branch" />
     <span class="title">
       {#if wt}{wt.branch ?? `detached @ ${wt.head?.slice(0, 7)}`}{:else}History{/if}

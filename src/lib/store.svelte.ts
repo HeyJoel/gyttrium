@@ -201,7 +201,82 @@ class Store {
   }
 
   // --- layout ---------------------------------------------------------------
-  layout = $state(loadJson("gw.layout", { sidebarDocked: true, historyCollapsed: false }));
+  layout = $state(
+    loadJson<{ sidebarDocked: boolean; historyCollapsed: boolean; middle: "history" | "files" }>(
+      "gw.layout",
+      { sidebarDocked: true, historyCollapsed: false, middle: "history" },
+    ),
+  );
+
+  /** Switch the middle-top pane between commit history and the file browser. */
+  setMiddleMode(mode: "history" | "files") {
+    this.layout.middle = mode;
+    saveJson("gw.layout", this.layout);
+    if (mode === "files") this.loadDirty();
+  }
+
+  // --- file browser, path history, revert ----------------------------------
+  /** Uncommitted paths of the selected worktree → porcelain status. */
+  dirtyMap = $state.raw<Record<string, string>>({});
+  /** Bumped whenever working files change, so views can re-read the disk. */
+  fsTick = $state(0);
+  /** A file previewed from the browser (HEAD vs working copy). */
+  previewPath = $state<string | null>(null);
+  /** Open the history modal for this path. */
+  historyTarget = $state<{ path: string; isDir: boolean } | null>(null);
+  /** A pending confirmation (e.g. revert). */
+  confirm = $state<{
+    title: string;
+    message: string;
+    items: string[];
+    confirmLabel: string;
+    run: () => Promise<void>;
+  } | null>(null);
+
+  async loadDirty() {
+    const wt = this.selectedWorktree;
+    if (!wt) return;
+    const list = await api.dirtyPaths(wt).catch(() => []);
+    if (wt !== this.selectedWorktree) return;
+    const map: Record<string, string> = {};
+    for (const d of list) map[d.path] = d.status;
+    this.dirtyMap = map;
+  }
+
+  /** Show a file from the browser: its working copy against HEAD. */
+  async previewFile(path: string) {
+    const st = this.dirtyMap[path];
+    const status = !st ? "" : st.includes("?") ? "?" : st.trim()[0];
+    this.previewPath = path;
+    const file: FileChange = { path, oldPath: null, status, additions: null, deletions: null, binary: false };
+    await this.loadPair(file, { base: "HEAD", target: WORKTREE, label: "Working copy" });
+  }
+
+  absolutePath(rel: string) {
+    const wt = this.selectedWorktree ?? "";
+    const sep = wt.includes("\\") ? "\\" : "/";
+    return rel ? `${wt}${sep}${rel.split("/").join(sep)}` : wt;
+  }
+
+  /** Ask, then discard uncommitted changes to these paths. */
+  requestRevert(paths: string[], label: string) {
+    this.confirm = {
+      title: "Revert uncommitted changes?",
+      message:
+        "Changes are discarded and files go back to their last committed state. New files are moved to the Trash.",
+      items: [label],
+      confirmLabel: "Revert",
+      run: async () => {
+        const wt = this.selectedWorktree;
+        if (!wt) return;
+        const n = await api.revertPaths(wt, paths);
+        this.confirm = null;
+        this.showToast(n ? `Reverted ${n} file${n === 1 ? "" : "s"}` : "Nothing to revert");
+        this.pending.set(wt, { git: true, files: true });
+        await this.flush();
+      },
+    };
+  }
 
   toggleSidebar() {
     this.layout.sidebarDocked = !this.layout.sidebarDocked;
@@ -432,10 +507,18 @@ class Store {
     const wt = this.selectedWorktree;
     if (!wt) return;
     const dirty = await this.recount(wt);
+    this.afterFilesChanged();
     if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
       if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault();
       else await this.loadChanges(true);
     }
+  }
+
+  /** Keep the file browser and any previewed file in step with the disk. */
+  private afterFilesChanged() {
+    this.fsTick++;
+    if (this.layout.middle === "files") this.loadDirty();
+    if (this.previewPath) this.previewFile(this.previewPath);
   }
 
   async selectWorktree(repo: string, worktree: string) {
@@ -443,7 +526,10 @@ class Store {
     this.selectedRepo = repo;
     this.selectedWorktree = worktree;
     this.baseExpanded = false;
+    this.previewPath = null;
+    this.dirtyMap = {};
     saveJson("gw.last", { repo, worktree });
+    if (this.layout.middle === "files") this.loadDirty();
     this.ensureWatch();
     api
       .getUserEmail(worktree)
@@ -487,6 +573,7 @@ class Store {
       return;
     }
     if (info) this.branchInfo = info;
+    this.afterFilesChanged();
     if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
       if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault();
       else await this.loadChanges(true);
@@ -786,11 +873,15 @@ class Store {
   }
 
   async selectFile(file: FileChange | null, force = false) {
-    if (!force && file && this.selectedFile?.path === file.path) return;
+    if (!force && !this.previewPath && file && this.selectedFile?.path === file.path) return;
+    this.previewPath = null;
+    await this.loadPair(file, this.comparison);
+  }
+
+  private async loadPair(file: FileChange | null, cmp: Comparison | null) {
     this.selectedFile = file;
     this.pairError = null;
     const wt = this.selectedWorktree;
-    const cmp = this.comparison;
     const token = ++this.pairToken;
     if (!file || !wt || !cmp) {
       this.pair = null;

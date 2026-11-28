@@ -1,3 +1,4 @@
+mod files;
 mod git;
 mod menu;
 mod rewrite;
@@ -223,6 +224,32 @@ async fn remotes_containing(worktree: String, sha: String) -> Result<Vec<String>
     blocking(move || Ok(rewrite::remotes_containing(Path::new(&worktree), &sha))).await
 }
 
+#[tauri::command]
+async fn list_dir(worktree: String, dir: String) -> Result<Vec<files::DirEntry>, String> {
+    blocking(move || files::list_dir(Path::new(&worktree), &dir)).await
+}
+
+#[tauri::command]
+async fn dirty_paths(worktree: String) -> Result<Vec<files::DirtyPath>, String> {
+    blocking(move || files::dirty_paths(Path::new(&worktree))).await
+}
+
+#[tauri::command]
+async fn path_history(
+    worktree: String,
+    path: String,
+    is_dir: bool,
+    skip: usize,
+    limit: usize,
+) -> Result<Vec<files::HistoryEntry>, String> {
+    blocking(move || files::path_history(Path::new(&worktree), &path, is_dir, skip, limit)).await
+}
+
+#[tauri::command]
+async fn revert_paths(worktree: String, paths: Vec<String>) -> Result<usize, String> {
+    blocking(move || files::revert_paths(Path::new(&worktree), &paths)).await
+}
+
 /// Watch `repo`'s worktrees for changes, replacing any previous watch.
 /// Returns a warning if file watching had to be limited.
 #[tauri::command]
@@ -268,6 +295,10 @@ pub fn run() {
             squash_commits,
             remotes_containing,
             watch_repo,
+            list_dir,
+            dirty_paths,
+            path_history,
+            revert_paths,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
