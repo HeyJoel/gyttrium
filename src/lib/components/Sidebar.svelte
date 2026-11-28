@@ -299,10 +299,10 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    height: 34px;
-    padding: 0 6px 0 4px;
+    height: var(--bar-h);
+    padding: 0 calc(var(--bar-pad) - 4px) 0 calc(var(--bar-pad) - 6px);
     border-bottom: 1px solid var(--border);
-    background: var(--bg-pane);
+    background: var(--bg-bar);
   }
   .body + .section-head { border-top: 1px solid var(--border); }
   .head-main {

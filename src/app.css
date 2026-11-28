@@ -1,6 +1,10 @@
 :root {
   --bg: #ffffff;
   --bg-pane: #f7f7f8;
+  /* Pane header bars: tweak these to change every header at once. */
+  --bg-bar: #eef0f3;
+  --bar-h: 38px;
+  --bar-pad: 10px;
   --bg-hover: #eceef1;
   --bg-sel: #d6e6fb;
   --bg-sel-inactive: #e3e7ec;
@@ -31,6 +35,7 @@
   :root {
     --bg: #1e1f22;
     --bg-pane: #25262a;
+    --bg-bar: #2c2e33;
     --bg-hover: #2e3036;
     --bg-sel: #213a5e;
     --bg-sel-inactive: #34373d;
@@ -94,10 +99,10 @@ button.on { background: var(--bg-sel); color: var(--accent); }
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 8px;
+  height: var(--bar-h);
+  padding: 0 var(--bar-pad);
   border-bottom: 1px solid var(--border);
-  background: var(--bg-pane);
+  background: var(--bg-bar);
   flex: none;
   min-width: 0;
 }
