@@ -43,12 +43,20 @@ pub fn scan_repos(root: &Path, depth: usize) -> Vec<FoundRepo> {
     for level in 0..=depth {
         let mut next = Vec::new();
         for dir in frontier {
-            if dir.join(".git").exists() {
-                // Linked worktrees resolve to their main repo, de-duplicating them.
+            let dot_git = dir.join(".git");
+            if dot_git.is_dir() {
+                // A normal checkout: the folder is the repo (no git call needed,
+                // which keeps rescans of big folders fast, notably on Windows).
+                found.insert(dir.canonicalize().unwrap_or(dir));
+                continue; // don't look for repos inside repos
+            }
+            if dot_git.exists() {
+                // A `.git` file: a linked worktree or submodule — resolve it to
+                // its main repo, de-duplicating worktrees.
                 if let Ok(r) = resolve_repo_root(&dir) {
                     found.insert(r);
                 }
-                continue; // don't look for repos inside repos
+                continue;
             }
             if level == depth {
                 continue;

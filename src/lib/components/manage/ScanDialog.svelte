@@ -8,6 +8,8 @@
 
   let root = $state("");
   let deeper = $state(false);
+  /** Keep the folder watched so new repos appear automatically. */
+  let watch = $state(true);
   let found = $state.raw<{ path: string; name: string }[]>([]);
   let picked = $state<Record<string, boolean>>({});
   let scanning = $state(false);
@@ -43,9 +45,22 @@
 
   async function add() {
     adding = true;
-    await store.addRepos(selected.map((f) => f.path));
-    adding = false;
-    onclose();
+    error = null;
+    try {
+      if (watch) {
+        // Unticked repos are remembered as hidden so they stay out of the list.
+        const hidden = found.filter((f) => !picked[f.path] && !known.has(f.path)).map((f) => f.path);
+        await store.watchFolder(root, deeper ? 2 : 1, hidden);
+        store.showToast(`Watching ${root.split(/[\\/]/).pop()}`);
+      } else {
+        await store.addRepos(selected.map((f) => f.path));
+      }
+      onclose();
+    } catch (e) {
+      error = String(e);
+    } finally {
+      adding = false;
+    }
   }
 
   function rel(p: string) {
@@ -64,6 +79,11 @@
   <label class="check">
     <input type="checkbox" bind:checked={deeper} onchange={scan} />
     Also look one level deeper (e.g. <span class="mono">~/dev/work/repo</span>)
+  </label>
+
+  <label class="check">
+    <input type="checkbox" bind:checked={watch} />
+    Keep watching this folder — repos added or removed there update the list automatically
   </label>
 
   {#if error}<div class="error">{error}</div>{/if}
@@ -96,8 +116,8 @@
     {/if}
     <span style="flex:1"></span>
     <button onclick={onclose} disabled={adding}>Cancel</button>
-    <button class="primary" disabled={!selected.length || adding} onclick={add}>
-      {adding ? "Adding…" : `Add ${selected.length || ""}`}
+    <button class="primary" disabled={(!watch && !selected.length) || !root || adding} onclick={add}>
+      {adding ? "Adding…" : watch ? `Watch folder${selected.length ? ` (${selected.length} new)` : ""}` : `Add ${selected.length || ""}`}
     </button>
   {/snippet}
 </Modal>

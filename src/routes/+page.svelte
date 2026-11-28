@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { store, applyZoom, DEFAULT_PREFS } from "$lib/store.svelte";
   import { listen } from "@tauri-apps/api/event";
+  import { api } from "$lib/api";
   import SettingsDialog from "$lib/components/SettingsDialog.svelte";
   import FileBrowser from "$lib/components/FileBrowser.svelte";
   import HistoryModal from "$lib/components/HistoryModal.svelte";
@@ -86,6 +87,11 @@
     const unlistenFs = listen<{ worktree: string; git: boolean; files: boolean }>("fs-change", (e) =>
       store.onFsChange(e.payload),
     );
+    // A watched folder (e.g. ~/dev) gained or lost a repo.
+    const unlistenRepos = listen("repos-changed", async () => {
+      await store.reloadRepos();
+      api.refreshRootWatch();
+    });
     const onFocus = () => store.onActivate();
     const onVisible = () => document.visibilityState === "visible" && store.onActivate();
     window.addEventListener("focus", onFocus);
@@ -94,6 +100,7 @@
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
       unlistenFs.then((f) => f());
+      unlistenRepos.then((f) => f());
       window.removeEventListener("wheel", onWheel, { capture: true });
       unlisten.then((f) => f());
     };

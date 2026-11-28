@@ -2,6 +2,13 @@ export interface RepoInfo {
   path: string;
   name: string;
   ok: boolean;
+  /** The watched folder this repo was found in (null = added by hand). */
+  root: string | null;
+}
+
+export interface WatchedRoot {
+  path: string;
+  depth: number;
 }
 
 export interface Worktree {

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  WatchedRoot,
   DirEntry,
   DirtyPath,
   HistoryEntry,
@@ -15,7 +16,11 @@ import type {
 export const api = {
   listRepos: () => invoke<RepoInfo[]>("list_repos"),
   addRepo: (path: string) => invoke<RepoInfo>("add_repo", { path }),
-  removeRepo: (path: string) => invoke<void>("remove_repo", { path }),
+  removeRepo: (path: string, fromRoot: boolean) => invoke<void>("remove_repo", { path, fromRoot }),
+  listRoots: () => invoke<WatchedRoot[]>("list_roots"),
+  addRoot: (path: string, depth: number, hidden: string[]) => invoke<void>("add_root", { path, depth, hidden }),
+  removeRoot: (path: string) => invoke<void>("remove_root", { path }),
+  refreshRootWatch: () => invoke<void>("refresh_root_watch"),
   reorderRepos: (paths: string[]) => invoke<void>("reorder_repos", { paths }),
   listWorktrees: (repo: string) => invoke<Worktree[]>("list_worktrees", { repo }),
   getUserEmail: (worktree: string) => invoke<string | null>("get_user_email", { worktree }),

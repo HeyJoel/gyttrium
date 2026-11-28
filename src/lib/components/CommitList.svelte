@@ -495,10 +495,11 @@
   .base-pick select {
     font: inherit;
     color: var(--fg);
-    background: var(--bg-input);
+    background-color: var(--bg-input);
     border: 1px solid var(--border);
     border-radius: 5px;
-    padding: 1px 6px;
+    padding: 1px 22px 1px 6px;
+    background-position: right 6px center;
     max-width: 200px;
   }
 

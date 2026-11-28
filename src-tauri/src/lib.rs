@@ -3,6 +3,7 @@ mod git;
 mod manage;
 mod menu;
 mod rewrite;
+mod roots;
 mod watcher;
 
 use serde::{Deserialize, Serialize};
@@ -14,9 +15,22 @@ use tauri::{AppHandle, Emitter, Manager, State};
 // Persisted repo list
 // ---------------------------------------------------------------------------
 
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct RootCfg {
+    path: String,
+    depth: usize,
+}
+
 #[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
 struct Config {
+    /// Repos added individually.
     repos: Vec<String>,
+    /// Watched folders whose repos are listed automatically.
+    roots: Vec<RootCfg>,
+    /// Repos under a watched folder that the user removed from the list.
+    hidden: Vec<String>,
 }
 
 struct AppState {
@@ -24,6 +38,8 @@ struct AppState {
     config_path: PathBuf,
     /// The live file watcher for the selected repo (replaced on switch).
     watch: Mutex<Option<watcher::Session>>,
+    /// Watcher for the watched root folders.
+    roots_watch: Mutex<Option<roots::RootWatch>>,
     /// The clone in progress, if any (for cancelling).
     clone: manage::CloneSlot,
 }
@@ -39,7 +55,7 @@ impl AppState {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        Self { config: Mutex::new(config), config_path, watch: Mutex::new(None), clone: Default::default() }
+        Self { config: Mutex::new(config), config_path, watch: Mutex::new(None), roots_watch: Mutex::new(None), clone: Default::default() }
     }
 
     fn save(&self, cfg: &Config) -> Result<(), String> {
@@ -58,11 +74,14 @@ struct RepoInfo {
     name: String,
     /// False if the folder has gone missing or is no longer a repo.
     ok: bool,
+    /// The watched folder this repo was found in (None = added by hand).
+    root: Option<String>,
 }
 
 fn repo_info(path: &str) -> RepoInfo {
     let p = Path::new(path);
     RepoInfo {
+        root: None,
         path: path.to_string(),
         name: p
             .file_name()
@@ -87,10 +106,84 @@ where
 // Commands
 // ---------------------------------------------------------------------------
 
+/// Manually added repos, then repos discovered under each watched folder.
 #[tauri::command]
-fn list_repos(state: State<'_, AppState>) -> Vec<RepoInfo> {
-    let cfg = state.config.lock().unwrap();
-    cfg.repos.iter().map(|r| repo_info(r)).collect()
+async fn list_repos(app: AppHandle) -> Result<Vec<RepoInfo>, String> {
+    let (manual, roots, hidden) = {
+        let state = app.state::<AppState>();
+        let cfg = state.config.lock().unwrap();
+        (cfg.repos.clone(), cfg.roots.clone(), cfg.hidden.clone())
+    };
+    blocking(move || {
+        let mut out: Vec<RepoInfo> = manual.iter().map(|r| repo_info(r)).collect();
+        for root in &roots {
+            for found in manage::scan_repos(&manage::expand_home(&root.path), root.depth) {
+                if hidden.contains(&found.path) || out.iter().any(|r| r.path == found.path) {
+                    continue;
+                }
+                out.push(RepoInfo { root: Some(root.path.clone()), ..repo_info(&found.path) });
+            }
+        }
+        Ok(out)
+    })
+    .await
+}
+
+fn restart_root_watch(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let roots: Vec<_> = state
+        .config
+        .lock()
+        .unwrap()
+        .roots
+        .iter()
+        .map(|r| (manage::expand_home(&r.path), r.depth))
+        .collect();
+    let mut slot = state.roots_watch.lock().unwrap();
+    slot.take();
+    *slot = roots::start(app.clone(), &roots);
+}
+
+/// Start watching a folder for repos. `hidden` are found repos to leave out.
+#[tauri::command]
+fn add_root(app: AppHandle, path: String, depth: usize, hidden: Vec<String>) -> Result<(), String> {
+    {
+        let state = app.state::<AppState>();
+        let mut cfg = state.config.lock().unwrap();
+        cfg.roots.retain(|r| r.path != path);
+        cfg.roots.push(RootCfg { path, depth: depth.min(3) });
+        for h in hidden {
+            if !cfg.hidden.contains(&h) {
+                cfg.hidden.push(h);
+            }
+        }
+        state.save(&cfg)?;
+    }
+    restart_root_watch(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn remove_root(app: AppHandle, path: String) -> Result<(), String> {
+    {
+        let state = app.state::<AppState>();
+        let mut cfg = state.config.lock().unwrap();
+        cfg.roots.retain(|r| r.path != path);
+        state.save(&cfg)?;
+    }
+    restart_root_watch(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn list_roots(state: State<'_, AppState>) -> Vec<RootCfg> {
+    state.config.lock().unwrap().roots.clone()
+}
+
+/// Re-register folder watches (new sub-folders may have appeared).
+#[tauri::command]
+fn refresh_root_watch(app: AppHandle) {
+    restart_root_watch(&app);
 }
 
 #[tauri::command]
@@ -105,10 +198,15 @@ async fn add_repo(path: String, state: State<'_, AppState>) -> Result<RepoInfo, 
     Ok(repo_info(&root))
 }
 
+/// Remove a repo from the list. Repos found under a watched folder are
+/// hidden instead, so they don't reappear on the next scan.
 #[tauri::command]
-fn remove_repo(path: String, state: State<'_, AppState>) -> Result<(), String> {
+fn remove_repo(path: String, from_root: bool, state: State<'_, AppState>) -> Result<(), String> {
     let mut cfg = state.config.lock().unwrap();
     cfg.repos.retain(|r| r != &path);
+    if from_root && !cfg.hidden.contains(&path) {
+        cfg.hidden.push(path);
+    }
     state.save(&cfg)
 }
 
@@ -364,6 +462,7 @@ pub fn run() {
             let state = AppState::load(app.handle());
             app.manage(state);
             menu::install(app)?;
+            restart_root_watch(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -371,6 +470,10 @@ pub fn run() {
             add_repo,
             remove_repo,
             reorder_repos,
+            add_root,
+            remove_root,
+            refresh_root_watch,
+            list_roots,
             list_worktrees,
             status_count,
             get_user_email,

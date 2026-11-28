@@ -3,6 +3,8 @@
   import { store } from "$lib/store.svelte";
   import type { Worktree } from "$lib/types";
   import Icon from "./Icon.svelte";
+  import { slide } from "svelte/transition";
+  import type { RepoInfo } from "$lib/types";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "$lib/clipboard";
   import { api } from "$lib/api";
@@ -64,6 +66,14 @@
 
   let error = $state<string | null>(null);
   let confirmRemove = $state<string | null>(null);
+  let confirmUnwatch = $state<string | null>(null);
+  /** Quick accordion slide so you can see where each header goes. */
+  const SLIDE = { duration: 160 };
+
+  let manualRepos = $derived(store.repos.filter((r) => !r.root));
+  let watchedGroups = $derived(
+    store.roots.map((root) => ({ root, repos: store.repos.filter((r) => r.root === root.path) })),
+  );
 
   let panel = $derived(store.selectedRepo ? store.sidebarPanel : "repos");
   let repo = $derived(store.repos.find((r) => r.path === store.selectedRepo) ?? null);
@@ -107,6 +117,48 @@
   }
 </script>
 
+{#snippet repoRow(r: RepoInfo)}
+        {@const dirty = repoDirty(r.path)}
+  {@const count = (store.worktrees[r.path] ?? []).length}
+  <div
+    class="repo-row"
+    class:selected={store.selectedRepo === r.path}
+    class:missing={!r.ok}
+    role="button"
+    tabindex="0"
+    title={r.path}
+    onclick={() => store.selectRepo(r.path)}
+    onkeydown={(e) => e.key === "Enter" && store.selectRepo(r.path)}
+    onmouseleave={() => confirmRemove === r.path && (confirmRemove = null)}
+  >
+    <span class="repo-icon"><Icon name="repo" /></span>
+    <span class="repo-text">
+      <span class="name">{r.name}</span>
+      <span class="path">{shortPath(r.path)}</span>
+    </span>
+    {#if dirty > 0}<span class="dirty" title="{dirty} uncommitted change(s) across worktrees">{dirty}</span>{/if}
+    <span class="count" title="{count} worktree(s)">{count || ""}</span>
+    {#if confirmRemove === r.path}
+      <button
+        class="remove confirm"
+        onclick={(e) => {
+          e.stopPropagation();
+          store.removeRepo(r.path);
+        }}>Remove</button
+      >
+    {:else}
+      <button
+        class="remove"
+        title="Remove from list"
+        onclick={(e) => {
+          e.stopPropagation();
+          confirmRemove = r.path;
+        }}><Icon name="close" size={12} /></button
+      >
+    {/if}
+  </div>
+{/snippet}
+
 <aside class="sidebar">
   <!-- ── Repository section ───────────────────────────────────────────── -->
   <div class="section-head" class:open={panel === "repos"}>
@@ -130,53 +182,27 @@
   {#if error}<div class="error">{error}</div>{/if}
 
   {#if panel === "repos"}
-    <div class="list">
+    <div class="list" transition:slide={SLIDE}>
       {#if store.repos.length === 0}
         <div class="empty">
           No repositories yet.<br />
           <button class="primary" onclick={addMenu}><Icon name="plus" /> Add repository</button>
         </div>
       {/if}
-      {#each store.repos as r (r.path)}
-        {@const dirty = repoDirty(r.path)}
-        {@const count = (store.worktrees[r.path] ?? []).length}
-        <div
-          class="repo-row"
-          class:selected={store.selectedRepo === r.path}
-          class:missing={!r.ok}
-          role="button"
-          tabindex="0"
-          title={r.path}
-          onclick={() => store.selectRepo(r.path)}
-          onkeydown={(e) => e.key === "Enter" && store.selectRepo(r.path)}
-          onmouseleave={() => confirmRemove === r.path && (confirmRemove = null)}
-        >
-          <span class="repo-icon"><Icon name="repo" /></span>
-          <span class="repo-text">
-            <span class="name">{r.name}</span>
-            <span class="path">{shortPath(r.path)}</span>
-          </span>
-          {#if dirty > 0}<span class="dirty" title="{dirty} uncommitted change(s) across worktrees">{dirty}</span>{/if}
-          <span class="count" title="{count} worktree(s)">{count || ""}</span>
-          {#if confirmRemove === r.path}
-            <button
-              class="remove confirm"
-              onclick={(e) => {
-                e.stopPropagation();
-                store.removeRepo(r.path);
-              }}>Remove</button
-            >
+      {#each manualRepos as r (r.path)}{@render repoRow(r)}{/each}
+      {#each watchedGroups as g (g.root.path)}
+        <div class="group-head" title="{g.root.path} — repos {g.root.depth > 1 ? 'up to two levels' : 'one level'} down are listed automatically">
+          <Icon name="eye" size={13} />
+          <span class="group-path">{shortPath(g.root.path)}</span>
+          <span class="group-meta">watching · {g.repos.length}</span>
+          {#if confirmUnwatch === g.root.path}
+            <button class="remove confirm" onclick={() => { store.unwatchFolder(g.root.path); confirmUnwatch = null; }}>Stop</button>
           {:else}
-            <button
-              class="remove"
-              title="Remove from list"
-              onclick={(e) => {
-                e.stopPropagation();
-                confirmRemove = r.path;
-              }}><Icon name="close" size={12} /></button
-            >
+            <button class="remove" title="Stop watching this folder" onclick={() => (confirmUnwatch = g.root.path)}><Icon name="close" size={12} /></button>
           {/if}
         </div>
+        {#each g.repos as r (r.path)}{@render repoRow(r)}{/each}
+        {#if !g.repos.length}<div class="group-empty">No repositories here yet.</div>{/if}
       {/each}
     </div>
   {/if}
@@ -202,7 +228,7 @@
     </div>
 
     {#if panel === "worktrees"}
-      <div class="list">
+      <div class="list" transition:slide={SLIDE}>
         {#if store.worktreeErrors[store.selectedRepo]}
           <div class="wt-error">{store.worktreeErrors[store.selectedRepo]}</div>
         {/if}
@@ -261,6 +287,7 @@
   .list {
     flex: 1;
     overflow-y: auto;
+    overflow-x: hidden;
     padding: 4px 0 12px;
     min-height: 0;
   }
@@ -310,6 +337,20 @@
     background: var(--bg);
   }
 
+  .group-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 4px 8px 4px 12px;
+    color: var(--fg-dim);
+    font-size: 11.5px;
+    border-top: 1px solid var(--border);
+  }
+  .group-head:hover .remove { visibility: visible; }
+  .group-path { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .group-meta { flex: 1; color: var(--fg-faint); white-space: nowrap; }
+  .group-empty { padding: 4px 12px 4px 32px; font-size: 11.5px; color: var(--fg-faint); }
   .repo-row {
     display: flex;
     align-items: center;

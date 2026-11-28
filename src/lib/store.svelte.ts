@@ -13,6 +13,7 @@ import {
   type FileChange,
   type FilePair,
   type RepoInfo,
+  type WatchedRoot,
   type Worktree,
 } from "./types";
 
@@ -446,8 +447,37 @@ class Store {
   // Repos & worktrees
   // ---------------------------------------------------------------------------
 
+  roots = $state<WatchedRoot[]>([]);
+
+  /** Re-read the repo list (e.g. a watched folder gained or lost a repo). */
+  async reloadRepos() {
+    const [repos, roots] = await Promise.all([api.listRepos(), api.listRoots()]);
+    const known = new Set(this.repos.map((r) => r.path));
+    this.repos = repos;
+    this.roots = roots;
+    for (const r of repos) if (!known.has(r.path)) this.refreshWorktrees(r.path);
+    if (this.selectedRepo && !repos.some((r) => r.path === this.selectedRepo)) {
+      this.selectedRepo = null;
+      this.selectedWorktree = null;
+      this.sidebarPanel = "repos";
+      this.clearHistory();
+    }
+  }
+
+  /** Watch a folder: its repos are listed and kept up to date automatically. */
+  async watchFolder(path: string, depth: number, hidden: string[]) {
+    await api.addRoot(path, depth, hidden);
+    await this.reloadRepos();
+  }
+
+  async unwatchFolder(path: string) {
+    await api.removeRoot(path);
+    await this.reloadRepos();
+  }
+
   async init() {
     this.repos = await api.listRepos();
+    this.roots = await api.listRoots().catch(() => []);
     const last = loadJson<{ repo?: string; worktree?: string }>("gw.last", {});
     await Promise.all(this.repos.map((r) => this.refreshWorktrees(r.path)));
     const repo = this.repos.find((r) => r.path === last.repo) ?? this.repos[0];
@@ -499,7 +529,8 @@ class Store {
   }
 
   async removeRepo(path: string) {
-    await api.removeRepo(path);
+    const fromRoot = !!this.repos.find((r) => r.path === path)?.root;
+    await api.removeRepo(path, fromRoot);
     this.repos = this.repos.filter((r) => r.path !== path);
     delete this.worktrees[path];
     if (this.selectedRepo === path) {
