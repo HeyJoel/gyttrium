@@ -14,6 +14,10 @@
     inline: "M2.5 3h11v10h-11zM2.5 8h11",
     whitespace: "M3 11h10M3 11V9M13 11V9",
     fold: "M4 6l4-3 4 3M4 10l4 3 4-3",
+    search: "M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.5 10.5L14 14",
+    tree: "M3 3h4M3 3v10M5 8h4M5 13h4M3 8h2M3 13h2M11 3h2M11 8h2M11 13h2",
+    list: "M3 4h10M3 8h10M3 12h10",
+    folderOpen: "M2 4.5h4l1.5 1.5H13v1.5M2 4.5v8h10.5l1.5-5H4.5L3 12.5",
   };
   let { name, size = 14 }: { name: keyof typeof paths | string; size?: number } = $props();
 </script>

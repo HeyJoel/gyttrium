@@ -143,7 +143,7 @@
   {/if}
 
   <div class="header">
-    <span>Message</span><span>Author</span><span>Date</span><span>SHA</span>
+    <span></span><span>Message</span><span>Author</span><span>Date</span><span>SHA</span>
   </div>
 
   <div
@@ -189,9 +189,12 @@
           </div>
         {:else if row.kind === "empty-branch"}
           <div class="row note" style="top:{top}px">
-            <span>No commits on this branch yet</span>
+            <span></span><span>No commits on this branch yet</span>
           </div>
         {:else}
+          {@const idx = first + i}
+          {@const prev = rows[idx - 1]}
+          {@const next = rows[idx + 1]}
           <div
             class="row"
             class:sel={selected.has(row.id)}
@@ -204,6 +207,28 @@
             onmousedown={(e) => pointerSelect(e, row.id)}
             oncontextmenu={(e) => e.preventDefault()}
           >
+            <!-- A timeline bullet: line joins neighbouring rows of the same section. -->
+            <svg class="bullet" width="22" height={ROW_H} aria-hidden="true">
+              {#if row.kind === "commit"}
+                {@const color = row.section === "base" ? "var(--fg-faint)" : "var(--accent)"}
+                {#if prev && (prev.kind === "worktree" || (prev.kind === "commit" && prev.section === row.section))}
+                  <line x1="11" y1="0" x2="11" y2={ROW_H / 2} stroke={color} />
+                {/if}
+                {#if next?.kind === "commit" && next.section === row.section || (!next && store.hasMore)}
+                  <line x1="11" y1={ROW_H / 2} x2="11" y2={ROW_H} stroke={color} />
+                {/if}
+                {#if row.commit.parents.length > 1}
+                  <circle cx="11" cy={ROW_H / 2} r="3.5" fill="var(--bg)" stroke={color} stroke-width="2" />
+                {:else}
+                  <circle cx="11" cy={ROW_H / 2} r="4" fill={color} />
+                {/if}
+              {:else}
+                {#if next?.kind === "commit"}
+                  <line x1="11" y1={ROW_H / 2} x2="11" y2={ROW_H} stroke="var(--mod)" stroke-dasharray="2 2" />
+                {/if}
+                <circle cx="11" cy={ROW_H / 2} r="4" fill="var(--bg)" stroke="var(--mod)" stroke-width="2" />
+              {/if}
+            </svg>
             {#if row.kind === "commit"}
               <span class="subject">
                 {#each row.commit.refs as ref}
@@ -218,7 +243,7 @@
               <span class="sha">{shortSha(row.commit.sha)}</span>
             {:else}
               <span class="subject wt-subject">
-                <span class="dot"></span> Uncommitted changes <span class="count">{row.count}</span>
+                Uncommitted changes <span class="count">{row.count}</span>
               </span>
               <span></span><span></span><span></span>
             {/if}
@@ -238,6 +263,8 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
+    min-width: 0;
+    overflow: hidden;
     background: var(--bg);
   }
   .meta { color: var(--fg-dim); font-size: 12px; white-space: nowrap; }
@@ -280,7 +307,7 @@
 
   .header, .row {
     display: grid;
-    grid-template-columns: minmax(120px, 1fr) minmax(60px, 130px) 118px 72px;
+    grid-template-columns: 22px minmax(120px, 1fr) minmax(60px, 130px) 118px 72px;
     align-items: center;
   }
   .header {
@@ -314,13 +341,15 @@
   .row.sel { background: var(--bg-sel-inactive); }
   .viewport:focus-within .row.sel { background: var(--bg-sel); }
   .viewport:focus-within .row.cursor { box-shadow: inset 2px 0 0 var(--accent); }
+  .bullet { display: block; margin-left: 4px; }
+  .bullet line { stroke-width: 1.5; }
   .row > span {
     padding: 0 8px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .row.base .subject .text, .row.base .author { color: var(--fg-dim); }
-  .row.note { color: var(--fg-faint); font-style: italic; display: flex; }
+  .row.note { color: var(--fg-faint); font-style: italic; }
 
   .divider {
     display: flex;
@@ -341,13 +370,6 @@
   .subject { display: flex; align-items: center; gap: 4px; min-width: 0; }
   .subject .text { overflow: hidden; text-overflow: ellipsis; }
   .wt-subject { color: var(--mod); font-weight: 500; }
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    border: 2px solid var(--mod);
-    flex: none;
-  }
   .count {
     font-size: 11px;
     padding: 0 5px;

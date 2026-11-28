@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { store, shortSha } from "$lib/store.svelte";
+  import { store } from "$lib/store.svelte";
   import type { FileChange } from "$lib/types";
+  import Icon from "./Icon.svelte";
 
   let showBody = $state(false);
   let list: HTMLDivElement;
@@ -16,9 +17,18 @@
     U: { label: "Unmerged", cls: "del" },
   };
 
-  function split(path: string) {
-    const i = path.lastIndexOf("/");
-    return i === -1 ? { dir: "", name: path } : { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
+  const INDENT = 14;
+  let filterInput: HTMLInputElement;
+
+  function filterKey(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      store.fileFilter = "";
+      filterInput.blur();
+    } else if (e.key === "ArrowDown" || e.key === "Enter") {
+      e.preventDefault();
+      list?.focus();
+      if (!store.visibleFiles.some((f) => f.path === store.selectedFile?.path)) store.moveFile(0);
+    }
   }
 
   let totals = $derived.by(() => {
@@ -63,6 +73,36 @@
     {/if}
   </div>
 
+  <div class="filterbar">
+    <label class="filter">
+      <Icon name="search" size={13} />
+      <input
+        bind:this={filterInput}
+        bind:value={store.fileFilter}
+        onkeydown={filterKey}
+        placeholder="Filter files"
+        spellcheck="false"
+        autocomplete="off"
+      />
+      {#if store.fileFilter}
+        <button class="clear" title="Clear filter (Esc)" onclick={() => (store.fileFilter = "")}>
+          <Icon name="close" size={11} />
+        </button>
+      {/if}
+    </label>
+    {#if store.fileFilter && store.changes.length}
+      <span class="match">{store.visibleFiles.length}/{store.changes.length}</span>
+    {/if}
+    <div class="seg">
+      <button class:on={store.fileView.tree} title="Folder tree" onclick={() => store.setFileTree(true)}>
+        <Icon name="tree" size={13} />
+      </button>
+      <button class:on={!store.fileView.tree} title="Flat list" onclick={() => store.setFileTree(false)}>
+        <Icon name="list" size={13} />
+      </button>
+    </div>
+  </div>
+
   {#if store.details}
     {@const d = store.details}
     <div class="details selectable">
@@ -100,33 +140,58 @@
       </div>
     {/if}
 
-    {#each store.changes as f (f.path)}
-      {@const s = split(f.path)}
-      {@const info = st(f)}
-      <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
-      <div
-        class="file"
-        class:sel={store.selectedFile?.path === f.path}
-        role="option"
-        tabindex="-1"
-        aria-selected={store.selectedFile?.path === f.path}
-        title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
-        onclick={() => store.selectFile(f)}
-      >
-        <span class="status {info.cls}" title={info.label}>{f.status === "?" ? "U" : f.status}</span>
-        <span class="path">
-          <span class="fname">{s.name}</span>
-          <span class="dir">{s.dir}{#if f.oldPath} ← {f.oldPath}{/if}</span>
-        </span>
-        <span class="nums">
-          {#if f.binary}
-            <span class="bin">bin</span>
-          {:else if f.additions != null}
-            {#if f.additions}<span class="add">+{f.additions}</span>{/if}
-            {#if f.deletions}<span class="del">−{f.deletions}</span>{/if}
-          {/if}
-        </span>
-      </div>
+    {#if store.fileFilter && store.changes.length && !store.visibleFiles.length}
+      <div class="empty">No files match “{store.fileFilter}”.</div>
+    {/if}
+
+    {#each store.fileRows as row (row.kind === "dir" ? "d:" + row.path : "f:" + row.file.path)}
+      {#if row.kind === "dir"}
+        <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
+        <div
+          class="dir-row"
+          style="padding-left:{8 + row.depth * INDENT}px"
+          role="treeitem"
+          tabindex="-1"
+          aria-selected="false"
+          aria-expanded={row.open}
+          title={row.path}
+          onclick={() => store.toggleDir(row.path)}
+        >
+          <span class="chev" class:open={row.open}><Icon name="chevron" size={11} /></span>
+          <span class="folder-icon"><Icon name={row.open ? "folderOpen" : "folder"} size={14} /></span>
+          <span class="dname">{row.name}</span>
+          {#if !row.open}<span class="dcount">{row.count}</span>{/if}
+        </div>
+      {:else}
+        {@const f = row.file}
+        {@const info = st(f)}
+        <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
+        <div
+          class="file"
+          class:sel={store.selectedFile?.path === f.path}
+          style="padding-left:{8 + row.depth * INDENT + (store.fileView.tree ? 15 : 0)}px"
+          role="option"
+          tabindex="-1"
+          aria-selected={store.selectedFile?.path === f.path}
+          title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
+          onclick={() => store.selectFile(f)}
+        >
+          <span class="status {info.cls}" title={info.label}>{f.status === "?" ? "U" : f.status}</span>
+          <span class="path">
+            <span class="fname">{row.name}</span>
+            {#if !store.fileView.tree && row.dir}<span class="dir">{row.dir}</span>{/if}
+            {#if f.oldPath}<span class="dir">← {f.oldPath}</span>{/if}
+          </span>
+          <span class="nums">
+            {#if f.binary}
+              <span class="bin">bin</span>
+            {:else if f.additions != null}
+              {#if f.additions}<span class="add">+{f.additions}</span>{/if}
+              {#if f.deletions}<span class="del">−{f.deletions}</span>{/if}
+            {/if}
+          </span>
+        </div>
+      {/if}
     {/each}
   </div>
 </section>
@@ -137,8 +202,64 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
+    min-width: 0;
+    overflow: hidden;
     background: var(--bg);
   }
+  .filterbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .filter {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 4px 0 7px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-input);
+    color: var(--fg-faint);
+  }
+  .filter:focus-within { border-color: var(--accent); }
+  .filter input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .clear { padding: 2px; color: var(--fg-dim); }
+  .match { color: var(--fg-dim); font-size: 11.5px; white-space: nowrap; }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; padding: 1px; flex: none; }
+  .seg button { padding: 1px 5px; }
+
+  .dir-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding-right: 10px;
+    white-space: nowrap;
+    color: var(--fg-dim);
+  }
+  .dir-row:hover { background: var(--bg-hover); color: var(--fg); }
+  .chev { display: inline-flex; transition: transform 0.12s; flex: none; }
+  .chev.open { transform: rotate(90deg); }
+  .folder-icon { display: inline-flex; flex: none; color: var(--fg-faint); }
+  .dname { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .dcount { font-size: 11px; color: var(--fg-faint); margin-left: 4px; }
   .stats { color: var(--fg-dim); font-size: 12px; white-space: nowrap; display: flex; gap: 6px; }
   .add { color: var(--add); }
   .del { color: var(--del); }
@@ -170,14 +291,14 @@
   }
   .sha { font-family: var(--mono); font-size: 11px; }
 
-  .list { flex: 1; overflow-y: auto; outline: none; min-height: 0; }
+  .list { flex: 1; overflow-y: auto; overflow-x: hidden; outline: none; min-height: 0; }
   .hint { font-size: 11.5px; color: var(--fg-faint); }
   .file {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 24px;
-    padding: 0 10px 0 8px;
+    height: 22px;
+    padding-right: 10px;
     white-space: nowrap;
   }
   .file:hover { background: var(--bg-hover); }

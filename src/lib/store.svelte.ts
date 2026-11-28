@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { buildFileRows, type FileRow } from "./filetree";
 import {
   EMPTY_TREE,
   SINCE,
@@ -117,6 +118,23 @@ class Store {
   loadingChanges = $state(false);
   changesError = $state<string | null>(null);
   private changesToken = 0;
+
+  fileView = $state<{ tree: boolean }>(loadJson("gw.files", { tree: true }));
+  fileFilter = $state("");
+  /** Folder paths the user has collapsed in the tree view. */
+  collapsedDirs = $state<Record<string, boolean>>({});
+
+  fileRows = $derived<FileRow[]>(
+    buildFileRows(this.changes, {
+      tree: this.fileView.tree,
+      filter: this.fileFilter,
+      collapsed: this.collapsedDirs,
+    }),
+  );
+  /** Files in on-screen order (for keyboard navigation and auto-select). */
+  visibleFiles = $derived(
+    this.fileRows.flatMap((r) => (r.kind === "file" ? [r.file] : [])),
+  );
 
   selectedFile = $state<FileChange | null>(null);
   pair = $state.raw<FilePair | null>(null);
@@ -505,7 +523,7 @@ class Store {
       if (token !== this.changesToken) return;
       this.changes = files;
       const keep = prevFile && files.find((f) => f.path === prevFile.path);
-      this.selectFile(keep || files[0] || null, !!keep);
+      this.selectFile(keep || this.visibleFiles[0] || files[0] || null, !!keep);
     } catch (e) {
       if (token === this.changesToken) this.changesError = errMsg(e);
     } finally {
@@ -536,11 +554,19 @@ class Store {
   }
 
   moveFile(delta: number) {
-    const i = this.selectedFile
-      ? this.changes.findIndex((f) => f.path === this.selectedFile!.path)
-      : -1;
-    const next = this.changes[Math.max(0, Math.min(this.changes.length - 1, i + delta))];
+    const files = this.visibleFiles;
+    const i = this.selectedFile ? files.findIndex((f) => f.path === this.selectedFile!.path) : -1;
+    const next = files[Math.max(0, Math.min(files.length - 1, i + delta))];
     if (next) this.selectFile(next);
+  }
+
+  setFileTree(tree: boolean) {
+    this.fileView.tree = tree;
+    saveJson("gw.files", this.fileView);
+  }
+
+  toggleDir(path: string) {
+    this.collapsedDirs[path] = !this.collapsedDirs[path];
   }
 
   setDiffOption<K extends keyof DiffOptions>(key: K, value: DiffOptions[K]) {

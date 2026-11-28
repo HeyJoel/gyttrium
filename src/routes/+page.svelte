@@ -42,7 +42,7 @@
 <main class="app" style="grid-template-columns: {left}px 1px {middle}px 1px minmax(0, 1fr)">
   <Sidebar />
   <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
-  <div class="middle" bind:this={middleEl} style="grid-template-rows: {history}fr 1px {1 - history}fr">
+  <div class="middle" bind:this={middleEl} style="grid-template-rows: minmax(0, {history}fr) 1px minmax(0, {1 - history}fr)">
     <CommitList />
     <Splitter
       direction="horizontal"
@@ -60,15 +60,20 @@
 <style>
   .app {
     display: grid;
+    grid-template-rows: minmax(0, 1fr);
     height: 100vh;
     width: 100vw;
     overflow: hidden;
   }
   .middle {
     display: grid;
+    /* Hard-limit both tracks: without minmax(0, …) long file lists or paths
+       can stretch the column past its width and slide under the diff pane. */
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     min-height: 0;
     overflow: hidden;
   }
+  .app > :global(:not(.splitter)) { min-width: 0; min-height: 0; overflow: hidden; }
   .init { position: fixed; bottom: 8px; left: 8px; right: 8px; }
 </style>
