@@ -5,6 +5,7 @@
   import Icon from "./Icon.svelte";
   import { tildify } from "$lib/paths";
   import { compactDate } from "$lib/historyFormat";
+  import { untrack } from "svelte";
   import type { RepoInfo } from "$lib/types";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "$lib/clipboard";
@@ -24,23 +25,43 @@
 
   // --- Branches section ---
   let branchFilter = $state("");
+  // Repos can have thousands of remote branches: groups other than Local
+  // start collapsed, and each shows its newest PAGE branches with a "show
+  // more" row. Filtering searches everything and opens matching groups.
+  const PAGE = 50;
+  const FILTER_CAP = 200;
+  let groupOpen = $state<Record<string, boolean>>({ Local: true });
+  let groupLimit = $state<Record<string, number>>({});
+  let filtering = $derived(branchFilter.trim().length > 0);
+
   let branchGroups = $derived.by(() => {
     const terms = branchFilter.toLowerCase().split(/\s+/).filter(Boolean);
     const match = (n: string) => terms.every((t) => n.toLowerCase().includes(t));
-    const refs = store.branchRefs.filter((b) => match(b.name));
-    const remotes = [...new Set(refs.filter((b) => b.remote).map((b) => b.name.split("/")[0]))];
-    return [
-      { label: "Local", strip: "", items: refs.filter((b) => !b.remote) },
-      ...remotes.map((r) => ({ label: r, strip: r + "/", items: refs.filter((b) => b.remote && b.name.startsWith(r + "/")) })),
+    const all = store.branchRefs;
+    const remotes = [...new Set(all.filter((b) => b.remote).map((b) => b.name.split("/")[0]))];
+    const groups = [
+      { label: "Local", strip: "", refs: all.filter((b) => !b.remote) },
+      ...remotes.map((r) => ({ label: r, strip: r + "/", refs: all.filter((b) => b.remote && b.name.startsWith(r + "/")) })),
     ];
+    let budget = FILTER_CAP;
+    return groups.map((g) => {
+      const matches = filtering ? g.refs.filter((b) => match(b.name)) : g.refs;
+      const open = filtering ? matches.length > 0 : !!groupOpen[g.label];
+      const limit = filtering ? Math.max(0, budget) : (groupLimit[g.label] ?? PAGE);
+      const items = open ? matches.slice(0, limit) : [];
+      if (filtering) budget -= items.length;
+      return { ...g, total: g.refs.length, matches: matches.length, open, items, hidden: open ? matches.length - items.length : 0 };
+    });
   });
+  let totalMatches = $derived(branchGroups.reduce((n, g) => n + g.matches, 0));
   function worktreeFor(b: { name: string; remote: boolean }) {
     if (b.remote) return null;
     return (store.worktrees[store.selectedRepo ?? ""] ?? []).find((w) => w.branch === b.name) ?? null;
   }
-  // Keep the list current while the section is open.
+  // Load when the section opens or the repo changes (not on every
+  // worktree-list update); git changes refresh it via the store.
   $effect(() => {
-    if (panel === "branches" && store.selectedRepo) store.loadBranches();
+    if (panel === "branches" && store.selectedRepo) untrack(() => store.loadBranches());
   });
 
   function branchMenu(e: MouseEvent, name: string, hasWorktree: boolean) {
@@ -317,8 +338,16 @@
       </div>
       <div class="list">
         {#each branchGroups as g (g.label)}
-          {#if g.items.length}
-            <div class="bgroup">{g.label}</div>
+          {#if g.total && (!filtering || g.matches)}
+            <button
+              class="bgroup"
+              disabled={filtering}
+              onclick={() => (groupOpen[g.label] = !groupOpen[g.label])}
+            >
+              <span class="chev" class:open={g.open}><Icon name="chevron" size={10} /></span>
+              {g.label}
+              <span class="bcount">{filtering ? `${g.matches} of ${g.total.toLocaleString()}` : g.total.toLocaleString()}</span>
+            </button>
             {#each g.items as b (b.name)}
               {@const wtFor = worktreeFor(b)}
               <div
@@ -339,9 +368,16 @@
                 {#if wtFor}<span class="tag" title="Checked out in {tildify(wtFor.path)}">worktree</span>{/if}
               </div>
             {/each}
+            {#if g.hidden > 0 && !filtering}
+              <button class="more" onclick={() => (groupLimit[g.label] = (groupLimit[g.label] ?? PAGE) + 100)}>
+                Show {Math.min(100, g.hidden)} more (of {g.hidden.toLocaleString()})
+              </button>
+            {/if}
           {/if}
         {/each}
-        {#if store.branchRefs.length && !branchGroups.some((g) => g.items.length)}
+        {#if filtering && totalMatches > FILTER_CAP}
+          <div class="group-empty">Showing the first {FILTER_CAP} of {totalMatches.toLocaleString()} matches — type more to narrow it down.</div>
+        {:else if filtering && !totalMatches && store.branchRefs.length}
           <div class="group-empty">No branches match “{branchFilter}”.</div>
         {/if}
       </div>
@@ -556,12 +592,26 @@
     -webkit-user-select: text;
   }
   .bgroup {
-    padding: 8px 12px 3px;
+    width: 100%;
+    justify-content: flex-start;
+    gap: 5px;
+    border-radius: 0;
+    padding: 8px 12px 3px 8px;
     font-size: 10.5px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--fg-faint);
+  }
+  .bgroup:disabled { opacity: 1; cursor: default; }
+  .bcount { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .more {
+    width: 100%;
+    justify-content: flex-start;
+    border-radius: 0;
+    padding: 4px 12px 6px 34px;
+    font-size: 11.5px;
+    color: var(--accent);
   }
   .wt-error { color: var(--del); font-size: 11px; padding: 2px 10px 4px 14px; }
 </style>

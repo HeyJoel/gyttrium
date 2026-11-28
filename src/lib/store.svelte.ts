@@ -805,6 +805,7 @@ class Store {
       await this.reloadLog(true);
       return;
     }
+    if (this.sidebarPanel === "branches") this.loadBranches();
     const dirty = await this.recount(wtPath);
     if (this.currentWorktree?.head !== prevHead) {
       await this.reloadLog(true);
