@@ -213,6 +213,11 @@ class Store {
     this.layout.middle = mode;
     saveJson("gw.layout", this.layout);
     if (mode === "files") this.loadDirty();
+    // Back to history: swap a browser preview for the selection's diff again.
+    else if (this.previewPath) {
+      this.previewPath = null;
+      this.loadChanges(true);
+    }
   }
 
   // --- file browser, path history, revert ----------------------------------

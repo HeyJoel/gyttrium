@@ -121,21 +121,28 @@
   <div
     class="middle"
     bind:this={middleEl}
-    style="grid-template-rows: {collapsedHistory
-      ? 'auto 1px minmax(0, 1fr)'
-      : `minmax(0, ${history}fr) 1px minmax(0, ${1 - history}fr)`}"
+    style="grid-template-rows: {browsing
+      ? 'minmax(0, 1fr)'
+      : collapsedHistory
+        ? 'auto 1px minmax(0, 1fr)'
+        : `minmax(0, ${history}fr) 1px minmax(0, ${1 - history}fr)`}"
   >
-    {#if browsing}<FileBrowser />{:else}<CommitList />{/if}
-    {#if collapsedHistory}
-      <div class="sep"></div>
+    {#if browsing}
+      <!-- Browsing shows the branch's current files: no changed-files list. -->
+      <FileBrowser />
     {:else}
-      <Splitter
-        direction="horizontal"
-        onresize={(d) => (history = clamp(history + d / middleEl.clientHeight, 0.15, 0.85))}
-        ondone={save}
-      />
+      <CommitList />
+      {#if collapsedHistory}
+        <div class="sep"></div>
+      {:else}
+        <Splitter
+          direction="horizontal"
+          onresize={(d) => (history = clamp(history + d / middleEl.clientHeight, 0.15, 0.85))}
+          ondone={save}
+        />
+      {/if}
+      <FileList />
     {/if}
-    <FileList />
   </div>
   <Splitter onresize={(d) => (middle = clamp(middle + d, 360, window.innerWidth - left - 300))} ondone={save} />
   <DiffPane />
