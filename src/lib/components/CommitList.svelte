@@ -203,55 +203,29 @@
     return `${n} ${word}${n === 1 ? "" : "s"}`;
   }
 
-  const AUTO = "__auto__";
-  let baseChoice = $derived(store.viewKey ? (store.baseOverrides[store.viewKey] ?? "") : "");
 </script>
 
 <section class="history" class:collapsed={store.layout.historyCollapsed}>
-  <!-- Row 1: what you're looking at. Row 2: view controls. -->
-  <div class="toolbar top">
+  <div class="toolbar">
+    <ModeToggle />
     <Icon name="branch" />
     <span class="title">
       {store.viewName ?? "History"}
     </span>
     {#if store.viewRef}<span class="explore" title="Viewing this branch without a worktree — read-only">no worktree</span>{/if}
     {#if store.hasBase && info}
+      <!-- Read-only summary; the base branch is chosen in the options popover. -->
       <span
         class="meta"
-        title="{info.ahead} commit{info.ahead === 1 ? '' : 's'} ahead of {store.baseName}, {info.behind} behind"
+        title="{info.ahead} commit{info.ahead === 1 ? '' : 's'} ahead of {store.baseName}, {info.behind} behind — change in display options"
       >
         <span class="ahead">+{info.ahead}</span>
         <span class="behind">−{info.behind}</span>
+        <span class="vs">vs {store.baseName}</span>
       </span>
     {/if}
     {#if store.layout.historyCollapsed && store.comparison}
       <span class="collapsed-sel" title={store.comparison.label}>· {store.comparison.label}</span>
-    {/if}
-  </div>
-  <div class="toolbar sub">
-    <ModeToggle />
-    {#if wt && info && !store.layout.historyCollapsed}
-      <label class="base-pick" title="Branch this worktree is compared against">
-        <span>vs</span>
-        <select
-          value={baseChoice || AUTO}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            store.setBase(v === AUTO ? null : v);
-          }}
-        >
-          <!-- When auto-detecting, show the detected branch itself as the value. -->
-          {#if !baseChoice}
-            <option value={AUTO}>{info.base ?? "none found"}</option>
-          {:else}
-            <option value={AUTO}>Auto-detect</option>
-          {/if}
-          <option disabled>──────────</option>
-          {#each info.candidates as c}
-            {#if c !== store.viewName && (baseChoice || c !== info.base)}<option value={c}>{c}</option>{/if}
-          {/each}
-        </select>
-      </label>
     {/if}
     <span class="spacer"></span>
     <HistoryOptionsMenu />
@@ -491,27 +465,11 @@
     border: 1px solid var(--border);
     white-space: nowrap;
   }
-  .meta { font-size: 12px; white-space: nowrap; display: flex; gap: 5px; font-family: var(--mono); }
+  .meta { font-size: 12px; white-space: nowrap; display: flex; gap: 5px; font-family: var(--mono); min-width: 0; overflow: hidden; }
   .ahead { color: var(--add); }
+  .vs { color: var(--fg-faint); font-family: var(--sans); overflow: hidden; text-overflow: ellipsis; }
   .behind { color: var(--fg-dim); }
 
-  .base-pick {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--fg-dim);
-    font-size: 12px;
-  }
-  .base-pick select {
-    font: inherit;
-    color: var(--fg);
-    background-color: var(--bg-input);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 0 22px 0 8px;
-    background-position: right 6px center;
-    max-width: 200px;
-  }
 
   .since {
     flex: none;

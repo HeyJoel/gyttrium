@@ -6,6 +6,11 @@
   let root: HTMLDivElement;
   let o = $derived(store.historyOptions);
 
+  // --- base branch (moved here from the header) ---
+  const AUTO = "__auto__";
+  let info = $derived(store.branchInfo);
+  let baseChoice = $derived(store.viewKey ? (store.baseOverrides[store.viewKey] ?? "") : "");
+
   function outside(e: MouseEvent) {
     if (open && root && !root.contains(e.target as Node)) open = false;
   }
@@ -35,6 +40,29 @@
   </button>
   {#if open}
     <div class="menu" role="dialog" aria-label="History display options">
+      {#if info && store.selectedWorktree}
+        <div class="group">
+          <div class="label">Compare against</div>
+          <select
+            value={baseChoice || AUTO}
+            onchange={(e) => {
+              const v = (e.currentTarget as HTMLSelectElement).value;
+              store.setBase(v === AUTO ? null : v);
+            }}
+          >
+            {#if !baseChoice}
+              <option value={AUTO}>{info.base ?? "none found"} (auto)</option>
+            {:else}
+              <option value={AUTO}>Auto-detect</option>
+            {/if}
+            <option disabled>──────────</option>
+            {#each info.candidates as c}
+              {#if c !== store.viewName && (baseChoice || c !== info.base)}<option value={c}>{c}</option>{/if}
+            {/each}
+          </select>
+          <div class="hint">The branch this one forked from. Saved per worktree.</div>
+        </div>
+      {/if}
       <div class="group">
         <div class="label">Author</div>
         <div class="seg">
@@ -109,7 +137,7 @@
     right: 0;
     top: calc(100% + 6px);
     z-index: 50;
-    width: 240px;
+    width: 260px;
     padding: 10px 12px;
     background: var(--bg-raised);
     border: 1px solid var(--border-raised);
@@ -121,6 +149,7 @@
     font-weight: 400;
   }
   .group { display: flex; flex-direction: column; gap: 5px; }
+  .group select { width: 100%; font-size: 12.5px; }
   .label {
     font-size: 11px;
     font-weight: 600;

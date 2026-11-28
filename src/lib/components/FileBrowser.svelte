@@ -148,13 +148,10 @@
 </script>
 
 <section class="browser">
-  <div class="toolbar top">
-    <Icon name="folder" />
+  <div class="toolbar">
+    <ModeToggle />
     <span class="title">Files</span>
     {#if store.currentWorktree?.branch}<span class="meta">{store.currentWorktree.branch}</span>{/if}
-  </div>
-  <div class="toolbar sub">
-    <ModeToggle />
     <span class="spacer"></span>
     <button title="Show history of the whole worktree" disabled={!wt} onclick={() => (store.historyTarget = { path: "", isDir: true })}>
       <Icon name="clock" />
