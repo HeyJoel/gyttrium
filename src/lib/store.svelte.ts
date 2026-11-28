@@ -238,6 +238,59 @@ class Store {
     run: () => Promise<void>;
   } | null>(null);
 
+  // --- committing (Uncommitted changes view) --------------------------------
+  /** Which uncommitted files are ticked for the next commit. */
+  commitChecked = $state<Record<string, boolean>>({});
+  /** Draft commit messages per worktree (kept while you look elsewhere). */
+  commitDrafts = $state<Record<string, string>>({});
+  commitAmend = $state(false);
+  committing = $state(false);
+
+  isUncommittedView = $derived(this.selection.length === 1 && this.selection[0] === WORKTREE);
+
+  /** Tick new files by default except untracked ones (like TortoiseGit). */
+  private applyCommitDefaults() {
+    for (const f of this.changes) {
+      if (!(f.path in this.commitChecked)) this.commitChecked[f.path] = f.status !== "?";
+    }
+  }
+
+  setChecked(paths: string[], value: boolean) {
+    for (const p of paths) this.commitChecked[p] = value;
+  }
+
+  /** Prefill the message from HEAD when switching amend on. */
+  async setAmend(on: boolean) {
+    this.commitAmend = on;
+    const wt = this.selectedWorktree;
+    const head = this.currentWorktree?.head;
+    if (on && wt && head && !(this.commitDrafts[wt] ?? "").trim()) {
+      const d = await api.getCommitDetails(wt, head).catch(() => null);
+      if (d && this.selectedWorktree === wt) this.commitDrafts[wt] = d.message;
+    }
+  }
+
+  async commit() {
+    const wt = this.selectedWorktree;
+    if (!wt || this.committing) return;
+    const message = this.commitDrafts[wt] ?? "";
+    const picked = this.changes.filter((f) => this.commitChecked[f.path]);
+    // Include a rename's old path so its deletion is committed too.
+    const paths = [...new Set(picked.flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path])))];
+    this.committing = true;
+    try {
+      const sha = await api.commitPaths(wt, message, paths, this.commitAmend);
+      this.showToast(`${this.commitAmend ? "Amended" : "Committed"} ${shortSha(sha)}`);
+      delete this.commitDrafts[wt];
+      for (const f of picked) delete this.commitChecked[f.path];
+      this.commitAmend = false;
+      this.pending.set(wt, { git: true, files: true });
+      await this.flush();
+    } finally {
+      this.committing = false;
+    }
+  }
+
   async loadDirty() {
     const wt = this.selectedWorktree;
     if (!wt) return;
@@ -533,6 +586,8 @@ class Store {
     this.baseExpanded = false;
     this.previewPath = null;
     this.dirtyMap = {};
+    this.commitChecked = {};
+    this.commitAmend = false;
     saveJson("gw.last", { repo, worktree });
     if (this.layout.middle === "files") this.loadDirty();
     this.ensureWatch();
@@ -868,6 +923,7 @@ class Store {
       const files = await api.getChanges(wt, cmp.base, cmp.target);
       if (token !== this.changesToken) return;
       this.changes = files;
+      if (cmp.target === WORKTREE) this.applyCommitDefaults();
       const keep = prevFile && files.find((f) => f.path === prevFile.path);
       this.selectFile(keep || this.visibleFiles[0] || files[0] || null, !!keep);
     } catch (e) {

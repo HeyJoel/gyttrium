@@ -1,7 +1,7 @@
 //! Per-path operations: browsing the worktree, a path's history, and
 //! reverting uncommitted changes.
 
-use crate::git::{parse_refs, run, run_str, Commit};
+use crate::git::{parse_refs, run, run_str, run_with, Commit};
 use serde::Serialize;
 use std::path::{Component, Path};
 
@@ -230,6 +230,60 @@ pub fn revert_paths(worktree: &Path, paths: &[String]) -> Result<usize, String> 
     Ok(targets.len())
 }
 
+// ---------------------------------------------------------------------------
+// Commit
+// ---------------------------------------------------------------------------
+
+/// Commit exactly `paths` with their working-tree contents (`git commit
+/// --only`), leaving anything else that's staged untouched. New files are
+/// added first. With `amend` and no paths, only the message changes.
+/// Hooks run as they would on the command line. Returns the new HEAD.
+pub fn commit(worktree: &Path, message: &str, paths: &[String], amend: bool) -> Result<String, String> {
+    if message.trim().is_empty() {
+        return Err("enter a commit message".into());
+    }
+    if paths.is_empty() && !amend {
+        return Err("select at least one file to commit".into());
+    }
+    for p in paths {
+        check_rel(p)?;
+    }
+    // Pathspecs go via stdin (NUL-separated) so huge selections don't hit
+    // command-line length limits (notably on Windows).
+    let mut spec = Vec::new();
+    for p in paths {
+        spec.extend_from_slice(p.as_bytes());
+        spec.push(0);
+    }
+    let literal = [("GIT_LITERAL_PATHSPECS", "1")];
+
+    // Make new files known to git. Only paths that exist on disk: a deleted
+    // path would be a non-matching pathspec, which makes `git add` abort.
+    let mut existing = Vec::new();
+    for p in paths.iter().filter(|p| worktree.join(p).exists()) {
+        existing.extend_from_slice(p.as_bytes());
+        existing.push(0);
+    }
+    if !existing.is_empty() {
+        run_with(
+            worktree,
+            &["add", "--intent-to-add", "--pathspec-from-file=-", "--pathspec-file-nul"],
+            &literal,
+            Some(&existing),
+        )?;
+    }
+
+    let mut args = vec!["commit", "--only", "-m", message];
+    if amend {
+        args.push("--amend");
+    }
+    if !paths.is_empty() {
+        args.extend(["--pathspec-from-file=-", "--pathspec-file-nul"]);
+    }
+    run_with(worktree, &args, &literal, (!paths.is_empty()).then_some(spec.as_slice()))?;
+    Ok(run_str(worktree, &["rev-parse", "HEAD"])?.trim().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,6 +335,25 @@ mod tests {
         assert_eq!(revert_paths(&root, &["src".into()]).unwrap(), 1);
         assert_eq!(std::fs::read_to_string(root.join("src/sub/b.cs")).unwrap(), "b\n");
         assert!(dirty_paths(&root).unwrap().is_empty());
+
+        // Commit only the chosen files: a new file and a modification, while
+        // another staged change stays staged and uncommitted.
+        std::fs::write(root.join("new.txt"), "n\n").unwrap();
+        std::fs::write(root.join("src/renamed.cs"), "edited\n").unwrap();
+        std::fs::remove_file(root.join(".gitignore")).unwrap();
+        std::fs::write(root.join("src/sub/b.cs"), "staged\n").unwrap();
+        g(&["add", "src/sub/b.cs"]);
+        commit(&root, "pick two", &["new.txt".into(), "src/renamed.cs".into(), ".gitignore".into()], false).unwrap();
+        let show = g(&["show", "--name-only", "--format=%s", "HEAD"]);
+        assert!(show.starts_with("pick two"));
+        assert!(show.contains("new.txt") && show.contains("src/renamed.cs") && !show.contains("b.cs"));
+        assert!(show.contains(".gitignore"), "deletions are committed too");
+        let left: Vec<_> = dirty_paths(&root).unwrap().into_iter().map(|d| (d.status, d.path)).collect();
+        assert_eq!(left, [("M ".to_string(), "src/sub/b.cs".to_string())]);
+        // Amend with no paths only rewrites the message.
+        commit(&root, "pick two (amended)", &[], true).unwrap();
+        assert_eq!(g(&["log", "-1", "--format=%s"]).trim(), "pick two (amended)");
+        assert!(commit(&root, "x", &[], false).is_err());
 
         let _ = std::fs::remove_dir_all(&root);
     }

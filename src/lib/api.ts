@@ -27,6 +27,8 @@ export const api = {
     invoke<HistoryEntry[]>("path_history", { worktree, path, isDir, skip, limit }),
   revertPaths: (worktree: string, paths: string[]) =>
     invoke<number>("revert_paths", { worktree, paths }),
+  commitPaths: (worktree: string, message: string, paths: string[], amend: boolean) =>
+    invoke<string>("commit_paths", { worktree, message, paths, amend }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit }),

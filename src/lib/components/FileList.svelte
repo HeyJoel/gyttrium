@@ -6,7 +6,25 @@
   import { fileMenuItems } from "$lib/fileMenu";
   import { WORKTREE } from "$lib/types";
 
+  import CommitBox from "./CommitBox.svelte";
+
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let committing = $derived(store.isUncommittedView && store.changes.length > 0);
+
+  /** Files (repo paths) at or under a folder in the change list. */
+  function filesUnder(dir: string) {
+    return store.changes.filter((f) => f.path.startsWith(dir + "/")).map((f) => f.path);
+  }
+  function checkState(paths: string[]) {
+    const n = paths.filter((p) => store.commitChecked[p]).length;
+    return { all: n > 0 && n === paths.length, some: n > 0 && n < paths.length };
+  }
+  /** Svelte action: drive a checkbox's indeterminate (dash) state. */
+  function indeterminate(node: HTMLInputElement, value: boolean) {
+    node.indeterminate = value;
+    return { update: (v: boolean) => (node.indeterminate = v) };
+  }
+  let allState = $derived(checkState(store.visibleFiles.map((f) => f.path)));
   // Revert only makes sense when the list includes uncommitted changes.
   let canRevert = $derived(store.comparison?.target === WORKTREE);
   function openMenu(e: MouseEvent, path: string, isDir: boolean) {
@@ -85,6 +103,16 @@
   </div>
 
   <div class="filterbar">
+    {#if committing}
+      <input
+        class="check"
+        type="checkbox"
+        title="Select all / none"
+        checked={allState.all}
+        use:indeterminate={allState.some}
+        onchange={(e) => store.setChecked(store.visibleFiles.map((f) => f.path), e.currentTarget.checked)}
+      />
+    {/if}
     <label class="filter">
       <Icon name="search" size={13} />
       <input
@@ -170,6 +198,18 @@
           oncontextmenu={(e) => openMenu(e, row.path, true)}
         >
           <span class="chev" class:open={row.open}><Icon name="chevron" size={11} /></span>
+          {#if committing}
+            {@const under = filesUnder(row.path)}
+            {@const st = checkState(under)}
+            <input
+              class="check"
+              type="checkbox"
+              checked={st.all}
+              use:indeterminate={st.some}
+              onclick={(e) => e.stopPropagation()}
+              onchange={(e) => store.setChecked(under, e.currentTarget.checked)}
+            />
+          {/if}
           <span class="folder-icon"><Icon name={row.open ? "folderOpen" : "folder"} size={14} /></span>
           <span class="dname">{row.name}</span>
           {#if !row.open}<span class="dcount">{row.count}</span>{/if}
@@ -189,6 +229,15 @@
           onclick={() => store.selectFile(f)}
           oncontextmenu={(e) => openMenu(e, f.path, false)}
         >
+          {#if committing}
+            <input
+              class="check"
+              type="checkbox"
+              checked={!!store.commitChecked[f.path]}
+              onclick={(e) => e.stopPropagation()}
+              onchange={(e) => store.setChecked([f.path], e.currentTarget.checked)}
+            />
+          {/if}
           <span class="status {info.cls}" title={info.label}>{f.status === "?" ? "U" : f.status}</span>
           <span class="path">
             <span class="fname">{row.name}</span>
@@ -207,6 +256,7 @@
       {/if}
     {/each}
   </div>
+  {#if committing}<CommitBox />{/if}
 </section>
 
 {#if menu}
@@ -263,6 +313,7 @@
   .seg span { display: inline-flex; padding: 1px 5px; border-radius: 4px; color: var(--fg-dim); }
   .seg span.on { background: var(--bg-sel); color: var(--accent); }
 
+  .check { margin: 0 2px 0 0; flex: none; accent-color: var(--accent); }
   .dir-row {
     display: flex;
     align-items: center;

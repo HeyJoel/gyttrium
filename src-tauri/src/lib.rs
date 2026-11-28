@@ -250,6 +250,16 @@ async fn revert_paths(worktree: String, paths: Vec<String>) -> Result<usize, Str
     blocking(move || files::revert_paths(Path::new(&worktree), &paths)).await
 }
 
+#[tauri::command]
+async fn commit_paths(
+    worktree: String,
+    message: String,
+    paths: Vec<String>,
+    amend: bool,
+) -> Result<String, String> {
+    blocking(move || files::commit(Path::new(&worktree), &message, &paths, amend)).await
+}
+
 /// Watch `repo`'s worktrees for changes, replacing any previous watch.
 /// Returns a warning if file watching had to be limited.
 #[tauri::command]
@@ -299,6 +309,7 @@ pub fn run() {
             dirty_paths,
             path_history,
             revert_paths,
+            commit_paths,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
