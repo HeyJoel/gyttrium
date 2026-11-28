@@ -5,7 +5,6 @@
   import { listen } from "@tauri-apps/api/event";
   import { api } from "$lib/api";
   import { initHome } from "$lib/paths";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
   import SettingsDialog from "$lib/components/SettingsDialog.svelte";
   import FileBrowser from "$lib/components/FileBrowser.svelte";
   import HistoryModal from "$lib/components/HistoryModal.svelte";
@@ -63,20 +62,6 @@
     }
   }
 
-  // macOS: the window has no title bar (see tauri.conf.json), so the header
-  // rows double as one. Dragging empty header space moves the window and a
-  // double-click zooms it, like a native title bar.
-  const isMacOverlay = /Mac/.test(navigator.platform);
-  function onHeaderMouseDown(e: MouseEvent) {
-    if (!isMacOverlay || e.button !== 0) return;
-    const t = e.target as HTMLElement;
-    if (t.closest("button, input, select, textarea, a, label, [role='button'], .seg")) return;
-    if (!t.closest(".toolbar, .section-head, .rail")) return;
-    const win = getCurrentWindow();
-    if (e.detail === 2) win.toggleMaximize();
-    else win.startDragging();
-  }
-
   // Cmd/Ctrl + scroll (and trackpad pinch, which arrives as ctrl+wheel):
   // over the diff it sizes the code, anywhere else the whole interface.
   let wheelAcc = 0;
@@ -99,8 +84,6 @@
     initHome().then(() => store.init()).catch((e) => (initError = String(e)));
     applyZoom(store.prefs.uiScale);
     applyBarColor(store.prefs.barColor);
-    if (isMacOverlay) document.documentElement.classList.add("mac-overlay");
-    window.addEventListener("mousedown", onHeaderMouseDown);
     const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
     // Capture phase so Monaco can't swallow it first; non-passive to block page zoom.
     window.addEventListener("wheel", onWheel, { capture: true, passive: false });
@@ -120,7 +103,6 @@
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener("focus", onFocus);
-      window.removeEventListener("mousedown", onHeaderMouseDown);
       document.removeEventListener("visibilitychange", onVisible);
       unlistenFs.then((f) => f());
       unlistenRepos.then((f) => f());
@@ -134,7 +116,6 @@
 
 <main
   class="app"
-  class:no-sidebar={!docked}
   style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)"
 >
   {#if docked}
