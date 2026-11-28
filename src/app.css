@@ -118,15 +118,6 @@ button.on { background: var(--bg-sel); color: var(--accent); }
 .toolbar button > svg,
 .toolbar .seg svg { width: 16px; height: 16px; }
 .toolbar .seg { align-items: center; }
-/* Header action buttons in the accent colour so they stand out from the bar. */
-.toolbar button:not(.seg):not(:disabled),
-.section-head > button:not(.head-main) {
-  color: var(--accent);
-}
-.toolbar button:not(.seg):not(:disabled):hover,
-.section-head > button:not(.head-main):hover {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
 .toolbar select { height: 28px; }
 .toolbar .title {
   font-weight: 600;
