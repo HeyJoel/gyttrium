@@ -348,15 +348,21 @@ pub fn list_branches(worktree: &Path) -> Vec<String> {
 }
 
 /// The repo's default branch name (`main`, `master`, ...).
+///
+/// `origin/HEAD` is preferred but only if it still resolves: it's set at clone
+/// time and goes stale when the default branch is renamed (e.g. master → main).
 fn default_branch(worktree: &Path) -> Option<String> {
+    let exists = |b: &str| rev_exists(worktree, b) || rev_exists(worktree, &format!("origin/{b}"));
     if let Ok(s) = run_str(worktree, &["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]) {
         if let Some(name) = s.trim().strip_prefix("origin/") {
-            return Some(name.to_string());
+            if exists(name) {
+                return Some(name.to_string());
+            }
         }
     }
     ["main", "master", "develop", "trunk"]
         .into_iter()
-        .find(|b| rev_exists(worktree, b) || rev_exists(worktree, &format!("origin/{b}")))
+        .find(|b| exists(b))
         .map(String::from)
 }
 
@@ -703,6 +709,10 @@ mod tests {
         assert_eq!(bi.ahead, 0);
         assert!(branch_info(&repo, Some("main"), None).on_base);
         assert!(bi.candidates.contains(&"side".to_string()));
+
+        // A stale origin/HEAD (pointing at a deleted branch) is ignored.
+        g(&repo, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"]);
+        assert_eq!(branch_info(&wt, Some("feat"), None).base.as_deref(), Some("main"));
 
         let d = commit_details(&repo, &commits[0].sha).unwrap();
         assert_eq!(d.message, "rename");

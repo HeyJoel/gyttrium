@@ -80,6 +80,7 @@
     return `${n} ${word}${n === 1 ? "" : "s"}`;
   }
 
+  const AUTO = "__auto__";
   let baseChoice = $derived(store.selectedWorktree ? (store.baseOverrides[store.selectedWorktree] ?? "") : "");
 </script>
 
@@ -99,12 +100,21 @@
       <label class="base-pick" title="Branch this worktree is compared against">
         <span>vs</span>
         <select
-          value={baseChoice}
-          onchange={(e) => store.setBase((e.currentTarget as HTMLSelectElement).value || null)}
+          value={baseChoice || AUTO}
+          onchange={(e) => {
+            const v = (e.currentTarget as HTMLSelectElement).value;
+            store.setBase(v === AUTO ? null : v);
+          }}
         >
-          <option value="">{baseChoice ? "auto" : `auto (${info.base ?? "none"})`}</option>
+          <!-- When auto-detecting, show the detected branch itself as the value. -->
+          {#if !baseChoice}
+            <option value={AUTO}>{info.base ?? "none found"}</option>
+          {:else}
+            <option value={AUTO}>Auto-detect</option>
+          {/if}
+          <option disabled>──────────</option>
           {#each info.candidates as c}
-            {#if c !== wt.branch}<option value={c}>{c}</option>{/if}
+            {#if c !== wt.branch && (baseChoice || c !== info.base)}<option value={c}>{c}</option>{/if}
           {/each}
         </select>
       </label>
@@ -235,7 +245,7 @@
   .base-pick {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 8px;
     color: var(--fg-dim);
     font-size: 12px;
   }
@@ -245,8 +255,8 @@
     background: var(--bg-input);
     border: 1px solid var(--border);
     border-radius: 5px;
-    padding: 1px 4px;
-    max-width: 180px;
+    padding: 1px 6px;
+    max-width: 200px;
   }
 
   .since {
