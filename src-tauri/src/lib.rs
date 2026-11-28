@@ -3,6 +3,7 @@ mod git;
 mod manage;
 mod menu;
 mod rewrite;
+mod terminal;
 mod roots;
 mod watcher;
 
@@ -436,6 +437,16 @@ async fn prune_worktrees(repo: String) -> Result<(), String> {
     blocking(move || manage::prune_worktrees(Path::new(&repo))).await
 }
 
+#[tauri::command]
+fn terminal_presets() -> Vec<terminal::Preset> {
+    terminal::presets()
+}
+
+#[tauri::command]
+async fn open_terminal(path: String, preset: String, custom: String) -> Result<(), String> {
+    blocking(move || terminal::open(&manage::expand_home(&path), &preset, &custom)).await
+}
+
 /// Watch `repo`'s worktrees for changes, replacing any previous watch.
 /// Returns a warning if file watching had to be limited.
 #[tauri::command]
@@ -502,6 +513,8 @@ pub fn run() {
             remove_worktree,
             unlock_worktree,
             prune_worktrees,
+            terminal_presets,
+            open_terminal,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

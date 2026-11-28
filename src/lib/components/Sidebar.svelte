@@ -43,7 +43,10 @@
       { label: "New worktree…", action: () => (dialog = { kind: "newWorktree", repo: repoPath }) },
       { label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") },
     ];
-    if (!wt.prunable) items.push({ label: revealLabel, action: () => revealItemInDir(wt.path).catch(() => {}) });
+    if (!wt.prunable) {
+      items.push({ label: `Open in ${store.terminalName}`, action: () => store.openTerminal(wt.path) });
+      items.push({ label: revealLabel, action: () => revealItemInDir(wt.path).catch(() => {}) });
+    }
     if (wt.locked) {
       items.push({
         label: "Unlock",

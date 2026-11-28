@@ -2,6 +2,7 @@
   import { store, DEFAULT_PREFS } from "$lib/store.svelte";
   import { compileGlobs, globToRegex } from "$lib/globs";
   import { DEFAULT_WORKTREE_PATTERN, worktreeFolder } from "$lib/worktreePath";
+  import { tildify } from "$lib/paths";
   import Icon from "./Icon.svelte";
 
   const mac = /Mac/.test(navigator.platform);
@@ -10,11 +11,12 @@
   const shift = mac ? "⇧" : "Shift+";
   let p = $derived(store.prefs);
 
-  type Category = "appearance" | "files" | "worktrees" | "keyboard";
+  type Category = "appearance" | "files" | "worktrees" | "apps" | "keyboard";
   const CATEGORIES: { id: Category; label: string; icon: string }[] = [
     { id: "appearance", label: "Appearance", icon: "sliders" },
     { id: "files", label: "Files", icon: "file" },
     { id: "worktrees", label: "Worktrees", icon: "branch" },
+    { id: "apps", label: "Apps", icon: "terminal" },
     { id: "keyboard", label: "Keyboard", icon: "keyboard" },
   ];
   let category = $state<Category>("appearance");
@@ -55,6 +57,14 @@
     "~/worktrees/{repo}/{branch}",
     "{parent}/{repo}-{branch}",
   ];
+
+  // --- terminal ---
+  let customCmd = $state(store.prefs.terminalCustom);
+  const customExample = mac
+    ? "open -a iTerm {path}"
+    : /Win/.test(navigator.platform)
+      ? 'wt.exe -d "{path}"'
+      : "kitty --directory {path}";
 
   const SHORTCUTS: { group: string; items: [string, string][] }[] = [
     {
@@ -254,6 +264,44 @@
           <button class="reset" disabled={wtPattern === DEFAULT_WORKTREE_PATTERN} onclick={() => { wtPattern = DEFAULT_WORKTREE_PATTERN; saveWtPattern(); }}>Reset to default</button>
           <button class="primary" disabled={!wtValid || wtPattern.trim() === p.worktreePattern} onclick={saveWtPattern}>Apply</button>
         </div>
+      {:else if category === "apps"}
+        <h2>Apps</h2>
+        <div class="label">Terminal</div>
+        <p class="hint top">Used by “Open in Terminal” on a worktree (right-click it in the sidebar).</p>
+        <select
+          class="wide"
+          value={p.terminal}
+          onchange={(e) => store.setPref("terminal", e.currentTarget.value)}
+        >
+          {#each store.terminalPresets as t}<option value={t.id}>{t.label}</option>{/each}
+          <option value="custom">Custom command…</option>
+        </select>
+        {#if p.terminal === "custom"}
+          <input
+            class="text mono"
+            style="margin-top: 8px"
+            spellcheck="false"
+            placeholder={customExample}
+            bind:value={customCmd}
+            onblur={() => store.setPref("terminalCustom", customCmd)}
+          />
+          <p class="hint">
+            <code>{"{path}"}</code> is replaced with the worktree folder (added at the end if you leave it out). Quote
+            words containing spaces. e.g. <code>{customExample}</code>
+          </p>
+        {/if}
+        {#if store.selectedWorktree}
+          <div class="row-actions">
+            <span class="hint">Test with <code>{tildify(store.selectedWorktree)}</code></span>
+            <button
+              class="primary"
+              onclick={() => {
+                store.setPref("terminalCustom", customCmd);
+                store.openTerminal(store.selectedWorktree!);
+              }}>Open terminal</button
+            >
+          </div>
+        {/if}
       {:else}
         <h2>Keyboard</h2>
         <p class="hint top">Shortcuts currently available. Custom key bindings are coming.</p>
@@ -390,6 +438,7 @@
     -webkit-user-select: text;
   }
   .text:focus { border-color: var(--accent); }
+  select.wide { width: 100%; font-size: 12.5px; }
   .mono { font-family: var(--mono); }
   .preview { display: flex; gap: 10px; align-items: baseline; margin-top: 10px; font-size: 12px; color: var(--fg-dim); }
   .preview code { font-family: var(--mono); color: var(--fg); word-break: break-all; user-select: text; }

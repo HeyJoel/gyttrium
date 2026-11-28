@@ -28,6 +28,10 @@ export const DEFAULT_PREFS = {
   testPatterns: DEFAULT_TEST_PATTERNS,
   /** Folder for new worktrees (see worktreePath.ts for the tokens). */
   worktreePattern: DEFAULT_WORKTREE_PATTERN,
+  /** Terminal app preset id (see terminal_presets), or "custom". */
+  terminal: "default",
+  /** Custom terminal command; {path} is replaced with the folder. */
+  terminalCustom: "",
 };
 
 /** Scale the whole webview (like browser zoom). */
@@ -451,6 +455,23 @@ class Store {
   // ---------------------------------------------------------------------------
 
   roots = $state<WatchedRoot[]>([]);
+  terminalPresets = $state<{ id: string; label: string }[]>([]);
+
+  /** Short name of the configured terminal, for menu labels. */
+  get terminalName() {
+    if (this.prefs.terminal === "custom") return "Terminal";
+    const label = this.terminalPresets.find((p) => p.id === this.prefs.terminal)?.label ?? "Terminal";
+    return label.replace(/\s*\(.*\)$/, "");
+  }
+
+  async openTerminal(path: string) {
+    const custom = this.prefs.terminal === "custom" ? this.prefs.terminalCustom : "";
+    try {
+      await api.openTerminal(path, this.prefs.terminal === "custom" ? "default" : this.prefs.terminal, custom);
+    } catch (e) {
+      this.showToast(`Couldn't open terminal: ${errMsg(e)}`, 5000);
+    }
+  }
 
   /** Re-read the repo list (e.g. a watched folder gained or lost a repo). */
   async reloadRepos() {
@@ -481,6 +502,7 @@ class Store {
   async init() {
     this.repos = await api.listRepos();
     this.roots = await api.listRoots().catch(() => []);
+    api.terminalPresets().then((p) => (this.terminalPresets = p)).catch(() => {});
     const last = loadJson<{ repo?: string; worktree?: string }>("gw.last", {});
     await Promise.all(this.repos.map((r) => this.refreshWorktrees(r.path)));
     const repo = this.repos.find((r) => r.path === last.repo) ?? this.repos[0];

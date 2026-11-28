@@ -50,6 +50,9 @@ export const api = {
     invoke<void>("remove_worktree", { repo, path, force, deleteBranch }),
   unlockWorktree: (repo: string, path: string) => invoke<void>("unlock_worktree", { repo, path }),
   pruneWorktrees: (repo: string) => invoke<void>("prune_worktrees", { repo }),
+  terminalPresets: () => invoke<{ id: string; label: string }[]>("terminal_presets"),
+  openTerminal: (path: string, preset: string, custom: string) =>
+    invoke<void>("open_terminal", { path, preset, custom }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit }),
