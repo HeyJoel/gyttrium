@@ -235,3 +235,9 @@ select:disabled { opacity: 0.5; cursor: default; }
   --bg-input-base: var(--bg-input);
   --bg-sel-base: var(--bg-sel);
 }
+
+/* macOS: the title bar is merged into the app (Overlay style). Make room for
+   the window buttons, which float over the top-left corner. */
+.mac-overlay .sidebar > .section-head:first-child { padding-left: 78px; }
+.mac-overlay .no-sidebar .middle > section > .toolbar:first-child { padding-left: 52px; }
+.mac-overlay .rail { padding-top: calc(var(--bar-h) + 6px); }

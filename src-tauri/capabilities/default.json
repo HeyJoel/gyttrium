@@ -10,6 +10,8 @@
     "opener:default",
     "dialog:allow-open",
     "core:webview:allow-set-webview-zoom",
-    "opener:allow-reveal-item-in-dir"
+    "opener:allow-reveal-item-in-dir",
+    "core:window:allow-start-dragging",
+    "core:window:allow-toggle-maximize"
   ]
 }
