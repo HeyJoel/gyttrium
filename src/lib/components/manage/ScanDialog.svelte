@@ -3,6 +3,7 @@
   import { api } from "$lib/api";
   import { store } from "$lib/store.svelte";
   import Modal from "./Modal.svelte";
+  import { tildify } from "$lib/paths";
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -24,7 +25,7 @@
   async function browse() {
     const p = await open({ directory: true, title: "Folder containing repositories" });
     if (typeof p === "string") {
-      root = p;
+      root = tildify(p);
       scan();
     }
   }
@@ -65,7 +66,9 @@
   }
 
   function rel(p: string) {
-    return p.startsWith(root) ? p.slice(root.length).replace(/^[\\/]/, "") || "." : p;
+    const t = tildify(p);
+    const r = root.replace(/[\\/]+$/, "");
+    return t.startsWith(r) ? t.slice(r.length).replace(/^[\\/]/, "") || "." : t;
   }
 </script>
 
@@ -101,7 +104,7 @@
       <div class="results">
         {#each found as f (f.path)}
           {@const isKnown = known.has(f.path)}
-          <label class="check result" class:known={isKnown} title={f.path}>
+          <label class="check result" class:known={isKnown} title={tildify(f.path)}>
             <input type="checkbox" disabled={isKnown} checked={isKnown || !!picked[f.path]} onchange={(e) => (picked[f.path] = e.currentTarget.checked)} />
             <span class="rname">{f.name}</span>
             <span class="rpath mono">{rel(f.path)}</span>

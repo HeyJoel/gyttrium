@@ -2,6 +2,7 @@ import { api } from "./api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { buildFileRows, buildGroupedRows, type FileRow } from "./filetree";
 import { compileGlobs, DEFAULT_TEST_PATTERNS } from "./globs";
+import { DEFAULT_WORKTREE_PATTERN } from "./worktreePath";
 import {
   EMPTY_TREE,
   SINCE,
@@ -25,6 +26,8 @@ export const DEFAULT_PREFS = {
   /** Show test files in their own section of the changed-files list. */
   groupTests: true,
   testPatterns: DEFAULT_TEST_PATTERNS,
+  /** Folder for new worktrees (see worktreePath.ts for the tokens). */
+  worktreePattern: DEFAULT_WORKTREE_PATTERN,
 };
 
 /** Scale the whole webview (like browser zoom). */

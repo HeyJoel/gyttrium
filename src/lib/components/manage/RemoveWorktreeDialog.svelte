@@ -3,6 +3,7 @@
   import { store } from "$lib/store.svelte";
   import type { Worktree } from "$lib/types";
   import Modal from "./Modal.svelte";
+  import { tildify } from "$lib/paths";
 
   let { repo, worktree, onclose }: { repo: string; worktree: Worktree; onclose: () => void } = $props();
 
@@ -48,7 +49,7 @@
 <Modal title="Remove worktree" width={520} {busy} {onclose}>
   <p class="note">
     <b>{worktree.branch ?? "detached HEAD"}</b><br />
-    <span class="mono">{worktree.path}</span>
+    <span class="mono">{tildify(worktree.path)}</span>
   </p>
 
   {#if missing}

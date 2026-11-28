@@ -3,7 +3,7 @@
   import { store } from "$lib/store.svelte";
   import type { Worktree } from "$lib/types";
   import Icon from "./Icon.svelte";
-  import { slide } from "svelte/transition";
+  import { tildify } from "$lib/paths";
   import type { RepoInfo } from "$lib/types";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "$lib/clipboard";
@@ -67,8 +67,6 @@
   let error = $state<string | null>(null);
   let confirmRemove = $state<string | null>(null);
   let confirmUnwatch = $state<string | null>(null);
-  /** Quick accordion slide so you can see where each header goes. */
-  const SLIDE = { duration: 160 };
 
   let manualRepos = $derived(store.repos.filter((r) => !r.root));
   let watchedGroups = $derived(
@@ -100,11 +98,6 @@
     return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
   }
 
-  /** Shorten a path for display: ~ for the home folder. */
-  function shortPath(p: string) {
-    const home = p.match(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/)?.[0];
-    return home ? "~" + p.slice(home.length) : p;
-  }
 
   function label(wt: Worktree) {
     if (wt.bare) return "(bare)";
@@ -126,7 +119,7 @@
     class:missing={!r.ok}
     role="button"
     tabindex="0"
-    title={r.path}
+    title={tildify(r.path)}
     onclick={() => store.selectRepo(r.path)}
     onkeydown={(e) => e.key === "Enter" && store.selectRepo(r.path)}
     onmouseleave={() => confirmRemove === r.path && (confirmRemove = null)}
@@ -134,7 +127,7 @@
     <span class="repo-icon"><Icon name="repo" /></span>
     <span class="repo-text">
       <span class="name">{r.name}</span>
-      <span class="path">{shortPath(r.path)}</span>
+      <span class="path">{tildify(r.path)}</span>
     </span>
     {#if dirty > 0}<span class="dirty" title="{dirty} uncommitted change(s) across worktrees">{dirty}</span>{/if}
     <span class="count" title="{count} worktree(s)">{count || ""}</span>
@@ -181,8 +174,10 @@
 
   {#if error}<div class="error">{error}</div>{/if}
 
-  {#if panel === "repos"}
-    <div class="list" transition:slide={SLIDE}>
+  <!-- Both bodies stay mounted; the open one's flex-grow animates from 0 to 1
+       so the space (and the header below it) visibly slides across. -->
+  <div class="body" class:open={panel === "repos"} inert={panel !== "repos"}>
+    <div class="list">
       {#if store.repos.length === 0}
         <div class="empty">
           No repositories yet.<br />
@@ -193,7 +188,7 @@
       {#each watchedGroups as g (g.root.path)}
         <div class="group-head" title="{g.root.path} — repos up to {g.root.depth} level{g.root.depth === 1 ? '' : 's'} down are listed automatically">
           <Icon name="eye" size={13} />
-          <span class="group-path">{shortPath(g.root.path)}</span>
+          <span class="group-path">{tildify(g.root.path)}</span>
           <span class="group-meta">watching · {g.repos.length}</span>
           {#if confirmUnwatch === g.root.path}
             <button class="remove confirm" onclick={() => { store.unwatchFolder(g.root.path); confirmUnwatch = null; }}>Stop</button>
@@ -205,7 +200,7 @@
         {#if !g.repos.length}<div class="group-empty">No repositories here yet.</div>{/if}
       {/each}
     </div>
-  {/if}
+  </div>
 
   <!-- ── Worktree section ─────────────────────────────────────────────── -->
   {#if store.selectedRepo}
@@ -227,8 +222,8 @@
       {/if}
     </div>
 
-    {#if panel === "worktrees"}
-      <div class="list" transition:slide={SLIDE}>
+    <div class="body" class:open={panel === "worktrees"} inert={panel !== "worktrees"}>
+      <div class="list">
         {#if store.worktreeErrors[store.selectedRepo]}
           <div class="wt-error">{store.worktreeErrors[store.selectedRepo]}</div>
         {/if}
@@ -241,7 +236,7 @@
             class:prunable={wt.prunable}
             role="button"
             tabindex="0"
-            title={wt.path}
+            title={tildify(wt.path)}
             onclick={() => !wt.bare && store.selectWorktree(store.selectedRepo!, wt.path)}
             onkeydown={(e) => e.key === "Enter" && store.selectWorktree(store.selectedRepo!, wt.path)}
             oncontextmenu={(e) => worktreeMenu(e, store.selectedRepo!, wt)}
@@ -259,7 +254,7 @@
           </div>
         {/each}
       </div>
-    {/if}
+    </div>
   {/if}
 </aside>
 
@@ -284,6 +279,15 @@
     min-width: 0;
     height: 100%;
   }
+  .body {
+    flex: 0 1 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: flex-grow 260ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .body.open { flex-grow: 1; }
   .list {
     flex: 1;
     overflow-y: auto;
@@ -303,7 +307,7 @@
     border-bottom: 1px solid var(--border);
     background: var(--bg-pane);
   }
-  .list + .section-head { border-top: 1px solid var(--border); }
+  .body + .section-head { border-top: 1px solid var(--border); }
   .head-main {
     flex: 1;
     min-width: 0;

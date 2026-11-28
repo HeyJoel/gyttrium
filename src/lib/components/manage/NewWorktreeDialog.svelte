@@ -3,6 +3,8 @@
   import { api } from "$lib/api";
   import { store } from "$lib/store.svelte";
   import Modal from "./Modal.svelte";
+  import { tildify } from "$lib/paths";
+  import { branchSlug, worktreeFolder } from "$lib/worktreePath";
 
   let { repo, onclose }: { repo: string; onclose: () => void } = $props();
 
@@ -19,11 +21,6 @@
   let wts = $derived(store.worktrees[repo] ?? []);
   let main = $derived(wts.find((w) => w.isMain) ?? wts[0]);
   let inUse = $derived(new Set(wts.map((w) => w.branch).filter(Boolean) as string[]));
-  let sep = $derived(repo.includes("\\") ? "\\" : "/");
-  // Suggested home for new worktrees: a sibling "<repo>.worktrees" folder.
-  let baseFolder = $derived(
-    repo.replace(/[\\/][^\\/]+$/, "") + sep + repo.split(/[\\/]/).pop()! + ".worktrees",
-  );
 
   // Branch list + the default branch to start from.
   $effect(() => {
@@ -41,18 +38,19 @@
   let chosen = $derived(mode === "new" ? branch.trim() : existing);
 
   // Keep the folder in step with the branch name until the user edits it.
+  // The location comes from Settings › Worktrees.
   $effect(() => {
     const b = chosen;
     if (folderEdited) return;
-    const local = mode === "existing" && b.startsWith("origin/") ? b.slice(7) : b;
-    folder = b ? `${baseFolder}${sep}${local.replace(/[\\/:*?"<>|\s]+/g, "-")}` : "";
+    folder = b ? worktreeFolder(store.prefs.worktreePattern, repo, b) : "";
   });
 
   async function browse() {
     const p = await open({ directory: true, title: "Folder for the new worktree's parent" });
     if (typeof p === "string") {
-      const leaf = folder.split(/[\\/]/).pop() || chosen.replace(/[\\/]+/g, "-");
-      folder = `${p}${sep}${leaf}`;
+      const leaf = folder.split(/[\\/]/).pop() || branchSlug(chosen);
+      const sep = p.includes("\\") ? "\\" : "/";
+      folder = tildify(`${p}${sep}${leaf}`);
       folderEdited = true;
     }
   }

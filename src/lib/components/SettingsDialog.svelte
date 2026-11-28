@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store, DEFAULT_PREFS } from "$lib/store.svelte";
   import { compileGlobs, globToRegex } from "$lib/globs";
+  import { DEFAULT_WORKTREE_PATTERN, worktreeFolder } from "$lib/worktreePath";
   import Icon from "./Icon.svelte";
 
   const mac = /Mac/.test(navigator.platform);
@@ -9,10 +10,11 @@
   const shift = mac ? "⇧" : "Shift+";
   let p = $derived(store.prefs);
 
-  type Category = "appearance" | "files" | "keyboard";
+  type Category = "appearance" | "files" | "worktrees" | "keyboard";
   const CATEGORIES: { id: Category; label: string; icon: string }[] = [
     { id: "appearance", label: "Appearance", icon: "sliders" },
     { id: "files", label: "Files", icon: "file" },
+    { id: "worktrees", label: "Worktrees", icon: "branch" },
     { id: "keyboard", label: "Keyboard", icon: "keyboard" },
   ];
   let category = $state<Category>("appearance");
@@ -38,6 +40,21 @@
   function savePatterns() {
     store.setPref("testPatterns", patterns);
   }
+
+  // --- worktree folder pattern ---
+  let wtPattern = $state(store.prefs.worktreePattern);
+  let exampleRepo = $derived(store.selectedRepo ?? "/Users/you/dev/MyRepo");
+  let wtPreview = $derived(worktreeFolder(wtPattern, exampleRepo, "feature/my-change"));
+  let wtValid = $derived(wtPattern.includes("{branch}"));
+  function saveWtPattern() {
+    if (wtValid) store.setPref("worktreePattern", wtPattern.trim());
+  }
+  const WT_EXAMPLES = [
+    DEFAULT_WORKTREE_PATTERN,
+    "{repoPath}/.worktrees/{branch}",
+    "~/worktrees/{repo}/{branch}",
+    "{parent}/{repo}-{branch}",
+  ];
 
   const SHORTCUTS: { group: string; items: [string, string][] }[] = [
     {
@@ -212,6 +229,31 @@
           >
           <button class="primary" disabled={patterns === p.testPatterns} onclick={savePatterns}>Apply</button>
         </div>
+      {:else if category === "worktrees"}
+        <h2>Worktrees</h2>
+        <div class="label">New worktree folder</div>
+        <input class="text mono" spellcheck="false" bind:value={wtPattern} onblur={saveWtPattern} />
+        <p class="hint">
+          Tokens: <code>{"{parent}"}</code> folder containing the repo · <code>{"{repo}"}</code> repo folder name ·
+          <code>{"{repoPath}"}</code> the repo itself · <code>{"{branch}"}</code> branch name as a folder
+          (<code>/</code> becomes <code>-</code>). <code>~</code> is your home folder. You can still change the
+          folder each time in the New worktree dialog.
+        </p>
+        {#if !wtValid}<div class="error">The pattern must include {"{branch}"} so each worktree gets its own folder.</div>{/if}
+        <div class="preview">
+          <span>Preview</span>
+          <code>{wtPreview}</code>
+        </div>
+        <div class="label">Examples</div>
+        <div class="examples">
+          {#each WT_EXAMPLES as ex}
+            <button class="example mono" class:on={wtPattern === ex} onclick={() => { wtPattern = ex; saveWtPattern(); }}>{ex}</button>
+          {/each}
+        </div>
+        <div class="row-actions">
+          <button class="reset" disabled={wtPattern === DEFAULT_WORKTREE_PATTERN} onclick={() => { wtPattern = DEFAULT_WORKTREE_PATTERN; saveWtPattern(); }}>Reset to default</button>
+          <button class="primary" disabled={!wtValid || wtPattern.trim() === p.worktreePattern} onclick={saveWtPattern}>Apply</button>
+        </div>
       {:else}
         <h2>Keyboard</h2>
         <p class="hint top">Shortcuts currently available. Custom key bindings are coming.</p>
@@ -335,6 +377,25 @@
   .primary { background: var(--accent); color: white; border-color: var(--accent); padding: 3px 14px; }
   .primary:disabled { background: var(--accent); opacity: 0.4; }
   .error { margin: 8px 0 0; }
+  .text {
+    width: 100%;
+    font-size: 12.5px;
+    padding: 6px 9px;
+    color: var(--fg);
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .text:focus { border-color: var(--accent); }
+  .mono { font-family: var(--mono); }
+  .preview { display: flex; gap: 10px; align-items: baseline; margin-top: 10px; font-size: 12px; color: var(--fg-dim); }
+  .preview code { font-family: var(--mono); color: var(--fg); word-break: break-all; user-select: text; }
+  .examples { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .example { font-size: 12px; color: var(--fg-dim); padding: 2px 6px; }
+  .example.on { color: var(--accent); background: var(--bg-sel); }
   .shortcuts {
     display: grid;
     grid-template-columns: 1fr auto;

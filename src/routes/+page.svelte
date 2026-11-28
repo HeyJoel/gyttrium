@@ -4,6 +4,7 @@
   import { store, applyZoom, DEFAULT_PREFS } from "$lib/store.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { api } from "$lib/api";
+  import { initHome } from "$lib/paths";
   import SettingsDialog from "$lib/components/SettingsDialog.svelte";
   import FileBrowser from "$lib/components/FileBrowser.svelte";
   import HistoryModal from "$lib/components/HistoryModal.svelte";
@@ -77,7 +78,7 @@
   let wt = $derived(store.currentWorktree);
 
   onMount(() => {
-    store.init().catch((e) => (initError = String(e)));
+    initHome().then(() => store.init()).catch((e) => (initError = String(e)));
     applyZoom(store.prefs.uiScale);
     const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
     // Capture phase so Monaco can't swallow it first; non-passive to block page zoom.

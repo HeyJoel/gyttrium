@@ -4,6 +4,7 @@
   import { api } from "$lib/api";
   import { store } from "$lib/store.svelte";
   import Modal from "./Modal.svelte";
+  import { tildify } from "$lib/paths";
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -30,7 +31,7 @@
       const p = r.path.replace(/[\\/][^\\/]+$/, "");
       counts.set(p, (counts.get(p) ?? 0) + 1);
     }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+    return tildify([...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "");
   }
 
   // Suggest the folder name from the URL until the user types their own.
@@ -49,7 +50,7 @@
 
   async function browse() {
     const p = await open({ directory: true, title: "Clone into folder", defaultPath: parent || undefined });
-    if (typeof p === "string") parent = p;
+    if (typeof p === "string") parent = tildify(p);
   }
 
   async function go() {
