@@ -305,6 +305,15 @@
     background: var(--bg-bar);
   }
   .body + .section-head { border-top: 1px solid var(--border); }
+  .section-head > button:not(.head-main) {
+    min-width: 28px;
+    height: 28px;
+    justify-content: center;
+    padding: 0 6px;
+    flex: none;
+  }
+  .section-head > button:not(.head-main) > :global(svg) { width: 16px; height: 16px; }
+  .head-main { height: 28px; }
   .head-main {
     flex: 1;
     min-width: 0;

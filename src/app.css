@@ -106,6 +106,19 @@ button.on { background: var(--bg-sel); color: var(--accent); }
   flex: none;
   min-width: 0;
 }
+/* Header buttons: a comfortable 28px hit area with 16px icons. */
+.toolbar button,
+.toolbar .seg {
+  min-width: 28px;
+  height: 28px;
+  justify-content: center;
+  flex: none;
+}
+.toolbar button:not(.seg) { padding: 0 6px; }
+.toolbar button > svg,
+.toolbar .seg svg { width: 16px; height: 16px; }
+.toolbar .seg { align-items: center; }
+.toolbar select { height: 28px; }
 .toolbar .title {
   font-weight: 600;
   white-space: nowrap;
