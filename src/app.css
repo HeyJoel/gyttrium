@@ -2,7 +2,7 @@
   --bg: #ffffff;
   --bg-pane: #f7f7f8;
   /* Pane header bars: tweak these to change every header at once. */
-  --bg-bar: #eef0f3;
+  --bg-bar: #e6edf8; /* faint blue so header bars stand apart from the panes */
   --bar-h: 38px;
   --bar-pad: 10px;
   --bg-hover: #eceef1;
@@ -35,7 +35,7 @@
   :root {
     --bg: #1e1f22;
     --bg-pane: #25262a;
-    --bg-bar: #2c2e33;
+    --bg-bar: #252c38;
     --bg-hover: #2e3036;
     --bg-sel: #213a5e;
     --bg-sel-inactive: #34373d;
