@@ -175,6 +175,9 @@ class Store {
   );
 
   selectedFile = $state<FileChange | null>(null);
+  /** Multi-selected files in the changed-files list (paths, in click order). */
+  fileSel = $state<string[]>([]);
+  private fileAnchor: string | null = null;
   pair = $state.raw<FilePair | null>(null);
   loadingPair = $state(false);
   pairError = $state<string | null>(null);
@@ -936,6 +939,8 @@ class Store {
       const files = await api.getChanges(wt, cmp.base, cmp.target);
       if (token !== this.changesToken) return;
       this.changes = files;
+      const present = new Set(files.map((f) => f.path));
+      this.fileSel = this.fileSel.filter((p) => present.has(p));
       if (cmp.target === WORKTREE) this.applyCommitDefaults();
       const keep = prevFile && files.find((f) => f.path === prevFile.path);
       this.selectFile(keep || this.visibleFiles[0] || files[0] || null, !!keep);
@@ -947,6 +952,11 @@ class Store {
   }
 
   async selectFile(file: FileChange | null, force = false) {
+    // Selecting a file outside the current multi-selection replaces it.
+    if (file && !this.fileSel.includes(file.path)) {
+      this.fileSel = [file.path];
+      this.fileAnchor = file.path;
+    } else if (!file) this.fileSel = [];
     if (!force && !this.previewPath && file && this.selectedFile?.path === file.path) return;
     this.previewPath = null;
     await this.loadPair(file, this.comparison);
@@ -972,11 +982,49 @@ class Store {
     }
   }
 
-  moveFile(delta: number) {
+  /**
+   * Click on a changed file: plain click selects it (and shows its diff),
+   * Cmd/Ctrl toggles it in the selection, Shift selects a range.
+   */
+  clickFile(f: FileChange, e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) {
+    const files = this.visibleFiles.map((x) => x.path);
+    if (e.shiftKey && this.fileAnchor && files.includes(this.fileAnchor)) {
+      const a = files.indexOf(this.fileAnchor);
+      const b = files.indexOf(f.path);
+      const [lo, hi] = a < b ? [a, b] : [b, a];
+      const range = files.slice(lo, hi + 1);
+      this.fileSel = e.metaKey || e.ctrlKey ? [...new Set([...this.fileSel, ...range])] : range;
+      this.selectFile(f);
+      return;
+    }
+    if (e.metaKey || e.ctrlKey) {
+      if (this.fileSel.includes(f.path)) {
+        if (this.fileSel.length === 1) return;
+        this.fileSel = this.fileSel.filter((p) => p !== f.path);
+        return;
+      }
+      this.fileSel = [...this.fileSel, f.path];
+      this.fileAnchor = f.path;
+      this.selectFile(f);
+      return;
+    }
+    this.fileSel = [f.path];
+    this.fileAnchor = f.path;
+    this.selectFile(f);
+  }
+
+  moveFile(delta: number, extend = false) {
     const files = this.visibleFiles;
     const i = this.selectedFile ? files.findIndex((f) => f.path === this.selectedFile!.path) : -1;
     const next = files[Math.max(0, Math.min(files.length - 1, i + delta))];
-    if (next) this.selectFile(next);
+    if (!next) return;
+    if (extend) this.clickFile(next, { shiftKey: true, metaKey: false, ctrlKey: false });
+    else this.clickFile(next, { shiftKey: false, metaKey: false, ctrlKey: false });
+  }
+
+  /** Paths a checkbox click on `path` should apply to (the whole selection if it's in it). */
+  checkTargets(path: string) {
+    return this.fileSel.length > 1 && this.fileSel.includes(path) ? this.fileSel : [path];
   }
 
   setFileTree(tree: boolean) {

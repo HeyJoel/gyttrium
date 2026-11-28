@@ -26,6 +26,8 @@ pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
         .build()?;
 
     let view = SubmenuBuilder::new(app, "View")
+        .item(&item("reload", "Reload", "CmdOrCtrl+R")?)
+        .separator()
         .item(&item("toggle_sidebar", "Toggle Sidebar", "CmdOrCtrl+B")?)
         .separator()
         .item(&item("ui_zoom_in", "Larger Text", "CmdOrCtrl+=")?)

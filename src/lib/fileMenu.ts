@@ -21,3 +21,24 @@ export function fileMenuItems(opts: { path: string; isDir: boolean; canRevert: b
   }
   return items;
 }
+
+/** Right-click menu for several selected files. */
+export function multiFileMenuItems(paths: string[], canRevert: boolean): MenuItem[] {
+  const names = paths.map((p) => p.split("/").pop() || p);
+  const items: MenuItem[] = [
+    { label: `Copy ${paths.length} relative paths`, action: () => copyText(paths.join("\n"), "Copied paths") },
+    { label: `Copy ${paths.length} file names`, action: () => copyText(names.join("\n"), "Copied names") },
+    {
+      label: `Copy ${paths.length} full paths`,
+      action: () => copyText(paths.map((p) => store.absolutePath(p)).join("\n"), "Copied full paths"),
+    },
+  ];
+  if (canRevert) {
+    items.push({
+      label: `Revert ${paths.length} files…`,
+      separator: true,
+      action: () => store.requestRevert(paths, `${paths.length} files`),
+    });
+  }
+  return items;
+}

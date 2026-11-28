@@ -3,7 +3,7 @@
   import type { FileChange } from "$lib/types";
   import Icon from "./Icon.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-  import { fileMenuItems } from "$lib/fileMenu";
+  import { fileMenuItems, multiFileMenuItems } from "$lib/fileMenu";
   import { WORKTREE } from "$lib/types";
 
   import CommitBox from "./CommitBox.svelte";
@@ -27,9 +27,15 @@
   let allState = $derived(checkState(store.visibleFiles.map((f) => f.path)));
   // Revert only makes sense when the list includes uncommitted changes.
   let canRevert = $derived(store.comparison?.target === WORKTREE);
+  const isMac = /Mac/.test(navigator.platform);
   function openMenu(e: MouseEvent, path: string, isDir: boolean) {
     e.preventDefault();
-    menu = { x: e.clientX, y: e.clientY, items: fileMenuItems({ path, isDir, canRevert }) };
+    if (isMac && e.ctrlKey) return; // Ctrl-click is multi-select on macOS
+    const multi = !isDir && store.fileSel.length > 1 && store.fileSel.includes(path);
+    const items = multi
+      ? multiFileMenuItems(store.fileSel, canRevert)
+      : fileMenuItems({ path, isDir, canRevert });
+    menu = { x: e.clientX, y: e.clientY, items };
   }
 
   let showBody = $state(false);
@@ -77,10 +83,16 @@
   function keydown(e: KeyboardEvent) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      store.moveFile(e.key === "ArrowDown" ? 1 : -1);
+      store.moveFile(e.key === "ArrowDown" ? 1 : -1, e.shiftKey);
       requestAnimationFrame(() =>
-        list?.querySelector(".file.sel")?.scrollIntoView({ block: "nearest" }),
+        list?.querySelector(".file.current")?.scrollIntoView({ block: "nearest" }),
       );
+    } else if (e.key === " " && committing && store.selectedFile) {
+      // Space toggles the checkboxes of the selected files (like TortoiseGit).
+      e.preventDefault();
+      const targets = store.checkTargets(store.selectedFile.path);
+      const on = !targets.every((p) => store.commitChecked[p]);
+      store.setChecked(targets, on);
     }
   }
 
@@ -220,13 +232,18 @@
         <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
         <div
           class="file"
-          class:sel={store.selectedFile?.path === f.path}
+          class:sel={store.fileSel.includes(f.path)}
+          class:current={store.selectedFile?.path === f.path}
           style="padding-left:{8 + row.depth * INDENT + (store.fileView.tree ? 15 : 0)}px"
           role="option"
           tabindex="-1"
-          aria-selected={store.selectedFile?.path === f.path}
+          aria-selected={store.fileSel.includes(f.path)}
           title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
-          onclick={() => store.selectFile(f)}
+          onmousedown={(e) => {
+            if (e.button !== 0) return;
+            if (e.shiftKey) e.preventDefault();
+            store.clickFile(f, e);
+          }}
           oncontextmenu={(e) => openMenu(e, f.path, false)}
         >
           {#if committing}
@@ -234,8 +251,10 @@
               class="check"
               type="checkbox"
               checked={!!store.commitChecked[f.path]}
+              title={store.checkTargets(f.path).length > 1 ? `Applies to all ${store.checkTargets(f.path).length} selected files` : undefined}
+              onmousedown={(e) => e.stopPropagation()}
               onclick={(e) => e.stopPropagation()}
-              onchange={(e) => store.setChecked([f.path], e.currentTarget.checked)}
+              onchange={(e) => store.setChecked(store.checkTargets(f.path), e.currentTarget.checked)}
             />
           {/if}
           <span class="status {info.cls}" title={info.label}>{f.status === "?" ? "U" : f.status}</span>
@@ -373,6 +392,7 @@
   .file:hover { background: var(--bg-hover); }
   .file.sel { background: var(--bg-sel-inactive); }
   .list:focus .file.sel { background: var(--bg-sel); }
+  .list:focus .file.current { box-shadow: inset 2px 0 0 var(--accent); }
   .status {
     flex: none;
     width: 16px;
