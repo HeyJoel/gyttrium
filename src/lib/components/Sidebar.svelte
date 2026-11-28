@@ -191,7 +191,7 @@
       {/if}
       {#each manualRepos as r (r.path)}{@render repoRow(r)}{/each}
       {#each watchedGroups as g (g.root.path)}
-        <div class="group-head" title="{g.root.path} — repos {g.root.depth > 1 ? 'up to two levels' : 'one level'} down are listed automatically">
+        <div class="group-head" title="{g.root.path} — repos up to {g.root.depth} level{g.root.depth === 1 ? '' : 's'} down are listed automatically">
           <Icon name="eye" size={13} />
           <span class="group-path">{shortPath(g.root.path)}</span>
           <span class="group-meta">watching · {g.repos.length}</span>

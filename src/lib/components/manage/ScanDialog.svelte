@@ -7,7 +7,8 @@
   let { onclose }: { onclose: () => void } = $props();
 
   let root = $state("");
-  let deeper = $state(false);
+  /** How many folder levels below the chosen folder to look for repos (1–3). */
+  let depth = $state(1);
   /** Keep the folder watched so new repos appear automatically. */
   let watch = $state(true);
   let found = $state.raw<{ path: string; name: string }[]>([]);
@@ -33,7 +34,7 @@
     scanning = true;
     error = null;
     try {
-      found = await api.scanRepos(root, deeper ? 2 : 1);
+      found = await api.scanRepos(root, depth);
       picked = Object.fromEntries(found.map((f) => [f.path, !known.has(f.path)]));
       scanned = true;
     } catch (e) {
@@ -50,7 +51,7 @@
       if (watch) {
         // Unticked repos are remembered as hidden so they stay out of the list.
         const hidden = found.filter((f) => !picked[f.path] && !known.has(f.path)).map((f) => f.path);
-        await store.watchFolder(root, deeper ? 2 : 1, hidden);
+        await store.watchFolder(root, depth, hidden);
         store.showToast(`Watching ${root.split(/[\\/]/).pop()}`);
       } else {
         await store.addRepos(selected.map((f) => f.path));
@@ -76,10 +77,14 @@
       <button onclick={browse}>Browse…</button>
     </div>
   </div>
-  <label class="check">
-    <input type="checkbox" bind:checked={deeper} onchange={scan} />
-    Also look one level deeper (e.g. <span class="mono">~/dev/work/repo</span>)
-  </label>
+  <div class="field">
+    Look for repositories
+    <select bind:value={depth} onchange={scan}>
+      <option value={1}>1 level down (e.g. ~/dev/repo)</option>
+      <option value={2}>2 levels down (e.g. ~/dev/work/repo)</option>
+      <option value={3}>3 levels down (e.g. ~/dev/work/client/repo)</option>
+    </select>
+  </div>
 
   <label class="check">
     <input type="checkbox" bind:checked={watch} />
@@ -91,7 +96,7 @@
 
   {#if scanned && !scanning}
     {#if !found.length}
-      <p class="note">No repositories found {deeper ? "within two levels" : "directly inside this folder"}.</p>
+      <p class="note">No repositories found {depth === 1 ? "directly inside this folder" : `within ${depth} levels`}.</p>
     {:else}
       <div class="results">
         {#each found as f (f.path)}
