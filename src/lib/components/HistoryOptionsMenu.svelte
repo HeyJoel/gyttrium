@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store, type HistoryOptions } from "$lib/store.svelte";
   import Icon from "./Icon.svelte";
+  import { api } from "$lib/api";
 
   let open = $state(false);
   let root: HTMLDivElement;
@@ -10,6 +11,12 @@
   const AUTO = "__auto__";
   let info = $derived(store.branchInfo);
   let baseChoice = $derived(store.viewKey ? (store.baseOverrides[store.viewKey] ?? "") : "");
+  // Branch names are only needed for the picker, so load them when opened.
+  let names = $state<string[]>([]);
+  $effect(() => {
+    if (!open || !store.selectedWorktree) return;
+    api.listBranchNames(store.selectedWorktree).then((n) => (names = n)).catch(() => {});
+  });
 
   function outside(e: MouseEvent) {
     if (open && root && !root.contains(e.target as Node)) open = false;
@@ -56,7 +63,7 @@
               <option value={AUTO}>Auto-detect</option>
             {/if}
             <option disabled>──────────</option>
-            {#each info.candidates as c}
+            {#each names as c}
               {#if c !== store.viewName && (baseChoice || c !== info.base)}<option value={c}>{c}</option>{/if}
             {/each}
           </select>

@@ -60,8 +60,9 @@ export const api = {
   updateBranch: (repo: string, branch: string) => invoke<string>("update_branch", { repo, branch }),
   fetchRemoteBranch: (repo: string, branch: string) => invoke<string>("fetch_remote_branch", { repo, branch }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
-  getLog: (worktree: string, rev: string, skip: number, limit: number) =>
-    invoke<Commit[]>("get_log", { worktree, rev, skip, limit }),
+  getLog: (worktree: string, rev: string, skip: number, limit: number, topo = true) =>
+    invoke<Commit[]>("get_log", { worktree, rev, skip, limit, topo }),
+  listBranchNames: (worktree: string) => invoke<string[]>("list_branch_names", { worktree }),
   getBranchInfo: (worktree: string, branch: string | null, base: string | null, head: string | null) =>
     invoke<BranchInfo>("get_branch_info", { worktree, branch, base, head }),
   listBranchRefs: (worktree: string) => invoke<BranchRef[]>("list_branch_refs", { worktree }),

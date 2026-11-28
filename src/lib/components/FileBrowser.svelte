@@ -59,12 +59,21 @@
     for (const dir of ["", ...Object.keys(expanded).filter((d) => expanded[d])]) load(dir);
   });
 
+  const ROW = 22;
+  let scrollTop = $state(0);
+  let listHeight = $state(300);
+  let visibleRows = $derived.by(() => {
+    const first = Math.max(0, Math.floor(scrollTop / ROW) - 12);
+    const last = Math.min(rows.length, Math.ceil((scrollTop + listHeight) / ROW) + 12);
+    return rows.slice(first, last).map((r, k) => ({ r, i: first + k }));
+  });
+
   interface Row {
     entry: DirEntry;
     depth: number;
   }
   // --- filter: search every file (from git's index), shown as a tree ---
-  const FILTER_CAP = 1000;
+  const FILTER_CAP = 5000;
   let filter = $state("");
   let filterInput: HTMLInputElement;
   let filtering = $derived(filter.trim().length > 0);
@@ -100,13 +109,17 @@
     allKey = "";
   });
 
+  // Lower-cased once per file list, not on every keystroke.
+  let allLower = $derived(allFiles ? allFiles.map((p) => p.toLowerCase()) : []);
   let matches = $derived.by(() => {
     if (!filtering || !allFiles) return [] as string[];
     const terms = filter.toLowerCase().split(/\s+/).filter(Boolean);
     const out: string[] = [];
-    for (const p of allFiles) {
-      const lower = p.toLowerCase();
-      if (terms.every((t) => lower.includes(t))) out.push(p);
+    for (let i = 0; i < allLower.length; i++) {
+      const lower = allLower[i];
+      let ok = true;
+      for (const t of terms) if (!lower.includes(t)) { ok = false; break; }
+      if (ok) out.push(allFiles[i]);
     }
     return out;
   });
@@ -213,7 +226,13 @@
       if (!r) return;
       cursor = r.entry.path;
       if (!r.entry.isDir) store.previewFile(r.entry.path);
-      requestAnimationFrame(() => list?.querySelector(".row.cursor")?.scrollIntoView({ block: "nearest" }));
+      requestAnimationFrame(() => {
+        const k = rows.findIndex((x) => x.entry.path === cursor);
+        if (k < 0 || !list) return;
+        const top = k * ROW;
+        if (top < list.scrollTop) list.scrollTop = top;
+        else if (top + ROW > list.scrollTop + list.clientHeight) list.scrollTop = top + ROW - list.clientHeight;
+      });
     };
     if (ev.key === "ArrowDown") go(i + 1);
     else if (ev.key === "ArrowUp") go(i - 1);
@@ -277,7 +296,15 @@
     {/if}
   </div>
 
-  <div class="list" bind:this={list} tabindex="0" role="tree" onkeydown={keydown}>
+  <div
+    class="list"
+    bind:this={list}
+    bind:clientHeight={listHeight}
+    onscroll={() => (scrollTop = list.scrollTop)}
+    tabindex="0"
+    role="tree"
+    onkeydown={keydown}
+  >
     {#if filtering && loadingAll && !allFiles}
       <div class="empty">Loading file list…</div>
     {:else if filtering && allFiles && !matches.length}
@@ -288,10 +315,15 @@
     {:else if error}
       <div class="error">{error}</div>
     {/if}
-    {#each rows as { entry, depth } (entry.path)}
+    <!-- Virtualised like the other lists: only nearby rows are in the DOM. -->
+    <div class="vbox" style="height:{rows.length * ROW}px">
+    {#each visibleRows as { r, i } (r.entry.path)}
+      {@const entry = r.entry}
+      {@const depth = r.depth}
       {@const dirty = entry.isDir ? dirtyDirs.has(entry.path) : !!store.dirtyMap[entry.path]}
       <div
         class="row"
+        style:top="{i * ROW}px"
         class:cursor={cursor === entry.path}
         class:sel={!entry.isDir && store.previewPath === entry.path}
         style="padding-left:{8 + depth * INDENT}px"
@@ -320,6 +352,7 @@
         {/if}
       </div>
     {/each}
+    </div>
     {#if filtering && matches.length > FILTER_CAP}
       <div class="more-note">Showing the first {FILTER_CAP.toLocaleString()} of {matches.length.toLocaleString()} matches — type more to narrow it down.</div>
     {/if}
@@ -379,7 +412,11 @@
   .clear { padding: 2px; color: var(--fg-dim); }
   .match { color: var(--fg-dim); font-size: 11.5px; white-space: nowrap; }
   .more-note { padding: 6px 12px; font-size: 11.5px; color: var(--fg-faint); }
+  .vbox { position: relative; }
   .row {
+    position: absolute;
+    left: 0;
+    right: 0;
     display: flex;
     align-items: center;
     gap: 4px;

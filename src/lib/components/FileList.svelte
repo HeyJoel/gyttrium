@@ -9,6 +9,28 @@
   import CommitBox from "./CommitBox.svelte";
 
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  // --- virtualised rows ---
+  const ROW = 22;
+  const OVERSCAN = 12;
+  let scrollTop = $state(0);
+  let listHeight = $state(300);
+  let allRows = $derived(store.fileRows);
+  let visibleRows = $derived.by(() => {
+    const first = Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN);
+    const last = Math.min(allRows.length, Math.ceil((scrollTop + listHeight) / ROW) + OVERSCAN);
+    return allRows.slice(first, last).map((row, k) => ({ row, i: first + k }));
+  });
+  let selSet = $derived(new Set(store.fileSel));
+  /** Scroll so the row for `path` is visible (rows may not be in the DOM). */
+  function ensureVisible(path: string | undefined) {
+    if (!path || !list) return;
+    const i = allRows.findIndex((r) => r.kind === "file" && r.file.path === path);
+    if (i < 0) return;
+    const top = i * ROW;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + ROW > list.scrollTop + list.clientHeight) list.scrollTop = top + ROW - list.clientHeight;
+  }
   let committing = $derived(store.isUncommittedView && store.changes.length > 0);
 
   /** Files (repo paths) at or under a folder in the change list. */
@@ -88,9 +110,7 @@
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       store.moveFile(e.key === "ArrowDown" ? 1 : -1, e.shiftKey);
-      requestAnimationFrame(() =>
-        list?.querySelector(".file.current")?.scrollIntoView({ block: "nearest" }),
-      );
+      requestAnimationFrame(() => ensureVisible(store.selectedFile?.path));
     } else if (e.key === " " && committing && store.selectedFile) {
       // Space toggles the checkboxes of the selected files (like TortoiseGit).
       e.preventDefault();
@@ -189,7 +209,15 @@
     </div>
   {/if}
 
-  <div class="list" bind:this={list} tabindex="0" role="listbox" onkeydown={keydown}>
+  <div
+    class="list"
+    bind:this={list}
+    bind:clientHeight={listHeight}
+    onscroll={() => (scrollTop = list.scrollTop)}
+    tabindex="0"
+    role="listbox"
+    onkeydown={keydown}
+  >
     {#if store.changesError}
       <div class="error">{store.changesError}</div>
     {:else if store.loadingChanges && !store.changes.length}
@@ -207,7 +235,11 @@
       <div class="empty">No files match “{store.fileFilter}”.</div>
     {/if}
 
-    {#each store.fileRows as row (row.kind === "file" ? "f:" + row.file.path : row.key)}
+    <!-- Virtualised: only rows near the viewport are in the DOM, so a change
+         touching thousands of files stays responsive. -->
+    <div class="vbox" style="height:{allRows.length * ROW}px">
+    {#each visibleRows as { row, i } (row.kind === "file" ? "f:" + row.file.path : row.key)}
+      <div class="vrow" style="top:{i * ROW}px">
       {#if row.kind === "section"}
         {@const testFiles = store.changes.filter((f) => store.isTestPath(f.path)).map((f) => f.path)}
         {@const st = checkState(testFiles)}
@@ -273,12 +305,12 @@
         <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
         <div
           class="file"
-          class:sel={store.fileSel.includes(f.path)}
+          class:sel={selSet.has(f.path)}
           class:current={store.selectedFile?.path === f.path}
           style="padding-left:{8 + row.depth * INDENT + (store.fileView.tree ? 15 : 0)}px"
           role="option"
           tabindex="-1"
-          aria-selected={store.fileSel.includes(f.path)}
+          aria-selected={selSet.has(f.path)}
           title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
           onmousedown={(e) => {
             if (e.button !== 0) return;
@@ -314,7 +346,9 @@
           </span>
         </div>
       {/if}
+      </div>
     {/each}
+    </div>
   </div>
   {#if committing}<CommitBox />{/if}
 </section>
@@ -375,12 +409,13 @@
 
   .tool { padding: 3px 5px; flex: none; color: var(--fg-dim); }
   .tool.on { color: var(--accent); background: var(--bg-sel); }
+  .vbox { position: relative; }
+  .vrow { position: absolute; left: 0; right: 0; height: 22px; }
   .section-row {
     display: flex;
     align-items: center;
     gap: 5px;
-    height: 24px;
-    margin-top: 6px;
+    height: 22px;
     padding: 0 10px 0 8px;
     border-top: 1px solid var(--border);
     background: var(--bg-pane);

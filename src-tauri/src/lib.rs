@@ -250,8 +250,15 @@ async fn get_log(
     rev: String,
     skip: usize,
     limit: usize,
+    topo: Option<bool>,
 ) -> Result<Vec<git::Commit>, String> {
-    blocking(move || git::log(Path::new(&worktree), &rev, skip, limit)).await
+    blocking(move || git::log_ordered(Path::new(&worktree), &rev, skip, limit, topo.unwrap_or(true))).await
+}
+
+/// Branch names for the "Compare against" picker.
+#[tauri::command]
+async fn list_branch_names(worktree: String) -> Result<Vec<String>, String> {
+    blocking(move || Ok(git::list_branches(Path::new(&worktree)))).await
 }
 
 #[tauri::command]
@@ -527,6 +534,7 @@ pub fn run() {
             get_log,
             get_branch_info,
             list_branch_refs,
+            list_branch_names,
             get_commit_details,
             get_changes,
             get_file_pair,

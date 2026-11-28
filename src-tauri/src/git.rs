@@ -277,21 +277,32 @@ pub fn parse_refs(decor: &str) -> Vec<RefLabel> {
 
 /// Commits reachable from `rev` (any rev-list spec, e.g. `base..HEAD`).
 pub fn log(worktree: &Path, rev: &str, skip: usize, limit: usize) -> Result<Vec<Commit>, String> {
+    log_ordered(worktree, rev, skip, limit, true)
+}
+
+/// [`log`] with control over topological ordering. `--topo-order` makes git
+/// walk the whole range before printing anything, which is fine for a
+/// branch's own commits but slow for a big repo's entire history; plain
+/// (date) order streams, so use it for the base branch's history.
+pub fn log_ordered(worktree: &Path, rev: &str, skip: usize, limit: usize, topo: bool) -> Result<Vec<Commit>, String> {
     if rev.starts_with('-') {
         return Err("invalid revision".into());
     }
     let skip_arg = format!("--skip={skip}");
     let limit_arg = format!("--max-count={limit}");
-    let args = [
-        "log",
-        "--topo-order",
+    // Default (reverse chronological) order streams; --topo-order doesn't.
+    let mut args = vec!["log"];
+    if topo {
+        args.push("--topo-order");
+    }
+    args.extend([
         "--decorate=full",
         "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e",
         &skip_arg,
         &limit_arg,
         rev,
         "--",
-    ];
+    ]);
 
     let out = match run(worktree, &args) {
         Ok(o) => o,
@@ -411,7 +422,9 @@ fn local_name<'a>(name: &'a str, worktree: &Path) -> &'a str {
 /// [`branch_info`] for any revision `head` (e.g. a branch being explored
 /// without a worktree), not just the checked-out HEAD.
 pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, requested: Option<&str>) -> BranchInfo {
-    let candidates = list_branches(worktree);
+    // The picker's branch list is fetched separately, only when it's opened
+    // (listing every ref on each refresh is wasted work in big repos).
+    let candidates = Vec::new();
     let mut info = BranchInfo {
         base: None,
         merge_base: None,
@@ -822,7 +835,7 @@ mod tests {
         assert_eq!(bi.merge_base.as_deref(), Some(commits[0].sha.as_str()));
         assert_eq!(bi.ahead, 0);
         assert!(branch_info(&repo, Some("main"), None).on_base);
-        assert!(bi.candidates.contains(&"side".to_string()));
+        assert!(list_branches(&repo).contains(&"side".to_string()));
 
         // Exploring a branch without a worktree: compare `side` (merged) to main.
         let side = branch_info_at(&repo, "side", Some("side"), None);

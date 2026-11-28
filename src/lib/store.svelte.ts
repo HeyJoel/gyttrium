@@ -134,13 +134,16 @@ class CommitPager {
   constructor(
     private worktree: string,
     private rev: string,
+    /** Topological order: right for a branch's own commits, but slow for a
+     *  big repo's whole history (git must walk it all before printing). */
+    private topo = true,
   ) {}
 
   async more(isCurrent: () => boolean) {
     if (!this.hasMore || this.loading) return;
     this.loading = true;
     try {
-      const page = await api.getLog(this.worktree, this.rev, this.commits.length, PAGE_SIZE);
+      const page = await api.getLog(this.worktree, this.rev, this.commits.length, PAGE_SIZE, this.topo);
       if (!isCurrent()) return;
       this.commits = [...this.commits, ...page];
       this.hasMore = page.length === PAGE_SIZE;
@@ -336,14 +339,17 @@ class Store {
     }
   }
 
-  async loadDirty() {
+  /** Load per-file uncommitted state; returns (and records) the count. */
+  async loadDirty(): Promise<number> {
     const wt = this.selectedWorktree;
-    if (!wt) return;
-    const list = await api.dirtyPaths(wt).catch(() => []);
-    if (wt !== this.selectedWorktree) return;
+    if (!wt) return 0;
+    const list = await this.limitStatus(() => api.dirtyPaths(wt)).catch(() => null);
+    if (!list || wt !== this.selectedWorktree) return this.dirty[wt] ?? 0;
     const map: Record<string, string> = {};
     for (const d of list) map[d.path] = d.status;
     this.dirtyMap = map;
+    this.dirty[wt] = list.length;
+    return list.length;
   }
 
   /** Show a file from the browser: its working copy against HEAD. */
@@ -700,13 +706,30 @@ class Store {
   recount(worktree: string): Promise<number> {
     const running = this.counting.get(worktree);
     if (running) return running;
-    const p = api
-      .statusCount(worktree)
+    const p = this.limitStatus(() => api.statusCount(worktree))
       .then((n) => (this.dirty[worktree] = n))
       .catch(() => this.dirty[worktree] ?? 0)
       .finally(() => this.counting.delete(worktree));
     this.counting.set(worktree, p);
     return p;
+  }
+
+  /**
+   * At most a few `git status` runs at once: at startup every worktree of
+   * every repo wants a badge, and dozens of simultaneous status scans of a
+   * big repo compete for disk and CPU.
+   */
+  private statusSlots = 3;
+  private statusQueue: (() => void)[] = [];
+  private async limitStatus<T>(run: () => Promise<T>): Promise<T> {
+    if (this.statusSlots === 0) await new Promise<void>((r) => this.statusQueue.push(r));
+    this.statusSlots--;
+    try {
+      return await run();
+    } finally {
+      this.statusSlots++;
+      this.statusQueue.shift()?.();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -776,8 +799,10 @@ class Store {
   private async refreshFiles() {
     const wt = this.selectedWorktree;
     if (!wt) return;
-    const dirty = await this.recount(wt);
-    this.afterFilesChanged();
+    // In the file browser, one status listing gives both the badge count and
+    // the per-file markers; otherwise a count is all that's needed.
+    const dirty = this.layout.middle === "files" ? await this.loadDirty() : await this.recount(wt);
+    this.afterFilesChanged(this.layout.middle !== "files");
     if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
       if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault();
       else await this.loadChanges(true);
@@ -785,9 +810,9 @@ class Store {
   }
 
   /** Keep the file browser and any previewed file in step with the disk. */
-  private afterFilesChanged() {
+  private afterFilesChanged(reloadDirty = true) {
     this.fsTick++;
-    if (this.layout.middle === "files") this.loadDirty();
+    if (reloadDirty && this.layout.middle === "files") this.loadDirty();
     if (this.previewPath) this.previewFile(this.previewPath);
   }
 
@@ -943,7 +968,7 @@ class Store {
       this.branchInfo = info;
       const range = info.mergeBase && !info.onBase ? `${info.mergeBase}..${head}` : head;
       this.branch = new CommitPager(wtPath, range);
-      this.baseHistory = info.mergeBase ? new CommitPager(wtPath, info.mergeBase) : null;
+      this.baseHistory = info.mergeBase ? new CommitPager(wtPath, info.mergeBase, false) : null;
       await this.branch.more(current);
       if (this.baseExpanded) await this.baseHistory?.more(current);
     } catch (e) {

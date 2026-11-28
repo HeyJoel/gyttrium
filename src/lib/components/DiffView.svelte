@@ -59,7 +59,14 @@
     editor.onDidUpdateDiff(() => {
       if (pendingReveal) {
         pendingReveal = false;
-        editor?.revealFirstDiff();
+        // Can reject with "no diff result available" when files are
+        // switched quickly; that's harmless, the next diff reveals itself.
+        try {
+          const r = editor?.revealFirstDiff() as Promise<unknown> | undefined;
+          r?.catch?.(() => {});
+        } catch {
+          /* no diff computed yet */
+        }
       }
     });
     ready = true;
@@ -121,7 +128,11 @@
   });
 
   export function navigate(dir: "next" | "previous") {
-    editor?.goToDiff(dir);
+    try {
+      editor?.goToDiff(dir);
+    } catch {
+      /* no diff computed yet */
+    }
   }
 </script>
 
