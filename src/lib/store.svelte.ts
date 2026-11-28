@@ -33,7 +33,7 @@ export const DEFAULT_PREFS = {
   /** Custom terminal command; {path} is replaced with the folder. */
   terminalCustom: "",
   /** Header bar colour: graphite | purple | teal | blue. */
-  barColor: "purple",
+  barColor: "teal",
 };
 
 /** Header bar colour theme (see app.css). */
