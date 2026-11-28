@@ -76,11 +76,19 @@
     const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
     // Capture phase so Monaco can't swallow it first; non-passive to block page zoom.
     window.addEventListener("wheel", onWheel, { capture: true, passive: false });
-    // Pick up commits/checkouts made outside the app.
-    const onFocus = () => store.refresh();
+    // Live updates from the file watcher; queued while the window is hidden
+    // and applied when it's visible again.
+    const unlistenFs = listen<{ worktree: string; git: boolean; files: boolean }>("fs-change", (e) =>
+      store.onFsChange(e.payload),
+    );
+    const onFocus = () => store.onActivate();
+    const onVisible = () => document.visibilityState === "visible" && store.onActivate();
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+      unlistenFs.then((f) => f());
       window.removeEventListener("wheel", onWheel, { capture: true });
       unlisten.then((f) => f());
     };

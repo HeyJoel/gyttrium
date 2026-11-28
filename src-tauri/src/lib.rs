@@ -1,6 +1,7 @@
 mod git;
 mod menu;
 mod rewrite;
+mod watcher;
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -19,6 +20,8 @@ struct Config {
 struct AppState {
     config: Mutex<Config>,
     config_path: PathBuf,
+    /// The live file watcher for the selected repo (replaced on switch).
+    watch: Mutex<Option<watcher::Session>>,
 }
 
 impl AppState {
@@ -32,7 +35,7 @@ impl AppState {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        Self { config: Mutex::new(config), config_path }
+        Self { config: Mutex::new(config), config_path, watch: Mutex::new(None) }
     }
 
     fn save(&self, cfg: &Config) -> Result<(), String> {
@@ -220,6 +223,23 @@ async fn remotes_containing(worktree: String, sha: String) -> Result<Vec<String>
     blocking(move || Ok(rewrite::remotes_containing(Path::new(&worktree), &sha))).await
 }
 
+/// Watch `repo`'s worktrees for changes, replacing any previous watch.
+/// Returns a warning if file watching had to be limited.
+#[tauri::command]
+async fn watch_repo(
+    app: AppHandle,
+    repo: String,
+    worktrees: Vec<String>,
+) -> Result<Option<String>, String> {
+    let handle = app.clone();
+    // Stop the old watcher first so we never hold two sets of watches.
+    app.state::<AppState>().watch.lock().unwrap().take();
+    let (session, warning) =
+        blocking(move || watcher::start(handle, Path::new(&repo), &worktrees)).await?;
+    *app.state::<AppState>().watch.lock().unwrap() = Some(session);
+    Ok(warning)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -247,6 +267,7 @@ pub fn run() {
             reword_commit,
             squash_commits,
             remotes_containing,
+            watch_repo,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

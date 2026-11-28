@@ -16,6 +16,8 @@ export const api = {
   reorderRepos: (paths: string[]) => invoke<void>("reorder_repos", { paths }),
   listWorktrees: (repo: string) => invoke<Worktree[]>("list_worktrees", { repo }),
   getUserEmail: (worktree: string) => invoke<string | null>("get_user_email", { worktree }),
+  watchRepo: (repo: string, worktrees: string[]) =>
+    invoke<string | null>("watch_repo", { repo, worktrees }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit }),

@@ -215,10 +215,10 @@ class Store {
 
   toast = $state<string | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
-  showToast(msg: string) {
+  showToast(msg: string, ms = 1600) {
     this.toast = msg;
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => (this.toast = null), 1600);
+    this.toastTimer = setTimeout(() => (this.toast = null), ms);
   }
 
   historyOptions = $state<HistoryOptions>(loadJson("gw.history", DEFAULT_HISTORY_OPTIONS));
@@ -327,22 +327,114 @@ class Store {
     saveJson("gw.collapsed", this.collapsed);
   }
 
-  async refreshWorktrees(repo: string) {
+  /**
+   * Re-read a repo's worktrees. `badges` also re-counts uncommitted files in
+   * every worktree; live updates skip that and count only what changed,
+   * since `git status` across many worktrees of a big repo isn't cheap.
+   */
+  async refreshWorktrees(repo: string, badges = true) {
     try {
       const wts = await api.listWorktrees(repo);
       this.worktrees[repo] = wts;
       delete this.worktreeErrors[repo];
-      // Dirty counts are fetched in the background; they're just badges.
-      for (const wt of wts) {
-        if (wt.bare || wt.prunable) continue;
-        api
-          .statusCount(wt.path)
-          .then((n) => (this.dirty[wt.path] = n))
-          .catch(() => {});
+      if (badges) {
+        for (const wt of wts) {
+          if (wt.bare || wt.prunable) continue;
+          this.recount(wt.path);
+        }
       }
+      if (repo === this.selectedRepo) this.ensureWatch();
     } catch (e) {
       this.worktreeErrors[repo] = errMsg(e);
       this.worktrees[repo] = [];
+    }
+  }
+
+  /** Update a worktree's uncommitted-file badge (coalescing overlapping calls). */
+  private counting = new Map<string, Promise<number>>();
+  recount(worktree: string): Promise<number> {
+    const running = this.counting.get(worktree);
+    if (running) return running;
+    const p = api
+      .statusCount(worktree)
+      .then((n) => (this.dirty[worktree] = n))
+      .catch(() => this.dirty[worktree] ?? 0)
+      .finally(() => this.counting.delete(worktree));
+    this.counting.set(worktree, p);
+    return p;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Live updates (see src-tauri/src/watcher.rs)
+  // ---------------------------------------------------------------------------
+
+  private watchedKey = "";
+  /** False if the OS couldn't watch working files (only git dirs are live). */
+  liveFiles = $state(true);
+  private pending = new Map<string, { git: boolean; files: boolean }>();
+  private flushing = false;
+
+  /** (Re)start watching the selected repo's worktrees if the set changed. */
+  private ensureWatch() {
+    const repo = this.selectedRepo;
+    if (!repo) return;
+    const paths = (this.worktrees[repo] ?? [])
+      .filter((w) => !w.bare && !w.prunable)
+      .map((w) => w.path)
+      .sort();
+    const key = [repo, ...paths].join("\n");
+    if (key === this.watchedKey) return;
+    this.watchedKey = key;
+    api
+      .watchRepo(repo, paths)
+      .then((warning) => {
+        this.liveFiles = !warning;
+        if (warning) this.showToast(warning, 6000);
+      })
+      .catch(() => (this.liveFiles = false));
+  }
+
+  /** A debounced change from the watcher. Applied now if the window is visible. */
+  onFsChange(c: { worktree: string; git: boolean; files: boolean }) {
+    const prev = this.pending.get(c.worktree) ?? { git: false, files: false };
+    this.pending.set(c.worktree, { git: prev.git || c.git, files: prev.files || c.files });
+    if (document.visibilityState !== "hidden") this.flush();
+  }
+
+  /** Apply queued changes, one batch at a time. */
+  async flush() {
+    if (this.flushing) return;
+    this.flushing = true;
+    try {
+      while (this.pending.size) {
+        const batch = new Map(this.pending);
+        this.pending.clear();
+        await this.applyChanges(batch);
+      }
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  private async applyChanges(batch: Map<string, { git: boolean; files: boolean }>) {
+    const sel = this.selectedWorktree;
+    for (const [wt, c] of batch) {
+      if (wt && wt !== sel && (c.files || c.git)) this.recount(wt);
+    }
+    if (!sel) return;
+    const mine = batch.get(sel);
+    if (batch.get("")?.git || mine?.git) await this.refresh();
+    else if (mine?.files) await this.refreshFiles();
+  }
+
+  /** Working files changed: update the badge and any uncommitted view. */
+  private async refreshFiles() {
+    const wt = this.selectedWorktree;
+    if (!wt) return;
+    const dirty = await this.recount(wt);
+    if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
+      if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault();
+      else await this.loadChanges(true);
     }
   }
 
@@ -352,6 +444,7 @@ class Store {
     this.selectedWorktree = worktree;
     this.baseExpanded = false;
     saveJson("gw.last", { repo, worktree });
+    this.ensureWatch();
     api
       .getUserEmail(worktree)
       .then((e) => (this.userEmail = e))
@@ -375,16 +468,35 @@ class Store {
     const wtPath = this.selectedWorktree;
     if (!repo || !wtPath) return;
     const prevHead = this.currentWorktree?.head;
-    const prevDirty = this.dirty[wtPath] ?? 0;
-    await this.refreshWorktrees(repo);
-    const dirty = await api.statusCount(wtPath).catch(() => prevDirty);
-    this.dirty[wtPath] = dirty;
+    await this.refreshWorktrees(repo, false);
+    if (this.selectedWorktree !== wtPath) return;
+    const dirty = await this.recount(wtPath);
     if (this.currentWorktree?.head !== prevHead) {
       await this.reloadLog(true);
-    } else if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
+      return;
+    }
+    // HEAD didn't move, but the base branch may have (fetch, or a commit on
+    // main in another worktree): refresh ahead/behind and the fork point.
+    const wt = this.currentWorktree;
+    const info = await api
+      .getBranchInfo(wtPath, wt?.branch ?? null, this.baseOverrides[wtPath] ?? null)
+      .catch(() => null);
+    if (this.selectedWorktree !== wtPath) return;
+    if (info && (info.mergeBase !== this.branchInfo?.mergeBase || info.ahead !== this.branchInfo?.ahead)) {
+      await this.reloadLog(true);
+      return;
+    }
+    if (info) this.branchInfo = info;
+    if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
       if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault();
       else await this.loadChanges(true);
     }
+  }
+
+  /** Window became visible/focused: catch up on queued changes. */
+  async onActivate() {
+    if (this.pending.size) await this.flush();
+    else if (!this.liveFiles) await this.refreshFiles();
   }
 
   // ---------------------------------------------------------------------------

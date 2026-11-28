@@ -70,14 +70,24 @@
     model?.modified.dispose();
   });
 
+  let lastPath = "";
   $effect(() => {
     if (!ready || !monaco || !editor) return;
+    const old = editor.getModel();
+    const samePath = path === lastPath;
+    // Live refresh of the same file: skip if nothing changed, otherwise keep
+    // the scroll position rather than jumping back to the first change.
+    if (samePath && old && old.original.getValue() === original && old.modified.getValue() === modified) {
+      return;
+    }
+    const view = samePath ? editor.saveViewState() : null;
     const lang = languageFor(monaco, path);
     const o = monaco.editor.createModel(original, lang);
     const m = monaco.editor.createModel(modified, lang);
-    const old = editor.getModel();
-    pendingReveal = true;
+    pendingReveal = !samePath;
     editor.setModel({ original: o, modified: m });
+    if (view) editor.restoreViewState(view);
+    lastPath = path;
     old?.original.dispose();
     old?.modified.dispose();
   });
