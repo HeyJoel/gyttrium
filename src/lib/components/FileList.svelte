@@ -407,7 +407,10 @@
   .seg span { display: inline-flex; padding: 1px 5px; border-radius: 4px; color: var(--fg-dim); }
   .seg span.on { background: var(--bg-sel); color: var(--accent); }
 
-  .tool { padding: 3px 5px; flex: none; color: var(--fg-dim); }
+  /* Filter-bar buttons share the filter box's 24px height. */
+  .tool { padding: 0 6px; height: 24px; flex: none; color: var(--fg-dim); }
+  .filterbar .seg { height: 24px; }
+  .filterbar .seg span { padding: 0 6px; }
   .tool.on { color: var(--accent); background: var(--bg-sel); }
   .vbox { position: relative; }
   .vrow { position: absolute; left: 0; right: 0; height: 22px; }
