@@ -191,3 +191,28 @@ select:disabled { opacity: 0.5; cursor: default; }
   :root[data-bar="teal"] { --bg-bar: #1d4b4f; }
   :root[data-bar="blue"] { --bg-bar: #213049; }
 }
+
+/* Inside header bars, derive control colours from the bar colour so borders,
+   outlines, hovers and toggles match whichever header colour is chosen. */
+.toolbar,
+.section-head {
+  --border: color-mix(in srgb, var(--bg-bar) 72%, var(--fg) 28%);
+  --bg-hover: color-mix(in srgb, var(--bg-bar) 84%, var(--fg) 16%);
+  --bg-input: color-mix(in srgb, var(--bg-bar) 70%, var(--bg) 30%);
+  --bg-sel: color-mix(in srgb, var(--bg-bar) 62%, var(--accent) 38%);
+  --bg-sel-inactive: color-mix(in srgb, var(--bg-bar) 80%, var(--fg) 20%);
+}
+/* …but popovers that open from a header keep the normal palette. */
+.toolbar .menu,
+.toolbar [role="dialog"] {
+  --border: var(--border-base);
+  --bg-hover: var(--bg-hover-base);
+  --bg-input: var(--bg-input-base);
+  --bg-sel: var(--bg-sel-base);
+}
+:root {
+  --border-base: var(--border);
+  --bg-hover-base: var(--bg-hover);
+  --bg-input-base: var(--bg-input);
+  --bg-sel-base: var(--bg-sel);
+}
