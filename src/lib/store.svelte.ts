@@ -34,6 +34,11 @@ export const DEFAULT_PREFS = {
   terminalCustom: "",
   /** Header bar colour: graphite | purple | teal | blue. */
   barColor: "graphite",
+  /** Branches section: hide branches merged into the default branch. */
+  branchHideMerged: true,
+  /** Branches section: hide branches with no commits for branchStaleMonths. */
+  branchHideStale: true,
+  branchStaleMonths: 3,
 };
 
 /** Header bar colour theme (see app.css). */

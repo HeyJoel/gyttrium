@@ -12,6 +12,8 @@ export interface BranchRef {
   time: number;
   subject: string;
   author: string;
+  merged: boolean;
+  isDefault: boolean;
 }
 
 export interface WatchedRoot {

@@ -6,7 +6,7 @@
   import { tildify } from "$lib/paths";
   import { compactDate } from "$lib/historyFormat";
   import { untrack } from "svelte";
-  import type { RepoInfo } from "$lib/types";
+  import type { BranchRef, RepoInfo } from "$lib/types";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "$lib/clipboard";
   import { api } from "$lib/api";
@@ -45,15 +45,43 @@
     ];
     let budget = FILTER_CAP;
     return groups.map((g) => {
-      const matches = filtering ? g.refs.filter((b) => match(b.name)) : g.refs;
+      // Filtering searches hidden (merged/stale) branches too; otherwise
+      // they're left out and counted.
+      const visible = filtering ? g.refs : g.refs.filter((b) => !hiddenReason(b));
+      const matches = filtering ? g.refs.filter((b) => match(b.name)) : visible;
       const open = filtering ? matches.length > 0 : !!groupOpen[g.label];
       const limit = filtering ? Math.max(0, budget) : (groupLimit[g.label] ?? PAGE);
       const items = open ? matches.slice(0, limit) : [];
       if (filtering) budget -= items.length;
-      return { ...g, total: g.refs.length, matches: matches.length, open, items, hidden: open ? matches.length - items.length : 0 };
+      return {
+        ...g,
+        total: g.refs.length,
+        matches: matches.length,
+        open,
+        items,
+        hidden: open ? matches.length - items.length : 0,
+        filteredOut: g.refs.length - visible.length,
+      };
     });
   });
   let totalMatches = $derived(branchGroups.reduce((n, g) => n + g.matches, 0));
+
+  // --- hiding merged / stale branches (Branches options) ---
+  let hiddenCount = $derived(branchGroups.reduce((n, g) => n + g.filteredOut, 0));
+  let showBranchOpts = $state(false);
+  let staleBefore = $derived(Date.now() / 1000 - store.prefs.branchStaleMonths * 30.44 * 86400);
+  /** Why a branch is hidden by default (null = shown). Never hides the
+   *  default branch, branches with a worktree or the one being viewed. */
+  function hiddenReason(b: BranchRef): "merged" | "stale" | null {
+    if (b.isDefault || worktreeFor(b) || store.viewRef === b.name) return null;
+    if (store.prefs.branchHideMerged && b.merged) return "merged";
+    if (store.prefs.branchHideStale && b.time < staleBefore) return "stale";
+    return null;
+  }
+  function showHidden() {
+    store.setPref("branchHideMerged", false);
+    store.setPref("branchHideStale", false);
+  }
   function worktreeFor(b: { name: string; remote: boolean }) {
     if (b.remote) return null;
     return (store.worktrees[store.selectedRepo ?? ""] ?? []).find((w) => w.branch === b.name) ?? null;
@@ -335,7 +363,39 @@
       <div class="branch-filter">
         <Icon name="search" size={12} />
         <input placeholder="Filter branches" spellcheck="false" bind:value={branchFilter} />
+        <button
+          class="bopts-btn"
+          class:on={showBranchOpts}
+          title="Which branches to show"
+          onclick={() => (showBranchOpts = !showBranchOpts)}><Icon name="sliders" size={13} /></button
+        >
       </div>
+      {#if showBranchOpts}
+        <div class="bopts">
+          <label class="bcheck">
+            <input
+              type="checkbox"
+              checked={store.prefs.branchHideMerged}
+              onchange={(e) => store.setPref("branchHideMerged", e.currentTarget.checked)}
+            />
+            Hide branches merged into {store.branchRefs.find((b) => b.isDefault)?.name ?? "main"}
+          </label>
+          <label class="bcheck">
+            <input
+              type="checkbox"
+              checked={store.prefs.branchHideStale}
+              onchange={(e) => store.setPref("branchHideStale", e.currentTarget.checked)}
+            />
+            Hide branches with no commits for
+            <select
+              value={store.prefs.branchStaleMonths}
+              onchange={(e) => store.setPref("branchStaleMonths", +e.currentTarget.value)}
+            >
+              {#each [1, 3, 6, 12] as m}<option value={m}>{m} month{m === 1 ? "" : "s"}</option>{/each}
+            </select>
+          </label>
+        </div>
+      {/if}
       <div class="list">
         {#each branchGroups as g (g.label)}
           {#if g.total && (!filtering || g.matches)}
@@ -352,6 +412,7 @@
               {@const wtFor = worktreeFor(b)}
               <div
                 class="wt branch-row"
+                class:dim={!!hiddenReason(b)}
                 class:selected={store.viewRef === b.name || (!store.viewRef && wtFor && store.selectedWorktree === wtFor.path)}
                 role="button"
                 tabindex="0"
@@ -365,7 +426,8 @@
                   <span class="branch">{g.strip ? b.name.slice(g.strip.length) : b.name}</span>
                   <span class="folder">{compactDate(b.time)} · {b.author}</span>
                 </span>
-                {#if wtFor}<span class="tag" title="Checked out in {tildify(wtFor.path)}">worktree</span>{/if}
+                {#if wtFor}<span class="tag" title="Checked out in {tildify(wtFor.path)}">worktree</span>
+                {:else if hiddenReason(b)}<span class="tag">{hiddenReason(b)}</span>{/if}
               </div>
             {/each}
             {#if g.hidden > 0 && !filtering}
@@ -375,6 +437,12 @@
             {/if}
           {/if}
         {/each}
+        {#if !filtering && hiddenCount > 0}
+          <div class="group-empty">
+            {hiddenCount.toLocaleString()} merged or stale branch{hiddenCount === 1 ? "" : "es"} hidden ·
+            <button class="linkish" onclick={showHidden}>show them</button>
+          </div>
+        {/if}
         {#if filtering && totalMatches > FILTER_CAP}
           <div class="group-empty">Showing the first {FILTER_CAP} of {totalMatches.toLocaleString()} matches — type more to narrow it down.</div>
         {:else if filtering && !totalMatches && store.branchRefs.length}
@@ -603,6 +671,25 @@
     letter-spacing: 0.05em;
     color: var(--fg-faint);
   }
+  .bopts-btn { padding: 2px 3px; color: var(--fg-faint); }
+  .bopts-btn.on { color: var(--accent); }
+  .bopts {
+    flex: none;
+    margin: 4px 8px 2px;
+    padding: 7px 9px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .bcheck { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+  .bcheck input { margin: 0; accent-color: var(--accent); }
+  .bcheck select { padding: 2px 22px 2px 6px; font-size: 12px; }
+  .branch-row.dim .branch { color: var(--fg-dim); }
+  .linkish { padding: 0; color: var(--accent); font-size: inherit; }
+  .linkish:hover { background: none; text-decoration: underline; }
   .bgroup:disabled { opacity: 1; cursor: default; }
   .bcount { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; }
   .more {

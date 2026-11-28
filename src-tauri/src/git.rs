@@ -471,10 +471,30 @@ pub struct BranchRef {
     pub time: i64,
     pub subject: String,
     pub author: String,
+    /// Fully merged into the repo's default branch.
+    pub merged: bool,
+    /// This is the default branch itself (e.g. main / origin/main).
+    pub is_default: bool,
 }
 
 /// All local and remote branches, most recently committed first.
 pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
+    // What counts as "merged": reachable from the default branch, preferring
+    // its origin/ copy (usually the most up to date).
+    let default = default_branch(worktree);
+    let base = default.as_ref().and_then(|d| {
+        let remote = format!("origin/{d}");
+        if rev_exists(worktree, &remote) { Some(remote) } else if rev_exists(worktree, d) { Some(d.clone()) } else { None }
+    });
+    let merged: std::collections::HashSet<String> = match &base {
+        Some(b) => run_str(
+            worktree,
+            &["for-each-ref", &format!("--merged={b}"), "--format=%(refname)", "refs/heads", "refs/remotes"],
+        )
+        .map(|s| s.lines().map(String::from).collect())
+        .unwrap_or_default(),
+        None => Default::default(),
+    };
     let out = run_str(
         worktree,
         &[
@@ -498,7 +518,12 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
         } else {
             continue;
         };
+        let is_default = default.as_deref().is_some_and(|d| {
+            name == d || name.split_once('/').is_some_and(|(_, rest)| remote && rest == d)
+        });
         refs.push(BranchRef {
+            merged: merged.contains(f[0]) && !is_default,
+            is_default,
             name: name.to_string(),
             remote,
             time: f[1].parse().unwrap_or(0),
@@ -804,7 +829,10 @@ mod tests {
         assert!(!side.on_base);
         assert!(branch_info_at(&repo, "main", Some("main"), None).on_base);
         let refs = branch_refs(&repo).unwrap();
-        assert!(refs.iter().any(|r| r.name == "side" && !r.remote));
+        let side_ref = refs.iter().find(|r| r.name == "side" && !r.remote).unwrap();
+        assert!(side_ref.merged, "side was merged into main");
+        let main_ref = refs.iter().find(|r| r.name == "main").unwrap();
+        assert!(main_ref.is_default && !main_ref.merged);
 
         // A stale origin/HEAD (pointing at a deleted branch) is ignored.
         g(&repo, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"]);
