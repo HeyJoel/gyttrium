@@ -604,6 +604,18 @@ pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, reques
     info
 }
 
+/// A short fingerprint of every branch, remote branch and tag (name and
+/// target). It changes whenever a ref moves, so a refresh can tell that the
+/// labels in the history need redrawing even though HEAD didn't move (a push
+/// or fetch only moves `origin/*`).
+pub fn refs_fingerprint(worktree: &Path) -> Result<String, String> {
+    use std::hash::{Hash, Hasher};
+    let out = run(worktree, &["for-each-ref", "--format=%(objectname) %(refname)"])?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    out.hash(&mut h);
+    Ok(format!("{:016x}", h.finish()))
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchRef {
@@ -939,6 +951,32 @@ mod tests {
 
     /// End-to-end check of the git plumbing against a throwaway repo with a
     /// merge, a rename, a linked worktree and uncommitted changes.
+    #[test]
+    fn refs_fingerprint_tracks_ref_moves() {
+        let root = std::env::temp_dir().join(format!("gyttrium-refs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let g = |args: &[&str]| run_str(&root, args).unwrap();
+        g(&["init", "-q", "-b", "main"]);
+        g(&["config", "user.email", "t@t"]);
+        g(&["config", "user.name", "T"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "one"]);
+        let one = g(&["rev-parse", "HEAD"]).trim().to_string();
+        g(&["update-ref", "refs/remotes/origin/main", &one]);
+        g(&["commit", "-q", "--allow-empty", "-m", "two"]);
+        let two = g(&["rev-parse", "HEAD"]).trim().to_string();
+
+        let before = refs_fingerprint(&root).unwrap();
+        assert_eq!(refs_fingerprint(&root).unwrap(), before);
+        // What a push does: only the remote-tracking ref moves.
+        g(&["update-ref", "refs/remotes/origin/main", &two]);
+        let pushed = refs_fingerprint(&root).unwrap();
+        assert_ne!(pushed, before);
+        g(&["tag", "v1"]);
+        assert_ne!(refs_fingerprint(&root).unwrap(), pushed);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn plumbing_against_real_repo() {
         let root = std::env::temp_dir().join(format!("gyttrium-test-{}", std::process::id()));

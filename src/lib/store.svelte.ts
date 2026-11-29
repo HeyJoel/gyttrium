@@ -1115,14 +1115,24 @@ class Store {
     await this.reloadLog();
   }
 
+  /** The selected worktree's refs as of the last refresh (see refresh()). */
+  private refsSeen: { path: string | null; key: string | null } = { path: null, key: null };
+
   /** Called when the window regains focus: pick up external changes. */
   async refresh() {
     const repo = this.selectedRepo;
     const wtPath = this.selectedWorktree;
     if (!repo || !wtPath) return;
     const prevHead = this.currentWorktree?.head;
-    await this.refreshWorktrees(repo, false);
+    const [, refs] = await Promise.all([
+      this.refreshWorktrees(repo, false),
+      api.refsFingerprint(wtPath).catch(() => null),
+    ]);
     if (this.selectedWorktree !== wtPath) return;
+    // A push, fetch or tag moves refs without moving HEAD: the history's
+    // branch and tag labels need redrawing.
+    const refsMoved = refs !== null && this.refsSeen.path === wtPath && refs !== this.refsSeen.key;
+    if (refs !== null) this.refsSeen = { path: wtPath, key: refs };
     if (this.viewRef) {
       // Exploring a branch: refs may have moved (fetch); just reload.
       this.loadBranches();
@@ -1132,7 +1142,7 @@ class Store {
     if (this.sidebarPanel === "branches") this.loadBranches();
     this.loadRebase();
     const dirty = await this.recount(wtPath);
-    if (this.currentWorktree?.head !== prevHead) {
+    if (this.currentWorktree?.head !== prevHead || refsMoved) {
       await this.reloadLog(true);
       return;
     }
@@ -1201,6 +1211,11 @@ class Store {
     const prevSelection = keepSelection ? this.selection : [];
     this.clearHistory();
     if (!wtPath) return;
+    // Note which refs these labels reflect, so refresh() can spot them moving.
+    api
+      .refsFingerprint(wtPath)
+      .then((key) => this.selectedWorktree === wtPath && (this.refsSeen = { path: wtPath, key }))
+      .catch(() => {});
     const token = ++this.logToken;
     const current = () => token === this.logToken;
 

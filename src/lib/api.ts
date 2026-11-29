@@ -105,6 +105,7 @@ export const api = {
   listBranchNames: (worktree: string) => invoke<string[]>("list_branch_names", { worktree }),
   getBranchInfo: (worktree: string, branch: string | null, base: string | null, head: string | null) =>
     invoke<BranchInfo>("get_branch_info", { worktree, branch, base, head }),
+  refsFingerprint: (worktree: string) => invoke<string>("refs_fingerprint", { worktree }),
   listBranchRefs: (worktree: string) => invoke<BranchRef[]>("list_branch_refs", { worktree }),
   getCommitDetails: (worktree: string, sha: string) => invoke<CommitDetails>("get_commit_details", { worktree, sha }),
   getChanges: (worktree: string, base: string, target: string) =>

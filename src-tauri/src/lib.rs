@@ -280,6 +280,11 @@ async fn list_branch_names(worktree: String) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
+async fn refs_fingerprint(worktree: String) -> Result<String, String> {
+    blocking(move || git::refs_fingerprint(Path::new(&worktree))).await
+}
+
+#[tauri::command]
 async fn get_branch_info(
     worktree: String,
     branch: Option<String>,
@@ -726,6 +731,7 @@ pub fn run() {
             get_user_email,
             get_log,
             get_branch_info,
+            refs_fingerprint,
             list_branch_refs,
             list_branch_names,
             get_commit_details,
