@@ -794,7 +794,9 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    padding: 4px 10px 4px 12px;
+    /* 2px selection border + 6px = the filter box's 8px inset, so the
+       bullet lines up with the filter box and names get more room. */
+    padding: 4px 10px 4px 6px;
     border-left: 2px solid transparent;
   }
   .wt:hover { background: var(--bg-hover); }
@@ -905,7 +907,7 @@
     font-size: 11.5px;
     color: var(--accent);
   }
-  .activity-hit { width: 16px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+  .activity-hit { width: 8px; height: 16px; flex: none; display: inline-flex; align-items: center; }
   .activity { width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; }
   .activity.active { background: var(--add); box-shadow: 0 0 0 2px color-mix(in srgb, var(--add) 25%, transparent); }
   .activity.recent { background: color-mix(in srgb, var(--add) 50%, var(--bg-pane)); }
