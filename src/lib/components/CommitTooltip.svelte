@@ -4,15 +4,10 @@
   import { compactDate, fullDate } from "$lib/historyFormat";
   import type { Commit, CommitDetails } from "$lib/types";
 
-  let {
-    commit,
-    worktree,
-    x,
-    y,
-  }: { commit: Commit; worktree: string; x: number; y: number } = $props();
+  let { commit, worktree, x, y }: { commit: Commit; worktree: string; x: number; y: number } = $props();
 
   // Full messages are fetched on demand and cached across hovers.
-  const cache = (globalThis as any).__gwDetailsCache ??= new Map<string, CommitDetails>();
+  const cache = ((globalThis as any).__gwDetailsCache ??= new Map<string, CommitDetails>());
   // Raw state: cached objects are reused as-is, never re-wrapped in proxies
   // (re-wrapping made every assignment look like a change and looped).
   let details = $state.raw<CommitDetails | null>(null);
@@ -43,7 +38,9 @@
   let pos = $state({ left: 0, top: 0 });
   $effect(() => {
     // Keep the tooltip on screen: flip above / shift left as needed.
-    x; y; details;
+    x;
+    y;
+    details;
     if (!el) return;
     const r = el.getBoundingClientRect();
     let left = x + 14;
@@ -89,7 +86,10 @@
     pointer-events: none;
     font-size: 12.5px;
   }
-  .subject { font-weight: 600; line-height: 1.35; }
+  .subject {
+    font-weight: 600;
+    line-height: 1.35;
+  }
   .body {
     margin: 6px 0 0;
     font-family: var(--sans);
@@ -97,7 +97,12 @@
     white-space: pre-wrap;
     color: var(--fg-dim);
   }
-  .refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+  .refs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 7px;
+  }
   .grid {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -105,8 +110,13 @@
     margin-top: 8px;
     font-size: 11.5px;
   }
-  .grid > span:nth-child(odd) { color: var(--fg-faint); }
-  .mono { font-family: var(--mono); font-size: 11px; }
+  .grid > span:nth-child(odd) {
+    color: var(--fg-faint);
+  }
+  .mono {
+    font-family: var(--mono);
+    font-size: 11px;
+  }
   .ref {
     font-size: 11px;
     line-height: 16px;
@@ -114,8 +124,21 @@
     border-radius: 4px;
     font-weight: 500;
   }
-  .ref.branch { background: var(--badge-branch); color: var(--badge-branch-fg); }
-  .ref.remote { background: var(--badge-remote); color: var(--badge-remote-fg); }
-  .ref.tag { background: var(--badge-tag); color: var(--badge-tag-fg); }
-  .ref.head, .ref.current { background: var(--badge-head); color: var(--badge-head-fg); }
+  .ref.branch {
+    background: var(--badge-branch);
+    color: var(--badge-branch-fg);
+  }
+  .ref.remote {
+    background: var(--badge-remote);
+    color: var(--badge-remote-fg);
+  }
+  .ref.tag {
+    background: var(--badge-tag);
+    color: var(--badge-tag-fg);
+  }
+  .ref.head,
+  .ref.current {
+    background: var(--badge-head);
+    color: var(--badge-head-fg);
+  }
 </style>

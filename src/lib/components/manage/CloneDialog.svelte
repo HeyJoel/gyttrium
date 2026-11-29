@@ -81,7 +81,15 @@
   <div class="field">
     Repository URL
     <!-- svelte-ignore a11y_autofocus -->
-    <input type="text" class="mono" autofocus placeholder="git@github.com:org/repo.git or https://…" bind:value={url} disabled={cloning} onkeydown={(e) => e.key === "Enter" && go()} />
+    <input
+      type="text"
+      class="mono"
+      autofocus
+      placeholder="git@github.com:org/repo.git or https://…"
+      bind:value={url}
+      disabled={cloning}
+      onkeydown={(e) => e.key === "Enter" && go()}
+    />
   </div>
   <div class="field">
     Into folder

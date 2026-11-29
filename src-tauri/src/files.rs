@@ -1,7 +1,7 @@
 //! Per-path operations: browsing the worktree, a path's history, and
 //! reverting uncommitted changes.
 
-use crate::git::{parse_refs, run, run_str, run_with, Commit};
+use crate::git::{Commit, parse_refs, run, run_str, run_with};
 use serde::Serialize;
 use std::path::{Component, Path};
 
@@ -56,11 +56,7 @@ pub fn list_dir(worktree: &Path, dir: &str) -> Result<Vec<DirEntry>, String> {
         let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
         out.push(DirEntry { name, path, is_dir });
     }
-    out.sort_by(|a, b| {
-        b.is_dir
-            .cmp(&a.is_dir)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
+    out.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
     Ok(out)
 }
 
@@ -69,11 +65,8 @@ pub fn list_dir(worktree: &Path, dir: &str) -> Result<Vec<DirEntry>, String> {
 /// walking the disk, so it's fast even for very large repos.
 pub fn all_files(worktree: &Path) -> Result<Vec<String>, String> {
     let out = run(worktree, &["ls-files", "--cached", "--others", "--exclude-standard", "-z"])?;
-    let mut files: Vec<String> = String::from_utf8_lossy(&out)
-        .split('\0')
-        .filter(|p| !p.is_empty())
-        .map(String::from)
-        .collect();
+    let mut files: Vec<String> =
+        String::from_utf8_lossy(&out).split('\0').filter(|p| !p.is_empty()).map(String::from).collect();
     files.sort_unstable();
     files.dedup();
     Ok(files)
@@ -162,9 +155,7 @@ pub fn path_history(
 
     let out = match run(worktree, &args) {
         Ok(o) => o,
-        Err(e) if e.contains("does not have any commits") || e.contains("unknown revision") => {
-            return Ok(Vec::new())
-        }
+        Err(e) if e.contains("does not have any commits") || e.contains("unknown revision") => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
     let text = String::from_utf8_lossy(&out);
@@ -188,11 +179,7 @@ pub fn path_history(
             let cols: Vec<&str> = line.split('\t').collect();
             let status = cols[0].chars().next().unwrap_or('M').to_string();
             match cols.len() {
-                3 => files.push(PathChange {
-                    status,
-                    old_path: Some(cols[1].to_string()),
-                    path: cols[2].to_string(),
-                }),
+                3 => files.push(PathChange { status, old_path: Some(cols[1].to_string()), path: cols[2].to_string() }),
                 2 => files.push(PathChange { status, path: cols[1].to_string(), old_path: None }),
                 _ => {}
             }
@@ -310,8 +297,7 @@ pub fn revert_paths(worktree: &Path, paths: &[String]) -> Result<usize, String> 
     let mut tracked = Vec::new();
     let mut fresh = Vec::new();
     for d in &targets {
-        let in_head = has_head
-            && run(worktree, &["cat-file", "-e", &format!("HEAD:{}", d.path)]).is_ok();
+        let in_head = has_head && run(worktree, &["cat-file", "-e", &format!("HEAD:{}", d.path)]).is_ok();
         if in_head { tracked.push(d.path.as_str()) } else { fresh.push(d.path.as_str()) }
     }
     // For renames, git status reports the new path; restoring the old one

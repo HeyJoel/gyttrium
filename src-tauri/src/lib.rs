@@ -4,9 +4,9 @@ mod git;
 mod manage;
 mod menu;
 mod rewrite;
-mod terminal;
 mod roots;
 mod sysenv;
+mod terminal;
 mod watcher;
 
 use serde::{Deserialize, Serialize};
@@ -55,16 +55,17 @@ struct AppState {
 
 impl AppState {
     fn load(app: &AppHandle) -> Self {
-        let dir = app
-            .path()
-            .app_config_dir()
-            .unwrap_or_else(|_| PathBuf::from("."));
+        let dir = app.path().app_config_dir().unwrap_or_else(|_| PathBuf::from("."));
         let config_path = dir.join("repos.json");
-        let config = std::fs::read(&config_path)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
-        Self { config: Mutex::new(config), config_path, watch: Mutex::new(None), roots_watch: Mutex::new(None), clone: Default::default(), push: Default::default() }
+        let config = std::fs::read(&config_path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        Self {
+            config: Mutex::new(config),
+            config_path,
+            watch: Mutex::new(None),
+            roots_watch: Mutex::new(None),
+            clone: Default::default(),
+            push: Default::default(),
+        }
     }
 
     fn save(&self, cfg: &Config) -> Result<(), String> {
@@ -92,10 +93,7 @@ fn repo_info(path: &str) -> RepoInfo {
     RepoInfo {
         root: None,
         path: path.to_string(),
-        name: p
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.to_string()),
+        name: p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string()),
         ok: p.exists(),
     }
 }
@@ -106,9 +104,7 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
-    tauri::async_runtime::spawn_blocking(f)
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
 // ---------------------------------------------------------------------------
@@ -140,14 +136,8 @@ async fn list_repos(app: AppHandle) -> Result<Vec<RepoInfo>, String> {
 
 fn restart_root_watch(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let roots: Vec<_> = state
-        .config
-        .lock()
-        .unwrap()
-        .roots
-        .iter()
-        .map(|r| (manage::expand_home(&r.path), r.depth))
-        .collect();
+    let roots: Vec<_> =
+        state.config.lock().unwrap().roots.iter().map(|r| (manage::expand_home(&r.path), r.depth)).collect();
     let mut slot = state.roots_watch.lock().unwrap();
     slot.take();
     *slot = roots::start(app.clone(), &roots);
@@ -314,11 +304,7 @@ async fn get_commit_details(worktree: String, sha: String) -> Result<git::Commit
 }
 
 #[tauri::command]
-async fn get_changes(
-    worktree: String,
-    base: String,
-    target: String,
-) -> Result<Vec<git::FileChange>, String> {
+async fn get_changes(worktree: String, base: String, target: String) -> Result<Vec<git::FileChange>, String> {
     blocking(move || git::changes(Path::new(&worktree), &base, &target)).await
 }
 
@@ -363,10 +349,7 @@ async fn get_file_pair(
     blocking(move || {
         let wt = Path::new(&worktree);
         let old = old_path.as_deref().unwrap_or(&path);
-        Ok(FilePair {
-            original: git::read_blob(wt, &base, old),
-            modified: git::read_blob(wt, &target, &path),
-        })
+        Ok(FilePair { original: git::read_blob(wt, &base, old), modified: git::read_blob(wt, &target, &path) })
     })
     .await
 }
@@ -377,12 +360,7 @@ async fn reword_commit(worktree: String, sha: String, message: String) -> Result
 }
 
 #[tauri::command]
-async fn squash_commits(
-    worktree: String,
-    oldest: String,
-    newest: String,
-    message: String,
-) -> Result<String, String> {
+async fn squash_commits(worktree: String, oldest: String, newest: String, message: String) -> Result<String, String> {
     blocking(move || rewrite::squash(Path::new(&worktree), &oldest, &newest, &message)).await
 }
 
@@ -442,12 +420,7 @@ async fn revert_paths(worktree: String, paths: Vec<String>) -> Result<usize, Str
 }
 
 #[tauri::command]
-async fn commit_paths(
-    worktree: String,
-    message: String,
-    paths: Vec<String>,
-    amend: bool,
-) -> Result<String, String> {
+async fn commit_paths(worktree: String, message: String, paths: Vec<String>, amend: bool) -> Result<String, String> {
     blocking(move || files::commit(Path::new(&worktree), &message, &paths, amend)).await
 }
 
@@ -659,7 +632,13 @@ async fn rebase_state(worktree: String) -> Result<Option<manage::RebaseState>, S
 
 /// Start a rebase, emitting `rebase-progress` { key, line } as it runs.
 #[tauri::command]
-async fn rebase_start(app: AppHandle, worktree: String, onto: String, autostash: bool, key: String) -> Result<String, String> {
+async fn rebase_start(
+    app: AppHandle,
+    worktree: String,
+    onto: String,
+    autostash: bool,
+    key: String,
+) -> Result<String, String> {
     let slot = app.state::<AppState>().push.clone();
     let emitter = app.clone();
     blocking(move || {
@@ -705,16 +684,11 @@ async fn open_terminal(path: String, preset: String, custom: String) -> Result<(
 /// Watch `repo`'s worktrees for changes, replacing any previous watch.
 /// Returns a warning if file watching had to be limited.
 #[tauri::command]
-async fn watch_repo(
-    app: AppHandle,
-    repo: String,
-    worktrees: Vec<String>,
-) -> Result<Option<String>, String> {
+async fn watch_repo(app: AppHandle, repo: String, worktrees: Vec<String>) -> Result<Option<String>, String> {
     let handle = app.clone();
     // Stop the old watcher first so we never hold two sets of watches.
     app.state::<AppState>().watch.lock().unwrap().take();
-    let (session, warning) =
-        blocking(move || watcher::start(handle, Path::new(&repo), &worktrees)).await?;
+    let (session, warning) = blocking(move || watcher::start(handle, Path::new(&repo), &worktrees)).await?;
     *app.state::<AppState>().watch.lock().unwrap() = Some(session);
     Ok(warning)
 }

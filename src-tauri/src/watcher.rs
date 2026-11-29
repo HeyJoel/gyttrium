@@ -28,8 +28,19 @@ use crate::git::run_str;
 /// Folders that are almost always build output or dependencies. Changes in
 /// them can't affect `git status` in any useful way and they can be huge.
 const HEAVY_DIRS: &[&str] = &[
-    ".git", "node_modules", "bin", "obj", ".vs", ".idea", "target", ".next", ".turbo",
-    ".nuget", "packages", "__pycache__", ".gradle",
+    ".git",
+    "node_modules",
+    "bin",
+    "obj",
+    ".vs",
+    ".idea",
+    "target",
+    ".next",
+    ".turbo",
+    ".nuget",
+    "packages",
+    "__pycache__",
+    ".gradle",
 ];
 
 /// Quiet period before emitting, and the longest we'll hold events during a
@@ -79,9 +90,7 @@ fn canonical(p: &Path) -> PathBuf {
 }
 
 fn git_path(wt: &Path, flag: &str) -> Option<PathBuf> {
-    run_str(wt, &["rev-parse", "--path-format=absolute", flag])
-        .ok()
-        .map(|s| canonical(Path::new(s.trim())))
+    run_str(wt, &["rev-parse", "--path-format=absolute", flag]).ok().map(|s| canonical(Path::new(s.trim())))
 }
 
 impl Layout {
@@ -122,11 +131,9 @@ impl Layout {
                 "objects" | "logs" | "hooks" | "lfs" | "info" => None,
                 _ if ignorable(path) => None,
                 // The main worktree's HEAD/index live at the top of the common dir.
-                "HEAD" | "index" | "ORIG_HEAD" | "MERGE_HEAD" | "REBASE_HEAD" => self
-                    .trees
-                    .iter()
-                    .position(|t| t.git_dir == self.common_dir)
-                    .map(|i| (Target::Tree(i), Kind::Git)),
+                "HEAD" | "index" | "ORIG_HEAD" | "MERGE_HEAD" | "REBASE_HEAD" => {
+                    self.trees.iter().position(|t| t.git_dir == self.common_dir).map(|i| (Target::Tree(i), Kind::Git))
+                }
                 _ => Some((Target::Repo, Kind::Git)),
             };
         }
@@ -172,18 +179,11 @@ fn watch_tree(w: &mut RecommendedWatcher, root: &Path, filter: bool) -> Result<(
             .git_ignore(filter)
             .git_exclude(filter)
             .parents(filter)
-            .filter_entry(move |e| {
-                !filter
-                    || !e
-                        .file_name()
-                        .to_str()
-                        .is_some_and(|n| HEAVY_DIRS.contains(&n))
-            })
+            .filter_entry(move |e| !filter || !e.file_name().to_str().is_some_and(|n| HEAVY_DIRS.contains(&n)))
             .build();
         for entry in walker.flatten() {
             if entry.file_type().is_some_and(|t| t.is_dir()) {
-                w.watch(entry.path(), RecursiveMode::NonRecursive)
-                    .map_err(|e| format!("watch limit reached ({e})"))?;
+                w.watch(entry.path(), RecursiveMode::NonRecursive).map_err(|e| format!("watch limit reached ({e})"))?;
             }
         }
         Ok(())
@@ -192,7 +192,11 @@ fn watch_tree(w: &mut RecommendedWatcher, root: &Path, filter: bool) -> Result<(
     }
 }
 
-pub fn start<R: Runtime>(app: AppHandle<R>, repo: &Path, worktrees: &[String]) -> Result<(Session, Option<String>), String> {
+pub fn start<R: Runtime>(
+    app: AppHandle<R>,
+    repo: &Path,
+    worktrees: &[String],
+) -> Result<(Session, Option<String>), String> {
     let layout = Arc::new(Layout::build(repo, worktrees)?);
     let (tx, rx) = mpsc::channel::<notify::Result<notify::Event>>();
     let watcher = notify::recommended_watcher(move |res| {
@@ -251,10 +255,7 @@ pub fn start<R: Runtime>(app: AppHandle<R>, repo: &Path, worktrees: &[String]) -
                     }
                     for path in &event.paths {
                         // Linux: start watching directories as they're created.
-                        if cfg!(target_os = "linux")
-                            && matches!(event.kind, EventKind::Create(_))
-                            && path.is_dir()
-                        {
+                        if cfg!(target_os = "linux") && matches!(event.kind, EventKind::Create(_)) && path.is_dir() {
                             if let Some((Target::Tree(_), Kind::Files)) = layout.classify(path) {
                                 let _ = watch_tree(&mut watcher_for_thread.lock().unwrap(), path, true);
                             }
@@ -264,7 +265,8 @@ pub fn start<R: Runtime>(app: AppHandle<R>, repo: &Path, worktrees: &[String]) -
                             Target::Repo => String::new(),
                             Target::Tree(i) => layout.trees[i].id.clone(),
                         };
-                        let c = pending.entry(id.clone()).or_insert_with(|| Change { worktree: id, ..Default::default() });
+                        let c =
+                            pending.entry(id.clone()).or_insert_with(|| Change { worktree: id, ..Default::default() });
                         match kind {
                             Kind::Git => c.git = true,
                             Kind::Files => c.files = true,

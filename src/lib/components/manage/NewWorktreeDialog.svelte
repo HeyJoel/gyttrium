@@ -35,7 +35,7 @@
       .getBranchInfo(main.path, main.branch, null, null)
       .then((info) => {
         candidates = info.candidates;
-        start = info.base ?? (main.branch ?? "HEAD");
+        start = info.base ?? main.branch ?? "HEAD";
       })
       .catch((e) => (error = String(e)));
   });
@@ -61,7 +61,9 @@
     }
   }
 
-  let validBranch = $derived(mode === "existing" ? !!existing : /^[^\s~^:?*[\\]+$/.test(branch.trim()) && !branch.trim().endsWith("/"));
+  let validBranch = $derived(
+    mode === "existing" ? !!existing : /^[^\s~^:?*[\\]+$/.test(branch.trim()) && !branch.trim().endsWith("/"),
+  );
 
   async function create() {
     if (!validBranch || !folder || busy) return;
@@ -84,15 +86,26 @@
 
 <Modal title="New worktree" width={540} {busy} {onclose}>
   <div class="seg-choice">
-    <label class:on={mode === "new"}><input type="radio" checked={mode === "new"} onchange={() => (mode = "new")} /> New branch</label>
-    <label class:on={mode === "existing"}><input type="radio" checked={mode === "existing"} onchange={() => (mode = "existing")} /> Existing branch</label>
+    <label class:on={mode === "new"}>
+      <input type="radio" checked={mode === "new"} onchange={() => (mode = "new")} /> New branch
+    </label>
+    <label class:on={mode === "existing"}>
+      <input type="radio" checked={mode === "existing"} onchange={() => (mode = "existing")} /> Existing branch
+    </label>
   </div>
 
   {#if mode === "new"}
     <div class="field">
       Branch name
       <!-- svelte-ignore a11y_autofocus -->
-      <input type="text" class="mono" autofocus placeholder="feature/my-change" bind:value={branch} onkeydown={(e) => e.key === "Enter" && create()} />
+      <input
+        type="text"
+        class="mono"
+        autofocus
+        placeholder="feature/my-change"
+        bind:value={branch}
+        onkeydown={(e) => e.key === "Enter" && create()}
+      />
     </div>
     <div class="field">
       Start from
@@ -109,7 +122,10 @@
         {#each available as c}<option value={c}>{c}</option>{/each}
       </select>
     </div>
-    <p class="note">Remote branches get a local tracking branch of the same name. Branches already checked out in a worktree aren't listed.</p>
+    <p class="note">
+      Remote branches get a local tracking branch of the same name. Branches already checked out in a worktree aren't
+      listed.
+    </p>
   {/if}
 
   <div class="field">

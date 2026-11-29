@@ -73,9 +73,8 @@ pub fn which(bin: &str) -> Option<PathBuf> {
         vec![String::new()]
     };
     let paths = std::env::var_os("PATH")?;
-    std::env::split_paths(&paths).find_map(|dir| {
-        exts.iter().map(|e| dir.join(format!("{bin}{e}"))).find(|p| p.is_file())
-    })
+    std::env::split_paths(&paths)
+        .find_map(|dir| exts.iter().map(|e| dir.join(format!("{bin}{e}"))).find(|p| p.is_file()))
 }
 
 #[cfg(test)]

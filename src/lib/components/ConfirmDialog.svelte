@@ -24,10 +24,16 @@
 
 <svelte:window onkeydown={key} />
 
-<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && (store.confirm = null)}>
+<div
+  class="backdrop"
+  role="presentation"
+  onmousedown={(e) => e.target === e.currentTarget && !busy && (store.confirm = null)}
+>
   <div class="dialog" role="alertdialog" aria-modal="true" aria-label={c.title}>
     <div class="title">{c.title}</div>
-    <div class="items">{#each c.items as i}<code>{i}</code>{/each}</div>
+    <div class="items">
+      {#each c.items as i}<code>{i}</code>{/each}
+    </div>
     <p>{c.message}</p>
     {#if c.option}
       <label class="opt">
@@ -44,8 +50,17 @@
 </div>
 
 <style>
-  .opt { display: flex; align-items: center; gap: 7px; font-size: 12.5px; margin: 0 0 12px; }
-  .opt input { margin: 0; accent-color: var(--accent); }
+  .opt {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    margin: 0 0 12px;
+  }
+  .opt input {
+    margin: 0;
+    accent-color: var(--accent);
+  }
   .backdrop {
     position: fixed;
     inset: 0;
@@ -66,8 +81,17 @@
     flex-direction: column;
     gap: 8px;
   }
-  .title { font-weight: 600; font-size: 14px; }
-  .items { display: flex; flex-direction: column; gap: 3px; max-height: 160px; overflow: auto; }
+  .title {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .items {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 160px;
+    overflow: auto;
+  }
   code {
     font-family: var(--mono);
     font-size: 12px;
@@ -77,10 +101,31 @@
     word-break: break-all;
     user-select: text;
   }
-  p { margin: 0; color: var(--fg-dim); font-size: 12.5px; line-height: 1.45; }
-  .error { margin: 0; }
-  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-  .actions button { border-color: var(--border); padding: 4px 12px; }
-  .danger { background: var(--del); color: white; border-color: var(--del) !important; }
-  .danger:hover { background: color-mix(in srgb, var(--del) 85%, black); }
+  p {
+    margin: 0;
+    color: var(--fg-dim);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .error {
+    margin: 0;
+  }
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .actions button {
+    border-color: var(--border);
+    padding: 4px 12px;
+  }
+  .danger {
+    background: var(--del);
+    color: white;
+    border-color: var(--del) !important;
+  }
+  .danger:hover {
+    background: color-mix(in srgb, var(--del) 85%, black);
+  }
 </style>

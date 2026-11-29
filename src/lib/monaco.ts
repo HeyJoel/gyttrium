@@ -15,7 +15,12 @@ export function loadMonaco(): Promise<Monaco> {
     const monaco = await import("./monaco-entry");
     // The app's editor themes, shared by every Monaco instance, following
     // the system light/dark setting.
-    monaco.editor.defineTheme("gw-light", { base: "vs", inherit: true, rules: [], colors: { "editor.background": "#ffffff" } });
+    monaco.editor.defineTheme("gw-light", {
+      base: "vs",
+      inherit: true,
+      rules: [],
+      colors: { "editor.background": "#ffffff" },
+    });
     monaco.editor.defineTheme("gw-dark", {
       base: "vs-dark",
       inherit: true,
@@ -45,11 +50,27 @@ export function languageFor(monaco: Monaco, path: string): string {
     }
     // Common extras Monaco doesn't map out of the box.
     for (const [ext, id] of [
-      [".csproj", "xml"], [".props", "xml"], [".targets", "xml"], [".resx", "xml"],
-      [".config", "xml"], [".nuspec", "xml"], [".xaml", "xml"], [".axaml", "xml"],
-      [".razor", "razor"], [".cshtml", "razor"], [".sln", "ini"], [".editorconfig", "ini"],
-      [".mts", "typescript"], [".cts", "typescript"], [".json", "javascript"], [".jsonc", "javascript"], [".svelte", "html"],
-      [".vue", "html"], [".toml", "ini"], [".lock", "ini"], [".gitignore", "ini"],
+      [".csproj", "xml"],
+      [".props", "xml"],
+      [".targets", "xml"],
+      [".resx", "xml"],
+      [".config", "xml"],
+      [".nuspec", "xml"],
+      [".xaml", "xml"],
+      [".axaml", "xml"],
+      [".razor", "razor"],
+      [".cshtml", "razor"],
+      [".sln", "ini"],
+      [".editorconfig", "ini"],
+      [".mts", "typescript"],
+      [".cts", "typescript"],
+      [".json", "javascript"],
+      [".jsonc", "javascript"],
+      [".svelte", "html"],
+      [".vue", "html"],
+      [".toml", "ini"],
+      [".lock", "ini"],
+      [".gitignore", "ini"],
     ] as const) {
       if (!extMap.has(ext)) extMap.set(ext, id);
     }

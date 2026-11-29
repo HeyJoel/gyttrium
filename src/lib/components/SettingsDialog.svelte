@@ -74,7 +74,14 @@
   $effect(() => {
     const d = gitDraft.trim();
     gitError = null;
-    const t = setTimeout(() => api.checkGit(d).then((g) => (gitCheck = g)).catch(() => {}), 300);
+    const t = setTimeout(
+      () =>
+        api
+          .checkGit(d)
+          .then((g) => (gitCheck = g))
+          .catch(() => {}),
+      300,
+    );
     return () => clearTimeout(t);
   });
   let gitDirty = $derived(!!git && gitDraft.trim() !== (git.path === git.autoPath ? "" : git.path));
@@ -96,7 +103,11 @@
 
   // --- editor ---
   let editorCmd = $state(store.prefs.editorCustom);
-  const editorExample = mac ? "open -a Nova {path}" : /Win/.test(navigator.platform) ? 'notepad++.exe "{path}"' : "idea {path}";
+  const editorExample = mac
+    ? "open -a Nova {path}"
+    : /Win/.test(navigator.platform)
+      ? 'notepad++.exe "{path}"'
+      : "idea {path}";
 
   // --- terminal ---
   let customCmd = $state(store.prefs.terminalCustom);
@@ -149,9 +160,7 @@
     },
     {
       group: "Diff",
-      items: [
-        ["Next / previous change", `F7  ${shift}F7  ·  ${alt}↓  ${alt}↑`],
-      ],
+      items: [["Next / previous change", `F7  ${shift}F7  ·  ${alt}↓  ${alt}↑`]],
     },
     {
       group: "File browser",
@@ -209,8 +218,10 @@
             <button
               class="reset"
               disabled={p.uiScale === DEFAULT_PREFS.uiScale}
-              onclick={() => store.setUiScale(DEFAULT_PREFS.uiScale)}>Reset</button
+              onclick={() => store.setUiScale(DEFAULT_PREFS.uiScale)}
             >
+              Reset
+            </button>
           </div>
         </div>
         <div class="setting">
@@ -233,8 +244,10 @@
             <button
               class="reset"
               disabled={p.diffFontSize === DEFAULT_PREFS.diffFontSize}
-              onclick={() => store.setDiffFontSize(DEFAULT_PREFS.diffFontSize)}>Reset</button
+              onclick={() => store.setDiffFontSize(DEFAULT_PREFS.diffFontSize)}
             >
+              Reset
+            </button>
           </div>
         </div>
         <p class="hint">The diff code size is independent of the interface size.</p>
@@ -242,7 +255,12 @@
         <div class="label">Header colour</div>
         <div class="swatches">
           {#each [["purple", "Purple"], ["teal", "Teal"], ["blue", "Blue"], ["graphite", "Graphite"]] as [id, name]}
-            <button class="swatch" class:on={p.barColor === id} data-swatch={id} onclick={() => store.setPref("barColor", id)}>
+            <button
+              class="swatch"
+              class:on={p.barColor === id}
+              data-swatch={id}
+              onclick={() => store.setPref("barColor", id)}
+            >
               <span class="chip"></span>{name}
             </button>
           {/each}
@@ -259,20 +277,15 @@
           Show tests in a separate section below the other changed files
         </label>
         <p class="hint">
-          Also toggled by the <Icon name="flask" size={12} /> button next to the file filter. A file counts as
-          a test if its path matches any pattern below.
+          Also toggled by the <Icon name="flask" size={12} /> button next to the file filter. A file counts as a test if its
+          path matches any pattern below.
         </p>
-        <textarea
-          class="patterns"
-          spellcheck="false"
-          rows="10"
-          bind:value={patterns}
-          onblur={savePatterns}
-        ></textarea>
+        <textarea class="patterns" spellcheck="false" rows="10" bind:value={patterns} onblur={savePatterns}></textarea>
         <p class="hint">
-          One glob per line, matched case-sensitively against the repo-relative path: <code>**</code> any
-          folders, <code>*</code> any characters except <code>/</code>, <code>?</code> one character. A pattern
-          without <code>/</code> matches the file name anywhere. <code>#</code> starts a comment.
+          One glob per line, matched case-sensitively against the repo-relative path: <code>**</code> any folders,
+          <code>*</code>
+          any characters except <code>/</code>, <code>?</code> one character. A pattern without <code>/</code> matches
+          the file name anywhere. <code>#</code> starts a comment.
         </p>
         {#if invalid.length}<div class="error">Invalid: {invalid.join(", ")}</div>{/if}
         <div class="try">
@@ -287,8 +300,10 @@
             onclick={() => {
               patterns = DEFAULT_PREFS.testPatterns;
               savePatterns();
-            }}>Reset patterns to defaults</button
+            }}
           >
+            Reset patterns to defaults
+          </button>
           <button class="primary" disabled={patterns === p.testPatterns} onclick={savePatterns}>Apply</button>
         </div>
       {:else if category === "worktrees"}
@@ -297,12 +312,24 @@
         <div class="thresholds">
           <label>
             <span class="dot active"></span> Active if changed within
-            <input type="number" min="1" max="168" value={p.activeHours} onchange={(e) => store.setPref("activeHours", Math.max(1, +e.currentTarget.value || 24))} />
+            <input
+              type="number"
+              min="1"
+              max="168"
+              value={p.activeHours}
+              onchange={(e) => store.setPref("activeHours", Math.max(1, +e.currentTarget.value || 24))}
+            />
             hours
           </label>
           <label>
             <span class="dot recent"></span> Recently active within
-            <input type="number" min="1" max="60" value={p.recentDays} onchange={(e) => store.setPref("recentDays", Math.max(1, +e.currentTarget.value || 3))} />
+            <input
+              type="number"
+              min="1"
+              max="60"
+              value={p.recentDays}
+              onchange={(e) => store.setPref("recentDays", Math.max(1, +e.currentTarget.value || 3))}
+            />
             days
           </label>
         </div>
@@ -315,11 +342,15 @@
         <input class="text mono" spellcheck="false" bind:value={wtPattern} onblur={saveWtPattern} />
         <p class="hint">
           Tokens: <code>{"{parent}"}</code> folder containing the repo · <code>{"{repo}"}</code> repo folder name ·
-          <code>{"{repoPath}"}</code> the repo itself · <code>{"{branch}"}</code> branch name as a folder
-          (<code>/</code> becomes <code>-</code>). <code>~</code> is your home folder. You can still change the
-          folder each time in the New worktree dialog.
+          <code>{"{repoPath}"}</code> the repo itself · <code>{"{branch}"}</code> branch name as a folder (<code>
+            /
+          </code>
+          becomes <code>-</code>). <code>~</code> is your home folder. You can still change the folder each time in the New
+          worktree dialog.
         </p>
-        {#if !wtValid}<div class="error">The pattern must include {"{branch}"} so each worktree gets its own folder.</div>{/if}
+        {#if !wtValid}<div class="error">
+            The pattern must include {"{branch}"} so each worktree gets its own folder.
+          </div>{/if}
         <div class="preview">
           <span>Preview</span>
           <code>{wtPreview}</code>
@@ -327,17 +358,39 @@
         <div class="label">Examples</div>
         <div class="examples">
           {#each WT_EXAMPLES as ex}
-            <button class="example mono" class:on={wtPattern === ex} onclick={() => { wtPattern = ex; saveWtPattern(); }}>{ex}</button>
+            <button
+              class="example mono"
+              class:on={wtPattern === ex}
+              onclick={() => {
+                wtPattern = ex;
+                saveWtPattern();
+              }}
+            >
+              {ex}
+            </button>
           {/each}
         </div>
         <div class="row-actions">
-          <button class="reset" disabled={wtPattern === DEFAULT_WORKTREE_PATTERN} onclick={() => { wtPattern = DEFAULT_WORKTREE_PATTERN; saveWtPattern(); }}>Reset to default</button>
-          <button class="primary" disabled={!wtValid || wtPattern.trim() === p.worktreePattern} onclick={saveWtPattern}>Apply</button>
+          <button
+            class="reset"
+            disabled={wtPattern === DEFAULT_WORKTREE_PATTERN}
+            onclick={() => {
+              wtPattern = DEFAULT_WORKTREE_PATTERN;
+              saveWtPattern();
+            }}
+          >
+            Reset to default
+          </button>
+          <button class="primary" disabled={!wtValid || wtPattern.trim() === p.worktreePattern} onclick={saveWtPattern}>
+            Apply
+          </button>
         </div>
       {:else if category === "apps"}
         <h2>Apps</h2>
         <div class="label">Git</div>
-        <p class="hint top">The git program Gyttrium runs. Leave blank to use the first <code>git</code> on your PATH.</p>
+        <p class="hint top">
+          The git program Gyttrium runs. Leave blank to use the first <code>git</code> on your PATH.
+        </p>
         <div class="git-row">
           <input
             class="text mono"
@@ -394,18 +447,16 @@
               onclick={() => {
                 store.setPref("editorCustom", editorCmd);
                 store.openEditor(store.selectedWorktree!);
-              }}>Open editor</button
+              }}
             >
+              Open editor
+            </button>
           </div>
         {/if}
 
         <div class="label" style="margin-top: 18px">Terminal</div>
         <p class="hint top">Used by “Open in Terminal” on a worktree (right-click it in the sidebar).</p>
-        <select
-          class="wide"
-          value={p.terminal}
-          onchange={(e) => store.setPref("terminal", e.currentTarget.value)}
-        >
+        <select class="wide" value={p.terminal} onchange={(e) => store.setPref("terminal", e.currentTarget.value)}>
           {#each store.terminalPresets as t}<option value={t.id}>{t.label}</option>{/each}
           <option value="custom">Custom command…</option>
         </select>
@@ -431,8 +482,10 @@
               onclick={() => {
                 store.setPref("terminalCustom", customCmd);
                 store.openTerminal(store.selectedWorktree!);
-              }}>Open terminal</button
+              }}
             >
+              Open terminal
+            </button>
           </div>
         {/if}
       {:else}
@@ -480,12 +533,35 @@
     flex-direction: column;
     gap: 2px;
   }
-  nav .title { font-weight: 600; font-size: 14px; padding: 2px 8px 10px; }
-  nav button { justify-content: flex-start; gap: 8px; padding: 5px 8px; color: var(--fg-dim); }
-  nav button.on { background: var(--bg-sel); color: var(--accent); }
-  .content { position: relative; overflow-y: auto; padding: 14px 20px 20px; }
-  .close { position: absolute; top: 10px; right: 10px; }
-  h2 { margin: 0 0 6px; font-size: 15px; }
+  nav .title {
+    font-weight: 600;
+    font-size: 14px;
+    padding: 2px 8px 10px;
+  }
+  nav button {
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 5px 8px;
+    color: var(--fg-dim);
+  }
+  nav button.on {
+    background: var(--bg-sel);
+    color: var(--accent);
+  }
+  .content {
+    position: relative;
+    overflow-y: auto;
+    padding: 14px 20px 20px;
+  }
+  .close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+  }
+  h2 {
+    margin: 0 0 6px;
+    font-size: 15px;
+  }
   .label {
     font-size: 11px;
     font-weight: 600;
@@ -503,9 +579,22 @@
     padding: 10px 0;
     border-bottom: 1px solid var(--border);
   }
-  .name { display: flex; flex-direction: column; gap: 2px; font-weight: 500; }
-  .keys { font-size: 11px; color: var(--fg-faint); font-weight: 400; }
-  .control { display: flex; align-items: center; gap: 6px; }
+  .name {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-weight: 500;
+  }
+  .keys {
+    font-size: 11px;
+    color: var(--fg-faint);
+    font-weight: 400;
+  }
+  .control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
   .control > button:not(.reset) {
     width: 24px;
     height: 24px;
@@ -513,17 +602,52 @@
     border-color: var(--border);
     font-size: 14px;
   }
-  input[type="range"] { width: 130px; accent-color: var(--accent); }
-  .value { width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
-  .reset { font-size: 12px; color: var(--accent); }
-  .hint { font-size: 11.5px; color: var(--fg-faint); margin: 8px 0 0; line-height: 1.45; }
-  .hint.top { margin: 0 0 4px; }
-  .hint.bad { color: var(--del); }
-  .git-row { display: flex; gap: 6px; }
-  .git-row input { flex: 1; min-width: 0; }
-  .hint code, .patterns { font-family: var(--mono); }
-  .check { display: flex; align-items: center; gap: 8px; }
-  .check input { margin: 0; accent-color: var(--accent); }
+  input[type="range"] {
+    width: 130px;
+    accent-color: var(--accent);
+  }
+  .value {
+    width: 44px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .reset {
+    font-size: 12px;
+    color: var(--accent);
+  }
+  .hint {
+    font-size: 11.5px;
+    color: var(--fg-faint);
+    margin: 8px 0 0;
+    line-height: 1.45;
+  }
+  .hint.top {
+    margin: 0 0 4px;
+  }
+  .hint.bad {
+    color: var(--del);
+  }
+  .git-row {
+    display: flex;
+    gap: 6px;
+  }
+  .git-row input {
+    flex: 1;
+    min-width: 0;
+  }
+  .hint code,
+  .patterns {
+    font-family: var(--mono);
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .check input {
+    margin: 0;
+    accent-color: var(--accent);
+  }
   .patterns {
     width: 100%;
     margin-top: 10px;
@@ -539,8 +663,17 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  .patterns:focus { border-color: var(--accent); }
-  .try { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--fg-dim); }
+  .patterns:focus {
+    border-color: var(--accent);
+  }
+  .try {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
   .try input {
     flex: 1;
     min-width: 0;
@@ -555,12 +688,33 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  .verdict { font-weight: 600; color: var(--fg-dim); white-space: nowrap; }
-  .verdict.yes { color: var(--add); }
-  .row-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
-  .primary { background: var(--accent); color: white; border-color: var(--accent); padding: 3px 14px; }
-  .primary:disabled { background: var(--accent); opacity: 0.4; }
-  .error { margin: 8px 0 0; }
+  .verdict {
+    font-weight: 600;
+    color: var(--fg-dim);
+    white-space: nowrap;
+  }
+  .verdict.yes {
+    color: var(--add);
+  }
+  .row-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+  }
+  .primary {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+    padding: 3px 14px;
+  }
+  .primary:disabled {
+    background: var(--accent);
+    opacity: 0.4;
+  }
+  .error {
+    margin: 8px 0 0;
+  }
   .text {
     width: 100%;
     font-size: 12.5px;
@@ -573,30 +727,104 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  .text:focus { border-color: var(--accent); }
-  select.wide { width: 100%; font-size: 12.5px; }
-  .mono { font-family: var(--mono); }
-  .preview { display: flex; gap: 10px; align-items: baseline; margin-top: 10px; font-size: 12px; color: var(--fg-dim); }
-  .preview code { font-family: var(--mono); color: var(--fg); word-break: break-all; user-select: text; }
-  .examples { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-  .example { font-size: 12px; color: var(--fg-dim); padding: 2px 6px; }
-  .example.on { color: var(--accent); background: var(--bg-sel); }
-  .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
-  .swatch { gap: 7px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 7px; }
-  .swatch.on { border-color: var(--accent); background: var(--bg-sel); color: var(--fg); }
-  .chip { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--border); }
-  [data-swatch="purple"] .chip { background: #e7dff6; }
-  [data-swatch="teal"] .chip { background: #d3eceb; }
-  [data-swatch="blue"] .chip { background: #d5e2f6; }
-  [data-swatch="graphite"] .chip { background: #e1e3e7; }
-  @media (prefers-color-scheme: dark) {
-    [data-swatch="purple"] .chip { background: #3d3163; }
-    [data-swatch="teal"] .chip { background: #1d4b4f; }
-    [data-swatch="blue"] .chip { background: #213049; }
-    [data-swatch="graphite"] .chip { background: #33363d; }
+  .text:focus {
+    border-color: var(--accent);
   }
-  .thresholds { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
-  .thresholds label { display: flex; align-items: center; gap: 7px; }
+  select.wide {
+    width: 100%;
+    font-size: 12.5px;
+  }
+  .mono {
+    font-family: var(--mono);
+  }
+  .preview {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+  .preview code {
+    font-family: var(--mono);
+    color: var(--fg);
+    word-break: break-all;
+    user-select: text;
+  }
+  .examples {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .example {
+    font-size: 12px;
+    color: var(--fg-dim);
+    padding: 2px 6px;
+  }
+  .example.on {
+    color: var(--accent);
+    background: var(--bg-sel);
+  }
+  .swatches {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .swatch {
+    gap: 7px;
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+  }
+  .swatch.on {
+    border-color: var(--accent);
+    background: var(--bg-sel);
+    color: var(--fg);
+  }
+  .chip {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  [data-swatch="purple"] .chip {
+    background: #e7dff6;
+  }
+  [data-swatch="teal"] .chip {
+    background: #d3eceb;
+  }
+  [data-swatch="blue"] .chip {
+    background: #d5e2f6;
+  }
+  [data-swatch="graphite"] .chip {
+    background: #e1e3e7;
+  }
+  @media (prefers-color-scheme: dark) {
+    [data-swatch="purple"] .chip {
+      background: #3d3163;
+    }
+    [data-swatch="teal"] .chip {
+      background: #1d4b4f;
+    }
+    [data-swatch="blue"] .chip {
+      background: #213049;
+    }
+    [data-swatch="graphite"] .chip {
+      background: #33363d;
+    }
+  }
+  .thresholds {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .thresholds label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
   .thresholds input {
     width: 58px;
     font: inherit;
@@ -606,9 +834,18 @@
     border: 1px solid var(--border);
     border-radius: 5px;
   }
-  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-  .dot.active { background: var(--add); }
-  .dot.recent { background: color-mix(in srgb, var(--add) 45%, var(--bg-raised)); }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .dot.active {
+    background: var(--add);
+  }
+  .dot.recent {
+    background: color-mix(in srgb, var(--add) 45%, var(--bg-raised));
+  }
   .shortcuts {
     display: grid;
     grid-template-columns: 1fr auto;

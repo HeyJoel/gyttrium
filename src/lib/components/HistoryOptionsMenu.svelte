@@ -15,7 +15,10 @@
   let names = $state<string[]>([]);
   $effect(() => {
     if (!open || !store.selectedWorktree) return;
-    api.listBranchNames(store.selectedWorktree).then((n) => (names = n)).catch(() => {});
+    api
+      .listBranchNames(store.selectedWorktree)
+      .then((n) => (names = n))
+      .catch(() => {});
   });
 
   function outside(e: MouseEvent) {
@@ -74,9 +77,9 @@
         <div class="label">Author</div>
         <div class="seg">
           {#each authorChoices as c}
-            <button class:on={o.author === c.value} onclick={() => store.setHistoryOption("author", c.value)}
-              >{c.label}</button
-            >
+            <button class:on={o.author === c.value} onclick={() => store.setHistoryOption("author", c.value)}>
+              {c.label}
+            </button>
           {/each}
         </div>
         <label class="check" class:disabled={o.author === "off"}>
@@ -94,9 +97,9 @@
         <div class="label">Date</div>
         <div class="seg">
           {#each dateChoices as c}
-            <button class:on={o.date === c.value} onclick={() => store.setHistoryOption("date", c.value)}
-              >{c.label}</button
-            >
+            <button class:on={o.date === c.value} onclick={() => store.setHistoryOption("date", c.value)}>
+              {c.label}
+            </button>
           {/each}
         </div>
       </div>
@@ -138,7 +141,9 @@
 </div>
 
 <style>
-  .wrap { position: relative; }
+  .wrap {
+    position: relative;
+  }
   .menu {
     position: absolute;
     right: 0;
@@ -155,8 +160,15 @@
     gap: 10px;
     font-weight: 400;
   }
-  .group { display: flex; flex-direction: column; gap: 5px; }
-  .group select { width: 100%; font-size: 12.5px; }
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .group select {
+    width: 100%;
+    font-size: 12.5px;
+  }
   .label {
     font-size: 11px;
     font-weight: 600;
@@ -164,12 +176,44 @@
     letter-spacing: 0.04em;
     color: var(--fg-dim);
   }
-  .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; padding: 1px; }
-  .seg button { flex: 1; justify-content: center; padding: 2px 4px; font-size: 12px; }
-  .check { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
-  .check.disabled { color: var(--fg-faint); }
-  .check input { margin: 0; accent-color: var(--accent); }
-  .hint { font-size: 11px; color: var(--fg-faint); line-height: 1.35; }
-  .reset { align-self: flex-start; font-size: 12px; color: var(--accent); padding: 2px 0; }
-  .reset:hover { background: none; text-decoration: underline; }
+  .seg {
+    display: flex;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1px;
+  }
+  .seg button {
+    flex: 1;
+    justify-content: center;
+    padding: 2px 4px;
+    font-size: 12px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+  }
+  .check.disabled {
+    color: var(--fg-faint);
+  }
+  .check input {
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .hint {
+    font-size: 11px;
+    color: var(--fg-faint);
+    line-height: 1.35;
+  }
+  .reset {
+    align-self: flex-start;
+    font-size: 12px;
+    color: var(--accent);
+    padding: 2px 0;
+  }
+  .reset:hover {
+    background: none;
+    text-decoration: underline;
+  }
 </style>

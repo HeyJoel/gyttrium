@@ -66,7 +66,12 @@ pub fn start<R: Runtime>(app: AppHandle<R>, roots: &[(PathBuf, usize)]) -> Optio
         loop {
             match rx.recv_timeout(if pending { Duration::from_millis(600) } else { Duration::from_secs(3600) }) {
                 Ok(Ok(e)) => {
-                    if matches!(e.kind, EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(notify::event::ModifyKind::Name(_))) {
+                    if matches!(
+                        e.kind,
+                        EventKind::Create(_)
+                            | EventKind::Remove(_)
+                            | EventKind::Modify(notify::event::ModifyKind::Name(_))
+                    ) {
                         pending = true;
                     }
                 }

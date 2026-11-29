@@ -28,19 +28,16 @@ export const api = {
   reorderRepos: (paths: string[]) => invoke<void>("reorder_repos", { paths }),
   listWorktrees: (repo: string) => invoke<Worktree[]>("list_worktrees", { repo }),
   getUserEmail: (worktree: string) => invoke<string | null>("get_user_email", { worktree }),
-  watchRepo: (repo: string, worktrees: string[]) =>
-    invoke<string | null>("watch_repo", { repo, worktrees }),
+  watchRepo: (repo: string, worktrees: string[]) => invoke<string | null>("watch_repo", { repo, worktrees }),
   listDir: (worktree: string, dir: string) => invoke<DirEntry[]>("list_dir", { worktree, dir }),
   allFiles: (worktree: string) => invoke<string[]>("all_files", { worktree }),
   dirtyPaths: (worktree: string) => invoke<DirtyPath[]>("dirty_paths", { worktree }),
   pathHistory: (worktree: string, rev: string, path: string, isDir: boolean, skip: number, limit: number) =>
     invoke<HistoryEntry[]>("path_history", { worktree, rev, path, isDir, skip, limit }),
-  revertPaths: (worktree: string, paths: string[]) =>
-    invoke<number>("revert_paths", { worktree, paths }),
+  revertPaths: (worktree: string, paths: string[]) => invoke<number>("revert_paths", { worktree, paths }),
   commitPaths: (worktree: string, message: string, paths: string[], amend: boolean) =>
     invoke<string>("commit_paths", { worktree, message, paths, amend }),
-  scanRepos: (root: string, depth: number) =>
-    invoke<{ path: string; name: string }[]>("scan_repos", { root, depth }),
+  scanRepos: (root: string, depth: number) => invoke<{ path: string; name: string }[]>("scan_repos", { root, depth }),
   repoNameFromUrl: (url: string) => invoke<string>("repo_name_from_url", { url }),
   cloneRepo: (url: string, dest: string) => invoke<string>("clone_repo", { url, dest }),
   cancelClone: () => invoke<void>("cancel_clone"),
@@ -63,7 +60,10 @@ export const api = {
   updateBranch: (repo: string, branch: string) => invoke<string>("update_branch", { repo, branch }),
   fetchRemoteBranch: (repo: string, branch: string) => invoke<string>("fetch_remote_branch", { repo, branch }),
   pushInfo: (repo: string, branch: string) =>
-    invoke<{ remote: string; remoteBranch: string; hasUpstream: boolean; ahead: number; behind: number }>("push_info", { repo, branch }),
+    invoke<{ remote: string; remoteBranch: string; hasUpstream: boolean; ahead: number; behind: number }>("push_info", {
+      repo,
+      branch,
+    }),
   pushBranch: (repo: string, branch: string, forceWithLease: boolean, noVerify: boolean, key: string) =>
     invoke<string>("push_branch", { repo, branch, forceWithLease, noVerify, key }),
   cancelPush: () => invoke<void>("cancel_push"),
@@ -106,8 +106,7 @@ export const api = {
   getBranchInfo: (worktree: string, branch: string | null, base: string | null, head: string | null) =>
     invoke<BranchInfo>("get_branch_info", { worktree, branch, base, head }),
   listBranchRefs: (worktree: string) => invoke<BranchRef[]>("list_branch_refs", { worktree }),
-  getCommitDetails: (worktree: string, sha: string) =>
-    invoke<CommitDetails>("get_commit_details", { worktree, sha }),
+  getCommitDetails: (worktree: string, sha: string) => invoke<CommitDetails>("get_commit_details", { worktree, sha }),
   getChanges: (worktree: string, base: string, target: string) =>
     invoke<FileChange[]>("get_changes", { worktree, base, target }),
   rewordCommit: (worktree: string, sha: string, message: string) =>
@@ -118,18 +117,12 @@ export const api = {
     invoke<{ commits: number; pushedTo: string[] }>("reset_info", { worktree, sha }),
   resetTo: (worktree: string, sha: string, mode: "soft" | "mixed" | "hard") =>
     invoke<void>("reset_to", { worktree, sha, mode }),
-  remotesContaining: (worktree: string, sha: string) =>
-    invoke<string[]>("remotes_containing", { worktree, sha }),
+  remotesContaining: (worktree: string, sha: string) => invoke<string[]>("remotes_containing", { worktree, sha }),
   getImagePair: (worktree: string, base: string, target: string, path: string, oldPath: string | null) =>
     invoke<{
       original: { dataUrl: string | null; size: number; tooLarge: boolean };
       modified: { dataUrl: string | null; size: number; tooLarge: boolean };
     }>("get_image_pair", { worktree, base, target, path, oldPath }),
-  getFilePair: (
-    worktree: string,
-    base: string,
-    target: string,
-    path: string,
-    oldPath: string | null,
-  ) => invoke<FilePair>("get_file_pair", { worktree, base, target, path, oldPath }),
+  getFilePair: (worktree: string, base: string, target: string, path: string, oldPath: string | null) =>
+    invoke<FilePair>("get_file_pair", { worktree, base, target, path, oldPath }),
 };

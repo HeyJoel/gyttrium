@@ -99,13 +99,20 @@
 
   {#if scanned && !scanning}
     {#if !found.length}
-      <p class="note">No repositories found {depth === 1 ? "directly inside this folder" : `within ${depth} levels`}.</p>
+      <p class="note">
+        No repositories found {depth === 1 ? "directly inside this folder" : `within ${depth} levels`}.
+      </p>
     {:else}
       <div class="results">
         {#each found as f (f.path)}
           {@const isKnown = known.has(f.path)}
           <label class="check result" class:known={isKnown} title={tildify(f.path)}>
-            <input type="checkbox" disabled={isKnown} checked={isKnown || !!picked[f.path]} onchange={(e) => (picked[f.path] = e.currentTarget.checked)} />
+            <input
+              type="checkbox"
+              disabled={isKnown}
+              checked={isKnown || !!picked[f.path]}
+              onchange={(e) => (picked[f.path] = e.currentTarget.checked)}
+            />
             <span class="rname">{f.name}</span>
             <span class="rpath mono">{rel(f.path)}</span>
             {#if isKnown}<span class="tag">added</span>{/if}
@@ -117,15 +124,18 @@
 
   {#snippet actions()}
     {#if found.length}
-      <button
-        onclick={() => (picked = Object.fromEntries(found.map((f) => [f.path, selected.length === 0])))}
-        >{selected.length ? "Select none" : "Select all"}</button
-      >
+      <button onclick={() => (picked = Object.fromEntries(found.map((f) => [f.path, selected.length === 0])))}>
+        {selected.length ? "Select none" : "Select all"}
+      </button>
     {/if}
     <span style="flex:1"></span>
     <button onclick={onclose} disabled={adding}>Cancel</button>
     <button class="primary" disabled={(!watch && !selected.length) || !root || adding} onclick={add}>
-      {adding ? "Adding…" : watch ? `Watch folder${selected.length ? ` (${selected.length} new)` : ""}` : `Add ${selected.length || ""}`}
+      {adding
+        ? "Adding…"
+        : watch
+          ? `Watch folder${selected.length ? ` (${selected.length} new)` : ""}`
+          : `Add ${selected.length || ""}`}
     </button>
   {/snippet}
 </Modal>
@@ -139,10 +149,31 @@
     max-height: 320px;
     overflow-y: auto;
   }
-  .result { padding: 5px 9px; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
-  .result:last-child { border-bottom: none; }
-  .result.known { color: var(--fg-faint); }
-  .rname { font-weight: 500; }
-  .rpath { font-size: 11px; color: var(--fg-faint); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tag { font-size: 10px; padding: 0 5px; border-radius: 3px; background: var(--bg-hover); }
+  .result {
+    padding: 5px 9px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  }
+  .result:last-child {
+    border-bottom: none;
+  }
+  .result.known {
+    color: var(--fg-faint);
+  }
+  .rname {
+    font-weight: 500;
+  }
+  .rpath {
+    font-size: 11px;
+    color: var(--fg-faint);
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tag {
+    font-size: 10px;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: var(--bg-hover);
+  }
 </style>

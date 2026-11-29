@@ -20,10 +20,7 @@ struct Entry {
 }
 
 fn read_entry(wt: &Path, sha: &str) -> Result<Entry, String> {
-    let out = run_str(
-        wt,
-        &["show", "-s", "--date=raw", "--format=%T%x1f%an%x1f%ae%x1f%ad%x1f%B", sha, "--"],
-    )?;
+    let out = run_str(wt, &["show", "-s", "--date=raw", "--format=%T%x1f%an%x1f%ae%x1f%ad%x1f%B", sha, "--"])?;
     let f: Vec<&str> = out.splitn(5, '\x1f').collect();
     if f.len() < 5 {
         return Err(format!("could not read commit {sha}"));
@@ -41,8 +38,7 @@ fn read_entry(wt: &Path, sha: &str) -> Result<Entry, String> {
 /// The first-parent chain from `oldest` up to HEAD (oldest first), checking
 /// that it's linear and that HEAD is a branch we can safely move.
 fn chain_to_head(wt: &Path, oldest: &str) -> Result<(String, Vec<String>, Option<String>), String> {
-    run(wt, &["symbolic-ref", "-q", "HEAD"])
-        .map_err(|_| "HEAD is detached; check out a branch first".to_string())?;
+    run(wt, &["symbolic-ref", "-q", "HEAD"]).map_err(|_| "HEAD is detached; check out a branch first".to_string())?;
     let head = run_str(wt, &["rev-parse", "HEAD"])?.trim().to_string();
 
     // "sha parent..." lines, newest first.

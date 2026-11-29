@@ -23,9 +23,7 @@ export function compactDate(t: number, now = Date.now() / 1000): string {
   if (diff < 86400 * 7) return `${Math.floor(diff / 86400)}d`;
   const d = new Date(t * 1000);
   const dm = `${d.getDate()} ${MONTHS.format(d)}`;
-  return d.getFullYear() === new Date(now * 1000).getFullYear()
-    ? dm
-    : `${dm} ${String(d.getFullYear()).slice(2)}`;
+  return d.getFullYear() === new Date(now * 1000).getFullYear() ? dm : `${dm} ${String(d.getFullYear()).slice(2)}`;
 }
 
 export function formatDate(t: number, mode: HistoryOptions["date"]): string {

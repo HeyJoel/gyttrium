@@ -15,14 +15,18 @@
   const wt = store.selectedWorktree!;
   const branch = store.currentWorktree?.branch ?? "HEAD (detached)";
   $effect(() => {
-    api.resetInfo(wt, commit.sha).then((i) => (info = i)).catch((e) => (error = String(e)));
+    api
+      .resetInfo(wt, commit.sha)
+      .then((i) => (info = i))
+      .catch((e) => (error = String(e)));
   });
 
   const MODES: { id: Mode; title: string; detail: string }[] = [
     {
       id: "mixed",
       title: "Mixed — keep files, unstage",
-      detail: "The branch moves back; every change since stays in your files as uncommitted, unstaged work. Best for recomposing commits.",
+      detail:
+        "The branch moves back; every change since stays in your files as uncommitted, unstaged work. Best for recomposing commits.",
     },
     {
       id: "soft",
@@ -32,7 +36,8 @@
     {
       id: "hard",
       title: "Hard — discard changes",
-      detail: "Files are reset to this commit. Changes in later commits and all uncommitted edits to tracked files are lost (untracked files are kept).",
+      detail:
+        "Files are reset to this commit. Changes in later commits and all uncommitted edits to tracked files are lost (untracked files are kept).",
     },
   ];
 
@@ -73,7 +78,9 @@
         {/if}
       </div>
       {#if info.pushedTo.length}
-        <div class="warn">Some of those commits are already on {info.pushedTo.join(", ")} — you'd need to force-push.</div>
+        <div class="warn">
+          Some of those commits are already on {info.pushedTo.join(", ")} — you'd need to force-push.
+        </div>
       {/if}
     {/if}
 
@@ -129,9 +136,19 @@
     flex-direction: column;
     gap: 8px;
   }
-  .title { font-size: 14px; }
-  .subject { color: var(--fg-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .note { font-size: 12.5px; }
+  .title {
+    font-size: 14px;
+  }
+  .subject {
+    color: var(--fg-dim);
+    font-size: 12.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .note {
+    font-size: 12.5px;
+  }
   .warn {
     font-size: 12px;
     padding: 6px 9px;
@@ -139,7 +156,12 @@
     background: color-mix(in srgb, var(--mod) 14%, transparent);
     color: var(--mod);
   }
-  .modes { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+  .modes {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 2px;
+  }
   .mode {
     display: flex;
     gap: 9px;
@@ -149,21 +171,78 @@
     border-radius: 7px;
     cursor: pointer;
   }
-  .mode.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
-  .mode.danger.on { border-color: var(--del); background: color-mix(in srgb, var(--del) 7%, transparent); }
-  .mode input { margin: 2px 0 0; accent-color: var(--accent); }
-  .mode.danger input { accent-color: var(--del); }
-  .mode > span { display: flex; flex-direction: column; gap: 2px; }
-  .mtitle { font-weight: 600; font-size: 12.5px; }
-  .mdetail { font-size: 12px; color: var(--fg-dim); line-height: 1.4; }
-  .confirm { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--del); }
-  .confirm input { margin: 0; accent-color: var(--del); }
-  .error { margin: 0; }
-  .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-  .hint { flex: 1; font-size: 11.5px; color: var(--fg-faint); }
-  .hint code { font-family: var(--mono); font-size: 11px; }
-  .actions button { border-color: var(--border); padding: 4px 14px; }
-  .primary { background: var(--accent); color: white; border-color: var(--accent) !important; }
-  .primary.danger { background: var(--del); border-color: var(--del) !important; }
-  .primary:disabled { opacity: 0.45; }
+  .mode.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+  }
+  .mode.danger.on {
+    border-color: var(--del);
+    background: color-mix(in srgb, var(--del) 7%, transparent);
+  }
+  .mode input {
+    margin: 2px 0 0;
+    accent-color: var(--accent);
+  }
+  .mode.danger input {
+    accent-color: var(--del);
+  }
+  .mode > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .mtitle {
+    font-weight: 600;
+    font-size: 12.5px;
+  }
+  .mdetail {
+    font-size: 12px;
+    color: var(--fg-dim);
+    line-height: 1.4;
+  }
+  .confirm {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    color: var(--del);
+  }
+  .confirm input {
+    margin: 0;
+    accent-color: var(--del);
+  }
+  .error {
+    margin: 0;
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .hint {
+    flex: 1;
+    font-size: 11.5px;
+    color: var(--fg-faint);
+  }
+  .hint code {
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .actions button {
+    border-color: var(--border);
+    padding: 4px 14px;
+  }
+  .primary {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent) !important;
+  }
+  .primary.danger {
+    background: var(--del);
+    border-color: var(--del) !important;
+  }
+  .primary:disabled {
+    opacity: 0.45;
+  }
 </style>

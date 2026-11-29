@@ -101,7 +101,16 @@ fn preset_command(preset: &str, path: &str) -> Result<Vec<String>, String> {
     if cfg!(windows) {
         return Ok(match preset {
             "default" if on_path("wt.exe") => v(&["wt.exe", "-d", path]),
-            "default" | "powershell" => v(&["cmd", "/c", "start", "", "powershell", "-NoExit", "-Command", &format!("Set-Location -LiteralPath '{}'", path.replace('\'', "''"))]),
+            "default" | "powershell" => v(&[
+                "cmd",
+                "/c",
+                "start",
+                "",
+                "powershell",
+                "-NoExit",
+                "-Command",
+                &format!("Set-Location -LiteralPath '{}'", path.replace('\'', "''")),
+            ]),
             "cmd" => v(&["cmd", "/c", "start", "", "cmd", "/k", &format!("cd /d \"{path}\"")]),
             other => return Err(format!("unknown terminal: {other}")),
         });
@@ -120,7 +129,16 @@ fn preset_command(preset: &str, path: &str) -> Result<Vec<String>, String> {
         })
     };
     let candidates: &[&str] = if preset == "default" {
-        &["x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "kitty", "alacritty", "wezterm", "xterm"]
+        &[
+            "x-terminal-emulator",
+            "gnome-terminal",
+            "konsole",
+            "xfce4-terminal",
+            "kitty",
+            "alacritty",
+            "wezterm",
+            "xterm",
+        ]
     } else {
         std::slice::from_ref(&preset)
     };
@@ -137,18 +155,10 @@ pub fn open(path: &Path, preset: &str, custom: &str) -> Result<(), String> {
         return Err(format!("{} doesn't exist", path.display()));
     }
     let p = path.to_string_lossy();
-    let argv = if custom.trim().is_empty() {
-        preset_command(preset, &p)?
-    } else {
-        split_template(custom, &p)
-    };
+    let argv = if custom.trim().is_empty() { preset_command(preset, &p)? } else { split_template(custom, &p) };
     let (bin, rest) = argv.split_first().ok_or("empty terminal command")?;
     let mut cmd = Command::new(bin);
-    cmd.args(rest)
-        .current_dir(path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+    cmd.args(rest).current_dir(path).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

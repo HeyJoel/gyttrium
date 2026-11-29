@@ -119,7 +119,11 @@
     for (let i = 0; i < allLower.length; i++) {
       const lower = allLower[i];
       let ok = true;
-      for (const t of terms) if (!lower.includes(t)) { ok = false; break; }
+      for (const t of terms)
+        if (!lower.includes(t)) {
+          ok = false;
+          break;
+        }
       if (ok) out.push(allFiles[i]);
     }
     return out;
@@ -261,7 +265,11 @@
     <span class="spacer"></span>
     <!-- The view toggle leads the header's buttons. -->
     <ModeToggle />
-    <button title="Show history of the whole worktree" disabled={!wt} onclick={() => (store.historyTarget = { path: "", isDir: true })}>
+    <button
+      title="Show history of the whole worktree"
+      disabled={!wt}
+      onclick={() => (store.historyTarget = { path: "", isDir: true })}
+    >
       <Icon name="clock" />
     </button>
     <button title="Collapse all folders" disabled={!wt} onclick={collapseAll}><Codicon name="collapseAll" /></button>
@@ -290,7 +298,9 @@
         }}
       />
       {#if filter}
-        <button class="clear" title="Clear filter (Esc)" onclick={() => (filter = "")}><Icon name="close" size={11} /></button>
+        <button class="clear" title="Clear filter (Esc)" onclick={() => (filter = "")}>
+          <Icon name="close" size={11} />
+        </button>
       {/if}
     </label>
     {#if filtering && allFiles}
@@ -320,44 +330,49 @@
     {/if}
     <!-- Virtualised like the other lists: only nearby rows are in the DOM. -->
     <div class="vbox" style="height:{rows.length * ROW}px">
-    {#each visibleRows as { r, i } (r.entry.path)}
-      {@const entry = r.entry}
-      {@const depth = r.depth}
-      {@const dirty = entry.isDir ? dirtyDirs.has(entry.path) : !!store.dirtyMap[entry.path]}
-      <div
-        class="row"
-        style:top="{i * ROW}px"
-        class:cursor={cursor === entry.path}
-        class:sel={!entry.isDir && store.previewPath === entry.path}
-        style="padding-left:{8 + depth * INDENT}px"
-        role="treeitem"
-        tabindex="-1"
-        aria-selected={store.previewPath === entry.path}
-        aria-expanded={entry.isDir ? (filtering ? !filterCollapsed[entry.path] : !!expanded[entry.path]) : undefined}
-        title={entry.path}
-        onmousedown={(ev) => ev.button === 0 && activate(entry)}
-        ondblclick={() => !entry.isDir && (store.historyTarget = { path: entry.path, isDir: false })}
-        oncontextmenu={(ev) => openMenu(ev, entry)}
-      >
-        {#if entry.isDir}
-          {@const open = filtering ? !filterCollapsed[entry.path] : !!expanded[entry.path]}
-          <span class="chev" class:open><Icon name="chevron" size={11} /></span>
-          <span class="icon dir"><Icon name={open ? "folderOpen" : "folder"} size={14} /></span>
-        {:else}
-          <span class="chev-space"></span>
-          <span class="icon"><Icon name="file" size={13} /></span>
-        {/if}
-        <span class="name {statusClass(entry.path)}" class:dirty-dir={entry.isDir && dirty}>{entry.name}</span>
-        {#if entry.isDir && dirty}
-          <span class="dcount" title="{dirtyCounts.get(entry.path)} uncommitted file(s) inside">{dirtyCounts.get(entry.path)}</span>
-        {:else if dirty}
-          <span class="dot {statusClass(entry.path)}"></span>
-        {/if}
-      </div>
-    {/each}
+      {#each visibleRows as { r, i } (r.entry.path)}
+        {@const entry = r.entry}
+        {@const depth = r.depth}
+        {@const dirty = entry.isDir ? dirtyDirs.has(entry.path) : !!store.dirtyMap[entry.path]}
+        <div
+          class="row"
+          style:top="{i * ROW}px"
+          class:cursor={cursor === entry.path}
+          class:sel={!entry.isDir && store.previewPath === entry.path}
+          style="padding-left:{8 + depth * INDENT}px"
+          role="treeitem"
+          tabindex="-1"
+          aria-selected={store.previewPath === entry.path}
+          aria-expanded={entry.isDir ? (filtering ? !filterCollapsed[entry.path] : !!expanded[entry.path]) : undefined}
+          title={entry.path}
+          onmousedown={(ev) => ev.button === 0 && activate(entry)}
+          ondblclick={() => !entry.isDir && (store.historyTarget = { path: entry.path, isDir: false })}
+          oncontextmenu={(ev) => openMenu(ev, entry)}
+        >
+          {#if entry.isDir}
+            {@const open = filtering ? !filterCollapsed[entry.path] : !!expanded[entry.path]}
+            <span class="chev" class:open><Icon name="chevron" size={11} /></span>
+            <span class="icon dir"><Icon name={open ? "folderOpen" : "folder"} size={14} /></span>
+          {:else}
+            <span class="chev-space"></span>
+            <span class="icon"><Icon name="file" size={13} /></span>
+          {/if}
+          <span class="name {statusClass(entry.path)}" class:dirty-dir={entry.isDir && dirty}>{entry.name}</span>
+          {#if entry.isDir && dirty}
+            <span class="dcount" title="{dirtyCounts.get(entry.path)} uncommitted file(s) inside">
+              {dirtyCounts.get(entry.path)}
+            </span>
+          {:else if dirty}
+            <span class="dot {statusClass(entry.path)}"></span>
+          {/if}
+        </div>
+      {/each}
     </div>
     {#if filtering && matches.length > FILTER_CAP}
-      <div class="more-note">Showing the first {FILTER_CAP.toLocaleString()} of {matches.length.toLocaleString()} matches — type more to narrow it down.</div>
+      <div class="more-note">
+        Showing the first {FILTER_CAP.toLocaleString()} of {matches.length.toLocaleString()} matches — type more to narrow
+        it down.
+      </div>
     {/if}
   </div>
 </section>
@@ -376,8 +391,21 @@
     overflow: hidden;
     background: var(--bg);
   }
-  .list { flex: 1; overflow: auto; outline: none; min-height: 0; padding-bottom: 8px; }
-  .meta { color: var(--fg-dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .list {
+    flex: 1;
+    overflow: auto;
+    outline: none;
+    min-height: 0;
+    padding-bottom: 8px;
+  }
+  .meta {
+    color: var(--fg-dim);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
   .filterbar {
     flex: none;
     display: flex;
@@ -399,7 +427,9 @@
     background: var(--bg-input);
     color: var(--fg-faint);
   }
-  .filter:focus-within { border-color: var(--accent); }
+  .filter:focus-within {
+    border-color: var(--accent);
+  }
   .filter input {
     flex: 1;
     min-width: 0;
@@ -412,11 +442,27 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  .clear { padding: 2px; color: var(--fg-dim); }
-  .match { color: var(--fg-dim); font-size: 11.5px; white-space: nowrap; }
-  .more-note { padding: 6px 12px; font-size: 11.5px; color: var(--fg-faint); }
-  .vbox { position: relative; }
-  .lead { display: inline-flex; flex: none; }
+  .clear {
+    padding: 2px;
+    color: var(--fg-dim);
+  }
+  .match {
+    color: var(--fg-dim);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .more-note {
+    padding: 6px 12px;
+    font-size: 11.5px;
+    color: var(--fg-faint);
+  }
+  .vbox {
+    position: relative;
+  }
+  .lead {
+    display: inline-flex;
+    flex: none;
+  }
   .row {
     position: absolute;
     left: 0;
@@ -428,19 +474,53 @@
     padding-right: 10px;
     white-space: nowrap;
   }
-  .row:hover { background: var(--bg-hover); }
-  .row.sel { background: var(--bg-sel-inactive); }
-  .list:focus .row.sel { background: var(--bg-sel); }
-  .list:focus .row.cursor { box-shadow: inset 2px 0 0 var(--accent); }
-  .chev { display: inline-flex; transition: transform 0.12s; flex: none; color: var(--fg-dim); }
-  .chev.open { transform: rotate(90deg); }
-  .chev-space { width: 11px; flex: none; }
-  .icon { display: inline-flex; flex: none; color: var(--fg-faint); }
-  .name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .name.add { color: var(--add); }
-  .name.mod { color: var(--mod); }
-  .name.del { color: var(--del); }
-  .name.dirty-dir { color: var(--mod); }
+  .row:hover {
+    background: var(--bg-hover);
+  }
+  .row.sel {
+    background: var(--bg-sel-inactive);
+  }
+  .list:focus .row.sel {
+    background: var(--bg-sel);
+  }
+  .list:focus .row.cursor {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .chev {
+    display: inline-flex;
+    transition: transform 0.12s;
+    flex: none;
+    color: var(--fg-dim);
+  }
+  .chev.open {
+    transform: rotate(90deg);
+  }
+  .chev-space {
+    width: 11px;
+    flex: none;
+  }
+  .icon {
+    display: inline-flex;
+    flex: none;
+    color: var(--fg-faint);
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .name.add {
+    color: var(--add);
+  }
+  .name.mod {
+    color: var(--mod);
+  }
+  .name.del {
+    color: var(--del);
+  }
+  .name.dirty-dir {
+    color: var(--mod);
+  }
   .dcount {
     flex: none;
     margin-left: 4px;
@@ -451,7 +531,18 @@
     color: var(--mod);
     background: color-mix(in srgb, var(--mod) 18%, transparent);
   }
-  .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; margin-left: 4px; background: var(--mod); }
-  .dot.add { background: var(--add); }
-  .dot.del { background: var(--del); }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: none;
+    margin-left: 4px;
+    background: var(--mod);
+  }
+  .dot.add {
+    background: var(--add);
+  }
+  .dot.del {
+    background: var(--del);
+  }
 </style>

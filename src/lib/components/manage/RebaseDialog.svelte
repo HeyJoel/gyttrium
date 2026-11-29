@@ -107,7 +107,8 @@
 
   {#if phase !== "ready"}
     <div class="status" class:bad={phase === "failed"}>
-      {#if phase === "running"}<span class="spinner" aria-hidden="true"></span> Rebasing… {clock(elapsed)}{:else}✕ Rebase failed{/if}
+      {#if phase === "running"}<span class="spinner" aria-hidden="true"></span> Rebasing… {clock(elapsed)}{:else}✕
+        Rebase failed{/if}
     </div>
     <pre class="log" bind:this={logEl}>{log.length ? log.join("\n") : "Waiting for output…"}</pre>
   {/if}
@@ -122,9 +123,21 @@
 </Modal>
 
 <style>
-  .opts { display: flex; gap: 18px; flex-wrap: wrap; }
-  .status { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--fg-dim); }
-  .status.bad { color: var(--del); }
+  .opts {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--fg-dim);
+  }
+  .status.bad {
+    color: var(--del);
+  }
   .spinner {
     width: 13px;
     height: 13px;
@@ -133,7 +146,11 @@
     border-top-color: var(--accent);
     animation: spin 0.8s linear infinite;
   }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   .log {
     margin: 0;
     height: 180px;

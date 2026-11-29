@@ -5,25 +5,12 @@ use tauri::menu::{Menu, MenuItemBuilder, SubmenuBuilder};
 use tauri::{App, Emitter, Runtime};
 
 pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
-    let item = |id: &str, text: &str, accel: &str| {
-        MenuItemBuilder::with_id(id, text).accelerator(accel).build(app)
-    };
+    let item = |id: &str, text: &str, accel: &str| MenuItemBuilder::with_id(id, text).accelerator(accel).build(app);
 
-    let settings = item(
-        "settings",
-        if cfg!(target_os = "macos") { "Settings…" } else { "Preferences…" },
-        "CmdOrCtrl+,",
-    )?;
+    let settings =
+        item("settings", if cfg!(target_os = "macos") { "Settings…" } else { "Preferences…" }, "CmdOrCtrl+,")?;
 
-    let edit = SubmenuBuilder::new(app, "Edit")
-        .undo()
-        .redo()
-        .separator()
-        .cut()
-        .copy()
-        .paste()
-        .select_all()
-        .build()?;
+    let edit = SubmenuBuilder::new(app, "Edit").undo().redo().separator().cut().copy().paste().select_all().build()?;
 
     let view = SubmenuBuilder::new(app, "View")
         .item(&item("refresh", "Refresh", "CmdOrCtrl+R")?)
@@ -56,22 +43,13 @@ pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
             .separator()
             .quit()
             .build()?;
-        let window = SubmenuBuilder::new(app, "Window")
-            .minimize()
-            .maximize()
-            .separator()
-            .close_window()
-            .build()?;
+        let window = SubmenuBuilder::new(app, "Window").minimize().maximize().separator().close_window().build()?;
         Menu::with_items(app, &[&app_menu, &edit, &view, &window])?
     };
 
     #[cfg(not(target_os = "macos"))]
     let menu = {
-        let file = SubmenuBuilder::new(app, "File")
-            .item(&settings)
-            .separator()
-            .quit()
-            .build()?;
+        let file = SubmenuBuilder::new(app, "File").item(&settings).separator().quit().build()?;
         Menu::with_items(app, &[&file, &edit, &view])?
     };
 

@@ -117,7 +117,11 @@ fn command_for(e: &Editor) -> Option<Vec<String>> {
             .iter()
             .filter_map(|v| std::env::var_os(v).map(PathBuf::from))
             .collect();
-        return roots.iter().flat_map(|r| e.win.iter().map(move |rel| r.join(rel))).find(|p| p.is_file()).map(|p| vec![lossy(&p)]);
+        return roots
+            .iter()
+            .flat_map(|r| e.win.iter().map(move |rel| r.join(rel)))
+            .find(|p| p.is_file())
+            .map(|p| vec![lossy(&p)]);
     }
     if let Some(p) = e.linux.iter().find(|p| Path::new(p).is_file()) {
         return Some(vec![p.to_string()]);

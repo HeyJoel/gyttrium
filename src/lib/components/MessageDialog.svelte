@@ -89,8 +89,15 @@
     gap: 8px;
     outline: none;
   }
-  .title { font-weight: 600; font-size: 14px; }
-  .note { color: var(--fg-dim); font-size: 12px; line-height: 1.4; }
+  .title {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .note {
+    color: var(--fg-dim);
+    font-size: 12px;
+    line-height: 1.4;
+  }
   .warn {
     font-size: 12px;
     padding: 6px 9px;
@@ -114,11 +121,32 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  textarea:focus { border-color: var(--accent); }
-  .error { margin: 0; }
-  .actions { display: flex; align-items: center; gap: 8px; }
-  .hint { flex: 1; font-size: 11.5px; color: var(--fg-faint); }
-  .actions button { border-color: var(--border); padding: 4px 12px; }
-  .primary { background: var(--accent); color: white; border-color: var(--accent) !important; }
-  .primary:hover { background: color-mix(in srgb, var(--accent) 85%, black); }
+  textarea:focus {
+    border-color: var(--accent);
+  }
+  .error {
+    margin: 0;
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .hint {
+    flex: 1;
+    font-size: 11.5px;
+    color: var(--fg-faint);
+  }
+  .actions button {
+    border-color: var(--border);
+    padding: 4px 12px;
+  }
+  .primary {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent) !important;
+  }
+  .primary:hover {
+    background: color-mix(in srgb, var(--accent) 85%, black);
+  }
 </style>

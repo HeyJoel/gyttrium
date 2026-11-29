@@ -4,7 +4,10 @@ export const DEFAULT_WORKTREE_PATTERN = "{parent}/{repo}.worktrees/{branch}";
 
 /** A branch name as a single folder name: `feature/x y` → `feature-x-y`. */
 export function branchSlug(branch: string) {
-  return branch.trim().replace(/^origin\//, "").replace(/[\\/:*?"<>|\s]+/g, "-");
+  return branch
+    .trim()
+    .replace(/^origin\//, "")
+    .replace(/[\\/:*?"<>|\s]+/g, "-");
 }
 
 /**

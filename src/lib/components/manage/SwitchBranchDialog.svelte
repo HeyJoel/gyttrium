@@ -26,12 +26,22 @@
 
   // Branches checked out elsewhere can't be used (git allows each branch in one worktree).
   let elsewhere = $derived(
-    new Set((store.worktrees[repo] ?? []).filter((w) => w.path !== worktree.path).map((w) => w.branch).filter(Boolean)),
+    new Set(
+      (store.worktrees[repo] ?? [])
+        .filter((w) => w.path !== worktree.path)
+        .map((w) => w.branch)
+        .filter(Boolean),
+    ),
   );
   let choices = $derived.by(() => {
     const terms = filter.toLowerCase().split(/\s+/).filter(Boolean);
     return refs
-      .filter((b) => b.name !== worktree.branch && !elsewhere.has(b.name) && !(b.remote && elsewhere.has(b.name.replace(/^[^/]+\//, ""))))
+      .filter(
+        (b) =>
+          b.name !== worktree.branch &&
+          !elsewhere.has(b.name) &&
+          !(b.remote && elsewhere.has(b.name.replace(/^[^/]+\//, ""))),
+      )
       .filter((b) => terms.every((t) => b.name.toLowerCase().includes(t)))
       .slice(0, 300);
   });
@@ -43,7 +53,12 @@
     busy = true;
     error = null;
     try {
-      await store.switchBranch(repo, worktree.path, mode === "existing" ? picked : null, mode === "new" ? newName.trim() : null);
+      await store.switchBranch(
+        repo,
+        worktree.path,
+        mode === "existing" ? picked : null,
+        mode === "new" ? newName.trim() : null,
+      );
       onclose();
     } catch (e) {
       error = String(e);
@@ -58,8 +73,12 @@
     <span class="mono">{worktree.branch ?? "a detached HEAD"}</span>.
   </p>
   <div class="seg-choice">
-    <label class:on={mode === "existing"}><input type="radio" checked={mode === "existing"} onchange={() => (mode = "existing")} /> Existing branch</label>
-    <label class:on={mode === "new"}><input type="radio" checked={mode === "new"} onchange={() => (mode = "new")} /> New branch</label>
+    <label class:on={mode === "existing"}>
+      <input type="radio" checked={mode === "existing"} onchange={() => (mode = "existing")} /> Existing branch
+    </label>
+    <label class:on={mode === "new"}>
+      <input type="radio" checked={mode === "new"} onchange={() => (mode = "new")} /> New branch
+    </label>
   </div>
 
   {#if mode === "existing"}
@@ -89,7 +108,13 @@
   {:else}
     <div class="field">
       New branch from the current commit
-      <input type="text" class="mono" placeholder="feature/my-change" bind:value={newName} onkeydown={(e) => e.key === "Enter" && go()} />
+      <input
+        type="text"
+        class="mono"
+        placeholder="feature/my-change"
+        bind:value={newName}
+        onkeydown={(e) => e.key === "Enter" && go()}
+      />
     </div>
   {/if}
 
@@ -124,7 +149,17 @@
     font-size: 12.5px;
     text-align: left;
   }
-  .choice.on { background: var(--bg-sel); }
-  .tag { font-size: 10px; padding: 0 5px; border-radius: 3px; background: var(--bg-hover); color: var(--fg-dim); }
-  .pad { padding: 8px 10px; }
+  .choice.on {
+    background: var(--bg-sel);
+  }
+  .tag {
+    font-size: 10px;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: var(--bg-hover);
+    color: var(--fg-dim);
+  }
+  .pad {
+    padding: 8px 10px;
+  }
 </style>

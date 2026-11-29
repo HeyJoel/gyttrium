@@ -62,12 +62,27 @@
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>
-    <button class="primary" disabled={!name.trim() || exists || busy} onclick={create}>{busy ? "Tagging…" : "Create tag"}</button>
+    <button class="primary" disabled={!name.trim() || exists || busy} onclick={create}>
+      {busy ? "Tagging…" : "Create tag"}
+    </button>
   {/snippet}
 </Modal>
 
 <style>
-  .subject { margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .opt { color: var(--fg-faint); font-weight: 400; }
-  textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
+  .subject {
+    margin-top: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .opt {
+    color: var(--fg-faint);
+    font-weight: 400;
+  }
+  textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    resize: vertical;
+  }
 </style>

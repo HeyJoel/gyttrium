@@ -100,12 +100,7 @@ pub fn repo_name_from_url(url: &str) -> String {
 /// `git clone --progress <url> <dest>`, calling `progress` with each status
 /// line. If the clone fails or is cancelled, a destination folder that
 /// didn't exist beforehand is removed again.
-pub fn clone(
-    url: &str,
-    dest: &Path,
-    slot: CloneSlot,
-    mut progress: impl FnMut(&str),
-) -> Result<PathBuf, String> {
+pub fn clone(url: &str, dest: &Path, slot: CloneSlot, mut progress: impl FnMut(&str)) -> Result<PathBuf, String> {
     if url.trim().is_empty() || url.starts_with('-') {
         return Err("enter a repository URL".into());
     }
@@ -199,9 +194,7 @@ pub fn add_worktree(repo: &Path, path: &str, new_branch: Option<&str>, start: Op
         (None, None) => return Err("choose a branch".into()),
     }
     run(repo, &args)?;
-    Ok(std::fs::canonicalize(path)
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| path.to_string()))
+    Ok(std::fs::canonicalize(path).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| path.to_string()))
 }
 
 #[derive(Serialize)]
@@ -217,10 +210,7 @@ pub struct RemoveInfo {
 }
 
 pub fn remove_info(repo: &Path, path: &str) -> Result<RemoveInfo, String> {
-    let wt = list_worktrees(repo)?
-        .into_iter()
-        .find(|w| w.path == path)
-        .ok_or("worktree not found")?;
+    let wt = list_worktrees(repo)?.into_iter().find(|w| w.path == path).ok_or("worktree not found")?;
     let dirty = if Path::new(path).exists() { crate::git::status_count(Path::new(path)).unwrap_or(0) } else { 0 };
     let merged = match &wt.branch {
         Some(b) => run_str(repo, &["branch", "--merged", "HEAD", "--format=%(refname:short)"])
@@ -259,7 +249,8 @@ pub fn remove_worktree(repo: &Path, path: &str, force: bool, delete_branch: &str
             _ => None,
         };
         if let Some(f) = flag {
-            run(repo, &["branch", f, "--", &b]).map_err(|e| format!("worktree removed, but the branch wasn't deleted: {e}"))?;
+            run(repo, &["branch", f, "--", &b])
+                .map_err(|e| format!("worktree removed, but the branch wasn't deleted: {e}"))?;
         }
     }
     Ok(())
@@ -313,14 +304,18 @@ pub fn rebase_state(worktree: &Path) -> Option<RebaseState> {
     let dir = ["rebase-merge", "rebase-apply"].iter().map(|d| gd.join(d)).find(|d| d.exists())?;
     let read = |f: &str| std::fs::read_to_string(dir.join(f)).ok().map(|s| s.trim().to_string());
     let num = |f: &str| read(f).and_then(|s| s.parse::<usize>().ok()).unwrap_or(0);
-    let (step, total) = if dir.ends_with("rebase-merge") { (num("msgnum"), num("end")) } else { (num("next"), num("last")) };
+    let (step, total) =
+        if dir.ends_with("rebase-merge") { (num("msgnum"), num("end")) } else { (num("next"), num("last")) };
     let branch = read("head-name").unwrap_or_default();
     let branch = branch.strip_prefix("refs/heads/").unwrap_or(&branch).to_string();
     let onto_sha = read("onto").unwrap_or_default();
-    let onto = run_str(worktree, &["for-each-ref", "--points-at", &onto_sha, "--format=%(refname:short)", "refs/heads", "refs/remotes"])
-        .ok()
-        .and_then(|s| s.lines().find(|l| !l.ends_with("/HEAD")).map(String::from))
-        .unwrap_or_else(|| onto_sha.chars().take(8).collect());
+    let onto = run_str(
+        worktree,
+        &["for-each-ref", "--points-at", &onto_sha, "--format=%(refname:short)", "refs/heads", "refs/remotes"],
+    )
+    .ok()
+    .and_then(|s| s.lines().find(|l| !l.ends_with("/HEAD")).map(String::from))
+    .unwrap_or_else(|| onto_sha.chars().take(8).collect());
     let conflicts = run_str(worktree, &["diff", "--name-only", "--diff-filter=U"])
         .unwrap_or_default()
         .lines()
@@ -395,7 +390,9 @@ mod rebase_tests {
 
     #[test]
     fn rebase_clean_and_with_conflicts() {
-        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-rebase-{}", std::process::id()));
+        let root = std::fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!("gyttrium-rebase-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let g = |args: &[&str]| run_str(&root, args).unwrap();
@@ -489,7 +486,14 @@ pub fn list_tags(repo: &Path) -> Result<Vec<Tag>, String> {
                 sha: if annotated { f[3] } else { f[2] }.to_string(),
                 time: f[4].parse().unwrap_or(0),
                 annotated,
-                subject: if annotated && !f[5].is_empty() { f[5] } else if annotated { f[6] } else { f[5] }.to_string(),
+                subject: if annotated && !f[5].is_empty() {
+                    f[5]
+                } else if annotated {
+                    f[6]
+                } else {
+                    f[5]
+                }
+                .to_string(),
             })
         })
         .collect())
@@ -499,7 +503,9 @@ fn check_tag_name(repo: &Path, name: &str) -> Result<(), String> {
     if name.is_empty() || name.starts_with('-') {
         return Err("enter a tag name".into());
     }
-    run(repo, &["check-ref-format", &format!("refs/tags/{name}")]).map(|_| ()).map_err(|_| format!("\"{name}\" isn't a valid tag name"))
+    run(repo, &["check-ref-format", &format!("refs/tags/{name}")])
+        .map(|_| ())
+        .map_err(|_| format!("\"{name}\" isn't a valid tag name"))
 }
 
 /// Tag `sha`: annotated when there's a message, lightweight otherwise.
@@ -553,7 +559,8 @@ mod tag_tests {
 
     #[test]
     fn create_list_push_delete() {
-        let base = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-tags-{}", std::process::id()));
+        let base =
+            std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-tags-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let (origin, root) = (base.join("origin.git"), base.join("work"));
         std::fs::create_dir_all(&root).unwrap();
@@ -653,7 +660,8 @@ mod branch_tests {
 
     #[test]
     fn rename_and_switch() {
-        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-br-{}", std::process::id()));
+        let root =
+            std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-br-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let g = |args: &[&str]| run_str(&root, args).unwrap();
@@ -692,7 +700,9 @@ mod tests {
 
     #[test]
     fn scan_add_remove() {
-        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-manage-{}", std::process::id()));
+        let root = std::fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!("gyttrium-manage-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
         for name in ["a", "group/b"] {
@@ -771,9 +781,7 @@ fn summarize(out: &str, fallback: &str) -> String {
 /// Run a network-touching git command, capturing stderr (where git reports).
 fn run_net(dir: &Path, args: &[&str]) -> Result<String, String> {
     let mut cmd = crate::git::command();
-    cmd.args(args)
-        .current_dir(dir)
-        .stdin(Stdio::null());
+    cmd.args(args).current_dir(dir).stdin(Stdio::null());
     let out = cmd.output().map_err(|e| format!("failed to run git: {e}"))?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() { Ok(text) } else { Err(summarize(&text, "git failed")) }
@@ -804,9 +812,14 @@ fn pull_summary(out: &str) -> String {
     out.lines()
         .find_map(|l| {
             let l = l.trim();
-            let range = l.strip_prefix("Updating ").or_else(|| l.split_whitespace().next().filter(|w| w.contains("..")))?;
+            let range =
+                l.strip_prefix("Updating ").or_else(|| l.split_whitespace().next().filter(|w| w.contains("..")))?;
             let (a, b) = range.split_once("..")?;
-            Some(format!("fast-forwarded {} → {}", &a[..a.len().min(7)], &b.trim_matches('.')[..b.trim_matches('.').len().min(7)]))
+            Some(format!(
+                "fast-forwarded {} → {}",
+                &a[..a.len().min(7)],
+                &b.trim_matches('.')[..b.trim_matches('.').len().min(7)]
+            ))
         })
         .unwrap_or_else(|| "updated".into())
 }
@@ -835,13 +848,13 @@ pub fn update_branch(repo: &Path, branch: &str) -> Result<String, String> {
         .map(|s| s.trim().to_string())
         .map_err(|_| format!("{branch} has no upstream branch to pull from"))?;
     let spec = format!("{merge}:refs/heads/{branch}");
-    run_net(repo, &["fetch", &remote, &spec])
-        .map(|o| pull_summary(&o))
-        .map_err(|e| if e.contains("non-fast-forward") || e.contains("rejected") {
+    run_net(repo, &["fetch", &remote, &spec]).map(|o| pull_summary(&o)).map_err(|e| {
+        if e.contains("non-fast-forward") || e.contains("rejected") {
             format!("{branch} has diverged from its upstream, so it can't be fast-forwarded")
         } else {
             e
-        })
+        }
+    })
 }
 
 /// Fetch a single remote branch, e.g. `origin/feature/x`.
@@ -867,10 +880,7 @@ pub struct PushInfo {
 }
 
 fn count_range(repo: &Path, range: &str) -> usize {
-    run_str(repo, &["rev-list", "--count", range, "--"])
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(0)
+    run_str(repo, &["rev-list", "--count", range, "--"]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)
 }
 
 /// Where `branch` would be pushed to, and how it compares with what's there.
@@ -884,13 +894,13 @@ pub fn push_info(repo: &Path, branch: &str) -> Result<PushInfo, String> {
     let remote = remote.unwrap_or_else(|| {
         // No upstream yet: origin if it exists, else the first remote.
         let remotes = run_str(repo, &["remote"]).unwrap_or_default();
-        if remotes.lines().any(|r| r == "origin") { "origin".into() } else { remotes.lines().next().unwrap_or("origin").to_string() }
+        if remotes.lines().any(|r| r == "origin") {
+            "origin".into()
+        } else {
+            remotes.lines().next().unwrap_or("origin").to_string()
+        }
     });
-    let remote_branch = merge
-        .as_deref()
-        .and_then(|m| m.strip_prefix("refs/heads/"))
-        .unwrap_or(branch)
-        .to_string();
+    let remote_branch = merge.as_deref().and_then(|m| m.strip_prefix("refs/heads/")).unwrap_or(branch).to_string();
     let tracking = format!("refs/remotes/{remote}/{remote_branch}");
     let exists = run(repo, &["rev-parse", "--verify", "-q", &tracking]).is_ok();
     let (ahead, behind) = if exists {
@@ -904,7 +914,12 @@ pub fn push_info(repo: &Path, branch: &str) -> Result<PushInfo, String> {
 /// Run a long git command, calling `on_line` with every line it prints on
 /// stdout or stderr as it arrives (hook output included). `slot` holds the
 /// child so it can be cancelled. Returns all output, or an error summary.
-fn run_streaming(dir: &Path, args: &[&str], slot: CloneSlot, on_line: impl Fn(&str) + Send + Sync + 'static) -> Result<String, String> {
+fn run_streaming(
+    dir: &Path,
+    args: &[&str],
+    slot: CloneSlot,
+    on_line: impl Fn(&str) + Send + Sync + 'static,
+) -> Result<String, String> {
     use std::sync::mpsc;
     let mut cmd = crate::git::command();
     cmd.args(args)
@@ -1024,7 +1039,8 @@ mod net_tests {
 
     #[test]
     fn fetch_pull_and_update() {
-        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-net-{}", std::process::id()));
+        let root =
+            std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-net-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
         // An "upstream" repo, and a clone of it.
@@ -1100,7 +1116,10 @@ mod net_tests {
             g(&clone, &["commit", "-qam", "topic three"]);
             let seen2 = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
             let s3 = seen2.clone();
-            push_streaming(&clone, "topic", false, true, Default::default(), move |l| s3.lock().unwrap().push(l.into())).unwrap();
+            push_streaming(&clone, "topic", false, true, Default::default(), move |l| {
+                s3.lock().unwrap().push(l.into())
+            })
+            .unwrap();
             assert!(!seen2.lock().unwrap().iter().any(|l| l.starts_with("hook:")), "--no-verify skips the hook");
         }
 

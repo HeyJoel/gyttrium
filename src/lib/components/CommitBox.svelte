@@ -31,8 +31,7 @@
         e.preventDefault();
         go();
       }
-    }}
-  ></textarea>
+    }}></textarea>
   {#if error}<div class="error">{error}</div>{/if}
   <div class="row">
     <label class="amend">
@@ -72,12 +71,37 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  textarea:focus { border-color: var(--accent); }
-  .error { margin: 0; font-size: 12px; max-height: 120px; overflow: auto; }
-  .row { display: flex; align-items: center; gap: 10px; }
-  .amend { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--fg-dim); }
-  .amend input { margin: 0; accent-color: var(--accent); }
-  .count { flex: 1; text-align: right; font-size: 12px; color: var(--fg-dim); }
+  textarea:focus {
+    border-color: var(--accent);
+  }
+  .error {
+    margin: 0;
+    font-size: 12px;
+    max-height: 120px;
+    overflow: auto;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .amend {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+  .amend input {
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .count {
+    flex: 1;
+    text-align: right;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
   .primary {
     background: var(--accent);
     color: white;
@@ -85,6 +109,11 @@
     padding: 3px 14px;
     font-weight: 500;
   }
-  .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, black); }
-  .primary:disabled { background: var(--accent); opacity: 0.45; }
+  .primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 85%, black);
+  }
+  .primary:disabled {
+    background: var(--accent);
+    opacity: 0.45;
+  }
 </style>

@@ -220,9 +220,7 @@ class Store {
         }),
   );
   /** Files in on-screen order (for keyboard navigation and auto-select). */
-  visibleFiles = $derived(
-    this.fileRows.flatMap((r) => (r.kind === "file" ? [r.file] : [])),
-  );
+  visibleFiles = $derived(this.fileRows.flatMap((r) => (r.kind === "file" ? [r.file] : [])));
 
   selectedFile = $state<FileChange | null>(null);
   /** Multi-selected files in the changed-files list (paths, in click order). */
@@ -260,10 +258,11 @@ class Store {
 
   // --- layout ---------------------------------------------------------------
   layout = $state(
-    loadJson<{ sidebarDocked: boolean; historyCollapsed: boolean; middle: "history" | "files" }>(
-      "gw.layout",
-      { sidebarDocked: true, historyCollapsed: false, middle: "history" },
-    ),
+    loadJson<{ sidebarDocked: boolean; historyCollapsed: boolean; middle: "history" | "files" }>("gw.layout", {
+      sidebarDocked: true,
+      historyCollapsed: false,
+      middle: "history",
+    }),
   );
 
   /** Switch the middle-top pane between commit history and the file browser. */
@@ -503,9 +502,7 @@ class Store {
 
   get currentWorktree(): Worktree | null {
     if (!this.selectedRepo || !this.selectedWorktree) return null;
-    return (
-      this.worktrees[this.selectedRepo]?.find((w) => w.path === this.selectedWorktree) ?? null
-    );
+    return this.worktrees[this.selectedRepo]?.find((w) => w.path === this.selectedWorktree) ?? null;
   }
 
   /** True when this worktree's branch is compared against a base branch. */
@@ -530,9 +527,7 @@ class Store {
     return wt ? (wt.branch ?? `detached @ ${wt.head?.slice(0, 7)}`) : null;
   }
 
-  dirtyCount = $derived(
-    this.selectedWorktree && !this.viewRef ? (this.dirty[this.selectedWorktree] ?? 0) : 0,
-  );
+  dirtyCount = $derived(this.selectedWorktree && !this.viewRef ? (this.dirty[this.selectedWorktree] ?? 0) : 0);
 
   /** Branches of the selected repo (for the Branches sidebar section). */
   branchRefs = $state.raw<import("./types").BranchRef[]>([]);
@@ -566,7 +561,12 @@ class Store {
 
   pushTag(name: string) {
     const repo = this.selectedRepo!;
-    return this.network(`tag:${name}`, `Pushing tag ${name}`, async () => `pushed to ${await api.pushTag(this.selectedWorktree!, name)}`, repo);
+    return this.network(
+      `tag:${name}`,
+      `Pushing tag ${name}`,
+      async () => `pushed to ${await api.pushTag(this.selectedWorktree!, name)}`,
+      repo,
+    );
   }
 
   async requestDeleteTag(name: string) {
@@ -635,9 +635,7 @@ class Store {
   });
 
   loadingLog = $derived(!!(this.branch?.loading || this.baseHistory?.loading));
-  hasMore = $derived(
-    !!(this.branch?.hasMore || (this.hasBase && this.baseExpanded && this.baseHistory?.hasMore)),
-  );
+  hasMore = $derived(!!(this.branch?.hasMore || (this.hasBase && this.baseExpanded && this.baseHistory?.hasMore)));
 
   // ---------------------------------------------------------------------------
   // Repos & worktrees
@@ -758,7 +756,12 @@ class Store {
     const wt = this.worktrees[repo]?.find((w) => w.branch === branch);
     if (wt) return this.pullWorktree(repo, wt.path, branch);
     const main = this.worktrees[repo]?.find((w) => w.isMain) ?? this.worktrees[repo]?.[0];
-    return this.network(`pull:${repo}#${branch}`, `Pulling ${branch}`, () => api.updateBranch(main?.path ?? repo, branch), repo);
+    return this.network(
+      `pull:${repo}#${branch}`,
+      `Pulling ${branch}`,
+      () => api.updateBranch(main?.path ?? repo, branch),
+      repo,
+    );
   }
 
   /** Push a branch (errors are thrown so the push dialog can show them). */
@@ -809,7 +812,12 @@ class Store {
   }
 
   fetchRemoteBranch(repo: string, branch: string) {
-    return this.network(`fetch:${repo}#${branch}`, `Fetching ${branch}`, () => api.fetchRemoteBranch(repo, branch), repo);
+    return this.network(
+      `fetch:${repo}#${branch}`,
+      `Fetching ${branch}`,
+      () => api.fetchRemoteBranch(repo, branch),
+      repo,
+    );
   }
 
   /** Watch a folder: its repos are listed and kept up to date automatically. */
@@ -827,8 +835,14 @@ class Store {
     this.repos = await api.listRepos();
     this.roots = await api.listRoots().catch(() => []);
     for (const p of await api.listArchived().catch(() => [])) this.archived[p] = true;
-    api.terminalPresets().then((p) => (this.terminalPresets = p)).catch(() => {});
-    api.editorPresets().then((p) => (this.editorPresets = p)).catch(() => {});
+    api
+      .terminalPresets()
+      .then((p) => (this.terminalPresets = p))
+      .catch(() => {});
+    api
+      .editorPresets()
+      .then((p) => (this.editorPresets = p))
+      .catch(() => {});
     const last = loadJson<{ repo?: string; worktree?: string }>("gw.last", {});
     await Promise.all(this.repos.map((r) => this.refreshWorktrees(r.path)));
     const repo = this.repos.find((r) => r.path === last.repo) ?? this.repos[0];
@@ -890,7 +904,6 @@ class Store {
       this.clearHistory();
     }
   }
-
 
   /**
    * Re-read a repo's worktrees. `badges` also re-counts uncommitted files in
@@ -1228,9 +1241,11 @@ class Store {
     this.baseExpanded = !this.baseExpanded;
     if (this.baseExpanded && this.baseHistory && !this.baseHistory.commits.length) {
       const token = this.logToken;
-      await this.baseHistory.more(() => token === this.logToken).catch((e) => {
-        this.logError = errMsg(e);
-      });
+      await this.baseHistory
+        .more(() => token === this.logToken)
+        .catch((e) => {
+          this.logError = errMsg(e);
+        });
     }
     if (!this.baseExpanded) {
       // Drop any selection of now-hidden commits.
@@ -1260,9 +1275,7 @@ class Store {
    */
   get selectedRun(): Commit[] | null {
     const commits = this.branch?.commits ?? [];
-    const idx = this.selection
-      .map((id) => commits.findIndex((c) => c.sha === id))
-      .sort((a, b) => a - b);
+    const idx = this.selection.map((id) => commits.findIndex((c) => c.sha === id)).sort((a, b) => a - b);
     if (idx.length < 2 || idx.some((i) => i < 0)) return null;
     if (!idx.every((v, i) => i === 0 || v === idx[i - 1] + 1)) return null;
     return idx.map((i) => commits[i]);
@@ -1426,8 +1439,7 @@ class Store {
     }
     this.changesError = null;
 
-    const single =
-      this.selection.length === 1 && this.selection[0] !== WORKTREE && this.selection[0] !== SINCE;
+    const single = this.selection.length === 1 && this.selection[0] !== WORKTREE && this.selection[0] !== SINCE;
     if (!single) this.details = null;
     if (!wt || !cmp) return;
 

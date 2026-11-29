@@ -12,12 +12,7 @@
 </script>
 
 <script lang="ts">
-  let {
-    x,
-    y,
-    items,
-    onclose,
-  }: { x: number; y: number; items: MenuItem[]; onclose: () => void } = $props();
+  let { x, y, items, onclose }: { x: number; y: number; items: MenuItem[]; onclose: () => void } = $props();
 
   let el: HTMLDivElement;
   let pos = $state({ left: 0, top: 0 });
@@ -79,8 +74,21 @@
     text-align: left;
     gap: 16px;
   }
-  button:hover:not(:disabled) { background: var(--accent); color: white; }
-  button:disabled { opacity: 0.45; }
-  .sep { height: 1px; margin: 4px 6px; background: var(--border); }
-  .hint { font-family: var(--mono); font-size: 11px; opacity: 0.6; }
+  button:hover:not(:disabled) {
+    background: var(--accent);
+    color: white;
+  }
+  button:disabled {
+    opacity: 0.45;
+  }
+  .sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--border);
+  }
+  .hint {
+    font-family: var(--mono);
+    font-size: 11px;
+    opacity: 0.6;
+  }
 </style>

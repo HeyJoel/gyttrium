@@ -45,12 +45,17 @@
 <Modal title="Rename branch" width={460} {busy} {onclose}>
   <div class="field">
     New name for <span class="mono">{branch}</span>
-    <input type="text" class="mono" bind:this={input} bind:value={name} onkeydown={(e) => e.key === "Enter" && rename()} />
+    <input
+      type="text"
+      class="mono"
+      bind:this={input}
+      bind:value={name}
+      onkeydown={(e) => e.key === "Enter" && rename()}
+    />
   </div>
   {#if upstream}
     <p class="note">
-      This renames the local branch only; <span class="mono">{upstream}</span> keeps its name and pushes still go
-      there.
+      This renames the local branch only; <span class="mono">{upstream}</span> keeps its name and pushes still go there.
     </p>
     <label class="check" title="The next push will then create the branch on the remote under the new name">
       <input type="checkbox" bind:checked={unsetUpstream} />

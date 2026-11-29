@@ -31,14 +31,26 @@
       <button class="danger" disabled={busy} onclick={() => run(() => store.rebaseAbort())}>Abort rebase</button>
       <button disabled={busy} onclick={() => (confirmAbort = false)}>Keep going</button>
     {:else}
-      <button disabled={busy} onclick={() => (confirmAbort = true)} title="Undo the whole rebase and put the branch back">Abort</button>
-      <button disabled={busy} onclick={() => run(() => store.rebaseSkip())} title="Drop this commit and carry on">Skip</button>
+      <button
+        disabled={busy}
+        onclick={() => (confirmAbort = true)}
+        title="Undo the whole rebase and put the branch back"
+      >
+        Abort
+      </button>
+      <button disabled={busy} onclick={() => run(() => store.rebaseSkip())} title="Drop this commit and carry on">
+        Skip
+      </button>
       <button
         class="primary"
         disabled={busy || unresolved > 0}
-        title={unresolved ? "Resolve every file first (no conflict markers left)" : "Stage the resolved files and continue"}
-        onclick={() => run(() => store.rebaseContinue(`rebase:${store.selectedWorktree}`))}>{busy ? "Working…" : "Continue"}</button
+        title={unresolved
+          ? "Resolve every file first (no conflict markers left)"
+          : "Stage the resolved files and continue"}
+        onclick={() => run(() => store.rebaseContinue(`rebase:${store.selectedWorktree}`))}
       >
+        {busy ? "Working…" : "Continue"}
+      </button>
     {/if}
   </div>
   {#if r.conflicts.length}
@@ -48,14 +60,18 @@
           <span class="state" class:ok={c.resolved}>{c.resolved ? "✓" : "!"}</span>
           <span class="path" title={c.path}>{c.path}</span>
           <span class="label">{c.resolved ? "resolved" : "conflict"}</span>
-          <button title="Resolve the conflict in {store.editorName}" onclick={() => store.openEditor(store.absolutePath(c.path))}>
+          <button
+            title="Resolve the conflict in {store.editorName}"
+            onclick={() => store.openEditor(store.absolutePath(c.path))}
+          >
             <Icon name="file" size={13} /> Open in {store.editorName}
           </button>
         </div>
       {/each}
     </div>
     <p class="hint">
-      {#if unresolved}{unresolved} file{unresolved === 1 ? "" : "s"} still have conflict markers. Resolve and save them; this updates by itself.{:else}All conflicts resolved. Continue stages them and carries on.{/if}
+      {#if unresolved}{unresolved} file{unresolved === 1 ? "" : "s"} still have conflict markers. Resolve and save them; this
+        updates by itself.{:else}All conflicts resolved. Continue stages them and carries on.{/if}
     </p>
   {:else}
     <p class="hint">No conflicts in this step. Continue to carry on.</p>
@@ -73,16 +89,53 @@
     gap: 6px;
     font-size: 12.5px;
   }
-  .top { display: flex; align-items: center; gap: 6px; }
-  .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .step { color: var(--fg-dim); }
-  .spacer { flex: 1; }
-  .top button { border-color: var(--border); padding: 3px 10px; font-size: 12px; }
-  .primary { background: var(--accent); color: white; border-color: var(--accent) !important; }
-  .primary:disabled { opacity: 0.45; }
-  .danger { background: var(--del); color: white; border-color: var(--del) !important; }
-  .files { display: flex; flex-direction: column; gap: 2px; max-height: 160px; overflow-y: auto; }
-  .file { display: flex; align-items: center; gap: 8px; }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .step {
+    color: var(--fg-dim);
+  }
+  .spacer {
+    flex: 1;
+  }
+  .top button {
+    border-color: var(--border);
+    padding: 3px 10px;
+    font-size: 12px;
+  }
+  .primary {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent) !important;
+  }
+  .primary:disabled {
+    opacity: 0.45;
+  }
+  .danger {
+    background: var(--del);
+    color: white;
+    border-color: var(--del) !important;
+  }
+  .files {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 160px;
+    overflow-y: auto;
+  }
+  .file {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   .state {
     width: 16px;
     height: 16px;
@@ -95,9 +148,30 @@
     background: var(--mod);
     flex: none;
   }
-  .state.ok { background: var(--add); }
-  .path { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
-  .label { color: var(--fg-dim); font-size: 11.5px; }
-  .file button { padding: 1px 8px; font-size: 11.5px; border-color: var(--border); }
-  .hint { margin: 0; color: var(--fg-dim); font-size: 11.5px; }
+  .state.ok {
+    background: var(--add);
+  }
+  .path {
+    font-family: var(--mono);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+    flex: 1;
+  }
+  .label {
+    color: var(--fg-dim);
+    font-size: 11.5px;
+  }
+  .file button {
+    padding: 1px 8px;
+    font-size: 11.5px;
+    border-color: var(--border);
+  }
+  .hint {
+    margin: 0;
+    color: var(--fg-dim);
+    font-size: 11.5px;
+  }
 </style>

@@ -85,26 +85,22 @@
       class:on={store.diffOptions.ignoreWhitespace}
       title="Ignore leading/trailing whitespace"
       onclick={() => store.setDiffOption("ignoreWhitespace", !store.diffOptions.ignoreWhitespace)}
-      ><Codicon name="whitespace" /></button
     >
+      <Codicon name="whitespace" />
+    </button>
     <button
       class:on={store.diffOptions.hideUnchanged}
       title="Collapse unchanged regions"
       onclick={() => store.setDiffOption("hideUnchanged", !store.diffOptions.hideUnchanged)}
-      ><Codicon name={store.diffOptions.hideUnchanged ? "mapFilled" : "map"} /></button
     >
+      <Codicon name={store.diffOptions.hideUnchanged ? "mapFilled" : "map"} />
+    </button>
   </div>
 
   <div class="body">
     {#if mounted}
       <div class="editor" class:hidden={!showText}>
-        <DiffView
-          bind:this={view}
-          {original}
-          {modified}
-          path={file?.path ?? ""}
-          options={store.diffOptions}
-        />
+        <DiffView bind:this={view} {original} {modified} path={file?.path ?? ""} options={store.diffOptions} />
       </div>
     {/if}
     {#if isImage && file && store.pairCmp && store.selectedWorktree}
@@ -125,7 +121,10 @@
 
 <style>
   /* Leading pane icon, like the branch icon on the history header. */
-  .lead { display: inline-flex; flex: none; }
+  .lead {
+    display: inline-flex;
+    flex: none;
+  }
   .diff {
     display: flex;
     flex-direction: column;
@@ -133,12 +132,43 @@
     min-width: 0;
     background: var(--bg);
   }
-  .old { color: var(--fg-dim); font-weight: 400; }
-  .sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
-  .seg { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 6px; padding: 1px; }
-  .seg span { display: inline-flex; padding: 1px 5px; border-radius: 4px; color: var(--fg-dim); }
-  .seg span.on { background: var(--bg-sel); color: var(--accent); }
-  .body { position: relative; flex: 1; min-height: 0; }
-  .editor { position: absolute; inset: 0; }
-  .editor.hidden { visibility: hidden; }
+  .old {
+    color: var(--fg-dim);
+    font-weight: 400;
+  }
+  .sep {
+    width: 1px;
+    height: 18px;
+    background: var(--border);
+    margin: 0 2px;
+  }
+  .seg {
+    display: flex;
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1px;
+  }
+  .seg span {
+    display: inline-flex;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--fg-dim);
+  }
+  .seg span.on {
+    background: var(--bg-sel);
+    color: var(--accent);
+  }
+  .body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+  .editor {
+    position: absolute;
+    inset: 0;
+  }
+  .editor.hidden {
+    visibility: hidden;
+  }
 </style>

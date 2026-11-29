@@ -74,7 +74,9 @@
             range: new monaco.Range(i + 1, 1, i + 1, 1),
             options: {
               isWholeLine: true,
-              linesDecorationsClassName: c.uncommitted ? "blame-heat blame-uncommitted" : `blame-heat blame-heat-${ageBucket(c.time)}`,
+              linesDecorationsClassName: c.uncommitted
+                ? "blame-heat blame-uncommitted"
+                : `blame-heat blame-heat-${ageBucket(c.time)}`,
               className: startsBlock ? "blame-block-start" : undefined,
             },
           };
@@ -177,7 +179,9 @@
     flex: none;
     min-width: 0;
   }
-  .title { font-weight: 600; }
+  .title {
+    font-weight: 600;
+  }
   .path {
     font-family: var(--mono);
     font-size: 12px;
@@ -189,12 +193,38 @@
     white-space: nowrap;
     min-width: 0;
   }
-  .hint { color: var(--fg-dim); font-size: 12px; white-space: nowrap; }
-  .spacer { flex: 1; }
-  .legend { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--fg-dim); white-space: nowrap; }
-  .sw { width: 10px; height: 10px; border-radius: 2px; margin-left: 6px; }
-  .body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 280px; }
-  .editor { position: relative; min-height: 0; }
+  .hint {
+    color: var(--fg-dim);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--fg-dim);
+    white-space: nowrap;
+  }
+  .sw {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    margin-left: 6px;
+  }
+  .body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+  .editor {
+    position: relative;
+    min-height: 0;
+  }
   .details {
     border-left: 1px solid var(--border);
     padding: 12px 14px;
@@ -202,22 +232,65 @@
     background: var(--bg-pane);
     font-size: 12.5px;
   }
-  .subject { font-weight: 600; margin: 0 0 8px; line-height: 1.4; }
-  .meta { margin: 0 0 4px; color: var(--fg-dim); font-size: 12px; word-break: break-all; }
-  .mono { font-family: var(--mono); font-size: 11px; }
-  .muted { color: var(--fg-dim); margin: 0 0 8px; }
-  .small { font-size: 11.5px; margin-top: 14px; }
-  .actions { display: flex; gap: 6px; margin-top: 10px; }
-  .actions button { border-color: var(--border); padding: 3px 10px; font-size: 12px; }
+  .subject {
+    font-weight: 600;
+    margin: 0 0 8px;
+    line-height: 1.4;
+  }
+  .meta {
+    margin: 0 0 4px;
+    color: var(--fg-dim);
+    font-size: 12px;
+    word-break: break-all;
+  }
+  .mono {
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .muted {
+    color: var(--fg-dim);
+    margin: 0 0 8px;
+  }
+  .small {
+    font-size: 11.5px;
+    margin-top: 14px;
+  }
+  .actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .actions button {
+    border-color: var(--border);
+    padding: 3px 10px;
+    font-size: 12px;
+  }
 
   /* Age colours: recent = warm and bright, old = faint. Used in Monaco's
      line-decoration column (outside this component's DOM, hence :global). */
-  :global(.blame-heat) { width: 4px !important; margin-left: 2px; }
-  :global(.blame-heat-0) { background: #f0883e; }
-  :global(.blame-heat-1) { background: #d29922; }
-  :global(.blame-heat-2) { background: #8a7b4a; }
-  :global(.blame-heat-3) { background: #5c5a52; }
-  :global(.blame-heat-4) { background: #3d3d3f; }
-  :global(.blame-uncommitted) { background: var(--mod); }
-  :global(.blame-block-start) { border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); }
+  :global(.blame-heat) {
+    width: 4px !important;
+    margin-left: 2px;
+  }
+  :global(.blame-heat-0) {
+    background: #f0883e;
+  }
+  :global(.blame-heat-1) {
+    background: #d29922;
+  }
+  :global(.blame-heat-2) {
+    background: #8a7b4a;
+  }
+  :global(.blame-heat-3) {
+    background: #5c5a52;
+  }
+  :global(.blame-heat-4) {
+    background: #3d3d3f;
+  }
+  :global(.blame-uncommitted) {
+    background: var(--mod);
+  }
+  :global(.blame-block-start) {
+    border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+  }
 </style>

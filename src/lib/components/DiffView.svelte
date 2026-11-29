@@ -122,5 +122,8 @@
 <div class="monaco" bind:this={el}></div>
 
 <style>
-  .monaco { position: absolute; inset: 0; }
+  .monaco {
+    position: absolute;
+    inset: 0;
+  }
 </style>

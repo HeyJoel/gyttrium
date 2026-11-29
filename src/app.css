@@ -77,9 +77,12 @@
   }
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
-html, body {
+html,
+body {
   margin: 0;
   height: 100%;
   overflow: hidden;
@@ -105,11 +108,24 @@ button {
   align-items: center;
   gap: 4px;
 }
-button:hover { background: var(--bg-hover); }
-button:disabled { opacity: 0.45; cursor: default; background: transparent; }
-button.on { background: var(--bg-sel); color: var(--accent); }
+button:hover {
+  background: var(--bg-hover);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: transparent;
+}
+button.on {
+  background: var(--bg-sel);
+  color: var(--accent);
+}
 
-.selectable { user-select: text; -webkit-user-select: text; cursor: text; }
+.selectable {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
 
 .toolbar {
   display: flex;
@@ -130,21 +146,43 @@ button.on { background: var(--bg-sel); color: var(--accent); }
   justify-content: center;
   flex: none;
 }
-.toolbar button:not(.seg) { padding: 0 6px; }
+.toolbar button:not(.seg) {
+  padding: 0 6px;
+}
 .toolbar button > svg,
-.toolbar .seg svg { width: 15px; height: 15px; }
+.toolbar .seg svg {
+  width: 15px;
+  height: 15px;
+}
 /* Icons sitting directly in a header never shrink (they'd be clipped). */
-.toolbar > svg { flex: none; }
+.toolbar > svg {
+  flex: none;
+}
 /* Two-row headers: a title row, then a slightly shorter controls row. */
-.toolbar.top { border-bottom: none; }
-.toolbar.sub { height: calc(var(--bar-h) - 6px); }
-.toolbar .seg { align-items: stretch; }
+.toolbar.top {
+  border-bottom: none;
+}
+.toolbar.sub {
+  height: calc(var(--bar-h) - 6px);
+}
+.toolbar .seg {
+  align-items: stretch;
+}
 /* Two-way toggles: each half fills the full button height, so the active
    highlight covers the whole half rather than a band in the middle. */
-.seg > span { align-self: stretch; align-items: center; justify-content: center; }
+.seg > span {
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+}
 .toolbar button.seg,
-.filterbar button.seg { padding: 0; overflow: hidden; }
-.toolbar select { height: 26px; }
+.filterbar button.seg {
+  padding: 0;
+  overflow: hidden;
+}
+.toolbar select {
+  height: 26px;
+}
 .toolbar .title {
   font-weight: 600;
   white-space: nowrap;
@@ -152,7 +190,9 @@ button.on { background: var(--bg-sel); color: var(--accent); }
   text-overflow: ellipsis;
   min-width: 0;
 }
-.toolbar .spacer { flex: 1; }
+.toolbar .spacer {
+  flex: 1;
+}
 
 .empty {
   padding: 24px 16px;
@@ -170,14 +210,19 @@ button.on { background: var(--bg-sel); color: var(--accent); }
   user-select: text;
 }
 
-::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
 ::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--fg) 18%, transparent);
   border-radius: 6px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
-::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 
 /* Dropdowns: drop the native (platform-sized) look so they match text
    inputs everywhere; the arrow is drawn in the theme's dim colour. */
@@ -198,17 +243,34 @@ select {
   outline: none;
   cursor: pointer;
 }
-select:focus { border-color: var(--accent); }
-select:disabled { opacity: 0.5; cursor: default; }
+select:focus {
+  border-color: var(--accent);
+}
+select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 
 /* Header bar colour (Settings › Appearance). Set via <html data-bar="…">. */
-:root[data-bar="purple"] { --bg-bar: #e7dff6; }
-:root[data-bar="teal"] { --bg-bar: #d3eceb; }
-:root[data-bar="blue"] { --bg-bar: #d5e2f6; }
+:root[data-bar="purple"] {
+  --bg-bar: #e7dff6;
+}
+:root[data-bar="teal"] {
+  --bg-bar: #d3eceb;
+}
+:root[data-bar="blue"] {
+  --bg-bar: #d5e2f6;
+}
 @media (prefers-color-scheme: dark) {
-  :root[data-bar="purple"] { --bg-bar: #3d3163; }
-  :root[data-bar="teal"] { --bg-bar: #1d4b4f; }
-  :root[data-bar="blue"] { --bg-bar: #213049; }
+  :root[data-bar="purple"] {
+    --bg-bar: #3d3163;
+  }
+  :root[data-bar="teal"] {
+    --bg-bar: #1d4b4f;
+  }
+  :root[data-bar="blue"] {
+    --bg-bar: #213049;
+  }
 }
 
 /* Inside header bars, derive control colours from the bar colour so borders,

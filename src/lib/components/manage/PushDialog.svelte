@@ -72,7 +72,8 @@
 <Modal title="Push {branch}" width={560} busy={phase === "running"} {onclose}>
   {#if info}
     <p class="note">
-      To <span class="mono">{info.remote}/{info.remoteBranch}</span>{#if !info.hasUpstream} (new upstream){/if} ·
+      To <span class="mono">{info.remote}/{info.remoteBranch}</span>{#if !info.hasUpstream}
+        (new upstream){/if} ·
       {#if info.ahead === 0 && info.behind === 0}
         nothing to push
       {:else}
@@ -80,14 +81,19 @@
       {/if}
     </p>
     {#if info.behind > 0 && !forceWithLease && phase === "ready"}
-      <div class="warn">A normal push will be rejected: the remote has commits you don't. Pull first, or use --force-with-lease.</div>
+      <div class="warn">
+        A normal push will be rejected: the remote has commits you don't. Pull first, or use --force-with-lease.
+      </div>
     {/if}
   {:else if !error}
     <p class="note">Checking…</p>
   {/if}
 
   <div class="opts">
-    <label class="check" title="Overwrite the remote branch, but only if nobody else has pushed to it since your last fetch">
+    <label
+      class="check"
+      title="Overwrite the remote branch, but only if nobody else has pushed to it since your last fetch"
+    >
       <input type="checkbox" bind:checked={forceWithLease} disabled={phase === "running"} />
       <span class="mono">--force-with-lease</span>
     </label>
@@ -107,7 +113,9 @@
         ✕ Push failed · {clock(elapsed)}
       {/if}
     </div>
-    <pre class="log" bind:this={logEl}>{#if log.length}{log.join("\n")}{:else if phase === "running"}<span class="waiting">Waiting for output — git hooks can take a while to start…</span>{:else}<span class="waiting">(no output)</span>{/if}</pre>
+    <pre class="log" bind:this={logEl}>{#if log.length}{log.join("\n")}{:else if phase === "running"}<span
+          class="waiting">Waiting for output — git hooks can take a while to start…</span
+        >{:else}<span class="waiting">(no output)</span>{/if}</pre>
   {/if}
   {#if error}<div class="error">{error}</div>{/if}
 
@@ -126,7 +134,11 @@
 </Modal>
 
 <style>
-  .opts { display: flex; gap: 18px; flex-wrap: wrap; }
+  .opts {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
   .status {
     display: flex;
     align-items: center;
@@ -134,8 +146,12 @@
     font-size: 12.5px;
     color: var(--fg-dim);
   }
-  .status.ok { color: var(--add); }
-  .status.bad { color: var(--del); }
+  .status.ok {
+    color: var(--add);
+  }
+  .status.bad {
+    color: var(--del);
+  }
   .spinner {
     width: 13px;
     height: 13px;
@@ -144,8 +160,16 @@
     border-top-color: var(--accent);
     animation: spin 0.8s linear infinite;
   }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner {
+      animation-duration: 2.4s;
+    }
+  }
   .log {
     margin: 0;
     height: 220px;
@@ -163,5 +187,8 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  .waiting { color: var(--fg-faint); font-style: italic; }
+  .waiting {
+    color: var(--fg-faint);
+    font-style: italic;
+  }
 </style>

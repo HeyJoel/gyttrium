@@ -32,7 +32,6 @@
     | { kind: "rebase"; repo: string; worktree: Worktree };
   let dialog = $state<Dialog | null>(null);
 
-
   // --- Branches section ---
   let branchFilter = $state("");
   // Repos can have thousands of remote branches: groups other than Local
@@ -51,7 +50,11 @@
     const remotes = [...new Set(all.filter((b) => b.remote).map((b) => b.name.split("/")[0]))];
     const groups = [
       { label: "Local", strip: "", refs: all.filter((b) => !b.remote) },
-      ...remotes.map((r) => ({ label: r, strip: r + "/", refs: all.filter((b) => b.remote && b.name.startsWith(r + "/")) })),
+      ...remotes.map((r) => ({
+        label: r,
+        strip: r + "/",
+        refs: all.filter((b) => b.remote && b.name.startsWith(r + "/")),
+      })),
     ];
     let budget = FILTER_CAP;
     return groups.map((g) => {
@@ -77,11 +80,19 @@
   // Tags: a closed group after the branches, newest first.
   let tagGroup = $derived.by(() => {
     const terms = branchFilter.toLowerCase().split(/\s+/).filter(Boolean);
-    const matches = filtering ? store.tags.filter((t) => terms.every((x) => t.name.toLowerCase().includes(x))) : store.tags;
+    const matches = filtering
+      ? store.tags.filter((t) => terms.every((x) => t.name.toLowerCase().includes(x)))
+      : store.tags;
     const open = filtering ? matches.length > 0 : !!groupOpen.Tags;
     const limit = filtering ? FILTER_CAP : (groupLimit.Tags ?? PAGE);
     const items = open ? matches.slice(0, limit) : [];
-    return { total: store.tags.length, matches: matches.length, open, items, hidden: open ? matches.length - items.length : 0 };
+    return {
+      total: store.tags.length,
+      matches: matches.length,
+      open,
+      items,
+      hidden: open ? matches.length - items.length : 0,
+    };
   });
   let totalMatches = $derived(branchGroups.reduce((n, g) => n + g.matches, 0) + tagGroup.matches);
 
@@ -150,7 +161,11 @@
   }
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const isMac = /Mac/.test(navigator.platform);
-  const revealLabel = isMac ? "Reveal in Finder" : /Win/.test(navigator.platform) ? "Show in Explorer" : "Show in file manager";
+  const revealLabel = isMac
+    ? "Reveal in Finder"
+    : /Win/.test(navigator.platform)
+      ? "Show in Explorer"
+      : "Show in file manager";
 
   function addMenu(e: MouseEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -184,13 +199,25 @@
       { label: "New worktree…", action: () => (dialog = { kind: "newWorktree", repo: repoPath }) },
     ];
     if (wt.branch && !wt.prunable) {
-      items.push({ label: "Pull (fast-forward)", separator: true, action: () => store.pullWorktree(repoPath, wt.path, wt.branch!) });
+      items.push({
+        label: "Pull (fast-forward)",
+        separator: true,
+        action: () => store.pullWorktree(repoPath, wt.path, wt.branch!),
+      });
       items.push({ label: "Push…", action: () => (dialog = { kind: "push", repo: repoPath, branch: wt.branch! }) });
       items.push({ label: "Rebase onto…", action: () => (dialog = { kind: "rebase", repo: repoPath, worktree: wt }) });
     }
     if (!wt.prunable && !wt.bare) {
-      items.push({ label: "Switch branch…", separator: true, action: () => (dialog = { kind: "switch", repo: repoPath, worktree: wt }) });
-      if (wt.branch) items.push({ label: "Rename branch…", action: () => (dialog = { kind: "rename", repo: repoPath, branch: wt.branch! }) });
+      items.push({
+        label: "Switch branch…",
+        separator: true,
+        action: () => (dialog = { kind: "switch", repo: repoPath, worktree: wt }),
+      });
+      if (wt.branch)
+        items.push({
+          label: "Rename branch…",
+          action: () => (dialog = { kind: "rename", repo: repoPath, branch: wt.branch! }),
+        });
     }
     items.push({ label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") });
     if (!wt.prunable) {
@@ -214,7 +241,9 @@
         label: isArchived ? "Unarchive" : "Archive",
         separator: true,
         disabled: wt.isMain,
-        title: wt.isMain ? "The main worktree is the repository itself, so it can't be archived" : "Move to the Archived group (nothing on disk changes)",
+        title: wt.isMain
+          ? "The main worktree is the repository itself, so it can't be archived"
+          : "Move to the Archived group (nothing on disk changes)",
         action: () => store.setArchived(wt.path, !isArchived),
       });
     }
@@ -291,7 +320,6 @@
     return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
   }
 
-
   function label(wt: Worktree) {
     if (wt.bare) return "(bare)";
     if (wt.branch) return wt.branch;
@@ -304,7 +332,7 @@
 </script>
 
 {#snippet repoRow(r: RepoInfo, tree: "mid" | "last" | null = null)}
-        {@const dirty = repoDirty(r.path)}
+  {@const dirty = repoDirty(r.path)}
   {@const count = (store.worktrees[r.path] ?? []).length}
   <div
     class="repo-row"
@@ -335,8 +363,10 @@
         onclick={(e) => {
           e.stopPropagation();
           store.removeRepo(r.path);
-        }}>Remove</button
+        }}
       >
+        Remove
+      </button>
     {:else}
       <button
         class="remove"
@@ -344,8 +374,10 @@
         onclick={(e) => {
           e.stopPropagation();
           confirmRemove = r.path;
-        }}><Icon name="close" size={12} /></button
+        }}
       >
+        <Icon name="close" size={12} />
+      </button>
     {/if}
   </div>
 {/snippet}
@@ -412,7 +444,9 @@
     {#if panel === "repos"}
       <button title="Add, clone or scan for repositories" onclick={addMenu}><Icon name="plus" /></button>
     {/if}
-    <button title={`Hide the sidebar (${keys.sidebar})\n${reviewTip}`} onclick={() => store.toggleSidebar()}><Icon name="sidebar" /></button>
+    <button title={`Hide the sidebar (${keys.sidebar})\n${reviewTip}`} onclick={() => store.toggleSidebar()}>
+      <Icon name="sidebar" />
+    </button>
   </div>
 
   {#if error}<div class="error">{error}</div>{/if}
@@ -429,14 +463,29 @@
       {/if}
       {#each manualRepos as r (r.path)}{@render repoRow(r)}{/each}
       {#each watchedGroups as g (g.root.path)}
-        <div class="group-head" title="{g.root.path} — repos up to {g.root.depth} level{g.root.depth === 1 ? '' : 's'} down are listed automatically">
+        <div
+          class="group-head"
+          title="{g.root.path} — repos up to {g.root.depth} level{g.root.depth === 1
+            ? ''
+            : 's'} down are listed automatically"
+        >
           <Icon name="eye" size={13} />
           <span class="group-path">{tildify(g.root.path)}</span>
           <span class="group-meta">watching · {g.repos.length}</span>
           {#if confirmUnwatch === g.root.path}
-            <button class="remove confirm" onclick={() => { store.unwatchFolder(g.root.path); confirmUnwatch = null; }}>Stop</button>
+            <button
+              class="remove confirm"
+              onclick={() => {
+                store.unwatchFolder(g.root.path);
+                confirmUnwatch = null;
+              }}
+            >
+              Stop
+            </button>
           {:else}
-            <button class="remove" title="Stop watching this folder" onclick={() => (confirmUnwatch = g.root.path)}><Icon name="close" size={12} /></button>
+            <button class="remove" title="Stop watching this folder" onclick={() => (confirmUnwatch = g.root.path)}>
+              <Icon name="close" size={12} />
+            </button>
           {/if}
         </div>
         {#each g.repos as r, i (r.path)}{@render repoRow(r, i === g.repos.length - 1 ? "last" : "mid")}{/each}
@@ -574,8 +623,10 @@
           class="bopts-btn"
           class:on={showBranchOpts}
           title="Which branches to show"
-          onclick={() => (showBranchOpts = !showBranchOpts)}><Icon name="sliders" size={13} /></button
+          onclick={() => (showBranchOpts = !showBranchOpts)}
         >
+          <Icon name="sliders" size={13} />
+        </button>
       </div>
       {#if showBranchOpts}
         <div class="bopts">
@@ -606,14 +657,12 @@
       <div class="list">
         {#each branchGroups as g (g.label)}
           {#if g.total && (!filtering || g.matches)}
-            <button
-              class="bgroup"
-              disabled={filtering}
-              onclick={() => (groupOpen[g.label] = !groupOpen[g.label])}
-            >
+            <button class="bgroup" disabled={filtering} onclick={() => (groupOpen[g.label] = !groupOpen[g.label])}>
               <span class="chev" class:open={g.open}><Icon name="chevron" size={10} /></span>
               {g.label}
-              <span class="bcount">{filtering ? `${g.matches} of ${g.total.toLocaleString()}` : g.total.toLocaleString()}</span>
+              <span class="bcount">
+                {filtering ? `${g.matches} of ${g.total.toLocaleString()}` : g.total.toLocaleString()}
+              </span>
             </button>
             {#each g.items as b (b.name)}
               {@const wtFor = worktreeFor(b)}
@@ -621,7 +670,8 @@
                 class="wt branch-row"
                 data-copy={b.name}
                 class:dim={!!hiddenReason(b)}
-                class:selected={store.viewRef === b.name || (!store.viewRef && wtFor && store.selectedWorktree === wtFor.path)}
+                class:selected={store.viewRef === b.name ||
+                  (!store.viewRef && wtFor && store.selectedWorktree === wtFor.path)}
                 role="button"
                 tabindex="0"
                 title="{b.name}\n{b.subject}\n{b.author} · {compactDate(b.time)}"
@@ -648,7 +698,11 @@
           <button class="bgroup" disabled={filtering} onclick={() => (groupOpen.Tags = !groupOpen.Tags)}>
             <span class="chev" class:open={tagGroup.open}><Icon name="chevron" size={10} /></span>
             Tags
-            <span class="bcount">{filtering ? `${tagGroup.matches} of ${tagGroup.total.toLocaleString()}` : tagGroup.total.toLocaleString()}</span>
+            <span class="bcount">
+              {filtering
+                ? `${tagGroup.matches} of ${tagGroup.total.toLocaleString()}`
+                : tagGroup.total.toLocaleString()}
+            </span>
           </button>
           {#each tagGroup.items as t (t.name)}
             <div
@@ -657,7 +711,10 @@
               class:selected={store.viewRef === t.name}
               role="button"
               tabindex="0"
-              title="{t.name}{t.annotated ? ' (annotated)' : ''}\n{t.subject}\n{compactDate(t.time)} · {t.sha.slice(0, 8)}"
+              title="{t.name}{t.annotated ? ' (annotated)' : ''}\n{t.subject}\n{compactDate(t.time)} · {t.sha.slice(
+                0,
+                8,
+              )}"
               onclick={() => store.selectBranch(store.selectedRepo!, t.name)}
               onkeydown={(e) => e.key === "Enter" && store.selectBranch(store.selectedRepo!, t.name)}
               oncontextmenu={(e) => tagMenu(e, t.name)}
@@ -681,7 +738,9 @@
           </div>
         {/if}
         {#if filtering && totalMatches > FILTER_CAP}
-          <div class="group-empty">Showing the first {FILTER_CAP} of {totalMatches.toLocaleString()} matches — type more to narrow it down.</div>
+          <div class="group-empty">
+            Showing the first {FILTER_CAP} of {totalMatches.toLocaleString()} matches — type more to narrow it down.
+          </div>
         {:else if filtering && !totalMatches && store.branchRefs.length}
           <div class="group-empty">No branches match “{branchFilter}”.</div>
         {/if}
@@ -727,7 +786,9 @@
     flex-direction: column;
     transition: flex-grow 260ms cubic-bezier(0.4, 0, 0.2, 1);
   }
-  .body.open { flex-grow: 1; }
+  .body.open {
+    flex-grow: 1;
+  }
   .list {
     flex: 1;
     overflow-y: auto;
@@ -747,7 +808,9 @@
     border-bottom: 1px solid var(--divider);
     background: var(--bg-bar);
   }
-  .body + .section-head { border-top: 1px solid var(--divider); }
+  .body + .section-head {
+    border-top: 1px solid var(--divider);
+  }
   .section-head > button:not(.head-main) {
     min-width: 26px;
     height: 26px;
@@ -755,8 +818,13 @@
     padding: 0 6px;
     flex: none;
   }
-  .section-head > button:not(.head-main) > :global(svg) { width: 15px; height: 15px; }
-  .head-main { height: 26px; }
+  .section-head > button:not(.head-main) > :global(svg) {
+    width: 15px;
+    height: 15px;
+  }
+  .head-main {
+    height: 26px;
+  }
   .head-main {
     flex: 1;
     min-width: 0;
@@ -772,7 +840,9 @@
     color: var(--fg-dim);
     flex: none;
   }
-  .section-head.open .head-label { color: var(--fg); }
+  .section-head.open .head-label {
+    color: var(--fg);
+  }
   .current {
     font-weight: 600;
     overflow: hidden;
@@ -780,9 +850,19 @@
     white-space: nowrap;
     min-width: 0;
   }
-  .head-count { font-size: 11px; color: var(--fg-faint); }
-  .chev { display: inline-flex; transition: transform 0.12s; color: var(--fg-dim); flex: none; }
-  .chev.open { transform: rotate(90deg); }
+  .head-count {
+    font-size: 11px;
+    color: var(--fg-faint);
+  }
+  .chev {
+    display: inline-flex;
+    transition: transform 0.12s;
+    color: var(--fg-dim);
+    flex: none;
+  }
+  .chev.open {
+    transform: rotate(90deg);
+  }
 
   .empty .primary {
     margin-top: 10px;
@@ -793,7 +873,13 @@
   /* Tree connectors: a vertical line down the group with a branch into each
      row; the last row's line stops at its branch (└). Lines run edge to
      edge so consecutive rows join up. */
-  .tree { position: relative; align-self: stretch; width: 14px; flex: none; margin: -5px 0 -5px 3px; }
+  .tree {
+    position: relative;
+    align-self: stretch;
+    width: 14px;
+    flex: none;
+    margin: -5px 0 -5px 3px;
+  }
   .tree::before {
     content: "";
     position: absolute;
@@ -802,7 +888,9 @@
     bottom: 0;
     border-left: 1px solid var(--fg-faint);
   }
-  .tree.last::before { bottom: 50%; }
+  .tree.last::before {
+    bottom: 50%;
+  }
   .tree::after {
     content: "";
     position: absolute;
@@ -821,10 +909,26 @@
     font-size: 11.5px;
     border-top: 1px solid var(--border);
   }
-  .group-head:hover .remove { visibility: visible; }
-  .group-path { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .group-meta { flex: 1; color: var(--fg-faint); white-space: nowrap; }
-  .group-empty { padding: 4px 12px 4px 32px; font-size: 11.5px; color: var(--fg-faint); }
+  .group-head:hover .remove {
+    visibility: visible;
+  }
+  .group-path {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .group-meta {
+    flex: 1;
+    color: var(--fg-faint);
+    white-space: nowrap;
+  }
+  .group-empty {
+    padding: 4px 12px 4px 32px;
+    font-size: 11.5px;
+    color: var(--fg-faint);
+  }
   .repo-row {
     display: flex;
     align-items: center;
@@ -832,10 +936,25 @@
     padding: 5px 8px 5px 14px;
     border-left: 2px solid transparent;
   }
-  .repo-row:hover { background: var(--bg-hover); }
-  .repo-row.selected { background: var(--bg-sel); border-left-color: var(--accent); }
-  .repo-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-  .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .repo-row:hover {
+    background: var(--bg-hover);
+  }
+  .repo-row.selected {
+    background: var(--bg-sel);
+    border-left-color: var(--accent);
+  }
+  .repo-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
+  .name {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .path {
     font-size: 11px;
     color: var(--fg-faint);
@@ -843,11 +962,30 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .missing .name { color: var(--fg-faint); text-decoration: line-through; }
-  .count { color: var(--fg-faint); font-size: 11px; min-width: 10px; text-align: right; }
-  .remove { visibility: hidden; padding: 1px 4px; color: var(--fg-dim); }
-  .repo-row:hover .remove, .remove.confirm { visibility: visible; }
-  .remove.confirm { color: var(--del); font-size: 11px; border-color: var(--del); }
+  .missing .name {
+    color: var(--fg-faint);
+    text-decoration: line-through;
+  }
+  .count {
+    color: var(--fg-faint);
+    font-size: 11px;
+    min-width: 10px;
+    text-align: right;
+  }
+  .remove {
+    visibility: hidden;
+    padding: 1px 4px;
+    color: var(--fg-dim);
+  }
+  .repo-row:hover .remove,
+  .remove.confirm {
+    visibility: visible;
+  }
+  .remove.confirm {
+    color: var(--del);
+    font-size: 11px;
+    border-color: var(--del);
+  }
 
   .wt {
     display: flex;
@@ -858,20 +996,32 @@
     padding: 4px 16px 4px 9px;
     border-left: 2px solid transparent;
   }
-  .wt:hover { background: var(--bg-hover); }
+  .wt:hover {
+    background: var(--bg-hover);
+  }
   .wt.selected {
     background: var(--bg-sel);
     border-left-color: var(--accent);
   }
-  .wt.prunable { opacity: 0.55; }
-  .wt-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .wt.prunable {
+    opacity: 0.55;
+  }
+  .wt-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
   .branch {
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .branch.detached { font-style: italic; color: var(--fg-dim); }
+  .branch.detached {
+    font-style: italic;
+    color: var(--fg-dim);
+  }
   .folder {
     font-size: 11px;
     color: var(--fg-dim);
@@ -910,7 +1060,9 @@
     background: var(--bg-input);
     color: var(--fg-faint);
   }
-  .branch-filter:focus-within { border-color: var(--accent); }
+  .branch-filter:focus-within {
+    border-color: var(--accent);
+  }
   .branch-filter input {
     flex: 1;
     min-width: 0;
@@ -935,10 +1087,25 @@
     letter-spacing: 0.05em;
     color: var(--fg-faint);
   }
-  .spin { display: inline-flex; animation: pulse 0.9s ease-in-out infinite alternate; }
-  @keyframes pulse { from { opacity: 1; } to { opacity: 0.35; } }
-  .bopts-btn { padding: 2px 3px; color: var(--fg-faint); }
-  .bopts-btn.on { color: var(--accent); }
+  .spin {
+    display: inline-flex;
+    animation: pulse 0.9s ease-in-out infinite alternate;
+  }
+  @keyframes pulse {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0.35;
+    }
+  }
+  .bopts-btn {
+    padding: 2px 3px;
+    color: var(--fg-faint);
+  }
+  .bopts-btn.on {
+    color: var(--accent);
+  }
   .bopts {
     flex: none;
     margin: 4px 8px 2px;
@@ -950,14 +1117,43 @@
     flex-direction: column;
     gap: 6px;
   }
-  .bcheck { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
-  .bcheck input { margin: 0; accent-color: var(--accent); }
-  .bcheck select { padding: 2px 22px 2px 6px; font-size: 12px; }
-  .branch-row.dim .branch { color: var(--fg-dim); }
-  .linkish { padding: 0; color: var(--accent); font-size: inherit; }
-  .linkish:hover { background: none; text-decoration: underline; }
-  .bgroup:disabled { opacity: 1; cursor: default; }
-  .bcount { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .bcheck {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .bcheck input {
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .bcheck select {
+    padding: 2px 22px 2px 6px;
+    font-size: 12px;
+  }
+  .branch-row.dim .branch {
+    color: var(--fg-dim);
+  }
+  .linkish {
+    padding: 0;
+    color: var(--accent);
+    font-size: inherit;
+  }
+  .linkish:hover {
+    background: none;
+    text-decoration: underline;
+  }
+  .bgroup:disabled {
+    opacity: 1;
+    cursor: default;
+  }
+  .bcount {
+    margin-left: auto;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
   .more {
     width: 100%;
     justify-content: flex-start;
@@ -966,15 +1162,56 @@
     font-size: 11.5px;
     color: var(--accent);
   }
-  .activity-hit { width: 8px; height: 16px; flex: none; display: inline-flex; align-items: center; margin-right: 4px; }
-  .activity { width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; }
-  .activity.active { background: var(--add); box-shadow: 0 0 0 2px color-mix(in srgb, var(--add) 25%, transparent); }
-  .activity.recent { background: color-mix(in srgb, var(--add) 50%, var(--bg-pane)); }
-  .activity.quiet { border: 1.5px solid var(--fg-faint); }
-  .wt.archived .branch { color: var(--fg-dim); }
-  .wt[draggable="true"] { cursor: default; }
-  .archived-head { margin-top: 6px; border-top: 1px solid var(--border); }
-  .drop-target { background: color-mix(in srgb, var(--accent) 16%, transparent) !important; outline: 1px dashed var(--accent); outline-offset: -2px; }
-  .drop-hint { justify-content: center; color: var(--fg-faint); text-transform: none; letter-spacing: 0; font-weight: 500; padding: 10px; }
-  .wt-error { color: var(--del); font-size: 11px; padding: 2px 10px 4px 14px; }
+  .activity-hit {
+    width: 8px;
+    height: 16px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    margin-right: 4px;
+  }
+  .activity {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    box-sizing: border-box;
+  }
+  .activity.active {
+    background: var(--add);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--add) 25%, transparent);
+  }
+  .activity.recent {
+    background: color-mix(in srgb, var(--add) 50%, var(--bg-pane));
+  }
+  .activity.quiet {
+    border: 1.5px solid var(--fg-faint);
+  }
+  .wt.archived .branch {
+    color: var(--fg-dim);
+  }
+  .wt[draggable="true"] {
+    cursor: default;
+  }
+  .archived-head {
+    margin-top: 6px;
+    border-top: 1px solid var(--border);
+  }
+  .drop-target {
+    background: color-mix(in srgb, var(--accent) 16%, transparent) !important;
+    outline: 1px dashed var(--accent);
+    outline-offset: -2px;
+  }
+  .drop-hint {
+    justify-content: center;
+    color: var(--fg-faint);
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+    padding: 10px;
+  }
+  .wt-error {
+    color: var(--del);
+    font-size: 11px;
+    padding: 2px 10px 4px 14px;
+  }
 </style>

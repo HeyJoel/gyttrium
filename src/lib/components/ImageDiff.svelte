@@ -38,7 +38,11 @@
 <div class="imgdiff">
   <div class="bar">
     {#if both}
-      <button class="seg" title="Side by side, or overlaid with a fade slider" onclick={() => (mode = mode === "side" ? "overlay" : "side")}>
+      <button
+        class="seg"
+        title="Side by side, or overlaid with a fade slider"
+        onclick={() => (mode = mode === "side" ? "overlay" : "side")}
+      >
         <span class:on={mode === "side"}>Side by side</span>
         <span class:on={mode === "overlay"}>Overlay</span>
       </button>
@@ -57,7 +61,9 @@
       <img src={pair.original.dataUrl} alt="Before" onload={onLoad("before")} />
       <img src={pair.modified.dataUrl} alt="After" style="opacity:{fade / 100}" onload={onLoad("after")} />
     </div>
-    <div class="caption">{dims.before ?? ""} → {dims.after ?? ""} · {kb(pair.original.size)} → {kb(pair.modified.size)}</div>
+    <div class="caption">
+      {dims.before ?? ""} → {dims.after ?? ""} · {kb(pair.original.size)} → {kb(pair.modified.size)}
+    </div>
   {:else}
     <div class="sides">
       {#each [["Before", pair.original, "before"], ["After", pair.modified, "after"]] as const as [label, side, key]}
@@ -82,17 +88,72 @@
 </div>
 
 <style>
-  .imgdiff { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: auto; padding: 10px 12px 14px; gap: 8px; }
-  .bar { display: flex; align-items: center; gap: 12px; min-height: 24px; }
-  .seg { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 6px; padding: 0; overflow: hidden; }
-  .seg span { padding: 2px 10px; font-size: 12px; color: var(--fg-dim); }
-  .seg span.on { background: var(--bg-sel); color: var(--accent); }
-  .fade { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-dim); }
-  .fade input { width: 160px; accent-color: var(--accent); }
-  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; min-height: 0; }
-  figure { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
-  figcaption { font-size: 12px; color: var(--fg-dim); }
-  figcaption b { color: var(--fg); font-weight: 600; }
+  .imgdiff {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+    padding: 10px 12px 14px;
+    gap: 8px;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 24px;
+  }
+  .seg {
+    display: flex;
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0;
+    overflow: hidden;
+  }
+  .seg span {
+    padding: 2px 10px;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+  .seg span.on {
+    background: var(--bg-sel);
+    color: var(--accent);
+  }
+  .fade {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+  .fade input {
+    width: 160px;
+    accent-color: var(--accent);
+  }
+  .sides {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    flex: 1;
+    min-height: 0;
+  }
+  figure {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    min-height: 0;
+  }
+  figcaption {
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
+  figcaption b {
+    color: var(--fg);
+    font-weight: 600;
+  }
   .stage {
     flex: 1;
     min-height: 160px;
@@ -103,9 +164,19 @@
     overflow: auto;
     padding: 8px;
   }
-  .stage img { max-width: 100%; max-height: 100%; object-fit: contain; image-rendering: auto; }
-  .overlay { position: relative; display: grid; }
-  .overlay img { grid-area: 1 / 1; }
+  .stage img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    image-rendering: auto;
+  }
+  .overlay {
+    position: relative;
+    display: grid;
+  }
+  .overlay img {
+    grid-area: 1 / 1;
+  }
   /* Checkerboard behind images so transparency is visible. */
   .checker {
     background-color: var(--bg-pane);
@@ -115,8 +186,19 @@
       linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--fg) 7%, transparent) 75%),
       linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--fg) 7%, transparent) 75%);
     background-size: 16px 16px;
-    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    background-position:
+      0 0,
+      0 8px,
+      8px -8px,
+      -8px 0;
   }
-  .none { color: var(--fg-faint); font-size: 12.5px; }
-  .caption { font-size: 12px; color: var(--fg-dim); text-align: center; }
+  .none {
+    color: var(--fg-faint);
+    font-size: 12.5px;
+  }
+  .caption {
+    font-size: 12px;
+    color: var(--fg-dim);
+    text-align: center;
+  }
 </style>

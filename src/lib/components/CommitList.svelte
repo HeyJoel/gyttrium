@@ -29,7 +29,11 @@
 
     const items: MenuItem[] = [
       { label: "Copy SHA", hint: shortSha(c.sha) + "…", action: () => copyText(c.sha, "Copied SHA") },
-      { label: "Copy short SHA", hint: c.sha.slice(0, 7), action: () => copyText(c.sha.slice(0, 7), "Copied short SHA") },
+      {
+        label: "Copy short SHA",
+        hint: c.sha.slice(0, 7),
+        action: () => copyText(c.sha.slice(0, 7), "Copied short SHA"),
+      },
       { label: "Copy subject line", action: () => copyText(c.subject, "Copied subject") },
     ];
     const canEdit = store.isBranchCommit(c.sha) && !!store.currentWorktree?.branch;
@@ -68,9 +72,7 @@
   async function pushedWarning(sha: string) {
     const wt = store.selectedWorktree!;
     const remotes = await api.remotesContaining(wt, sha).catch(() => []);
-    return remotes.length
-      ? [`Already pushed to ${remotes.join(", ")} — you'll need to force-push after this.`]
-      : [];
+    return remotes.length ? [`Already pushed to ${remotes.join(", ")} — you'll need to force-push after this.`] : [];
   }
 
   async function openReword(c: Commit) {
@@ -120,14 +122,20 @@
     [
       "22px",
       "minmax(120px, 1fr)",
-      opts.author === "off" ? null : opts.author === "initials" ? "34px" : opts.author === "first" ? "minmax(4ch, 9ch)" : "minmax(5ch, 11ch)",
+      opts.author === "off"
+        ? null
+        : opts.author === "initials"
+          ? "34px"
+          : opts.author === "first"
+            ? "minmax(4ch, 9ch)"
+            : "minmax(5ch, 11ch)",
       opts.date === "off" ? null : opts.date === "absolute" ? "112px" : "58px",
       opts.sha ? "70px" : null,
-    ].filter(Boolean).join(" "),
+    ]
+      .filter(Boolean)
+      .join(" "),
   );
-  let extraCols = $derived(
-    (opts.author === "off" ? 0 : 1) + (opts.date === "off" ? 0 : 1) + (opts.sha ? 1 : 0),
-  );
+  let extraCols = $derived((opts.author === "off" ? 0 : 1) + (opts.date === "off" ? 0 : 1) + (opts.sha ? 1 : 0));
 
   function authorText(c: Commit) {
     if (opts.hideOwnAuthor && store.userEmail && c.email.toLowerCase() === store.userEmail.toLowerCase()) return "";
@@ -212,7 +220,6 @@
   function plural(n: number, word: string) {
     return `${n} ${word}${n === 1 ? "" : "s"}`;
   }
-
 </script>
 
 <section class="history" class:collapsed={store.layout.historyCollapsed}>
@@ -229,7 +236,9 @@
     >
       {store.viewName ?? "History"}
     </span>
-    {#if store.viewRef}<span class="explore" title="Viewing this branch without a worktree — read-only">no worktree</span>{/if}
+    {#if store.viewRef}<span class="explore" title="Viewing this branch without a worktree — read-only">
+        no worktree
+      </span>{/if}
     {#if store.layout.historyCollapsed && store.comparison}
       <span class="collapsed-sel" title={store.comparison.label}>· {store.comparison.label}</span>
     {/if}
@@ -251,180 +260,191 @@
   {#if store.layout.historyCollapsed}
     <!-- Collapsed: only the toolbar shows. -->
   {:else}
-  {#if store.hasBase}
-    {@const sel = selected.has(SINCE)}
+    {#if store.hasBase}
+      {@const sel = selected.has(SINCE)}
+      <div
+        class="since"
+        style="height:{ROW_H + 6}px"
+        class:sel
+        role="button"
+        tabindex="-1"
+        onmousedown={(e) => pointerSelect(e, SINCE)}
+        oncontextmenu={(e) => e.preventDefault()}
+      >
+        <!-- An asterisk in the bullet column: "all of the commits below". -->
+        <!-- Same 9px footprint as the commit dots. -->
+        <svg class="bullet since-icon" width="22" height="24" aria-hidden="true">
+          <g stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round">
+            <line x1="11" y1="7.5" x2="11" y2="16.5" />
+            <line x1="7.1" y1="9.75" x2="14.9" y2="14.25" />
+            <line x1="7.1" y1="14.25" x2="14.9" y2="9.75" />
+          </g>
+        </svg>
+        <span class="since-label">All changes since <b>{store.baseName}</b></span>
+        <span class="since-meta">
+          <span
+            class="pill commits"
+            title="{plural(info?.ahead ?? 0, 'commit')} on this branch since it forked from {store.baseName}"
+          >
+            {info?.ahead ?? 0}
+          </span>
+          {#if store.dirtyCount}
+            <span
+              class="pill uncommitted"
+              title="{plural(store.dirtyCount, 'file')} with uncommitted changes (included in this view)"
+            >
+              {store.dirtyCount}
+            </span>
+          {/if}
+        </span>
+      </div>
+    {/if}
+
+    {#if opts.headers}
+      <div class="header" style="grid-template-columns:{cols}">
+        <span></span><span>Message</span>
+        {#if opts.author !== "off"}<span>Author</span>{/if}
+        {#if opts.date !== "off"}<span>Date</span>{/if}
+        {#if opts.sha}<span>SHA</span>{/if}
+      </div>
+    {/if}
+
     <div
-      class="since"
-      style="height:{ROW_H + 6}px"
-      class:sel
-      role="button"
-      tabindex="-1"
-      onmousedown={(e) => pointerSelect(e, SINCE)}
-      oncontextmenu={(e) => e.preventDefault()}
+      class="viewport"
+      bind:this={viewport}
+      bind:clientHeight={height}
+      onscroll={onScroll}
+      onkeydown={keydown}
+      onmousemove={hoverMove}
+      onmouseleave={hoverEnd}
+      tabindex="0"
+      role="listbox"
+      aria-multiselectable="true"
     >
-      <!-- An asterisk in the bullet column: "all of the commits below". -->
-      <!-- Same 9px footprint as the commit dots. -->
-      <svg class="bullet since-icon" width="22" height="24" aria-hidden="true">
-        <g stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round">
-          <line x1="11" y1="7.5" x2="11" y2="16.5" />
-          <line x1="7.1" y1="9.75" x2="14.9" y2="14.25" />
-          <line x1="7.1" y1="14.25" x2="14.9" y2="9.75" />
-        </g>
-      </svg>
-      <span class="since-label">All changes since <b>{store.baseName}</b></span>
-      <span class="since-meta">
-        <span class="pill commits" title="{plural(info?.ahead ?? 0, 'commit')} on this branch since it forked from {store.baseName}">{info?.ahead ?? 0}</span>
-        {#if store.dirtyCount}
-          <span class="pill uncommitted" title="{plural(store.dirtyCount, 'file')} with uncommitted changes (included in this view)">{store.dirtyCount}</span>
-        {/if}
-      </span>
-    </div>
-  {/if}
+      {#if store.logError}
+        <div class="error">{store.logError}</div>
+      {:else if !wt}
+        <div class="empty">Select a worktree on the left to see its history.</div>
+      {:else if !rows.length && !store.loadingLog}
+        <div class="empty">No commits yet.</div>
+      {/if}
 
-  {#if opts.headers}
-    <div class="header" style="grid-template-columns:{cols}">
-      <span></span><span>Message</span>
-      {#if opts.author !== "off"}<span>Author</span>{/if}
-      {#if opts.date !== "off"}<span>Date</span>{/if}
-      {#if opts.sha}<span>SHA</span>{/if}
-    </div>
-  {/if}
-
-  <div
-    class="viewport"
-    bind:this={viewport}
-    bind:clientHeight={height}
-    onscroll={onScroll}
-    onkeydown={keydown}
-    onmousemove={hoverMove}
-    onmouseleave={hoverEnd}
-    tabindex="0"
-    role="listbox"
-    aria-multiselectable="true"
-  >
-    {#if store.logError}
-      <div class="error">{store.logError}</div>
-    {:else if !wt}
-      <div class="empty">Select a worktree on the left to see its history.</div>
-    {:else if !rows.length && !store.loadingLog}
-      <div class="empty">No commits yet.</div>
-    {/if}
-
-    <div class="spacer-box" style="height:{rows.length * ROW_H}px">
-      {#each visible as row, i (row.id)}
-        {@const top = (first + i) * ROW_H}
-        {#if row.kind === "divider"}
-          <div
-            class="divider"
-            style="top:{top}px; height:{ROW_H}px"
-            role="button"
-            tabindex="-1"
-            onmousedown={(e) => {
-              if (e.button === 0) {
-                e.preventDefault();
-                store.toggleBaseExpanded();
-              }
-            }}
-          >
-            <span class="chev" class:open={store.baseExpanded}><Icon name="chevron" size={12} /></span>
-            <span>Earlier commits on <b>{store.baseName}</b></span>
-            {#if info?.mergeBase}
-              <span class="fork">forked at {shortSha(info.mergeBase)}</span>
-            {/if}
-            {#if store.baseExpanded && store.baseHistory?.loading}<span class="fork">loading…</span>{/if}
-          </div>
-        {:else if row.kind === "empty-branch"}
-          <div class="row note" style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}">
-            <span></span><span>No commits on this branch yet</span>
-          </div>
-        {:else}
-          {@const idx = first + i}
-          {@const prev = rows[idx - 1]}
-          {@const next = rows[idx + 1]}
-          <div
-            class="row"
-            class:sel={selected.has(row.id)}
-            class:cursor={store.cursor === row.id}
-            class:base={row.kind === "commit" && row.section === "base"}
-            style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}"
-            role="option"
-            aria-selected={selected.has(row.id)}
-            tabindex="-1"
-            onmousedown={(e) => {
-              hoverEnd();
-              pointerSelect(e, row.id);
-            }}
-            onmouseenter={() => (row.kind === "commit" && !menu ? hoverStart(row.commit) : hoverEnd())}
-            oncontextmenu={(e) => (row.kind === "commit" ? openMenu(e, row.commit) : e.preventDefault())}
-          >
-            <!-- A timeline bullet: line joins neighbouring rows of the same section. -->
-            <svg class="bullet" width="22" height={ROW_H} aria-hidden="true">
-              {#if row.kind === "commit"}
-                {@const color = row.section === "base" ? "var(--fg-faint)" : "var(--accent)"}
-                {#if prev && (prev.kind === "worktree" || (prev.kind === "commit" && prev.section === row.section))}
-                  <line x1="11" y1="0" x2="11" y2={ROW_H / 2} stroke={color} />
-                {/if}
-                {#if next?.kind === "commit" && next.section === row.section || (!next && store.hasMore)}
-                  <line x1="11" y1={ROW_H / 2} x2="11" y2={ROW_H} stroke={color} />
-                {/if}
-                {#if row.commit.parents.length > 1}
-                  <circle cx="11" cy={ROW_H / 2} r="3.5" fill="var(--bg)" stroke={color} stroke-width="2" />
+      <div class="spacer-box" style="height:{rows.length * ROW_H}px">
+        {#each visible as row, i (row.id)}
+          {@const top = (first + i) * ROW_H}
+          {#if row.kind === "divider"}
+            <div
+              class="divider"
+              style="top:{top}px; height:{ROW_H}px"
+              role="button"
+              tabindex="-1"
+              onmousedown={(e) => {
+                if (e.button === 0) {
+                  e.preventDefault();
+                  store.toggleBaseExpanded();
+                }
+              }}
+            >
+              <span class="chev" class:open={store.baseExpanded}><Icon name="chevron" size={12} /></span>
+              <span>Earlier commits on <b>{store.baseName}</b></span>
+              {#if info?.mergeBase}
+                <span class="fork">forked at {shortSha(info.mergeBase)}</span>
+              {/if}
+              {#if store.baseExpanded && store.baseHistory?.loading}<span class="fork">loading…</span>{/if}
+            </div>
+          {:else if row.kind === "empty-branch"}
+            <div class="row note" style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}">
+              <span></span><span>No commits on this branch yet</span>
+            </div>
+          {:else}
+            {@const idx = first + i}
+            {@const prev = rows[idx - 1]}
+            {@const next = rows[idx + 1]}
+            <div
+              class="row"
+              class:sel={selected.has(row.id)}
+              class:cursor={store.cursor === row.id}
+              class:base={row.kind === "commit" && row.section === "base"}
+              style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}"
+              role="option"
+              aria-selected={selected.has(row.id)}
+              tabindex="-1"
+              onmousedown={(e) => {
+                hoverEnd();
+                pointerSelect(e, row.id);
+              }}
+              onmouseenter={() => (row.kind === "commit" && !menu ? hoverStart(row.commit) : hoverEnd())}
+              oncontextmenu={(e) => (row.kind === "commit" ? openMenu(e, row.commit) : e.preventDefault())}
+            >
+              <!-- A timeline bullet: line joins neighbouring rows of the same section. -->
+              <svg class="bullet" width="22" height={ROW_H} aria-hidden="true">
+                {#if row.kind === "commit"}
+                  {@const color = row.section === "base" ? "var(--fg-faint)" : "var(--accent)"}
+                  {#if prev && (prev.kind === "worktree" || (prev.kind === "commit" && prev.section === row.section))}
+                    <line x1="11" y1="0" x2="11" y2={ROW_H / 2} stroke={color} />
+                  {/if}
+                  {#if (next?.kind === "commit" && next.section === row.section) || (!next && store.hasMore)}
+                    <line x1="11" y1={ROW_H / 2} x2="11" y2={ROW_H} stroke={color} />
+                  {/if}
+                  {#if row.commit.parents.length > 1}
+                    <circle cx="11" cy={ROW_H / 2} r="3.5" fill="var(--bg)" stroke={color} stroke-width="2" />
+                  {:else}
+                    <circle cx="11" cy={ROW_H / 2} r="4" fill={color} />
+                  {/if}
                 {:else}
-                  <circle cx="11" cy={ROW_H / 2} r="4" fill={color} />
+                  {#if next?.kind === "commit"}
+                    <line x1="11" y1={ROW_H / 2} x2="11" y2={ROW_H} stroke="var(--mod)" stroke-dasharray="2 2" />
+                  {/if}
+                  <circle cx="11" cy={ROW_H / 2} r="4" fill="var(--bg)" stroke="var(--mod)" stroke-width="2" />
                 {/if}
+              </svg>
+              {#if row.kind === "commit"}
+                {@const refs = displayRefs(row.commit.refs, opts)}
+                {@const shown = refs.slice(0, MAX_LABELS)}
+                {@const hidden = refs.slice(MAX_LABELS)}
+                <span class="subject" class:after={opts.labelsAfter}>
+                  <span class="text">{row.commit.subject}</span>
+                  {#if refs.length}
+                    <span class="refs">
+                      {#each shown as ref}
+                        <span
+                          class="ref {ref.kind}"
+                          class:current={ref.current}
+                          title={ref.alsoOn.length ? `${ref.name} (= ${ref.alsoOn.join(", ")})` : ref.name}
+                        >
+                          {ref.name}{#if ref.alsoOn.length}<span class="synced">⇅</span>{/if}
+                        </span>
+                      {/each}
+                      {#if hidden.length}
+                        <span class="ref more" title={hidden.map((r) => r.name).join("\n")}>+{hidden.length}</span>
+                      {/if}
+                    </span>
+                  {/if}
+                </span>
+                {#if opts.author !== "off"}
+                  <span class="author">{authorText(row.commit)}</span>
+                {/if}
+                {#if opts.date !== "off"}
+                  <span class="date">{formatDate(row.commit.time, opts.date)}</span>
+                {/if}
+                {#if opts.sha}<span class="sha">{shortSha(row.commit.sha)}</span>{/if}
               {:else}
-                {#if next?.kind === "commit"}
-                  <line x1="11" y1={ROW_H / 2} x2="11" y2={ROW_H} stroke="var(--mod)" stroke-dasharray="2 2" />
-                {/if}
-                <circle cx="11" cy={ROW_H / 2} r="4" fill="var(--bg)" stroke="var(--mod)" stroke-width="2" />
-              {/if}
-            </svg>
-            {#if row.kind === "commit"}
-              {@const refs = displayRefs(row.commit.refs, opts)}
-              {@const shown = refs.slice(0, MAX_LABELS)}
-              {@const hidden = refs.slice(MAX_LABELS)}
-              <span class="subject" class:after={opts.labelsAfter}>
-                <span class="text">{row.commit.subject}</span>
-                {#if refs.length}
-                  <span class="refs">
-                    {#each shown as ref}
-                      <span
-                        class="ref {ref.kind}"
-                        class:current={ref.current}
-                        title={ref.alsoOn.length ? `${ref.name} (= ${ref.alsoOn.join(", ")})` : ref.name}
-                        >{ref.name}{#if ref.alsoOn.length}<span class="synced">⇅</span>{/if}</span
-                      >
-                    {/each}
-                    {#if hidden.length}
-                      <span class="ref more" title={hidden.map((r) => r.name).join("\n")}>+{hidden.length}</span>
-                    {/if}
-                  </span>
-                {/if}
-              </span>
-              {#if opts.author !== "off"}
-                <span class="author">{authorText(row.commit)}</span>
-              {/if}
-              {#if opts.date !== "off"}
-                <span class="date">{formatDate(row.commit.time, opts.date)}</span>
-              {/if}
-              {#if opts.sha}<span class="sha">{shortSha(row.commit.sha)}</span>{/if}
-            {:else}
-              <span class="subject wt-subject">
-                Uncommitted changes
-                <!-- The count already shows on the "since" row above; keep it
+                <span class="subject wt-subject">
+                  Uncommitted changes
+                  <!-- The count already shows on the "since" row above; keep it
                      only where that row doesn't exist (e.g. on main itself). -->
-                {#if !store.hasBase}<span class="count">{row.count}</span>{/if}
-              </span>
-              {#each { length: extraCols } as _}<span></span>{/each}
-            {/if}
-          </div>
-        {/if}
-      {/each}
+                  {#if !store.hasBase}<span class="count">{row.count}</span>{/if}
+                </span>
+                {#each { length: extraCols } as _}<span></span>{/each}
+              {/if}
+            </div>
+          {/if}
+        {/each}
+      </div>
+      {#if store.loadingLog && !rows.length}
+        <div class="empty">Loading…</div>
+      {/if}
     </div>
-    {#if store.loadingLog && !rows.length}
-      <div class="empty">Loading…</div>
-    {/if}
-  </div>
   {/if}
 </section>
 
@@ -465,9 +485,16 @@
     overflow: hidden;
     background: var(--bg);
   }
-  .history.collapsed { height: auto; }
-  .lead { display: inline-flex; flex: none; }
-  .collapse { padding: 2px 4px; }
+  .history.collapsed {
+    height: auto;
+  }
+  .lead {
+    display: inline-flex;
+    flex: none;
+  }
+  .collapse {
+    padding: 2px 4px;
+  }
   .collapsed-sel {
     color: var(--fg-dim);
     font-size: 12px;
@@ -485,8 +512,15 @@
     border: 1px solid var(--border);
     white-space: nowrap;
   }
-  .meta { font-size: 12px; white-space: nowrap; display: flex; gap: 5px; font-family: var(--mono); min-width: 0; overflow: hidden; }
-
+  .meta {
+    font-size: 12px;
+    white-space: nowrap;
+    display: flex;
+    gap: 5px;
+    font-family: var(--mono);
+    min-width: 0;
+    overflow: hidden;
+  }
 
   .since {
     flex: none;
@@ -497,14 +531,27 @@
     border-bottom: 1px solid var(--border);
     background: color-mix(in srgb, var(--accent) 6%, var(--bg));
   }
-  .since:hover { background: color-mix(in srgb, var(--accent) 11%, var(--bg)); }
+  .since:hover {
+    background: color-mix(in srgb, var(--accent) 11%, var(--bg));
+  }
   .since.sel {
     background: var(--bg-sel);
     box-shadow: inset 3px 0 0 var(--accent);
   }
-  .since-icon { flex: none; }
-  .since-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .since-meta { display: flex; gap: 4px; flex: none; }
+  .since-icon {
+    flex: none;
+  }
+  .since-label {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .since-meta {
+    display: flex;
+    gap: 4px;
+    flex: none;
+  }
   .pill {
     min-width: 20px;
     padding: 0 6px;
@@ -515,10 +562,17 @@
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
-  .pill.commits { color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
-  .pill.uncommitted { color: var(--mod); background: color-mix(in srgb, var(--mod) 20%, transparent); }
+  .pill.commits {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .pill.uncommitted {
+    color: var(--mod);
+    background: color-mix(in srgb, var(--mod) 20%, transparent);
+  }
 
-  .header, .row {
+  .header,
+  .row {
     display: grid;
     align-items: center;
   }
@@ -532,7 +586,11 @@
     text-transform: uppercase;
     letter-spacing: 0.03em;
   }
-  .header span { padding: 0 8px; overflow: hidden; white-space: nowrap; }
+  .header span {
+    padding: 0 8px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
 
   .viewport {
     flex: 1;
@@ -541,26 +599,49 @@
     outline: none;
     min-height: 0;
   }
-  .spacer-box { position: relative; min-width: 100%; }
-  .row, .divider {
+  .spacer-box {
+    position: relative;
+    min-width: 100%;
+  }
+  .row,
+  .divider {
     position: absolute;
     left: 0;
     right: 0;
     white-space: nowrap;
   }
-  .row:hover { background: var(--bg-hover); }
-  .row.sel { background: var(--bg-sel-inactive); }
-  .viewport:focus-within .row.sel { background: var(--bg-sel); }
-  .viewport:focus-within .row.cursor { box-shadow: inset 2px 0 0 var(--accent); }
-  .bullet { display: block; margin-left: 4px; }
-  .bullet line { stroke-width: 1.5; }
+  .row:hover {
+    background: var(--bg-hover);
+  }
+  .row.sel {
+    background: var(--bg-sel-inactive);
+  }
+  .viewport:focus-within .row.sel {
+    background: var(--bg-sel);
+  }
+  .viewport:focus-within .row.cursor {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .bullet {
+    display: block;
+    margin-left: 4px;
+  }
+  .bullet line {
+    stroke-width: 1.5;
+  }
   .row > span {
     padding: 0 6px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .row.base .subject .text, .row.base .author { color: var(--fg-dim); }
-  .row.note { color: var(--fg-faint); font-style: italic; }
+  .row.base .subject .text,
+  .row.base .author {
+    color: var(--fg-dim);
+  }
+  .row.note {
+    color: var(--fg-faint);
+    font-style: italic;
+  }
 
   .divider {
     display: flex;
@@ -573,31 +654,89 @@
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
   }
-  .divider:hover { color: var(--fg); background: var(--bg-hover); }
-  .chev { display: inline-flex; transition: transform 0.12s; }
-  .chev.open { transform: rotate(90deg); }
-  .fork { color: var(--fg-faint); font-family: var(--mono); font-size: 11px; }
+  .divider:hover {
+    color: var(--fg);
+    background: var(--bg-hover);
+  }
+  .chev {
+    display: inline-flex;
+    transition: transform 0.12s;
+  }
+  .chev.open {
+    transform: rotate(90deg);
+  }
+  .fork {
+    color: var(--fg-faint);
+    font-family: var(--mono);
+    font-size: 11px;
+  }
 
-  .subject { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .subject .text { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
-  .subject:not(.after) .refs { order: -1; }
+  .subject {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .subject .text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .subject:not(.after) .refs {
+    order: -1;
+  }
   /* Labels may shrink away, but the message always keeps at least 60%. */
-  .refs { display: flex; gap: 3px; flex: 0 10 auto; min-width: 0; max-width: 40%; overflow: hidden; }
-  .subject:not(.after) .refs { max-width: 50%; }
-  .synced { margin-left: 3px; opacity: 0.7; font-size: 10px; }
-  .refs .ref { flex: 0 1 auto; min-width: 0; }
-  .ref.more { background: var(--bg-hover); color: var(--fg-dim); }
-  .wt-subject { color: var(--mod); font-weight: 500; }
+  .refs {
+    display: flex;
+    gap: 3px;
+    flex: 0 10 auto;
+    min-width: 0;
+    max-width: 40%;
+    overflow: hidden;
+  }
+  .subject:not(.after) .refs {
+    max-width: 50%;
+  }
+  .synced {
+    margin-left: 3px;
+    opacity: 0.7;
+    font-size: 10px;
+  }
+  .refs .ref {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .ref.more {
+    background: var(--bg-hover);
+    color: var(--fg-dim);
+  }
+  .wt-subject {
+    color: var(--mod);
+    font-weight: 500;
+  }
   .count {
     font-size: 11px;
     padding: 0 5px;
     border-radius: 8px;
     background: color-mix(in srgb, var(--mod) 18%, transparent);
   }
-  .author { color: var(--fg-dim); }
-  .date { color: var(--fg-dim); font-size: 12px; text-align: right; }
-  .author { font-size: 12.5px; }
-  .sha { font-family: var(--mono); font-size: 11.5px; color: var(--fg-faint); }
+  .author {
+    color: var(--fg-dim);
+  }
+  .date {
+    color: var(--fg-dim);
+    font-size: 12px;
+    text-align: right;
+  }
+  .author {
+    font-size: 12.5px;
+  }
+  .sha {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--fg-faint);
+  }
 
   .ref {
     flex: none;
@@ -610,10 +749,22 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .ref.branch { background: var(--badge-branch); color: var(--badge-branch-fg); }
-  .ref.remote { background: var(--badge-remote); color: var(--badge-remote-fg); }
-  .ref.tag { background: var(--badge-tag); color: var(--badge-tag-fg); }
-  .ref.head { background: var(--badge-head); color: var(--badge-head-fg); }
+  .ref.branch {
+    background: var(--badge-branch);
+    color: var(--badge-branch-fg);
+  }
+  .ref.remote {
+    background: var(--badge-remote);
+    color: var(--badge-remote-fg);
+  }
+  .ref.tag {
+    background: var(--badge-tag);
+    color: var(--badge-tag-fg);
+  }
+  .ref.head {
+    background: var(--badge-head);
+    color: var(--badge-head-fg);
+  }
   .ref.current {
     background: var(--badge-head);
     color: var(--badge-head-fg);

@@ -119,10 +119,17 @@ pub fn command() -> Command {
 /// since the app can't show git's username / passphrase prompts.
 pub fn explain_error(err: String) -> String {
     let e = err.to_ascii_lowercase();
-    let hint = if e.contains("terminal prompts disabled") || e.contains("could not read username") || e.contains("could not read password") {
-        Some("Git needs a username and password for this remote and can't ask for them here. Set up a credential helper (e.g. Git Credential Manager, or `gh auth setup-git`), or use SSH.")
+    let hint = if e.contains("terminal prompts disabled")
+        || e.contains("could not read username")
+        || e.contains("could not read password")
+    {
+        Some(
+            "Git needs a username and password for this remote and can't ask for them here. Set up a credential helper (e.g. Git Credential Manager, or `gh auth setup-git`), or use SSH.",
+        )
     } else if e.contains("permission denied (publickey") || e.contains("host key verification failed") {
-        Some("SSH couldn't sign in. Make sure your key is loaded in ssh-agent (a passphrase can't be typed here) and the host is in known_hosts; try `ssh -T` with the host in a terminal.")
+        Some(
+            "SSH couldn't sign in. Make sure your key is loaded in ssh-agent (a passphrase can't be typed here) and the host is in known_hosts; try `ssh -T` with the host in a terminal.",
+        )
     } else {
         None
     };
@@ -138,12 +145,7 @@ pub fn run(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
 }
 
 /// Like [`run`], with extra environment variables and optional stdin.
-pub fn run_with(
-    cwd: &Path,
-    args: &[&str],
-    env: &[(&str, &str)],
-    stdin: Option<&[u8]>,
-) -> Result<Vec<u8>, String> {
+pub fn run_with(cwd: &Path, args: &[&str], env: &[(&str, &str)], stdin: Option<&[u8]>) -> Result<Vec<u8>, String> {
     use std::io::Write;
     use std::process::Stdio;
 
@@ -167,11 +169,7 @@ pub fn run_with(
         Ok(out.stdout)
     } else {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if err.is_empty() {
-            format!("git {} failed", args.first().unwrap_or(&""))
-        } else {
-            explain_error(err)
-        })
+        Err(if err.is_empty() { format!("git {} failed", args.first().unwrap_or(&"")) } else { explain_error(err) })
     }
 }
 
@@ -186,11 +184,8 @@ pub fn run_str(cwd: &Path, args: &[&str]) -> Result<String, String> {
 /// Resolve any path inside a repo (or any of its worktrees) to the main
 /// worktree root, which we use as the repo's identity.
 pub fn resolve_repo_root(path: &Path) -> Result<PathBuf, String> {
-    let common = run_str(
-        path,
-        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    )
-    .map_err(|_| format!("{} is not a git repository", path.display()))?;
+    let common = run_str(path, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        .map_err(|_| format!("{} is not a git repository", path.display()))?;
     let common = PathBuf::from(common.trim());
     // Non-bare: <root>/.git. Bare: the common dir is the repo itself.
     let root = if common.file_name().is_some_and(|n| n == ".git") {
@@ -268,9 +263,7 @@ pub fn list_worktrees(repo: &Path) -> Result<Vec<Worktree>, String> {
         let Some(wt) = cur.as_mut() else { continue };
         match key {
             "HEAD" => wt.head = Some(val.to_string()),
-            "branch" => {
-                wt.branch = Some(val.strip_prefix("refs/heads/").unwrap_or(val).to_string())
-            }
+            "branch" => wt.branch = Some(val.strip_prefix("refs/heads/").unwrap_or(val).to_string()),
             "detached" => wt.detached = true,
             "bare" => wt.bare = true,
             "locked" => {
@@ -464,9 +457,7 @@ pub fn log_ordered(worktree: &Path, rev: &str, skip: usize, limit: usize, topo: 
     let out = match run(worktree, &args) {
         Ok(o) => o,
         // A freshly-initialised repo has no HEAD yet.
-        Err(e) if e.contains("does not have any commits") || e.contains("unknown revision") => {
-            return Ok(Vec::new())
-        }
+        Err(e) if e.contains("does not have any commits") || e.contains("unknown revision") => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
     let text = String::from_utf8_lossy(&out);
@@ -519,25 +510,19 @@ fn rev_exists(worktree: &Path, rev: &str) -> bool {
 }
 
 fn count(worktree: &Path, range: &str) -> usize {
-    run_str(worktree, &["rev-list", "--count", range, "--"])
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(0)
+    run_str(worktree, &["rev-list", "--count", range, "--"]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)
 }
 
 pub fn list_branches(worktree: &Path) -> Vec<String> {
-    run_str(
-        worktree,
-        &["for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes"],
-    )
-    .map(|s| {
-        s.lines()
-            // origin/HEAD shortens to just "origin"; it's a pointer, not a branch.
-            .filter(|l| !l.is_empty() && !l.ends_with("/HEAD") && *l != "origin")
-            .map(String::from)
-            .collect()
-    })
-    .unwrap_or_default()
+    run_str(worktree, &["for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes"])
+        .map(|s| {
+            s.lines()
+                // origin/HEAD shortens to just "origin"; it's a pointer, not a branch.
+                .filter(|l| !l.is_empty() && !l.ends_with("/HEAD") && *l != "origin")
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The repo's default branch name (`main`, `master`, ...).
@@ -553,10 +538,7 @@ fn default_branch(worktree: &Path) -> Option<String> {
             }
         }
     }
-    ["main", "master", "develop", "trunk"]
-        .into_iter()
-        .find(|b| exists(b))
-        .map(String::from)
+    ["main", "master", "develop", "trunk"].into_iter().find(|b| exists(b)).map(String::from)
 }
 
 /// Work out what HEAD should be compared against. `requested` is a
@@ -582,14 +564,7 @@ pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, reques
     // The picker's branch list is fetched separately, only when it's opened
     // (listing every ref on each refresh is wasted work in big repos).
     let candidates = Vec::new();
-    let mut info = BranchInfo {
-        base: None,
-        merge_base: None,
-        on_base: false,
-        ahead: 0,
-        behind: 0,
-        candidates,
-    };
+    let mut info = BranchInfo { base: None, merge_base: None, on_base: false, ahead: 0, behind: 0, candidates };
     if head.starts_with('-') || !rev_exists(worktree, head) {
         return info;
     }
@@ -655,7 +630,13 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
     let default = default_branch(worktree);
     let base = default.as_ref().and_then(|d| {
         let remote = format!("origin/{d}");
-        if rev_exists(worktree, &remote) { Some(remote) } else if rev_exists(worktree, d) { Some(d.clone()) } else { None }
+        if rev_exists(worktree, &remote) {
+            Some(remote)
+        } else if rev_exists(worktree, d) {
+            Some(d.clone())
+        } else {
+            None
+        }
     });
     let merged: std::collections::HashSet<String> = match &base {
         Some(b) => run_str(
@@ -689,9 +670,9 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
         } else {
             continue;
         };
-        let is_default = default.as_deref().is_some_and(|d| {
-            name == d || name.split_once('/').is_some_and(|(_, rest)| remote && rest == d)
-        });
+        let is_default = default
+            .as_deref()
+            .is_some_and(|d| name == d || name.split_once('/').is_some_and(|(_, rest)| remote && rest == d));
         refs.push(BranchRef {
             merged: merged.contains(f[0]) && !is_default,
             is_default,
@@ -719,16 +700,8 @@ pub struct CommitDetails {
 }
 
 pub fn commit_details(worktree: &Path, sha: &str) -> Result<CommitDetails, String> {
-    let out = run_str(
-        worktree,
-        &[
-            "show",
-            "-s",
-            "--format=%H%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%B",
-            sha,
-            "--",
-        ],
-    )?;
+    let out =
+        run_str(worktree, &["show", "-s", "--format=%H%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%B", sha, "--"])?;
     let f: Vec<&str> = out.splitn(8, '\x1f').collect();
     if f.len() < 8 {
         return Err("unexpected git show output".into());
@@ -767,11 +740,7 @@ fn has_head(worktree: &Path) -> bool {
 
 /// Files changed between `base` and `target`. `target` may be [`WORKTREE`].
 pub fn changes(worktree: &Path, base: &str, target: &str) -> Result<Vec<FileChange>, String> {
-    let base = if target == WORKTREE && base == "HEAD" && !has_head(worktree) {
-        EMPTY_TREE
-    } else {
-        base
-    };
+    let base = if target == WORKTREE && base == "HEAD" && !has_head(worktree) { EMPTY_TREE } else { base };
 
     let mut ns_args = vec!["diff", "--name-status", "-z", "-M", base];
     let mut num_args = vec!["diff", "--numstat", "-z", "-M", base];
@@ -878,11 +847,7 @@ fn to_blob(bytes: Vec<u8>) -> Blob {
         return Blob { binary: true, size, ..Default::default() };
     }
     let body = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    Blob {
-        text: Some(String::from_utf8_lossy(body).into_owned()),
-        size,
-        ..Default::default()
-    }
+    Blob { text: Some(String::from_utf8_lossy(body).into_owned()), size, ..Default::default() }
 }
 
 /// Read `file` (repo-relative) at `rev`, or from disk when rev is WORKTREE.

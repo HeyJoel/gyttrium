@@ -50,12 +50,32 @@
     flex-direction: column;
     gap: 10px;
   }
-  .title { font-weight: 600; font-size: 14px; }
-  .body { display: flex; flex-direction: column; gap: 9px; overflow-y: auto; min-height: 0; }
-  .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .title {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
 
   /* Shared form styling for the dialogs that use this shell. */
-  .dialog :global(.field) { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-dim); }
+  .dialog :global(.field) {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--fg-dim);
+  }
   /* Inputs and selects share one box model (selects keep the global arrow). */
   .dialog :global(.field input[type="text"]),
   .dialog :global(.field select) {
@@ -71,15 +91,42 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  .dialog :global(.field select) { padding-right: 24px; }
+  .dialog :global(.field select) {
+    padding-right: 24px;
+  }
   .dialog :global(.field input[type="text"]:focus),
-  .dialog :global(.field select:focus) { border-color: var(--accent); }
-  .dialog :global(.mono) { font-family: var(--mono); }
-  .dialog :global(.inline) { display: flex; gap: 6px; align-items: center; }
-  .dialog :global(.inline > input) { flex: 1; min-width: 0; }
-  .dialog :global(.check) { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--fg); }
-  .dialog :global(.check input) { margin: 0; accent-color: var(--accent); }
-  .dialog :global(.note) { font-size: 12px; color: var(--fg-dim); line-height: 1.45; margin: 0; }
+  .dialog :global(.field select:focus) {
+    border-color: var(--accent);
+  }
+  .dialog :global(.mono) {
+    font-family: var(--mono);
+  }
+  .dialog :global(.inline) {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .dialog :global(.inline > input) {
+    flex: 1;
+    min-width: 0;
+  }
+  .dialog :global(.check) {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    color: var(--fg);
+  }
+  .dialog :global(.check input) {
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .dialog :global(.note) {
+    font-size: 12px;
+    color: var(--fg-dim);
+    line-height: 1.45;
+    margin: 0;
+  }
   .dialog :global(.warn) {
     font-size: 12px;
     padding: 6px 9px;
@@ -88,13 +135,35 @@
     color: var(--mod);
     line-height: 1.4;
   }
-  .dialog :global(.danger-text) { color: var(--del); }
-  .dialog :global(.error) { margin: 0; }
-  .dialog :global(.actions button), .dialog :global(.field button) { border-color: var(--border); padding: 4px 12px; }
-  .dialog :global(button.primary) { background: var(--accent); color: white; border-color: var(--accent); }
-  .dialog :global(button.danger) { background: var(--del); color: white; border-color: var(--del); }
-  .dialog :global(button.primary:disabled), .dialog :global(button.danger:disabled) { opacity: 0.45; }
-  .dialog :global(.seg-choice) { display: flex; gap: 6px; }
+  .dialog :global(.danger-text) {
+    color: var(--del);
+  }
+  .dialog :global(.error) {
+    margin: 0;
+  }
+  .dialog :global(.actions button),
+  .dialog :global(.field button) {
+    border-color: var(--border);
+    padding: 4px 12px;
+  }
+  .dialog :global(button.primary) {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+  .dialog :global(button.danger) {
+    background: var(--del);
+    color: white;
+    border-color: var(--del);
+  }
+  .dialog :global(button.primary:disabled),
+  .dialog :global(button.danger:disabled) {
+    opacity: 0.45;
+  }
+  .dialog :global(.seg-choice) {
+    display: flex;
+    gap: 6px;
+  }
   .dialog :global(.seg-choice label) {
     flex: 1;
     display: flex;
@@ -107,6 +176,12 @@
     color: var(--fg);
     cursor: pointer;
   }
-  .dialog :global(.seg-choice label.on) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
-  .dialog :global(.seg-choice input) { margin: 0; accent-color: var(--accent); }
+  .dialog :global(.seg-choice label.on) {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+  }
+  .dialog :global(.seg-choice input) {
+    margin: 0;
+    accent-color: var(--accent);
+  }
 </style>

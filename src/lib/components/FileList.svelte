@@ -58,9 +58,7 @@
     e.preventDefault();
     if (isMac && e.ctrlKey) return; // Ctrl-click is multi-select on macOS
     const multi = !isDir && store.fileSel.length > 1 && store.fileSel.includes(path);
-    const items = multi
-      ? multiFileMenuItems(store.fileSel, canRevert)
-      : fileMenuItems({ path, isDir, canRevert });
+    const items = multi ? multiFileMenuItems(store.fileSel, canRevert) : fileMenuItems({ path, isDir, canRevert });
     menu = { x: e.clientX, y: e.clientY, items };
   }
 
@@ -93,7 +91,8 @@
   }
 
   let totals = $derived.by(() => {
-    let add = 0, del = 0;
+    let add = 0,
+      del = 0;
     for (const f of store.changes) {
       add += f.additions ?? 0;
       del += f.deletions ?? 0;
@@ -146,7 +145,11 @@
         title="Select all / none"
         checked={allState.all}
         use:indeterminate={allState.some}
-        onchange={(e) => store.setChecked(store.visibleFiles.map((f) => f.path), e.currentTarget.checked)}
+        onchange={(e) =>
+          store.setChecked(
+            store.visibleFiles.map((f) => f.path),
+            e.currentTarget.checked,
+          )}
       />
     {/if}
     <label class="filter">
@@ -238,116 +241,118 @@
     <!-- Virtualised: only rows near the viewport are in the DOM, so a change
          touching thousands of files stays responsive. -->
     <div class="vbox" style="height:{allRows.length * ROW}px">
-    {#each visibleRows as { row, i } (row.kind === "file" ? "f:" + row.file.path : row.key)}
-      <div class="vrow" style="top:{i * ROW}px">
-      {#if row.kind === "section"}
-        {@const testFiles = store.changes.filter((f) => store.isTestPath(f.path)).map((f) => f.path)}
-        {@const st = checkState(testFiles)}
-        <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
-        <div
-          class="section-row"
-          role="treeitem"
-          tabindex="-1"
-          aria-selected="false"
-          aria-expanded={row.open}
-          title="Files matching your test patterns (Settings › Files)"
-          onclick={() => store.toggleDir(row.key)}
-        >
-          <span class="chev" class:open={row.open}><Icon name="chevron" size={11} /></span>
-          {#if committing}
-            <input
-              class="check"
-              type="checkbox"
-              checked={st.all}
-              use:indeterminate={st.some}
-              onmousedown={(e) => e.stopPropagation()}
-              onclick={(e) => e.stopPropagation()}
-              onchange={(e) => store.setChecked(testFiles, e.currentTarget.checked)}
-            />
+      {#each visibleRows as { row, i } (row.kind === "file" ? "f:" + row.file.path : row.key)}
+        <div class="vrow" style="top:{i * ROW}px">
+          {#if row.kind === "section"}
+            {@const testFiles = store.changes.filter((f) => store.isTestPath(f.path)).map((f) => f.path)}
+            {@const st = checkState(testFiles)}
+            <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
+            <div
+              class="section-row"
+              role="treeitem"
+              tabindex="-1"
+              aria-selected="false"
+              aria-expanded={row.open}
+              title="Files matching your test patterns (Settings › Files)"
+              onclick={() => store.toggleDir(row.key)}
+            >
+              <span class="chev" class:open={row.open}><Icon name="chevron" size={11} /></span>
+              {#if committing}
+                <input
+                  class="check"
+                  type="checkbox"
+                  checked={st.all}
+                  use:indeterminate={st.some}
+                  onmousedown={(e) => e.stopPropagation()}
+                  onclick={(e) => e.stopPropagation()}
+                  onchange={(e) => store.setChecked(testFiles, e.currentTarget.checked)}
+                />
+              {/if}
+              <Icon name="flask" size={13} />
+              <span>Tests</span>
+              <span class="dcount">{row.count}</span>
+            </div>
+          {:else if row.kind === "dir"}
+            <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
+            <div
+              class="dir-row"
+              style="padding-left:{8 + row.depth * INDENT}px"
+              role="treeitem"
+              tabindex="-1"
+              aria-selected="false"
+              aria-expanded={row.open}
+              title={row.path}
+              onclick={() => store.toggleDir(row.key)}
+              oncontextmenu={(e) => openMenu(e, row.path, true)}
+            >
+              <span class="chev" class:open={row.open}><Icon name="chevron" size={11} /></span>
+              {#if committing}
+                {@const under = filesUnder(row.path, row.section)}
+                {@const st = checkState(under)}
+                <input
+                  class="check"
+                  type="checkbox"
+                  checked={st.all}
+                  use:indeterminate={st.some}
+                  onclick={(e) => e.stopPropagation()}
+                  onchange={(e) => store.setChecked(under, e.currentTarget.checked)}
+                />
+              {/if}
+              <span class="folder-icon"><Icon name={row.open ? "folderOpen" : "folder"} size={14} /></span>
+              <span class="dname">{row.name}</span>
+              {#if !row.open}<span class="dcount">{row.count}</span>{/if}
+            </div>
+          {:else}
+            {@const f = row.file}
+            {@const info = st(f)}
+            <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
+            <div
+              class="file"
+              class:sel={selSet.has(f.path)}
+              class:current={store.selectedFile?.path === f.path}
+              style="padding-left:{8 + row.depth * INDENT + (store.fileView.tree ? 15 : 0)}px"
+              role="option"
+              tabindex="-1"
+              aria-selected={selSet.has(f.path)}
+              title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
+              onmousedown={(e) => {
+                if (e.button !== 0) return;
+                if (e.shiftKey) e.preventDefault();
+                store.clickFile(f, e);
+              }}
+              oncontextmenu={(e) => openMenu(e, f.path, false)}
+            >
+              {#if committing}
+                <input
+                  class="check"
+                  type="checkbox"
+                  checked={!!store.commitChecked[f.path]}
+                  title={store.checkTargets(f.path).length > 1
+                    ? `Applies to all ${store.checkTargets(f.path).length} selected files`
+                    : undefined}
+                  onmousedown={(e) => e.stopPropagation()}
+                  onclick={(e) => e.stopPropagation()}
+                  onchange={(e) => store.setChecked(store.checkTargets(f.path), e.currentTarget.checked)}
+                />
+              {/if}
+              <span class="status {info.cls}" title={info.label}>{f.status === "?" ? "U" : f.status}</span>
+              <span class="path">
+                <span class="fname">{row.name}</span>
+                {#if !store.fileView.tree && row.dir}<span class="dir">{row.dir}</span>{/if}
+                {#if f.oldPath}<span class="dir">← {f.oldPath}</span>{/if}
+              </span>
+              <span class="nums">
+                {#if f.binary}
+                  <span class="bin">bin</span>
+                {:else if f.additions != null}
+                  {#if f.additions}<span class="add">+{f.additions}</span>{/if}
+                  {#if f.deletions}<span class="del">−{f.deletions}</span>{/if}
+                {/if}
+              </span>
+            </div>
           {/if}
-          <Icon name="flask" size={13} />
-          <span>Tests</span>
-          <span class="dcount">{row.count}</span>
         </div>
-      {:else if row.kind === "dir"}
-        <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
-        <div
-          class="dir-row"
-          style="padding-left:{8 + row.depth * INDENT}px"
-          role="treeitem"
-          tabindex="-1"
-          aria-selected="false"
-          aria-expanded={row.open}
-          title={row.path}
-          onclick={() => store.toggleDir(row.key)}
-          oncontextmenu={(e) => openMenu(e, row.path, true)}
-        >
-          <span class="chev" class:open={row.open}><Icon name="chevron" size={11} /></span>
-          {#if committing}
-            {@const under = filesUnder(row.path, row.section)}
-            {@const st = checkState(under)}
-            <input
-              class="check"
-              type="checkbox"
-              checked={st.all}
-              use:indeterminate={st.some}
-              onclick={(e) => e.stopPropagation()}
-              onchange={(e) => store.setChecked(under, e.currentTarget.checked)}
-            />
-          {/if}
-          <span class="folder-icon"><Icon name={row.open ? "folderOpen" : "folder"} size={14} /></span>
-          <span class="dname">{row.name}</span>
-          {#if !row.open}<span class="dcount">{row.count}</span>{/if}
-        </div>
-      {:else}
-        {@const f = row.file}
-        {@const info = st(f)}
-        <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
-        <div
-          class="file"
-          class:sel={selSet.has(f.path)}
-          class:current={store.selectedFile?.path === f.path}
-          style="padding-left:{8 + row.depth * INDENT + (store.fileView.tree ? 15 : 0)}px"
-          role="option"
-          tabindex="-1"
-          aria-selected={selSet.has(f.path)}
-          title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
-          onmousedown={(e) => {
-            if (e.button !== 0) return;
-            if (e.shiftKey) e.preventDefault();
-            store.clickFile(f, e);
-          }}
-          oncontextmenu={(e) => openMenu(e, f.path, false)}
-        >
-          {#if committing}
-            <input
-              class="check"
-              type="checkbox"
-              checked={!!store.commitChecked[f.path]}
-              title={store.checkTargets(f.path).length > 1 ? `Applies to all ${store.checkTargets(f.path).length} selected files` : undefined}
-              onmousedown={(e) => e.stopPropagation()}
-              onclick={(e) => e.stopPropagation()}
-              onchange={(e) => store.setChecked(store.checkTargets(f.path), e.currentTarget.checked)}
-            />
-          {/if}
-          <span class="status {info.cls}" title={info.label}>{f.status === "?" ? "U" : f.status}</span>
-          <span class="path">
-            <span class="fname">{row.name}</span>
-            {#if !store.fileView.tree && row.dir}<span class="dir">{row.dir}</span>{/if}
-            {#if f.oldPath}<span class="dir">← {f.oldPath}</span>{/if}
-          </span>
-          <span class="nums">
-            {#if f.binary}
-              <span class="bin">bin</span>
-            {:else if f.additions != null}
-              {#if f.additions}<span class="add">+{f.additions}</span>{/if}
-              {#if f.deletions}<span class="del">−{f.deletions}</span>{/if}
-            {/if}
-          </span>
-        </div>
-      {/if}
-      </div>
-    {/each}
+      {/each}
     </div>
   </div>
   {#if committing}<CommitBox />{/if}
@@ -388,7 +393,9 @@
     background: var(--bg-input);
     color: var(--fg-faint);
   }
-  .filter:focus-within { border-color: var(--accent); }
+  .filter:focus-within {
+    border-color: var(--accent);
+  }
   .filter input {
     flex: 1;
     min-width: 0;
@@ -401,19 +408,60 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  .clear { padding: 2px; color: var(--fg-dim); }
-  .match { color: var(--fg-dim); font-size: 11.5px; white-space: nowrap; }
-  .seg { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 6px; padding: 1px; flex: none; }
-  .seg span { display: inline-flex; padding: 1px 5px; border-radius: 4px; color: var(--fg-dim); }
-  .seg span.on { background: var(--bg-sel); color: var(--accent); }
+  .clear {
+    padding: 2px;
+    color: var(--fg-dim);
+  }
+  .match {
+    color: var(--fg-dim);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .seg {
+    display: flex;
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1px;
+    flex: none;
+  }
+  .seg span {
+    display: inline-flex;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--fg-dim);
+  }
+  .seg span.on {
+    background: var(--bg-sel);
+    color: var(--accent);
+  }
 
   /* Filter-bar buttons share the filter box's 24px height. */
-  .tool { padding: 0 6px; height: 24px; flex: none; color: var(--fg-dim); }
-  .filterbar .seg { height: 24px; }
-  .filterbar .seg span { padding: 0 6px; }
-  .tool.on { color: var(--accent); background: var(--bg-sel); }
-  .vbox { position: relative; }
-  .vrow { position: absolute; left: 0; right: 0; height: 22px; }
+  .tool {
+    padding: 0 6px;
+    height: 24px;
+    flex: none;
+    color: var(--fg-dim);
+  }
+  .filterbar .seg {
+    height: 24px;
+  }
+  .filterbar .seg span {
+    padding: 0 6px;
+  }
+  .tool.on {
+    color: var(--accent);
+    background: var(--bg-sel);
+  }
+  .vbox {
+    position: relative;
+  }
+  .vrow {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 22px;
+  }
   .section-row {
     display: flex;
     align-items: center;
@@ -426,8 +474,14 @@
     font-size: 12px;
     font-weight: 600;
   }
-  .section-row:hover { color: var(--fg); }
-  .check { margin: 0 2px 0 0; flex: none; accent-color: var(--accent); }
+  .section-row:hover {
+    color: var(--fg);
+  }
+  .check {
+    margin: 0 2px 0 0;
+    flex: none;
+    accent-color: var(--accent);
+  }
   .dir-row {
     display: flex;
     align-items: center;
@@ -437,15 +491,46 @@
     white-space: nowrap;
     color: var(--fg-dim);
   }
-  .dir-row:hover { background: var(--bg-hover); color: var(--fg); }
-  .chev { display: inline-flex; transition: transform 0.12s; flex: none; }
-  .chev.open { transform: rotate(90deg); }
-  .folder-icon { display: inline-flex; flex: none; color: var(--fg-faint); }
-  .dname { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .dcount { font-size: 11px; color: var(--fg-faint); margin-left: 4px; }
-  .stats { color: var(--fg-dim); font-size: 12px; white-space: nowrap; display: flex; gap: 6px; }
-  .add { color: var(--add); }
-  .del { color: var(--del); }
+  .dir-row:hover {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
+  .chev {
+    display: inline-flex;
+    transition: transform 0.12s;
+    flex: none;
+  }
+  .chev.open {
+    transform: rotate(90deg);
+  }
+  .folder-icon {
+    display: inline-flex;
+    flex: none;
+    color: var(--fg-faint);
+  }
+  .dname {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .dcount {
+    font-size: 11px;
+    color: var(--fg-faint);
+    margin-left: 4px;
+  }
+  .stats {
+    color: var(--fg-dim);
+    font-size: 12px;
+    white-space: nowrap;
+    display: flex;
+    gap: 6px;
+  }
+  .add {
+    color: var(--add);
+  }
+  .del {
+    color: var(--del);
+  }
 
   .details {
     flex: none;
@@ -454,7 +539,10 @@
     max-height: 40%;
     overflow-y: auto;
   }
-  .details .subject { font-weight: 600; line-height: 1.35; }
+  .details .subject {
+    font-weight: 600;
+    line-height: 1.35;
+  }
   .body {
     margin: 6px 0 0;
     font-family: var(--sans);
@@ -462,8 +550,16 @@
     white-space: pre-wrap;
     color: var(--fg);
   }
-  .more { color: var(--accent); font-size: 11.5px; padding: 1px 0; margin-top: 2px; }
-  .more:hover { background: none; text-decoration: underline; }
+  .more {
+    color: var(--accent);
+    font-size: 11.5px;
+    padding: 1px 0;
+    margin-top: 2px;
+  }
+  .more:hover {
+    background: none;
+    text-decoration: underline;
+  }
   .meta {
     margin-top: 4px;
     font-size: 11.5px;
@@ -472,10 +568,22 @@
     flex-wrap: wrap;
     gap: 4px 12px;
   }
-  .sha { font-family: var(--mono); font-size: 11px; }
+  .sha {
+    font-family: var(--mono);
+    font-size: 11px;
+  }
 
-  .list { flex: 1; overflow-y: auto; overflow-x: hidden; outline: none; min-height: 0; }
-  .hint { font-size: 11.5px; color: var(--fg-faint); }
+  .list {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    outline: none;
+    min-height: 0;
+  }
+  .hint {
+    font-size: 11.5px;
+    color: var(--fg-faint);
+  }
   .file {
     display: flex;
     align-items: center;
@@ -484,10 +592,18 @@
     padding-right: 10px;
     white-space: nowrap;
   }
-  .file:hover { background: var(--bg-hover); }
-  .file.sel { background: var(--bg-sel-inactive); }
-  .list:focus .file.sel { background: var(--bg-sel); }
-  .list:focus .file.current { box-shadow: inset 2px 0 0 var(--accent); }
+  .file:hover {
+    background: var(--bg-hover);
+  }
+  .file.sel {
+    background: var(--bg-sel-inactive);
+  }
+  .list:focus .file.sel {
+    background: var(--bg-sel);
+  }
+  .list:focus .file.current {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
   .status {
     flex: none;
     width: 16px;
@@ -499,13 +615,44 @@
     place-items: center;
     font-family: var(--mono);
   }
-  .status.add { color: var(--add); background: color-mix(in srgb, var(--add) 15%, transparent); }
-  .status.del { color: var(--del); background: color-mix(in srgb, var(--del) 15%, transparent); }
-  .status.mod { color: var(--mod); background: color-mix(in srgb, var(--mod) 15%, transparent); }
-  .status.ren { color: var(--ren); background: color-mix(in srgb, var(--ren) 15%, transparent); }
-  .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .fname { font-weight: 500; }
-  .dir { color: var(--fg-dim); margin-left: 6px; font-size: 12px; }
-  .nums { flex: none; font-family: var(--mono); font-size: 11px; display: flex; gap: 5px; }
-  .bin { color: var(--fg-faint); }
+  .status.add {
+    color: var(--add);
+    background: color-mix(in srgb, var(--add) 15%, transparent);
+  }
+  .status.del {
+    color: var(--del);
+    background: color-mix(in srgb, var(--del) 15%, transparent);
+  }
+  .status.mod {
+    color: var(--mod);
+    background: color-mix(in srgb, var(--mod) 15%, transparent);
+  }
+  .status.ren {
+    color: var(--ren);
+    background: color-mix(in srgb, var(--ren) 15%, transparent);
+  }
+  .path {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fname {
+    font-weight: 500;
+  }
+  .dir {
+    color: var(--fg-dim);
+    margin-left: 6px;
+    font-size: 12px;
+  }
+  .nums {
+    flex: none;
+    font-family: var(--mono);
+    font-size: 11px;
+    display: flex;
+    gap: 5px;
+  }
+  .bin {
+    color: var(--fg-faint);
+  }
 </style>

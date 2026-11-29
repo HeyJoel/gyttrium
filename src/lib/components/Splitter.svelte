@@ -54,9 +54,22 @@
     content: "";
     position: absolute;
   }
-  .vertical { width: 1px; cursor: col-resize; }
-  .vertical::after { inset: 0 -3px; }
-  .horizontal { height: 1px; cursor: row-resize; }
-  .horizontal::after { inset: -3px 0; }
-  .dragging, .splitter:hover { background: var(--accent); }
+  .vertical {
+    width: 1px;
+    cursor: col-resize;
+  }
+  .vertical::after {
+    inset: 0 -3px;
+  }
+  .horizontal {
+    height: 1px;
+    cursor: row-resize;
+  }
+  .horizontal::after {
+    inset: -3px 0;
+  }
+  .dragging,
+  .splitter:hover {
+    background: var(--accent);
+  }
 </style>

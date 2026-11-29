@@ -24,9 +24,7 @@
 
   let missing = $derived(worktree.prunable);
   let needsForce = $derived(!!info && (info.dirty > 0 || info.locked));
-  let canRemove = $derived(
-    !!info && !busy && (info.dirty === 0 || discard) && (!info.locked || overrideLock),
-  );
+  let canRemove = $derived(!!info && !busy && (info.dirty === 0 || discard) && (!info.locked || overrideLock));
 
   async function remove() {
     if (!canRemove) return;
@@ -61,8 +59,8 @@
   {#if info}
     {#if info.locked}
       <div class="warn">
-        This worktree is <b>locked</b>{info.lockReason ? `: “${info.lockReason}”` : ""}. Locks usually mean
-        something (another tool, a removable drive) is relying on it.
+        This worktree is <b>locked</b>{info.lockReason ? `: “${info.lockReason}”` : ""}. Locks usually mean something
+        (another tool, a removable drive) is relying on it.
       </div>
       <label class="check"><input type="checkbox" bind:checked={overrideLock} /> Remove it anyway</label>
     {/if}
@@ -78,12 +76,16 @@
         Branch <span class="mono">{info.branch}</span>
         <select bind:value={branchAction}>
           <option value="none">Keep the branch</option>
-          <option value="safe" disabled={!info.merged}>Delete the branch{info.merged ? "" : " (not merged — unavailable)"}</option>
+          <option value="safe" disabled={!info.merged}>
+            Delete the branch{info.merged ? "" : " (not merged — unavailable)"}
+          </option>
           <option value="force">Delete the branch even if unmerged</option>
         </select>
       </div>
       {#if branchAction === "force" && !info.merged}
-        <div class="warn danger-text">This branch has commits that aren't merged; they'll only be reachable via the reflog.</div>
+        <div class="warn danger-text">
+          This branch has commits that aren't merged; they'll only be reachable via the reflog.
+        </div>
       {/if}
     {/if}
   {:else if !error}

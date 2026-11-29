@@ -52,17 +52,39 @@
   function onMenu(id: string) {
     const p = store.prefs;
     switch (id) {
-      case "settings": store.showSettings = true; break;
-      case "refresh": store.refreshEverything(); break;
-      case "reload": location.reload(); break;
-      case "toggle_sidebar": store.toggleSidebar(); break;
-      case "review_mode": store.toggleReviewMode(); break;
-      case "ui_zoom_in": store.setUiScale(p.uiScale + 0.1, true); break;
-      case "ui_zoom_out": store.setUiScale(p.uiScale - 0.1, true); break;
-      case "ui_zoom_reset": store.setUiScale(DEFAULT_PREFS.uiScale, true); break;
-      case "diff_zoom_in": store.setDiffFontSize(p.diffFontSize + 1, true); break;
-      case "diff_zoom_out": store.setDiffFontSize(p.diffFontSize - 1, true); break;
-      case "diff_zoom_reset": store.setDiffFontSize(DEFAULT_PREFS.diffFontSize, true); break;
+      case "settings":
+        store.showSettings = true;
+        break;
+      case "refresh":
+        store.refreshEverything();
+        break;
+      case "reload":
+        location.reload();
+        break;
+      case "toggle_sidebar":
+        store.toggleSidebar();
+        break;
+      case "review_mode":
+        store.toggleReviewMode();
+        break;
+      case "ui_zoom_in":
+        store.setUiScale(p.uiScale + 0.1, true);
+        break;
+      case "ui_zoom_out":
+        store.setUiScale(p.uiScale - 0.1, true);
+        break;
+      case "ui_zoom_reset":
+        store.setUiScale(DEFAULT_PREFS.uiScale, true);
+        break;
+      case "diff_zoom_in":
+        store.setDiffFontSize(p.diffFontSize + 1, true);
+        break;
+      case "diff_zoom_out":
+        store.setDiffFontSize(p.diffFontSize - 1, true);
+        break;
+      case "diff_zoom_reset":
+        store.setDiffFontSize(DEFAULT_PREFS.diffFontSize, true);
+        break;
     }
   }
 
@@ -71,13 +93,15 @@
   const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
   function syncTitleBar() {
     const bar = getComputedStyle(document.documentElement).getPropertyValue("--bg-bar").trim();
-    if (bar) getCurrentWindow().setBackgroundColor(bar).catch(() => {});
+    if (bar)
+      getCurrentWindow()
+        .setBackgroundColor(bar)
+        .catch(() => {});
   }
   $effect(() => {
     store.prefs.barColor;
     requestAnimationFrame(syncTitleBar);
   });
-
 
   /**
    * Cmd/Ctrl+C (or Edit › Copy) on a selected item copies something useful:
@@ -128,7 +152,9 @@
   let wt = $derived(store.currentWorktree);
 
   onMount(() => {
-    initHome().then(() => store.init()).catch((e) => (initError = String(e)));
+    initHome()
+      .then(() => store.init())
+      .catch((e) => (initError = String(e)));
     applyZoom(store.prefs.uiScale);
     applyBarColor(store.prefs.barColor);
     document.addEventListener("copy", onCopy);
@@ -163,17 +189,16 @@
   });
 </script>
 
-
-
-<main
-  class="app"
-  style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)"
->
+<main class="app" style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)">
   {#if docked}
     <Sidebar />
     <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
   {:else}
-    <button class="rail" title={`Show the sidebar (${keys.sidebar})\n${reviewTip}`} onclick={() => store.toggleSidebar()}>
+    <button
+      class="rail"
+      title={`Show the sidebar (${keys.sidebar})\n${reviewTip}`}
+      onclick={() => store.toggleSidebar()}
+    >
       <Icon name="sidebar" />
       {#if wt}
         {@const repoName = store.repos.find((r) => r.path === store.selectedRepo)?.name}
@@ -244,8 +269,14 @@
     min-height: 0;
     overflow: hidden;
   }
-  .app > :global(:not(.splitter)) { min-width: 0; min-height: 0; overflow: hidden; }
-  .sep { background: var(--divider); }
+  .app > :global(:not(.splitter)) {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .sep {
+    background: var(--divider);
+  }
   .rail {
     flex-direction: column;
     justify-content: flex-start;
@@ -255,7 +286,10 @@
     background: var(--bg-pane);
     color: var(--fg-dim);
   }
-  .rail:hover { background: var(--bg-hover); color: var(--fg); }
+  .rail:hover {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
   .rail-label {
     writing-mode: vertical-rl;
     font-size: 12px;
@@ -279,5 +313,10 @@
     box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
     pointer-events: none;
   }
-  .init { position: fixed; bottom: 8px; left: 8px; right: 8px; }
+  .init {
+    position: fixed;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+  }
 </style>
