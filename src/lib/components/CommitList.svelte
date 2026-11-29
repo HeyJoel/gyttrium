@@ -6,6 +6,7 @@
   import Icon from "./Icon.svelte";
   import HistoryOptionsMenu from "./HistoryOptionsMenu.svelte";
   import ModeToggle from "./ModeToggle.svelte";
+  import RebaseBanner from "./RebaseBanner.svelte";
   import { reviewTip } from "$lib/shortcuts";
   import CommitTooltip from "./CommitTooltip.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
@@ -236,6 +237,8 @@
       <Icon name={store.layout.historyCollapsed ? "down" : "up"} />
     </button>
   </div>
+
+  {#if store.rebase}<RebaseBanner />{/if}
 
   {#if store.layout.historyCollapsed}
     <!-- Collapsed: only the toolbar shows. -->

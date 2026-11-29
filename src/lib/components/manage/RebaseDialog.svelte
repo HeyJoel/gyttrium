@@ -1,0 +1,152 @@
+<script lang="ts">
+  import { onDestroy, onMount, tick } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import { api } from "$lib/api";
+  import { store } from "$lib/store.svelte";
+  import type { Worktree } from "$lib/types";
+  import Modal from "./Modal.svelte";
+
+  let { repo, worktree, onclose }: { repo: string; worktree: Worktree; onclose: () => void } = $props();
+
+  let names = $state<string[]>([]);
+  let remotes = $state(new Set<string>());
+  let onto = $state("");
+  let autostash = $state(true);
+  let fetchFirst = $state(true);
+  type Phase = "ready" | "running" | "failed";
+  let phase = $state<Phase>("ready");
+  let error = $state<string | null>(null);
+  let log = $state<string[]>([]);
+  let logEl = $state<HTMLPreElement | null>(null);
+  let started = 0;
+  let elapsed = $state(0);
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let unlisten: (() => void) | undefined;
+
+  onMount(async () => {
+    try {
+      const [refs, info] = await Promise.all([
+        api.listBranchRefs(worktree.path),
+        api.getBranchInfo(worktree.path, worktree.branch, null, null),
+      ]);
+      names = refs.map((r) => r.name).filter((x) => x !== worktree.branch);
+      remotes = new Set(refs.filter((r) => r.remote).map((r) => r.name));
+      onto = info.base ?? names.find((x) => x === "origin/main" || x === "main") ?? names[0] ?? "";
+    } catch (e) {
+      error = String(e);
+    }
+  });
+  onDestroy(() => {
+    clearInterval(timer);
+    unlisten?.();
+  });
+
+  let dirty = $derived(store.dirty[worktree.path] ?? 0);
+  let remoteTarget = $derived(remotes.has(onto));
+
+  async function go() {
+    if (!onto || phase === "running") return;
+    const key = `rebase:${worktree.path}`;
+    phase = "running";
+    error = null;
+    log = [];
+    started = Date.now();
+    timer = setInterval(() => (elapsed = Math.floor((Date.now() - started) / 1000)), 250);
+    unlisten = await listen<{ key: string; line: string }>("rebase-progress", async (e) => {
+      if (e.payload.key !== key) return;
+      log = [...log, e.payload.line];
+      await tick();
+      if (logEl) logEl.scrollTop = logEl.scrollHeight;
+    });
+    try {
+      if (fetchFirst && remoteTarget) {
+        log = [...log, `Fetching ${onto.split("/")[0]}…`];
+        await api.fetchRepo(repo);
+      }
+      const r = await api.rebaseStart(worktree.path, onto, autostash, key);
+      if (worktree.path !== store.selectedWorktree) await store.selectWorktree(repo, worktree.path);
+      await store.afterRebase(r);
+      if (r === "stopped") store.showToast("Rebase stopped on conflicts — see the banner above the history");
+      onclose();
+    } catch (e) {
+      error = String(e);
+      phase = "failed";
+    } finally {
+      clearInterval(timer);
+      unlisten?.();
+      unlisten = undefined;
+    }
+  }
+  const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+</script>
+
+<Modal title="Rebase {worktree.branch ?? 'HEAD'}" width={520} busy={phase === "running"} {onclose}>
+  <div class="field">
+    Onto
+    <select bind:value={onto} disabled={phase === "running"}>
+      {#each names as n}<option value={n}>{n}</option>{/each}
+    </select>
+  </div>
+  <div class="opts">
+    <label class="check" title="Fetch the remote first so you rebase onto its latest commits">
+      <input type="checkbox" bind:checked={fetchFirst} disabled={phase === "running" || !remoteTarget} />
+      Fetch first
+    </label>
+    <label class="check" title="Stash uncommitted changes before rebasing and restore them afterwards">
+      <input type="checkbox" bind:checked={autostash} disabled={phase === "running"} />
+      <span class="mono">--autostash</span>
+    </label>
+  </div>
+  {#if dirty && !autostash && phase === "ready"}
+    <div class="warn">This worktree has uncommitted changes; git won't rebase without --autostash.</div>
+  {/if}
+  <p class="note">
+    If a commit conflicts, the rebase pauses and a banner above the history lists the files to resolve (in VS
+    Code), with Continue / Skip / Abort.
+  </p>
+
+  {#if phase !== "ready"}
+    <div class="status" class:bad={phase === "failed"}>
+      {#if phase === "running"}<span class="spinner" aria-hidden="true"></span> Rebasing… {clock(elapsed)}{:else}✕ Rebase failed{/if}
+    </div>
+    <pre class="log" bind:this={logEl}>{log.length ? log.join("\n") : "Waiting for output…"}</pre>
+  {/if}
+  {#if error}<div class="error">{error}</div>{/if}
+
+  {#snippet actions()}
+    <button onclick={onclose} disabled={phase === "running"}>{phase === "failed" ? "Close" : "Cancel"}</button>
+    <button class="primary" disabled={!onto || phase === "running"} onclick={go}>
+      {phase === "running" ? "Rebasing…" : phase === "failed" ? "Try again" : "Rebase"}
+    </button>
+  {/snippet}
+</Modal>
+
+<style>
+  .opts { display: flex; gap: 18px; flex-wrap: wrap; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--fg-dim); }
+  .status.bad { color: var(--del); }
+  .spinner {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .log {
+    margin: 0;
+    height: 180px;
+    overflow: auto;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-input);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+</style>

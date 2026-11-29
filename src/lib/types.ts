@@ -16,6 +16,14 @@ export interface BranchRef {
   isDefault: boolean;
 }
 
+export interface RebaseState {
+  branch: string;
+  onto: string;
+  step: number;
+  total: number;
+  conflicts: { path: string; resolved: boolean }[];
+}
+
 export interface WatchedRoot {
   path: string;
   depth: number;

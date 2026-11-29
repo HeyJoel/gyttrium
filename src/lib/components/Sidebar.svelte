@@ -19,6 +19,7 @@
   import PushDialog from "./manage/PushDialog.svelte";
   import RenameBranchDialog from "./manage/RenameBranchDialog.svelte";
   import SwitchBranchDialog from "./manage/SwitchBranchDialog.svelte";
+  import RebaseDialog from "./manage/RebaseDialog.svelte";
 
   type Dialog =
     | { kind: "scan" }
@@ -27,7 +28,8 @@
     | { kind: "removeWorktree"; repo: string; worktree: Worktree }
     | { kind: "push"; repo: string; branch: string }
     | { kind: "rename"; repo: string; branch: string }
-    | { kind: "switch"; repo: string; worktree: Worktree };
+    | { kind: "switch"; repo: string; worktree: Worktree }
+    | { kind: "rebase"; repo: string; worktree: Worktree };
   let dialog = $state<Dialog | null>(null);
 
 
@@ -161,6 +163,7 @@
     if (wt.branch && !wt.prunable) {
       items.push({ label: "Pull (fast-forward)", separator: true, action: () => store.pullWorktree(repoPath, wt.path, wt.branch!) });
       items.push({ label: "Push…", action: () => (dialog = { kind: "push", repo: repoPath, branch: wt.branch! }) });
+      items.push({ label: "Rebase onto…", action: () => (dialog = { kind: "rebase", repo: repoPath, worktree: wt }) });
     }
     if (!wt.prunable && !wt.bare) {
       items.push({ label: "Switch branch…", separator: true, action: () => (dialog = { kind: "switch", repo: repoPath, worktree: wt }) });
@@ -645,6 +648,8 @@
   <NewWorktreeDialog repo={dialog.repo} branch={dialog.branch ?? null} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "rename"}
   <RenameBranchDialog repo={dialog.repo} branch={dialog.branch} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "rebase"}
+  <RebaseDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "switch"}
   <SwitchBranchDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "push"}

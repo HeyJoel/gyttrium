@@ -617,6 +617,46 @@ async fn open_vscode(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn rebase_state(worktree: String) -> Result<Option<manage::RebaseState>, String> {
+    blocking(move || Ok(manage::rebase_state(Path::new(&worktree)))).await
+}
+
+/// Start a rebase, emitting `rebase-progress` { key, line } as it runs.
+#[tauri::command]
+async fn rebase_start(app: AppHandle, worktree: String, onto: String, autostash: bool, key: String) -> Result<String, String> {
+    let slot = app.state::<AppState>().push.clone();
+    let emitter = app.clone();
+    blocking(move || {
+        manage::rebase_start(Path::new(&worktree), &onto, autostash, slot, move |line| {
+            let _ = emitter.emit("rebase-progress", serde_json::json!({ "key": key, "line": line }));
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn rebase_continue(app: AppHandle, worktree: String, key: String) -> Result<String, String> {
+    let slot = app.state::<AppState>().push.clone();
+    let emitter = app.clone();
+    blocking(move || {
+        manage::rebase_continue(Path::new(&worktree), slot, move |line| {
+            let _ = emitter.emit("rebase-progress", serde_json::json!({ "key": key, "line": line }));
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn rebase_skip(worktree: String) -> Result<String, String> {
+    blocking(move || manage::rebase_skip(Path::new(&worktree))).await
+}
+
+#[tauri::command]
+async fn rebase_abort(worktree: String) -> Result<(), String> {
+    blocking(move || manage::rebase_abort(Path::new(&worktree))).await
+}
+
+#[tauri::command]
 fn terminal_presets() -> Vec<terminal::Preset> {
     terminal::presets()
 }
@@ -709,6 +749,11 @@ pub fn run() {
             push_info,
             push_branch,
             cancel_push,
+            rebase_state,
+            rebase_start,
+            rebase_continue,
+            rebase_skip,
+            rebase_abort,
             rename_branch,
             switch_branch,
             open_terminal,

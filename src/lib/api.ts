@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  RebaseState,
   BranchRef,
   WatchedRoot,
   DirEntry,
@@ -81,6 +82,12 @@ export const api = {
       lines: number[];
       commits: { sha: string; author: string; email: string; time: number; summary: string; uncommitted: boolean }[];
     }>("blame_file", { worktree, rev, path }),
+  rebaseState: (worktree: string) => invoke<RebaseState | null>("rebase_state", { worktree }),
+  rebaseStart: (worktree: string, onto: string, autostash: boolean, key: string) =>
+    invoke<"done" | "stopped">("rebase_start", { worktree, onto, autostash, key }),
+  rebaseContinue: (worktree: string, key: string) => invoke<"done" | "stopped">("rebase_continue", { worktree, key }),
+  rebaseSkip: (worktree: string) => invoke<"done" | "stopped">("rebase_skip", { worktree }),
+  rebaseAbort: (worktree: string) => invoke<void>("rebase_abort", { worktree }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number, topo = true) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit, topo }),

@@ -243,7 +243,7 @@ fn mtime_secs(p: &Path) -> i64 {
 
 /// The worktree's own git dir: `<wt>/.git` for the main worktree, or the
 /// directory named in a linked worktree's `.git` file.
-fn worktree_git_dir(worktree: &Path) -> Option<std::path::PathBuf> {
+pub fn worktree_git_dir(worktree: &Path) -> Option<std::path::PathBuf> {
     let dot = worktree.join(".git");
     if dot.is_dir() {
         return Some(dot);

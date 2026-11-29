@@ -15,6 +15,7 @@ import {
   type FilePair,
   type RepoInfo,
   type WatchedRoot,
+  type RebaseState,
   type Worktree,
 } from "./types";
 
@@ -279,6 +280,47 @@ class Store {
   fsTick = $state(0);
   /** A file previewed from the browser (HEAD vs working copy). */
   previewPath = $state<string | null>(null);
+  // --- rebase ---------------------------------------------------------------
+  /** The selected worktree's in-progress rebase, if any. */
+  rebase = $state.raw<RebaseState | null>(null);
+
+  async loadRebase() {
+    const wt = this.selectedWorktree;
+    if (!wt || this.viewRef) {
+      this.rebase = null;
+      return;
+    }
+    const st = await api.rebaseState(wt).catch(() => null);
+    if (wt === this.selectedWorktree) this.rebase = st;
+  }
+
+  /** After any rebase step: refresh history, files and the rebase banner. */
+  async afterRebase(result: "done" | "stopped" | null) {
+    const repo = this.selectedRepo;
+    if (repo) await this.refreshWorktrees(repo, false);
+    await this.loadRebase();
+    await this.reloadLog(true);
+    if (result === "done") this.showToast("Rebase complete");
+  }
+
+  async rebaseContinue(key: string) {
+    const wt = this.selectedWorktree!;
+    const r = await api.rebaseContinue(wt, key);
+    await this.afterRebase(r);
+    return r;
+  }
+
+  async rebaseSkip() {
+    const r = await api.rebaseSkip(this.selectedWorktree!);
+    await this.afterRebase(r);
+  }
+
+  async rebaseAbort() {
+    await api.rebaseAbort(this.selectedWorktree!);
+    await this.afterRebase(null);
+    this.showToast("Rebase aborted");
+  }
+
   /** Open the blame window for this (repo-relative) file. */
   blameTarget = $state<string | null>(null);
   /** Open the history modal for this path. */
@@ -913,6 +955,8 @@ class Store {
     // In the file browser, one status listing gives both the badge count and
     // the per-file markers; otherwise a count is all that's needed.
     const dirty = this.layout.middle === "files" ? await this.loadDirty() : await this.recount(wt);
+    // Resolving conflicts in an editor changes files: keep the banner current.
+    if (this.rebase) this.loadRebase();
     this.afterFilesChanged(this.layout.middle !== "files");
     if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
       if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault();
@@ -962,6 +1006,7 @@ class Store {
     saveJson("gw.last", { repo, worktree });
     if (this.layout.middle === "files") this.loadDirty();
     this.ensureWatch();
+    this.loadRebase();
     api
       .getUserEmail(worktree)
       .then((e) => (this.userEmail = e))
@@ -994,6 +1039,7 @@ class Store {
       return;
     }
     if (this.sidebarPanel === "branches") this.loadBranches();
+    this.loadRebase();
     const dirty = await this.recount(wtPath);
     if (this.currentWorktree?.head !== prevHead) {
       await this.reloadLog(true);
