@@ -208,8 +208,7 @@
 
 <section class="history" class:collapsed={store.layout.historyCollapsed}>
   <!-- Pane header pattern (shared with Files and Diff): pane icon, bold title,
-       dim extras … pane actions, then the History/Files toggle and collapse
-       in fixed places at the far right. -->
+       dim extras … pane actions, with the History/Files toggle last. -->
   <div class="toolbar">
     <span class="lead" title="Commit history"><Icon name="timeline" /></span>
     <!-- Ahead/behind lives in the tooltip to keep the header uncluttered. -->
@@ -227,7 +226,6 @@
     {/if}
     <span class="spacer"></span>
     <HistoryOptionsMenu />
-    <ModeToggle />
     <button
       class="collapse"
       title={`${store.layout.historyCollapsed ? "Show the commit list" : "Collapse the commit list to its header, giving the files and diff more room"}\n${reviewTip}`}
@@ -235,6 +233,8 @@
     >
       <Icon name={store.layout.historyCollapsed ? "down" : "up"} />
     </button>
+    <!-- The view toggle is always last, so it stays put when switching views. -->
+    <ModeToggle />
   </div>
 
   {#if store.layout.historyCollapsed}

@@ -263,10 +263,8 @@
       <Icon name="clock" />
     </button>
     <button title="Collapse all folders" disabled={!wt} onclick={collapseAll}><Codicon name="collapseAll" /></button>
+    <!-- The view toggle is always last, so it stays put when switching views. -->
     <ModeToggle />
-    <!-- Keeps the toggle in the same place as on the History header, where a
-         collapse button sits here (collapsing only applies to the commit list). -->
-    <span class="collapse-slot" aria-hidden="true"></span>
   </div>
 
   <div class="filterbar">
@@ -419,7 +417,6 @@
   .more-note { padding: 6px 12px; font-size: 11.5px; color: var(--fg-faint); }
   .vbox { position: relative; }
   .lead { display: inline-flex; flex: none; }
-  .collapse-slot { width: 29px; flex: none; } /* same width as the History collapse button */
   .row {
     position: absolute;
     left: 0;
