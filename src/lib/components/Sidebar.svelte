@@ -15,12 +15,14 @@
   import CloneDialog from "./manage/CloneDialog.svelte";
   import NewWorktreeDialog from "./manage/NewWorktreeDialog.svelte";
   import RemoveWorktreeDialog from "./manage/RemoveWorktreeDialog.svelte";
+  import PushDialog from "./manage/PushDialog.svelte";
 
   type Dialog =
     | { kind: "scan" }
     | { kind: "clone" }
     | { kind: "newWorktree"; repo: string; branch?: string }
-    | { kind: "removeWorktree"; repo: string; worktree: Worktree };
+    | { kind: "removeWorktree"; repo: string; worktree: Worktree }
+    | { kind: "push"; repo: string; branch: string };
   let dialog = $state<Dialog | null>(null);
 
   // --- Branches section ---
@@ -97,9 +99,12 @@
     const repo = store.selectedRepo!;
     const items: MenuItem[] = [
       { label: hasWorktree ? "Open its worktree" : "View history", action: () => store.selectBranch(repo, name) },
-      remote
-        ? { label: "Fetch", action: () => store.fetchRemoteBranch(repo, name) }
-        : { label: "Pull (fast-forward)", action: () => store.pullBranch(repo, name) },
+      ...(remote
+        ? [{ label: "Fetch", action: () => store.fetchRemoteBranch(repo, name) }]
+        : [
+            { label: "Pull (fast-forward)", action: () => store.pullBranch(repo, name) },
+            { label: "Push…", action: () => (dialog = { kind: "push", repo, branch: name }) },
+          ]),
       { label: "Copy branch name", separator: true, action: () => copyText(name, "Copied branch name") },
     ];
     if (!hasWorktree) {
@@ -128,18 +133,20 @@
     };
   }
 
-  function repoMenu(e: MouseEvent, path: string) {
+  /** Repo actions; `inList` adds the list-only "Remove from list". */
+  function repoMenu(e: MouseEvent, path: string, inList = true) {
     e.preventDefault();
-    menu = {
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        { label: "Fetch", action: () => store.fetchRepo(path) },
-        { label: "Copy path", separator: true, action: () => copyText(path, "Copied path") },
-        { label: revealLabel, action: () => revealItemInDir(path).catch(() => {}) },
-        { label: "Remove from list", separator: true, action: () => store.removeRepo(path) },
-      ],
-    };
+    const items: MenuItem[] = [{ label: "Fetch", action: () => store.fetchRepo(path) }];
+    // Push the branch you're looking at, when it's a local branch of this repo.
+    const branch = path === store.selectedRepo ? (store.viewRef ?? store.currentWorktree?.branch) : null;
+    const isLocal = branch && !store.branchRefs.some((b) => b.remote && b.name === branch);
+    if (branch && isLocal) items.push({ label: `Push ${branch}…`, action: () => (dialog = { kind: "push", repo: path, branch }) });
+    items.push(
+      { label: "Copy path", separator: true, action: () => copyText(path, "Copied path") },
+      { label: revealLabel, action: () => revealItemInDir(path).catch(() => {}) },
+    );
+    if (inList) items.push({ label: "Remove from list", separator: true, action: () => store.removeRepo(path) });
+    menu = { x: e.clientX, y: e.clientY, items };
   }
 
   function worktreeMenu(e: MouseEvent, repoPath: string, wt: Worktree) {
@@ -149,6 +156,7 @@
     ];
     if (wt.branch && !wt.prunable) {
       items.push({ label: "Pull (fast-forward)", separator: true, action: () => store.pullWorktree(repoPath, wt.path, wt.branch!) });
+      items.push({ label: "Push…", action: () => (dialog = { kind: "push", repo: repoPath, branch: wt.branch! }) });
     }
     items.push({ label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") });
     if (!wt.prunable) {
@@ -266,6 +274,7 @@
       class="head-main"
       title={panel === "repos" ? "Repositories" : "Choose a different repository"}
       onclick={() => (store.sidebarPanel = panel === "repos" && store.selectedRepo ? "worktrees" : "repos")}
+      oncontextmenu={(e) => (panel !== "repos" && repo ? repoMenu(e, repo.path, false) : e.preventDefault())}
     >
       <span class="chev" class:open={panel === "repos"}><Icon name="chevron" size={11} /></span>
       <span class="head-label">Repository</span>
@@ -500,6 +509,8 @@
   <CloneDialog onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "newWorktree"}
   <NewWorktreeDialog repo={dialog.repo} branch={dialog.branch ?? null} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "push"}
+  <PushDialog repo={dialog.repo} branch={dialog.branch} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "removeWorktree"}
   <RemoveWorktreeDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {/if}

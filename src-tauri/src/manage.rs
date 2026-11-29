@@ -454,6 +454,96 @@ pub fn fetch_remote_branch(repo: &Path, remote_branch: &str) -> Result<String, S
         .map(|o| fetch_summary(&o))
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushInfo {
+    pub remote: String,
+    pub remote_branch: String,
+    /// False if the branch has no upstream yet (push will set it).
+    pub has_upstream: bool,
+    /// Commits to push, and commits on the remote branch we don't have.
+    pub ahead: usize,
+    pub behind: usize,
+}
+
+fn count_range(repo: &Path, range: &str) -> usize {
+    run_str(repo, &["rev-list", "--count", range, "--"])
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0)
+}
+
+/// Where `branch` would be pushed to, and how it compares with what's there.
+pub fn push_info(repo: &Path, branch: &str) -> Result<PushInfo, String> {
+    if branch.starts_with('-') {
+        return Err("invalid branch".into());
+    }
+    let cfg = |k: &str| run_str(repo, &["config", &format!("branch.{branch}.{k}")]).ok().map(|s| s.trim().to_string());
+    let (remote, merge) = (cfg("remote"), cfg("merge"));
+    let has_upstream = remote.is_some() && merge.is_some();
+    let remote = remote.unwrap_or_else(|| {
+        // No upstream yet: origin if it exists, else the first remote.
+        let remotes = run_str(repo, &["remote"]).unwrap_or_default();
+        if remotes.lines().any(|r| r == "origin") { "origin".into() } else { remotes.lines().next().unwrap_or("origin").to_string() }
+    });
+    let remote_branch = merge
+        .as_deref()
+        .and_then(|m| m.strip_prefix("refs/heads/"))
+        .unwrap_or(branch)
+        .to_string();
+    let tracking = format!("refs/remotes/{remote}/{remote_branch}");
+    let exists = run(repo, &["rev-parse", "--verify", "-q", &tracking]).is_ok();
+    let (ahead, behind) = if exists {
+        (count_range(repo, &format!("{tracking}..{branch}")), count_range(repo, &format!("{branch}..{tracking}")))
+    } else {
+        (count_range(repo, branch), 0)
+    };
+    Ok(PushInfo { remote, remote_branch, has_upstream, ahead, behind })
+}
+
+/// Push a local branch to its upstream (setting one on `remote` if missing).
+pub fn push(repo: &Path, branch: &str, force_with_lease: bool, no_verify: bool) -> Result<String, String> {
+    let info = push_info(repo, branch)?;
+    let spec = format!("refs/heads/{branch}:refs/heads/{}", info.remote_branch);
+    let mut args = vec!["push"];
+    if force_with_lease {
+        args.push("--force-with-lease");
+    }
+    if no_verify {
+        args.push("--no-verify");
+    }
+    if !info.has_upstream {
+        args.push("--set-upstream");
+    }
+    args.extend([info.remote.as_str(), spec.as_str()]);
+    run_net(repo, &args)
+        .map(|out| {
+            if out.contains("Everything up-to-date") {
+                "already up to date".into()
+            } else if let Some(l) = out.lines().find(|l| l.contains("->")) {
+                let l = l.trim();
+                if l.starts_with('+') || l.contains("(forced update)") {
+                    format!("force-pushed to {}/{}", info.remote, info.remote_branch)
+                } else if l.contains("[new branch]") {
+                    format!("created {}/{}", info.remote, info.remote_branch)
+                } else {
+                    format!("pushed to {}/{}", info.remote, info.remote_branch)
+                }
+            } else {
+                "pushed".into()
+            }
+        })
+        .map_err(|e| {
+            if e.contains("[rejected]") || e.contains("non-fast-forward") || e.contains("fetch first") {
+                "The remote has commits you don't have. Pull first, or push with --force-with-lease to overwrite them.".into()
+            } else if e.contains("stale info") {
+                "Someone else pushed since your last fetch, so --force-with-lease refused. Fetch and check before forcing.".into()
+            } else {
+                e
+            }
+        })
+}
+
 #[cfg(test)]
 mod net_tests {
     use super::*;
@@ -496,6 +586,22 @@ mod net_tests {
         assert_eq!(g(&clone, &["log", "-1", "--format=%s", "other"]).trim(), "other two");
         assert!(update_branch(&clone, "main-nope").is_err());
         fetch_remote_branch(&clone, "origin/main").unwrap();
+
+        // Push: a new branch gets an upstream; a diverged branch is rejected
+        // unless forced with lease. (The upstream "up" has main checked out,
+        // so push a different branch.)
+        g(&clone, &["checkout", "-q", "-b", "topic"]);
+        std::fs::write(clone.join("t"), "t\n").unwrap();
+        g(&clone, &["add", "-A"]);
+        g(&clone, &["commit", "-qm", "topic one"]);
+        let pi = push_info(&clone, "topic").unwrap();
+        assert!(!pi.has_upstream && pi.remote == "origin" && pi.ahead >= 1);
+        assert!(push(&clone, "topic", false, false).unwrap().starts_with("created origin/topic"));
+        assert!(push_info(&clone, "topic").unwrap().has_upstream);
+        assert_eq!(push(&clone, "topic", false, false).unwrap(), "already up to date");
+        g(&clone, &["commit", "-q", "--amend", "-m", "topic one (rewritten)"]);
+        assert!(push(&clone, "topic", false, false).unwrap_err().contains("--force-with-lease"));
+        assert!(push(&clone, "topic", true, true).unwrap().starts_with("force-pushed"));
 
         let _ = std::fs::remove_dir_all(&root);
     }

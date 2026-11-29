@@ -59,6 +59,10 @@ export const api = {
   pullWorktree: (worktree: string) => invoke<string>("pull_worktree", { worktree }),
   updateBranch: (repo: string, branch: string) => invoke<string>("update_branch", { repo, branch }),
   fetchRemoteBranch: (repo: string, branch: string) => invoke<string>("fetch_remote_branch", { repo, branch }),
+  pushInfo: (repo: string, branch: string) =>
+    invoke<{ remote: string; remoteBranch: string; hasUpstream: boolean; ahead: number; behind: number }>("push_info", { repo, branch }),
+  pushBranch: (repo: string, branch: string, forceWithLease: boolean, noVerify: boolean) =>
+    invoke<string>("push_branch", { repo, branch, forceWithLease, noVerify }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number, topo = true) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit, topo }),

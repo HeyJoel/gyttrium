@@ -481,6 +481,16 @@ async fn fetch_remote_branch(repo: String, branch: String) -> Result<String, Str
 }
 
 #[tauri::command]
+async fn push_info(repo: String, branch: String) -> Result<manage::PushInfo, String> {
+    blocking(move || manage::push_info(Path::new(&repo), &branch)).await
+}
+
+#[tauri::command]
+async fn push_branch(repo: String, branch: String, force_with_lease: bool, no_verify: bool) -> Result<String, String> {
+    blocking(move || manage::push(Path::new(&repo), &branch, force_with_lease, no_verify)).await
+}
+
+#[tauri::command]
 fn terminal_presets() -> Vec<terminal::Preset> {
     terminal::presets()
 }
@@ -564,6 +574,8 @@ pub fn run() {
             pull_worktree,
             update_branch,
             fetch_remote_branch,
+            push_info,
+            push_branch,
             open_terminal,
         ])
         .run(tauri::generate_context!())

@@ -596,6 +596,23 @@ class Store {
     return this.network(`pull:${repo}#${branch}`, `Pulling ${branch}`, () => api.updateBranch(main?.path ?? repo, branch), repo);
   }
 
+  /** Push a branch (errors are thrown so the push dialog can show them). */
+  async pushBranch(repo: string, branch: string, forceWithLease: boolean, noVerify: boolean) {
+    const key = `push:${repo}#${branch}`;
+    this.busy[key] = `Pushing ${branch}`;
+    try {
+      const result = await api.pushBranch(repo, branch, forceWithLease, noVerify);
+      this.showToast(`Pushing ${branch}: ${result}`, 3500);
+    } finally {
+      delete this.busy[key];
+      if (repo === this.selectedRepo) {
+        this.pending.set("", { git: true, files: false });
+        await this.flush();
+        this.loadBranches();
+      }
+    }
+  }
+
   fetchRemoteBranch(repo: string, branch: string) {
     return this.network(`fetch:${repo}#${branch}`, `Fetching ${branch}`, () => api.fetchRemoteBranch(repo, branch), repo);
   }
