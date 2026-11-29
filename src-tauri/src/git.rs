@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 /// Git's well-known empty tree object, used as the base for root commits.
@@ -16,22 +16,84 @@ pub const WORKTREE: &str = "WORKTREE";
 
 const MAX_BLOB_BYTES: usize = 10 * 1024 * 1024;
 
-pub fn binary() -> &'static str {
+/// The git chosen in Settings (None = find it automatically).
+static OVERRIDE: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+pub fn set_binary_override(path: Option<String>) {
+    *OVERRIDE.write().unwrap() = path.filter(|p| !p.trim().is_empty());
+}
+
+/// The git to run: the Settings choice, else `GYTTRIUM_GIT`, else the first
+/// on PATH (which includes the login shell's PATH; see `sysenv`), else a
+/// well-known install location.
+pub fn binary() -> String {
+    if let Some(p) = OVERRIDE.read().unwrap().clone() {
+        return p;
+    }
+    auto_binary().to_string()
+}
+
+pub fn auto_binary() -> &'static str {
     static BIN: OnceLock<String> = OnceLock::new();
     BIN.get_or_init(|| {
         if let Ok(p) = std::env::var("GYTTRIUM_GIT") {
             return p;
         }
-        // Apps launched from Finder/desktop launchers get a minimal PATH, so
-        // prefer well-known install locations before falling back to PATH.
-        #[cfg(target_os = "macos")]
-        for p in ["/opt/homebrew/bin/git", "/usr/local/bin/git"] {
-            if Path::new(p).exists() {
-                return p.to_string();
-            }
+        if let Some(p) = crate::sysenv::which("git") {
+            return p.to_string_lossy().into_owned();
         }
-        "git".to_string()
+        let known: &[&str] = if cfg!(target_os = "macos") {
+            &["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]
+        } else if cfg!(windows) {
+            &[r"C:\Program Files\Git\cmd\git.exe", r"C:\Program Files (x86)\Git\cmd\git.exe"]
+        } else {
+            &["/usr/bin/git", "/usr/local/bin/git"]
+        };
+        known.iter().find(|p| Path::new(p).exists()).map(|p| p.to_string()).unwrap_or_else(|| "git".into())
     })
+}
+
+/// The oldest git with everything the app uses (e.g. lock reasons in
+/// `worktree list --porcelain`).
+pub const MIN_VERSION: (u32, u32) = (2, 31);
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitInfo {
+    /// The program that runs.
+    pub path: String,
+    /// What automatic detection would pick.
+    pub auto_path: String,
+    pub version: Option<String>,
+    pub too_old: bool,
+    pub error: Option<String>,
+}
+
+/// Check a git binary: its version, and whether it's new enough.
+pub fn info_for(path: &str) -> GitInfo {
+    let mut cmd = Command::new(path);
+    cmd.arg("--version").stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let (version, error) = match cmd.output() {
+        Ok(o) if o.status.success() => {
+            // "git version 2.47.1 (Apple Git-154)" -> "2.47.1 (Apple Git-154)"
+            let v = String::from_utf8_lossy(&o.stdout).trim().trim_start_matches("git version ").to_string();
+            (Some(v), None)
+        }
+        Ok(o) => (None, Some(String::from_utf8_lossy(&o.stderr).trim().to_string())),
+        Err(e) => (None, Some(format!("couldn't run {path}: {e}"))),
+    };
+    let too_old = version.as_deref().and_then(parse_version).is_some_and(|v| v < MIN_VERSION);
+    GitInfo { path: path.to_string(), auto_path: auto_binary().to_string(), version, too_old, error }
+}
+
+fn parse_version(v: &str) -> Option<(u32, u32)> {
+    let mut it = v.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty());
+    Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
 }
 
 /// Run git in `cwd`, returning raw stdout bytes or stderr as the error.
@@ -861,6 +923,15 @@ pub fn image_side(worktree: &Path, rev: &str, file: &str) -> ImageSide {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn versions() {
+        assert_eq!(parse_version("2.47.1 (Apple Git-154)"), Some((2, 47)));
+        assert_eq!(parse_version("2.45.2.windows.1"), Some((2, 45)));
+        assert!(parse_version("2.25.1").unwrap() < MIN_VERSION);
+        assert!(info_for(auto_binary()).version.is_some());
+        assert!(info_for("/no/such/git").error.is_some());
+    }
 
     #[test]
     fn parses_decorations() {

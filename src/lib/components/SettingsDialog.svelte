@@ -4,6 +4,9 @@
   import { DEFAULT_WORKTREE_PATTERN, worktreeFolder } from "$lib/worktreePath";
   import { tildify } from "$lib/paths";
   import Icon from "./Icon.svelte";
+  import { api } from "$lib/api";
+  import type { GitInfo } from "$lib/types";
+  import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
   const mac = /Mac/.test(navigator.platform);
   const mod = mac ? "⌘" : "Ctrl+";
@@ -57,6 +60,39 @@
     "~/worktrees/{repo}/{branch}",
     "{parent}/{repo}-{branch}",
   ];
+
+  // --- git ---
+  let git = $state<GitInfo | null>(null);
+  let gitDraft = $state("");
+  let gitCheck = $state<GitInfo | null>(null);
+  let gitError = $state<string | null>(null);
+  api.gitInfo().then((g) => {
+    git = g;
+    gitDraft = g.path === g.autoPath ? "" : g.path;
+  });
+  // Check what's typed (debounced) so problems show before applying.
+  $effect(() => {
+    const d = gitDraft.trim();
+    gitError = null;
+    const t = setTimeout(() => api.checkGit(d).then((g) => (gitCheck = g)).catch(() => {}), 300);
+    return () => clearTimeout(t);
+  });
+  let gitDirty = $derived(!!git && gitDraft.trim() !== (git.path === git.autoPath ? "" : git.path));
+  async function applyGit(path = gitDraft) {
+    gitError = null;
+    try {
+      git = await api.setGitPath(path.trim());
+      gitDraft = path.trim();
+      store.showToast(`Using git ${git.version ?? ""}`);
+      store.refresh();
+    } catch (e) {
+      gitError = String(e);
+    }
+  }
+  async function browseGit() {
+    const f = await openDialog({ multiple: false, directory: false, title: "Choose the git program" });
+    if (typeof f === "string") gitDraft = f;
+  }
 
   // --- terminal ---
   let customCmd = $state(store.prefs.terminalCustom);
@@ -296,7 +332,37 @@
         </div>
       {:else if category === "apps"}
         <h2>Apps</h2>
-        <div class="label">Terminal</div>
+        <div class="label">Git</div>
+        <p class="hint top">The git program Gyttrium runs. Leave blank to use the first <code>git</code> on your PATH.</p>
+        <div class="git-row">
+          <input
+            class="text mono"
+            spellcheck="false"
+            placeholder={git ? `Automatic: ${git.autoPath}` : "Automatic"}
+            bind:value={gitDraft}
+            onkeydown={(e) => e.key === "Enter" && gitDirty && applyGit()}
+          />
+          <button onclick={browseGit}>Browse…</button>
+        </div>
+        {#if gitCheck}
+          {#if gitCheck.error}
+            <p class="hint bad">✕ {gitCheck.error}</p>
+          {:else}
+            <p class="hint" class:bad={gitCheck.tooOld}>
+              {gitCheck.tooOld ? "⚠" : "✓"} git {gitCheck.version} at <code>{tildify(gitCheck.path)}</code>
+              {#if gitCheck.tooOld}— Gyttrium needs git 2.31 or newer; some features won't work.{/if}
+            </p>
+          {/if}
+        {/if}
+        {#if gitError}<p class="hint bad">{gitError}</p>{/if}
+        {#if gitDirty}
+          <div class="row-actions">
+            <span class="hint">Not applied yet</span>
+            <button class="primary" disabled={!!gitCheck?.error} onclick={() => applyGit()}>Use this git</button>
+          </div>
+        {/if}
+
+        <div class="label" style="margin-top: 18px">Terminal</div>
         <p class="hint top">Used by “Open in Terminal” on a worktree (right-click it in the sidebar).</p>
         <select
           class="wide"
@@ -415,6 +481,9 @@
   .reset { font-size: 12px; color: var(--accent); }
   .hint { font-size: 11.5px; color: var(--fg-faint); margin: 8px 0 0; line-height: 1.45; }
   .hint.top { margin: 0 0 4px; }
+  .hint.bad { color: var(--del); }
+  .git-row { display: flex; gap: 6px; }
+  .git-row input { flex: 1; min-width: 0; }
   .hint code, .patterns { font-family: var(--mono); }
   .check { display: flex; align-items: center; gap: 8px; }
   .check input { margin: 0; accent-color: var(--accent); }

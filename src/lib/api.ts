@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  GitInfo,
   Tag,
   RebaseState,
   BranchRef,
@@ -83,6 +84,9 @@ export const api = {
       lines: number[];
       commits: { sha: string; author: string; email: string; time: number; summary: string; uncommitted: boolean }[];
     }>("blame_file", { worktree, rev, path }),
+  gitInfo: () => invoke<GitInfo>("git_info"),
+  checkGit: (path: string) => invoke<GitInfo>("check_git", { path }),
+  setGitPath: (path: string) => invoke<GitInfo>("set_git_path", { path }),
   listTags: (repo: string) => invoke<Tag[]>("list_tags", { repo }),
   createTag: (repo: string, name: string, sha: string, message: string) =>
     invoke<void>("create_tag", { repo, name, sha, message }),

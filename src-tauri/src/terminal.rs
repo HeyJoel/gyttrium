@@ -1,7 +1,7 @@
 //! Opening a folder in the user's terminal app.
 
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 #[derive(Serialize)]
@@ -78,9 +78,7 @@ fn split_template(template: &str, path: &str) -> Vec<String> {
 }
 
 fn on_path(bin: &str) -> bool {
-    std::env::var_os("PATH")
-        .map(|paths| std::env::split_paths(&paths).any(|d| d.join(bin).is_file()))
-        .unwrap_or(false)
+    crate::sysenv::which(bin).is_some()
 }
 
 /// The command line for a preset on this OS.
@@ -181,6 +179,16 @@ mod tests {
         assert!(preset_command("nope", "/x").is_err());
         assert!(presets().iter().any(|p| p.id == "iterm"));
     }
+
+    /// Finds VS Code on this machine without opening it (dev machines only).
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn finds_vscode_if_installed() {
+        if Path::new("/Applications/Visual Studio Code.app").exists() {
+            let cmd = vscode_command().expect("VS Code is installed");
+            assert!(cmd[0].ends_with("/bin/code"), "{cmd:?}");
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -203,28 +211,66 @@ pub fn open_default(path: &Path) -> Result<(), String> {
     spawn_detached(&argv, path.parent().unwrap_or(path))
 }
 
-/// Open a folder (or file) in VS Code: the `code` command if installed,
-/// otherwise the app itself.
+/// How to launch VS Code here: a command line to which the path is added.
+fn vscode_command() -> Option<Vec<String>> {
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    // The `code` command, if the user has it (PATH includes the login
+    // shell's; see sysenv).
+    if let Some(p) = crate::sysenv::which("code") {
+        return Some(vec![s(&p)]);
+    }
+    if cfg!(target_os = "macos") {
+        // Find the app wherever it's installed via its bundle id, and use the
+        // `code` script it ships (Spotlight first; then the usual folders).
+        let mut apps: Vec<PathBuf> = Command::new("mdfind")
+            .arg("kMDItemCFBundleIdentifier == 'com.microsoft.VSCode'")
+            .stderr(Stdio::null())
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(PathBuf::from).collect())
+            .unwrap_or_default();
+        apps.push("/Applications/Visual Studio Code.app".into());
+        if let Some(home) = std::env::var_os("HOME") {
+            apps.push(Path::new(&home).join("Applications/Visual Studio Code.app"));
+        }
+        if let Some(cli) = apps.iter().map(|a| a.join("Contents/Resources/app/bin/code")).find(|c| c.is_file()) {
+            return Some(vec![s(&cli)]);
+        }
+        // Spotlight off and an unusual location: Launch Services still knows it.
+        let known = Command::new("open").args(["-Ra", "Visual Studio Code"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        return known.is_ok_and(|st| st.success()).then(|| ["open", "-b", "com.microsoft.VSCode"].map(String::from).to_vec());
+    }
+    if cfg!(windows) {
+        let mut dirs = Vec::new();
+        if let Some(d) = std::env::var_os("LOCALAPPDATA") {
+            dirs.push(Path::new(&d).join(r"Programs\Microsoft VS Code"));
+        }
+        for var in ["ProgramFiles", "ProgramFiles(x86)"] {
+            if let Some(d) = std::env::var_os(var) {
+                dirs.push(Path::new(&d).join("Microsoft VS Code"));
+            }
+        }
+        return dirs.iter().map(|d| d.join(r"bin\code.cmd")).find(|c| c.is_file()).map(|c| vec![s(&c)]);
+    }
+    // Linux: snap / .deb / .rpm locations, then Flatpak.
+    for p in ["/snap/bin/code", "/usr/share/code/bin/code", "/usr/bin/code", "/opt/visual-studio-code/bin/code"] {
+        if Path::new(p).is_file() {
+            return Some(vec![p.into()]);
+        }
+    }
+    let flatpak = crate::sysenv::which("flatpak")?;
+    let installed = Command::new(&flatpak).args(["info", "com.visualstudio.code"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    installed.is_ok_and(|st| st.success()).then(|| vec![s(&flatpak), "run".into(), "com.visualstudio.code".into()])
+}
+
+/// Open a folder or file in VS Code.
 pub fn open_vscode(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Err(format!("{} doesn't exist", path.display()));
     }
-    let p = path.to_string_lossy().into_owned();
-    let mut candidates: Vec<String> = vec![if cfg!(windows) { "code.cmd".into() } else { "code".into() }];
-    if cfg!(target_os = "macos") {
-        candidates.extend([
-            "/usr/local/bin/code".into(),
-            "/opt/homebrew/bin/code".into(),
-            "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code".into(),
-        ]);
-    }
-    let cli = candidates.into_iter().find(|c| if c.contains('/') { Path::new(c).exists() } else { on_path(c) });
+    let mut argv = vscode_command().ok_or("couldn't find VS Code; is it installed?")?;
+    argv.push(path.to_string_lossy().into_owned());
     let cwd = if path.is_dir() { path } else { path.parent().unwrap_or(path) };
-    match cli {
-        Some(code) => spawn_detached(&[code, p], cwd),
-        None if cfg!(target_os = "macos") => spawn_detached(&["open".into(), "-a".into(), "Visual Studio Code".into(), p], cwd),
-        None => Err("couldn't find VS Code (install its `code` command)".into()),
-    }
+    spawn_detached(&argv, cwd)
 }
 
 fn spawn_detached(argv: &[String], cwd: &Path) -> Result<(), String> {

@@ -16,6 +16,16 @@ export interface BranchRef {
   isDefault: boolean;
 }
 
+export interface GitInfo {
+  /** The git that runs. */
+  path: string;
+  /** What automatic detection picks. */
+  autoPath: string;
+  version: string | null;
+  tooOld: boolean;
+  error: string | null;
+}
+
 export interface Tag {
   name: string;
   sha: string;

@@ -5,6 +5,7 @@ mod menu;
 mod rewrite;
 mod terminal;
 mod roots;
+mod sysenv;
 mod watcher;
 
 use serde::{Deserialize, Serialize};
@@ -34,6 +35,8 @@ struct Config {
     hidden: Vec<String>,
     /// Worktree paths filed under "Archived" in the sidebar.
     archived: Vec<String>,
+    /// The git program chosen in Settings (None = automatic).
+    git_path: Option<String>,
 }
 
 struct AppState {
@@ -617,6 +620,39 @@ async fn open_vscode(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn git_info() -> Result<git::GitInfo, String> {
+    blocking(|| Ok(git::info_for(&git::binary()))).await
+}
+
+/// Check a git program without saving it (for the Settings field).
+#[tauri::command]
+async fn check_git(path: String) -> Result<git::GitInfo, String> {
+    blocking(move || {
+        let p = path.trim();
+        Ok(git::info_for(if p.is_empty() { git::auto_binary() } else { p }))
+    })
+    .await
+}
+
+/// Use this git from now on (empty = automatic). Refused if it doesn't run.
+#[tauri::command]
+async fn set_git_path(state: State<'_, AppState>, path: String) -> Result<git::GitInfo, String> {
+    let p = path.trim().to_string();
+    let info = {
+        let p = p.clone();
+        blocking(move || Ok(git::info_for(if p.is_empty() { git::auto_binary() } else { &p }))).await?
+    };
+    if let Some(e) = &info.error {
+        return Err(e.clone());
+    }
+    let mut cfg = state.config.lock().unwrap();
+    cfg.git_path = (!p.is_empty()).then_some(p);
+    git::set_binary_override(cfg.git_path.clone());
+    state.save(&cfg)?;
+    Ok(info)
+}
+
+#[tauri::command]
 async fn list_tags(repo: String) -> Result<Vec<manage::Tag>, String> {
     blocking(move || manage::list_tags(Path::new(&repo))).await
 }
@@ -711,11 +747,15 @@ async fn watch_repo(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First, while still single-threaded: pick up the user's shell PATH so
+    // git, `code` etc. are found when launched from the Dock or a launcher.
+    sysenv::import_login_shell_path();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let state = AppState::load(app.handle());
+            git::set_binary_override(state.config.lock().unwrap().git_path.clone());
             app.manage(state);
             menu::install(app)?;
             restart_root_watch(app.handle());
@@ -775,6 +815,9 @@ pub fn run() {
             push_info,
             push_branch,
             cancel_push,
+            git_info,
+            check_git,
+            set_git_path,
             list_tags,
             create_tag,
             push_tag,
