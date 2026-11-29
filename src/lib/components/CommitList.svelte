@@ -6,6 +6,7 @@
   import Icon from "./Icon.svelte";
   import HistoryOptionsMenu from "./HistoryOptionsMenu.svelte";
   import ModeToggle from "./ModeToggle.svelte";
+  import { reviewTip } from "$lib/shortcuts";
   import CommitTooltip from "./CommitTooltip.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "$lib/clipboard";
@@ -226,7 +227,7 @@
     <HistoryOptionsMenu />
     <button
       class="collapse"
-      title={store.layout.historyCollapsed ? "Show commit list" : "Collapse commit list"}
+      title={`${store.layout.historyCollapsed ? "Show the commit list" : "Collapse the commit list to its header, giving the files and diff more room"}\n${reviewTip}`}
       onclick={() => store.toggleHistoryCollapsed()}
     >
       <Icon name={store.layout.historyCollapsed ? "down" : "up"} />

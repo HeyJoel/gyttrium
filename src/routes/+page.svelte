@@ -5,6 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { api } from "$lib/api";
   import { initHome } from "$lib/paths";
+  import { keys, reviewTip } from "$lib/shortcuts";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import SettingsDialog from "$lib/components/SettingsDialog.svelte";
   import FileBrowser from "$lib/components/FileBrowser.svelte";
@@ -177,7 +178,7 @@
     <Sidebar />
     <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
   {:else}
-    <button class="rail" title="Show sidebar (⌘B)" onclick={() => store.toggleSidebar()}>
+    <button class="rail" title={`Show the sidebar (${keys.sidebar})\n${reviewTip}`} onclick={() => store.toggleSidebar()}>
       <Icon name="sidebar" />
       {#if wt}
         {@const repoName = store.repos.find((r) => r.path === store.selectedRepo)?.name}

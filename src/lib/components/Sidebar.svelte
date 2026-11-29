@@ -4,6 +4,7 @@
   import type { Worktree } from "$lib/types";
   import Icon from "./Icon.svelte";
   import { tildify } from "$lib/paths";
+  import { keys, reviewTip } from "$lib/shortcuts";
   import { compactDate } from "$lib/historyFormat";
   import { untrack } from "svelte";
   import type { BranchRef, RepoInfo } from "$lib/types";
@@ -292,7 +293,7 @@
     {#if panel === "repos"}
       <button title="Add, clone or scan for repositories" onclick={addMenu}><Icon name="plus" /></button>
     {/if}
-    <button title="Hide sidebar (⌘B)" onclick={() => store.toggleSidebar()}><Icon name="sidebar" /></button>
+    <button title={`Hide the sidebar (${keys.sidebar})\n${reviewTip}`} onclick={() => store.toggleSidebar()}><Icon name="sidebar" /></button>
   </div>
 
   {#if error}<div class="error">{error}</div>{/if}
