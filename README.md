@@ -1,67 +1,94 @@
 # Gyttrium
 
-A fast, lightweight, cross-platform (macOS / Linux / Windows) git history and
-diff viewer, built around worktrees.
+A fast, lightweight git diff and history viewer for macOS, Linux and Windows,
+built around a worktree-based workflow: keep several branches checked out side
+by side, and see what's changed in each one at a glance.
 
-- **Left**: repositories and their worktrees (dirty-file badges, main/locked/missing tags)
-- **Middle**: the selected worktree's branch as a simple commit list. The
-  branch's own commits are on top, the base branch's earlier commits are
-  collapsed below them, and the changed files for the selection are underneath
-- **Right**: Monaco side-by-side or inline diff
+- **Repositories and worktrees** in the sidebar, with uncommitted-change counts
+  and a recent-activity dot. Add repos one at a time, clone them, or watch a
+  folder such as `~/dev` and pick up every repo inside it.
+- **Branch history.** Each worktree shows its own commits since it branched,
+  with an "all changes since main" view. Select one commit, a range, or any
+  two commits to compare them.
+- **Diffs** side by side or inline (the Monaco editor from VS Code), plus
+  before/after views for images.
+- **Files.** Browse the worktree, view a file's or folder's history, see
+  blame, and revert or commit uncommitted changes.
+- **Everyday git management:**
+  - Create, remove and archive worktrees.
+  - Fetch, pull, push, rename and switch branches.
+  - Edit commit messages, combine commits and reset.
+  - Create, push and delete tags.
+  - Rebase onto another branch. Conflicts are resolved in your editor.
+- **Live updates** as files change on disk, so you can keep it open alongside
+  your editor or a coding agent.
 
-## Using it
+Gyttrium runs your installed `git` for everything, so your config, credential
+helpers, hooks and signing work exactly as they do on the command line.
 
-| Action | How |
-| --- | --- |
-| Add repos | `+` in the Repository section: add a folder, clone a URL, or scan a folder (e.g. `~/dev`) for repos one or two levels down |
-| New / remove worktrees | `+` in the Worktrees section, or right-click a worktree (remove, unlock, reveal, copy path) |
-| Everything on this branch | "All changes since main" (selected by default): fork point → working tree |
-| Change what the branch is compared against | The "vs" picker in the history toolbar (saved per worktree) |
-| Earlier commits on main | Expand the "Earlier commits on main" divider |
-| View one commit | Click it (↑/↓ to move) |
-| Changes across a run of commits | Shift-click (or Shift+↑/↓): the diff covers `oldest^ → newest` |
-| Pick individual commits | ⌘-click (macOS) or Ctrl-click. Two separate commits are compared with each other directly |
-| Uncommitted changes | The "Uncommitted changes" row at the top (HEAD → files on disk, untracked files included) |
-| Next/previous change in a diff | F7 / Shift+F7, or Alt+↓ / Alt+↑ |
+## Getting it running
 
-| Interface text size | ⌘+ / ⌘− / ⌘0, or ⌘-scroll / pinch outside the diff (Ctrl on Linux/Windows) |
-| Diff code size | ⌥⌘+ / ⌥⌘− / ⌥⌘0, or ⌘-scroll over the diff |
-| Show/hide the sidebar | ⌘B |
-| Settings | Gyttrium › Settings… (⌘,), or File › Preferences… on Linux/Windows |
-| Edit a commit message / combine commits | Right-click branch commits |
-| Copy path/name, file or folder history, revert | Right-click a file or folder |
-| Browse the worktree | The history/files toggle at the left of the commit list header |
+You need:
 
-The app refreshes when its window regains focus.
+- [git](https://git-scm.com) 2.31 or newer
+- [Node.js](https://nodejs.org) 20.19 or newer
+- [Rust](https://rustup.rs) 1.85 or newer
+- Tauri's [system dependencies](https://tauri.app/start/prerequisites/) for
+  your OS. On macOS that's the Xcode Command Line Tools
+  (`xcode-select --install`). On Windows it's the Microsoft C++ Build Tools,
+  and WebView2 (already on Windows 11). On Ubuntu 22.04 or later:
 
-## Stack
+  ```sh
+  sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file \
+    libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+  ```
 
-- [Tauri 2](https://tauri.app): Rust backend, using the OS webview
-- Rust calls the `git` CLI for all git work, so worktrees, config, credential
-  helpers and attributes behave exactly as they do on the command line
-  (`src-tauri/src/git.rs`). Set `GYTTRIUM_GIT` to use a specific git binary.
-- Svelte 5 + SvelteKit (SPA mode) + TypeScript (`src/`)
-- Monaco diff editor, loaded on first use, in a slimmed-down build with no
-  language services, only syntax highlighting (`src/lib/monaco-entry.ts`)
+Then:
+
+```sh
+git clone <this repo's URL> gyttrium
+cd gyttrium
+npm install
+npm run tauri dev
+```
+
+The first build takes a few minutes; later runs are quick.
+
+### Installing it
+
+To build a standalone app instead:
+
+| OS | Build | Then |
+| --- | --- | --- |
+| macOS | `npm run tauri build -- --bundles app` | Copy `src-tauri/target/release/bundle/macos/Gyttrium.app` to Applications |
+| Linux (Debian/Ubuntu) | `npm run tauri build -- --bundles deb` | `sudo apt install ./src-tauri/target/release/bundle/deb/*.deb` |
+| Windows | `npm run tauri build -- --bundles nsis` | Run the installer in `src-tauri\target\release\bundle\nsis\` |
+
+## Settings
+
+Open Settings with ⌘, on macOS, or Ctrl+, / File › Preferences on Linux and
+Windows. There you can choose:
+
+- the text sizes and header colour
+- which files count as tests (they're grouped separately in the file list)
+- where new worktrees are created
+- which git, editor (VS Code, Cursor, Zed, Sublime Text or a custom command)
+  and terminal to use
+
+The Keyboard section lists the shortcuts.
 
 ## Development
 
-Prerequisites: Node 20+, Rust (rustup), git, and the
-[Tauri system dependencies](https://tauri.app/start/prerequisites/) for your OS.
-On Ubuntu:
-
 ```sh
-sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file \
-  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+npm run tauri dev              # run with hot reload
+npm run check                  # type-check the frontend
+(cd src-tauri && cargo test)   # backend tests (use temporary repos)
 ```
 
-```sh
-npm install
-npm run tauri dev      # run with hot reload
-npm run check          # type-check the frontend
-(cd src-tauri && cargo test)   # backend tests (creates a temporary repo)
-npm run tauri build    # release bundle (.app/.dmg, .deb/.AppImage, .msi)
-```
+It's built with [Tauri 2](https://tauri.app). The Rust backend in
+`src-tauri/src` calls the git CLI, and the frontend in `src` uses Svelte 5 and
+TypeScript, with the Monaco editor for diffs.
 
-The list of added repos is stored in the app config dir as `repos.json`
-(on macOS: `~/Library/Application Support/com.gyttrium.app/`).
+## Licence
+
+[MIT](LICENSE)

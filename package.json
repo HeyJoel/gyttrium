@@ -1,7 +1,7 @@
 {
   "name": "gyttrium",
   "version": "0.1.0",
-  "description": "",
+  "description": "A git diff and history viewer built around worktrees",
   "type": "module",
   "scripts": {
     "dev": "vite dev",
