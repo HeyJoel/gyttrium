@@ -623,7 +623,41 @@ class Store {
     await this.afterTagChange();
   }
 
-  pushTag(name: string) {
+  /**
+   * Push a tag. If its commit isn't on any branch on the remote yet, ask
+   * first, offering to push the current branch along with it.
+   */
+  async pushTag(name: string) {
+    const repo = this.selectedRepo!;
+    const info = await api.tagPushInfo(this.selectedWorktree!, name).catch(() => null);
+    if (!info || info.onRemote) return this.pushTagOnly(name);
+    const branch = info.branch;
+    const withBranch = { value: !!branch };
+    this.confirm = {
+      title: `Push tag ${name}?`,
+      message:
+        `Its commit isn't on any branch on ${info.remote} yet. Pushing the tag uploads the commit, but no branch ` +
+        (branch ? `there will contain it until you push ${branch}.` : "there will contain it."),
+      items: [name],
+      confirmLabel: "Push",
+      safe: true,
+      option: branch
+        ? { label: `Push ${branch} too`, get: () => withBranch.value, set: (v) => (withBranch.value = v) }
+        : undefined,
+      run: async () => {
+        if (branch && withBranch.value) {
+          const out = await this.pushBranch(repo, branch, false, false, [name]);
+          this.confirm = null;
+          this.showToast(`Pushing ${branch}: ${out}`, 3500);
+        } else {
+          this.confirm = null;
+          await this.pushTagOnly(name);
+        }
+      },
+    };
+  }
+
+  private pushTagOnly(name: string) {
     const repo = this.selectedRepo!;
     return this.network(
       `tag:${name}`,
@@ -829,12 +863,18 @@ class Store {
   }
 
   /** Push a branch (errors are thrown so the push dialog can show them). */
-  async pushBranch(repo: string, branch: string, forceWithLease: boolean, noVerify: boolean): Promise<string> {
+  async pushBranch(
+    repo: string,
+    branch: string,
+    forceWithLease: boolean,
+    noVerify: boolean,
+    tags: string[] = [],
+  ): Promise<string> {
     const key = `push:${repo}#${branch}`;
     this.busy[key] = `Pushing ${branch}`;
     try {
       // Output streams as `push-progress` events tagged with this key.
-      return await api.pushBranch(repo, branch, forceWithLease, noVerify, key);
+      return await api.pushBranch(repo, branch, forceWithLease, noVerify, tags, key);
     } finally {
       delete this.busy[key];
       if (repo === this.selectedRepo) {

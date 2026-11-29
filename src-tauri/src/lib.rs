@@ -527,12 +527,13 @@ async fn push_branch(
     branch: String,
     force_with_lease: bool,
     no_verify: bool,
+    tags: Vec<String>,
     key: String,
 ) -> Result<String, String> {
     let slot = app.state::<AppState>().push.clone();
     let emitter = app.clone();
     blocking(move || {
-        manage::push_streaming(Path::new(&repo), &branch, force_with_lease, no_verify, slot, move |line| {
+        manage::push_streaming(Path::new(&repo), &branch, force_with_lease, no_verify, &tags, slot, move |line| {
             let _ = emitter.emit("push-progress", serde_json::json!({ "key": key, "line": line }));
         })
     })
@@ -618,6 +619,11 @@ async fn create_tag(repo: String, name: String, sha: String, message: String) ->
 #[tauri::command]
 async fn tag_remote(repo: String) -> Result<Option<String>, String> {
     blocking(move || Ok(manage::tag_remote(Path::new(&repo)).ok())).await
+}
+
+#[tauri::command]
+async fn tag_push_info(worktree: String, name: String) -> Result<manage::TagPushInfo, String> {
+    blocking(move || manage::tag_push_info(Path::new(&worktree), &name)).await
 }
 
 #[tauri::command]
@@ -777,6 +783,7 @@ pub fn run() {
             list_tags,
             create_tag,
             push_tag,
+            tag_push_info,
             tag_remote,
             delete_tag,
             rebase_state,

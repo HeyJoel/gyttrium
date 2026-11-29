@@ -60,12 +60,19 @@ export const api = {
   updateBranch: (repo: string, branch: string) => invoke<string>("update_branch", { repo, branch }),
   fetchRemoteBranch: (repo: string, branch: string) => invoke<string>("fetch_remote_branch", { repo, branch }),
   pushInfo: (repo: string, branch: string) =>
-    invoke<{ remote: string; remoteBranch: string; hasUpstream: boolean; ahead: number; behind: number }>("push_info", {
+    invoke<{
+      remote: string;
+      remoteBranch: string;
+      hasUpstream: boolean;
+      ahead: number;
+      behind: number;
+      tags: string[];
+    }>("push_info", {
       repo,
       branch,
     }),
-  pushBranch: (repo: string, branch: string, forceWithLease: boolean, noVerify: boolean, key: string) =>
-    invoke<string>("push_branch", { repo, branch, forceWithLease, noVerify, key }),
+  pushBranch: (repo: string, branch: string, forceWithLease: boolean, noVerify: boolean, tags: string[], key: string) =>
+    invoke<string>("push_branch", { repo, branch, forceWithLease, noVerify, tags, key }),
   cancelPush: () => invoke<void>("cancel_push"),
   renameBranch: (repo: string, old: string, newName: string, unsetUpstream: boolean) =>
     invoke<void>("rename_branch", { repo, old, new: newName, unsetUpstream }),
@@ -92,6 +99,8 @@ export const api = {
     invoke<void>("create_tag", { repo, name, sha, message }),
   tagRemote: (repo: string) => invoke<string | null>("tag_remote", { repo }),
   pushTag: (repo: string, name: string) => invoke<string>("push_tag", { repo, name }),
+  tagPushInfo: (worktree: string, name: string) =>
+    invoke<{ remote: string; onRemote: boolean; branch: string | null }>("tag_push_info", { worktree, name }),
   deleteTag: (repo: string, name: string, remoteToo: boolean) => invoke<void>("delete_tag", { repo, name, remoteToo }),
   rebaseState: (worktree: string) => invoke<RebaseState | null>("rebase_state", { worktree }),
   rebaseStart: (worktree: string, onto: string, autostash: boolean, key: string) =>

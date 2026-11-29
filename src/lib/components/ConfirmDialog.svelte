@@ -3,7 +3,7 @@
   import { isSubmitKey } from "$lib/dialogKeys";
   let c = $derived(store.confirm!);
   let busy = $state(false);
-  let optionOn = $state(false);
+  let optionOn = $state(store.confirm?.option?.get() ?? false);
   let error = $state<string | null>(null);
 
   async function go() {

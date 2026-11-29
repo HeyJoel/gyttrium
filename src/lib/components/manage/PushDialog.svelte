@@ -11,6 +11,7 @@
   let info = $state<Info | null>(null);
   let forceWithLease = $state(false);
   let noVerify = $state(false);
+  let pushTags = $state(true);
   type Phase = "ready" | "running" | "done" | "failed";
   let phase = $state<Phase>("ready");
   let result = $state("");
@@ -51,7 +52,7 @@
       if (logEl) logEl.scrollTop = logEl.scrollHeight;
     });
     try {
-      result = await store.pushBranch(repo, branch, forceWithLease, noVerify);
+      result = await store.pushBranch(repo, branch, forceWithLease, noVerify, pushTags ? info.tags : []);
       phase = "done";
       store.showToast(`Pushing ${branch}: ${result}`, 3500);
     } catch (e) {
@@ -89,6 +90,13 @@
     <p class="note">Checking…</p>
   {/if}
 
+  {#if info?.tags.length}
+    <label class="check">
+      <input type="checkbox" bind:checked={pushTags} disabled={phase === "running"} />
+      Also push {info.tags.length === 1 ? "tag" : "tags"}
+      <span class="mono">{info.tags.join(", ")}</span>
+    </label>
+  {/if}
   <div class="opts">
     <label
       class="check"

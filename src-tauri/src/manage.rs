@@ -875,6 +875,9 @@ pub struct PushInfo {
     /// Commits to push, and commits on the remote branch we don't have.
     pub ahead: usize,
     pub behind: usize,
+    /// Tags on the commits being pushed (commits no branch on the remote
+    /// has yet), which the push can include.
+    pub tags: Vec<String>,
 }
 
 fn count_range(repo: &Path, range: &str) -> usize {
@@ -906,7 +909,59 @@ pub fn push_info(repo: &Path, branch: &str) -> Result<PushInfo, String> {
     } else {
         (count_range(repo, branch), 0)
     };
-    Ok(PushInfo { remote, remote_branch, has_upstream, ahead, behind })
+    let tags = tags_on_unpushed(repo, branch, &remote);
+    Ok(PushInfo { remote, remote_branch, has_upstream, ahead, behind, tags })
+}
+
+/// Tags pointing at commits on `branch` that no branch on `remote` has yet.
+fn tags_on_unpushed(repo: &Path, branch: &str, remote: &str) -> Vec<String> {
+    let Ok(list) = run_str(repo, &["rev-list", branch, "--not", &format!("--remotes={remote}"), "--"]) else {
+        return Vec::new();
+    };
+    let unpushed: std::collections::HashSet<&str> = list.lines().collect();
+    if unpushed.is_empty() {
+        return Vec::new();
+    }
+    // %(*objectname) is the commit an annotated tag points at (empty for
+    // lightweight tags, whose objectname is already the commit).
+    let refs = run_str(repo, &["for-each-ref", "refs/tags", "--format=%(objectname) %(*objectname) %(refname:short)"])
+        .unwrap_or_default();
+    refs.lines()
+        .filter_map(|l| {
+            let mut it = l.splitn(3, ' ');
+            let (obj, peeled, name) = (it.next()?, it.next()?, it.next()?);
+            let commit = if peeled.is_empty() { obj } else { peeled };
+            unpushed.contains(commit).then(|| name.to_string())
+        })
+        .collect()
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagPushInfo {
+    pub remote: String,
+    /// Some branch on the remote already has the tagged commit.
+    pub on_remote: bool,
+    /// The branch checked out in this worktree, if it has the tagged commit
+    /// (so pushing it first puts the commit on the remote).
+    pub branch: Option<String>,
+}
+
+/// Before pushing tag `name`: is its commit on the remote yet?
+pub fn tag_push_info(worktree: &Path, name: &str) -> Result<TagPushInfo, String> {
+    check_tag_name(worktree, name)?;
+    let remote = tag_remote(worktree)?;
+    let commit =
+        run_str(worktree, &["rev-parse", "--verify", &format!("refs/tags/{name}^{{commit}}")])?.trim().to_string();
+    let on_remote =
+        !run_str(worktree, &["for-each-ref", "--count=1", "--contains", &commit, &format!("refs/remotes/{remote}/")])?
+            .trim()
+            .is_empty();
+    let branch = run_str(worktree, &["symbolic-ref", "--short", "-q", "HEAD"])
+        .ok()
+        .map(|b| b.trim().to_string())
+        .filter(|b| !b.is_empty() && run(worktree, &["merge-base", "--is-ancestor", &commit, "HEAD"]).is_ok());
+    Ok(TagPushInfo { remote, on_remote, branch })
 }
 
 /// Run a long git command, calling `on_line` with every line it prints on
@@ -978,7 +1033,7 @@ fn run_streaming(
 /// Push a local branch to its upstream (setting one on `remote` if missing).
 #[cfg_attr(not(test), allow(dead_code))] // tests use it; the app calls the streaming / ordered variant
 pub fn push(repo: &Path, branch: &str, force_with_lease: bool, no_verify: bool) -> Result<String, String> {
-    push_streaming(repo, branch, force_with_lease, no_verify, Default::default(), |_| {})
+    push_streaming(repo, branch, force_with_lease, no_verify, &[], Default::default(), |_| {})
 }
 
 /// [`push`], streaming git's and the hooks' output line by line.
@@ -987,11 +1042,16 @@ pub fn push_streaming(
     branch: &str,
     force_with_lease: bool,
     no_verify: bool,
+    tags: &[String],
     slot: CloneSlot,
     on_line: impl Fn(&str) + Send + Sync + 'static,
 ) -> Result<String, String> {
     let info = push_info(repo, branch)?;
+    for t in tags {
+        check_tag_name(repo, t)?;
+    }
     let spec = format!("refs/heads/{branch}:refs/heads/{}", info.remote_branch);
+    let tag_specs: Vec<String> = tags.iter().map(|t| format!("refs/tags/{t}")).collect();
     let mut args = vec!["push", "--progress"];
     if force_with_lease {
         args.push("--force-with-lease");
@@ -1003,18 +1063,28 @@ pub fn push_streaming(
         args.push("--set-upstream");
     }
     args.extend([info.remote.as_str(), spec.as_str()]);
+    args.extend(tag_specs.iter().map(String::as_str));
+    let with_tags = match tags.len() {
+        0 => String::new(),
+        1 => format!(" with tag {}", tags[0]),
+        n => format!(" with {n} tags"),
+    };
     run_streaming(repo, &args, slot, on_line)
         .map(|out| {
             if out.contains("Everything up-to-date") {
                 "already up to date".into()
-            } else if let Some(l) = out.lines().find(|l| l.contains("->")) {
+            } else if let Some(l) = out
+                .lines()
+                .find(|l| l.contains(&format!("-> {}", info.remote_branch)))
+                .or_else(|| out.lines().find(|l| l.contains("->")))
+            {
                 let l = l.trim();
                 if l.starts_with('+') || l.contains("(forced update)") {
-                    format!("force-pushed to {}/{}", info.remote, info.remote_branch)
+                    format!("force-pushed to {}/{}{}", info.remote, info.remote_branch, with_tags)
                 } else if l.contains("[new branch]") {
-                    format!("created {}/{}", info.remote, info.remote_branch)
+                    format!("created {}/{}{}", info.remote, info.remote_branch, with_tags)
                 } else {
-                    format!("pushed to {}/{}", info.remote, info.remote_branch)
+                    format!("pushed to {}/{}{}", info.remote, info.remote_branch, with_tags)
                 }
             } else {
                 "pushed".into()
@@ -1034,6 +1104,48 @@ pub fn push_streaming(
 #[cfg(test)]
 mod net_tests {
     use super::*;
+
+    /// Tags on unpushed commits: listed by push_info, flagged by
+    /// tag_push_info, and pushed along with the branch when asked.
+    #[test]
+    fn tags_on_unpushed_commits() {
+        let root =
+            dunce::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-ptags-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
+        let origin = root.join("origin.git");
+        g(&root, &["init", "-q", "--bare", origin.to_str().unwrap()]);
+        let repo = root.join("repo");
+        g(&root, &["init", "-q", "-b", "main", repo.to_str().unwrap()]);
+        g(&repo, &["config", "user.email", "t@t"]);
+        g(&repo, &["config", "user.name", "T"]);
+        g(&repo, &["remote", "add", "origin", origin.to_str().unwrap()]);
+        g(&repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        g(&repo, &["tag", "v0.1.0"]);
+        g(&repo, &["push", "-q", "-u", "origin", "main", "refs/tags/v0.1.0"]);
+        g(&repo, &["commit", "-q", "--allow-empty", "-m", "two"]);
+        g(&repo, &["tag", "v0.2.0"]); // lightweight
+        g(&repo, &["tag", "-a", "v0.2.0-notes", "-m", "notes"]); // annotated
+
+        // Only tags on the commit origin doesn't have yet.
+        let mut tags = push_info(&repo, "main").unwrap().tags;
+        tags.sort();
+        assert_eq!(tags, ["v0.2.0", "v0.2.0-notes"]);
+
+        let info = tag_push_info(&repo, "v0.2.0").unwrap();
+        assert!(!info.on_remote);
+        assert_eq!(info.branch.as_deref(), Some("main"));
+        assert!(tag_push_info(&repo, "v0.1.0").unwrap().on_remote);
+
+        let out = push_streaming(&repo, "main", false, false, &tags, Default::default(), |_| {}).unwrap();
+        assert_eq!(out, "pushed to origin/main with 2 tags");
+        let remote_tags = g(&repo, &["ls-remote", "--tags", "origin"]);
+        assert!(remote_tags.contains("refs/tags/v0.2.0\n") && remote_tags.contains("refs/tags/v0.2.0-notes"));
+        assert!(push_info(&repo, "main").unwrap().tags.is_empty());
+        assert!(tag_push_info(&repo, "v0.2.0").unwrap().on_remote);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn fetch_pull_and_update() {
@@ -1102,7 +1214,7 @@ mod net_tests {
             g(&clone, &["commit", "-qam", "topic two"]);
             let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(std::time::Instant, String)>::new()));
             let s2 = seen.clone();
-            push_streaming(&clone, "topic", false, false, Default::default(), move |l| {
+            push_streaming(&clone, "topic", false, false, &[], Default::default(), move |l| {
                 s2.lock().unwrap().push((std::time::Instant::now(), l.to_string()))
             })
             .unwrap();
@@ -1114,7 +1226,7 @@ mod net_tests {
             g(&clone, &["commit", "-qam", "topic three"]);
             let seen2 = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
             let s3 = seen2.clone();
-            push_streaming(&clone, "topic", false, true, Default::default(), move |l| {
+            push_streaming(&clone, "topic", false, true, &[], Default::default(), move |l| {
                 s3.lock().unwrap().push(l.into())
             })
             .unwrap();
