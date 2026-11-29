@@ -165,6 +165,20 @@ to outlines, so no font is needed). After changing it, regenerate every size
 with `npx tauri icon src-tauri/icons/icon.svg`, then delete the `android/` and
 `ios/` folders it also creates.
 
+macOS 26 and later re-render plain `.icns` icons and wash out the letters, so
+macOS also gets `src-tauri/icons/Gyttrium.icon`, an Icon Composer icon: the
+amber gradient as the background and `Assets/gy.svg` (the letters from
+`icon.svg`, scaled to the full 1024 canvas) as the one layer. It's listed only
+in `tauri.macos.conf.json`, so other platforms never see it.
+
+- Edit it in Icon Composer (Xcode › Open Developer Tool), and keep it in step
+  with `icon.svg`.
+- Tauri compiles it into `Assets.car` with `actool`, which needs Xcode 26 or
+  later selected (`xcode-select -p`). Without it, the build logs a message,
+  skips the new icon and uses `icon.icns`.
+- Check a build with
+  `xcrun assetutil --info src-tauri/target/release/bundle/macos/Gyttrium.app/Contents/Resources/Assets.car`.
+
 ## Checking a UI change in the running app
 
 There's no browser test suite. To check a UI change end to end in the real
