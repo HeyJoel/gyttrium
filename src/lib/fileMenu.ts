@@ -11,6 +11,7 @@ export function fileMenuItems(opts: { path: string; isDir: boolean; canRevert: b
   if (!isDir) items.push({ label: "Open", action: () => store.openFile(store.absolutePath(path)) });
   items.push(
     { label: "Show history…", separator: !isDir, action: () => (store.historyTarget = { path, isDir }) },
+    ...(isDir ? [] : [{ label: "Blame…", action: () => (store.blameTarget = path) }]),
     { label: "Copy relative path", separator: true, action: () => copyText(path, "Copied path") },
     { label: isDir ? "Copy folder name" : "Copy file name", action: () => copyText(name, "Copied name") },
     { label: "Copy full path", action: () => copyText(store.absolutePath(path), "Copied full path") },

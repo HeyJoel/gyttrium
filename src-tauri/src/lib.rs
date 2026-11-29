@@ -437,6 +437,11 @@ async fn path_history(
 }
 
 #[tauri::command]
+async fn blame_file(worktree: String, rev: Option<String>, path: String) -> Result<files::Blame, String> {
+    blocking(move || files::blame(Path::new(&worktree), rev.as_deref(), &path)).await
+}
+
+#[tauri::command]
 async fn revert_paths(worktree: String, paths: Vec<String>) -> Result<usize, String> {
     blocking(move || files::revert_paths(Path::new(&worktree), &paths)).await
 }
@@ -661,6 +666,7 @@ pub fn run() {
             all_files,
             path_history,
             revert_paths,
+            blame_file,
             commit_paths,
             scan_repos,
             repo_name_from_url,

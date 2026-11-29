@@ -12,7 +12,21 @@ export function loadMonaco(): Promise<Monaco> {
     (self as any).MonacoEnvironment = {
       getWorker: () => new EditorWorker(),
     };
-    return import("./monaco-entry");
+    const monaco = await import("./monaco-entry");
+    // The app's editor themes, shared by every Monaco instance, following
+    // the system light/dark setting.
+    monaco.editor.defineTheme("gw-light", { base: "vs", inherit: true, rules: [], colors: { "editor.background": "#ffffff" } });
+    monaco.editor.defineTheme("gw-dark", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [],
+      colors: { "editor.background": "#1e1f22", "editorGutter.background": "#1e1f22" },
+    });
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => monaco.editor.setTheme(media.matches ? "gw-dark" : "gw-light");
+    apply();
+    media.addEventListener("change", apply);
+    return monaco;
   })();
   return loading;
 }

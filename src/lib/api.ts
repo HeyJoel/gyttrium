@@ -75,6 +75,12 @@ export const api = {
   setArchived: (path: string, archived: boolean) => invoke<void>("set_archived", { path, archived }),
   openDefault: (path: string) => invoke<void>("open_default", { path }),
   openVSCode: (path: string) => invoke<void>("open_vscode", { path }),
+  blameFile: (worktree: string, rev: string | null, path: string) =>
+    invoke<{
+      text: string;
+      lines: number[];
+      commits: { sha: string; author: string; email: string; time: number; summary: string; uncommitted: boolean }[];
+    }>("blame_file", { worktree, rev, path }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number, topo = true) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit, topo }),

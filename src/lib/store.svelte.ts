@@ -279,6 +279,8 @@ class Store {
   fsTick = $state(0);
   /** A file previewed from the browser (HEAD vs working copy). */
   previewPath = $state<string | null>(null);
+  /** Open the blame window for this (repo-relative) file. */
+  blameTarget = $state<string | null>(null);
   /** Open the history modal for this path. */
   historyTarget = $state<{ path: string; isDir: boolean } | null>(null);
   /** A pending confirmation (e.g. revert). */

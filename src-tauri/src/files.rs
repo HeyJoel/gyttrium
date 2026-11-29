@@ -203,6 +203,91 @@ pub fn path_history(
 }
 
 // ---------------------------------------------------------------------------
+// Blame
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct BlameCommit {
+    pub sha: String,
+    pub author: String,
+    pub email: String,
+    pub time: i64,
+    pub summary: String,
+    /// Uncommitted lines (git reports them as an all-zero commit).
+    pub uncommitted: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Blame {
+    /// The file's text as blamed.
+    pub text: String,
+    /// For each line, an index into `commits`.
+    pub lines: Vec<usize>,
+    pub commits: Vec<BlameCommit>,
+}
+
+/// `git blame --porcelain` for `path` at `rev` (None = the working copy,
+/// including uncommitted lines).
+pub fn blame(worktree: &Path, rev: Option<&str>, path: &str) -> Result<Blame, String> {
+    check_rel(path)?;
+    let mut args = vec!["blame", "--porcelain"];
+    if let Some(r) = rev {
+        if r.starts_with('-') {
+            return Err("invalid revision".into());
+        }
+        args.push(r);
+    }
+    args.extend(["--", path]);
+    let out = run(worktree, &args)?;
+    let text = String::from_utf8_lossy(&out);
+
+    let mut commits: Vec<BlameCommit> = Vec::new();
+    let mut index: std::collections::HashMap<String, usize> = Default::default();
+    let mut lines = Vec::new();
+    let mut body = String::new();
+    let mut current: Option<usize> = None;
+    for line in text.lines() {
+        if let Some(content) = line.strip_prefix('\t') {
+            body.push_str(content);
+            body.push('\n');
+            lines.push(current.unwrap_or(0));
+            continue;
+        }
+        let mut parts = line.splitn(2, ' ');
+        let key = parts.next().unwrap_or("");
+        let val = parts.next().unwrap_or("");
+        if key.len() == 40 && key.chars().all(|c| c.is_ascii_hexdigit()) {
+            // "<sha> <orig> <final> [<count>]": start of a line's entry.
+            let i = *index.entry(key.to_string()).or_insert_with(|| {
+                commits.push(BlameCommit {
+                    sha: key.to_string(),
+                    author: String::new(),
+                    email: String::new(),
+                    time: 0,
+                    summary: String::new(),
+                    uncommitted: key.chars().all(|c| c == '0'),
+                });
+                commits.len() - 1
+            });
+            current = Some(i);
+            continue;
+        }
+        let Some(i) = current else { continue };
+        let c = &mut commits[i];
+        match key {
+            "author" => c.author = val.to_string(),
+            "author-mail" => c.email = val.trim_matches(|ch| ch == '<' || ch == '>').to_string(),
+            "author-time" => c.time = val.parse().unwrap_or(0),
+            "summary" => c.summary = val.to_string(),
+            _ => {}
+        }
+    }
+    Ok(Blame { text: body, lines, commits })
+}
+
+// ---------------------------------------------------------------------------
 // Revert
 // ---------------------------------------------------------------------------
 
@@ -343,6 +428,16 @@ mod tests {
         let src: Vec<_> = list_dir(&root, "src").unwrap().into_iter().map(|e| (e.path, e.is_dir)).collect();
         assert_eq!(src, [("src/sub".to_string(), true), ("src/renamed.cs".to_string(), false)]);
         assert!(list_dir(&root, "../x").is_err());
+
+        // Blame: each line maps to the commit that last changed it.
+        let b = blame(&root, Some("HEAD"), "src/renamed.cs").unwrap();
+        assert_eq!(b.text, "one\ntwo\n");
+        let subj = |l: usize| b.commits[b.lines[l]].summary.clone();
+        assert_eq!((subj(0), subj(1)), ("first".to_string(), "second".to_string()));
+        std::fs::write(root.join("src/renamed.cs"), "one\ntwo\nthree\n").unwrap();
+        let wc = blame(&root, None, "src/renamed.cs").unwrap();
+        assert!(wc.commits[wc.lines[2]].uncommitted, "working-copy blame shows uncommitted lines");
+        std::fs::write(root.join("src/renamed.cs"), "one\ntwo\n").unwrap();
 
         // Revert: a modified tracked file is restored; folders work too.
         std::fs::write(root.join("src/renamed.cs"), "changed\n").unwrap();

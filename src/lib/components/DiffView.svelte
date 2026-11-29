@@ -16,25 +16,9 @@
   let editor: ReturnType<Monaco["editor"]["createDiffEditor"]> | null = null;
   let ready = $state(false);
   let pendingReveal = false;
-  const media = window.matchMedia("(prefers-color-scheme: dark)");
-  const applyTheme = () => monaco?.editor.setTheme(media.matches ? "gw-dark" : "gw-light");
 
   onMount(async () => {
     monaco = await loadMonaco();
-    monaco.editor.defineTheme("gw-light", {
-      base: "vs",
-      inherit: true,
-      rules: [],
-      colors: { "editor.background": "#ffffff" },
-    });
-    monaco.editor.defineTheme("gw-dark", {
-      base: "vs-dark",
-      inherit: true,
-      rules: [],
-      colors: { "editor.background": "#1e1f22", "editorGutter.background": "#1e1f22" },
-    });
-    applyTheme();
-    media.addEventListener("change", applyTheme);
 
     editor = monaco.editor.createDiffEditor(el, {
       readOnly: true,
@@ -73,7 +57,6 @@
   });
 
   onDestroy(() => {
-    media.removeEventListener("change", applyTheme);
     const model = editor?.getModel();
     editor?.dispose();
     model?.original.dispose();
