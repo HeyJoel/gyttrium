@@ -617,6 +617,32 @@ async fn open_vscode(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn list_tags(repo: String) -> Result<Vec<manage::Tag>, String> {
+    blocking(move || manage::list_tags(Path::new(&repo))).await
+}
+
+#[tauri::command]
+async fn create_tag(repo: String, name: String, sha: String, message: String) -> Result<(), String> {
+    blocking(move || manage::create_tag(Path::new(&repo), &name, &sha, &message)).await
+}
+
+/// The remote tags go to (origin, else the first), or None without one.
+#[tauri::command]
+async fn tag_remote(repo: String) -> Result<Option<String>, String> {
+    blocking(move || Ok(manage::tag_remote(Path::new(&repo)).ok())).await
+}
+
+#[tauri::command]
+async fn push_tag(repo: String, name: String) -> Result<String, String> {
+    blocking(move || manage::push_tag(Path::new(&repo), &name)).await
+}
+
+#[tauri::command]
+async fn delete_tag(repo: String, name: String, remote_too: bool) -> Result<(), String> {
+    blocking(move || manage::delete_tag(Path::new(&repo), &name, remote_too)).await
+}
+
+#[tauri::command]
 async fn rebase_state(worktree: String) -> Result<Option<manage::RebaseState>, String> {
     blocking(move || Ok(manage::rebase_state(Path::new(&worktree)))).await
 }
@@ -749,6 +775,11 @@ pub fn run() {
             push_info,
             push_branch,
             cancel_push,
+            list_tags,
+            create_tag,
+            push_tag,
+            tag_remote,
+            delete_tag,
             rebase_state,
             rebase_start,
             rebase_continue,

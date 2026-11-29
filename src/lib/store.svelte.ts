@@ -16,6 +16,7 @@ import {
   type RepoInfo,
   type WatchedRoot,
   type RebaseState,
+  type Tag,
   type Worktree,
 } from "./types";
 
@@ -331,6 +332,8 @@ class Store {
     message: string;
     items: string[];
     confirmLabel: string;
+    /** An optional checkbox (e.g. "also delete from the remote"). */
+    option?: { label: string; get: () => boolean; set: (v: boolean) => void };
     run: () => Promise<void>;
   } | null>(null);
 
@@ -533,8 +536,53 @@ class Store {
     const repo = this.selectedRepo;
     const main = this.worktrees[repo ?? ""]?.find((w) => w.isMain) ?? this.worktrees[repo ?? ""]?.[0];
     if (!repo || !main) return;
-    const refs = await api.listBranchRefs(main.path).catch(() => []);
-    if (repo === this.selectedRepo) this.branchRefs = refs;
+    const [refs, tags] = await Promise.all([
+      api.listBranchRefs(main.path).catch(() => []),
+      api.listTags(main.path).catch(() => [] as Tag[]),
+    ]);
+    if (repo === this.selectedRepo) {
+      this.branchRefs = refs;
+      this.tags = tags;
+    }
+  }
+
+  // --- tags ------------------------------------------------------------------
+  tags = $state.raw<Tag[]>([]);
+
+  /** Labels changed but HEAD didn't, so a normal refresh wouldn't redraw them. */
+  private async afterTagChange() {
+    await Promise.all([this.reloadLog(true), this.loadBranches()]);
+  }
+
+  async createTag(sha: string, name: string, message: string) {
+    await api.createTag(this.selectedWorktree!, name.trim(), sha, message);
+    this.showToast(`Tagged ${shortSha(sha)} as ${name.trim()}`);
+    await this.afterTagChange();
+  }
+
+  pushTag(name: string) {
+    const repo = this.selectedRepo!;
+    return this.network(`tag:${name}`, `Pushing tag ${name}`, async () => `pushed to ${await api.pushTag(this.selectedWorktree!, name)}`, repo);
+  }
+
+  async requestDeleteTag(name: string) {
+    const remote = await api.tagRemote(this.selectedWorktree!).catch(() => null);
+    const remoteToo = { value: false };
+    this.confirm = {
+      title: `Delete tag ${name}?`,
+      message: "Removes the tag from this repository. The commit it points at isn't affected.",
+      items: [name],
+      confirmLabel: "Delete tag",
+      option: remote
+        ? { label: `Also delete it from ${remote}`, get: () => remoteToo.value, set: (v) => (remoteToo.value = v) }
+        : undefined,
+      run: async () => {
+        await api.deleteTag(this.selectedWorktree!, name, remoteToo.value);
+        this.confirm = null;
+        this.showToast(remoteToo.value ? `Deleted ${name} here and on ${remote}` : `Deleted tag ${name}`);
+        await this.afterTagChange();
+      },
+    };
   }
 
   /** Explore a branch's history without a worktree. */

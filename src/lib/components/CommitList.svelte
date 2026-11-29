@@ -14,6 +14,7 @@
   import { api } from "$lib/api";
   import MessageDialog from "./MessageDialog.svelte";
   import ResetDialog from "./ResetDialog.svelte";
+  import TagDialog from "./manage/TagDialog.svelte";
 
   // --- right-click menu --------------------------------------------------------
   const isMac = /Mac/.test(navigator.platform);
@@ -39,6 +40,12 @@
     if (canEdit) {
       items.push({ label: "Edit message…", separator: !run, action: () => openReword(c) });
     }
+    // Tags: create one here; push or delete the ones already on it.
+    items.push({ label: "Create tag…", separator: true, action: () => (tagTarget = c) });
+    for (const t of c.refs.filter((r) => r.kind === "tag")) {
+      items.push({ label: `Push tag ${t.name}`, action: () => store.pushTag(t.name) });
+      items.push({ label: `Delete tag ${t.name}…`, action: () => store.requestDeleteTag(t.name) });
+    }
     if (!store.viewRef && c.sha !== store.currentWorktree?.head) {
       items.push({ label: "Reset to this commit…", separator: true, action: () => (resetTarget = c) });
     }
@@ -46,6 +53,7 @@
   }
 
   let resetTarget = $state<Commit | null>(null);
+  let tagTarget = $state<Commit | null>(null);
 
   // --- reword / squash dialog -----------------------------------------------------
   let dialog = $state<{
@@ -432,6 +440,9 @@
   />
 {/if}
 
+{#if tagTarget}
+  <TagDialog commit={tagTarget} onclose={() => (tagTarget = null)} />
+{/if}
 {#if resetTarget}
   <ResetDialog commit={resetTarget} onclose={() => (resetTarget = null)} />
 {/if}

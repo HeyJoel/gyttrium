@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  Tag,
   RebaseState,
   BranchRef,
   WatchedRoot,
@@ -82,6 +83,12 @@ export const api = {
       lines: number[];
       commits: { sha: string; author: string; email: string; time: number; summary: string; uncommitted: boolean }[];
     }>("blame_file", { worktree, rev, path }),
+  listTags: (repo: string) => invoke<Tag[]>("list_tags", { repo }),
+  createTag: (repo: string, name: string, sha: string, message: string) =>
+    invoke<void>("create_tag", { repo, name, sha, message }),
+  tagRemote: (repo: string) => invoke<string | null>("tag_remote", { repo }),
+  pushTag: (repo: string, name: string) => invoke<string>("push_tag", { repo, name }),
+  deleteTag: (repo: string, name: string, remoteToo: boolean) => invoke<void>("delete_tag", { repo, name, remoteToo }),
   rebaseState: (worktree: string) => invoke<RebaseState | null>("rebase_state", { worktree }),
   rebaseStart: (worktree: string, onto: string, autostash: boolean, key: string) =>
     invoke<"done" | "stopped">("rebase_start", { worktree, onto, autostash, key }),

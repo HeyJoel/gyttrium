@@ -16,6 +16,14 @@ export interface BranchRef {
   isDefault: boolean;
 }
 
+export interface Tag {
+  name: string;
+  sha: string;
+  time: number;
+  annotated: boolean;
+  subject: string;
+}
+
 export interface RebaseState {
   branch: string;
   onto: string;

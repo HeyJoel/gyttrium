@@ -1,0 +1,73 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { store, shortSha } from "$lib/store.svelte";
+  import type { Commit } from "$lib/types";
+  import Modal from "./Modal.svelte";
+
+  let { commit, onclose }: { commit: Commit; onclose: () => void } = $props();
+
+  let name = $state("");
+  let message = $state("");
+  let pushAfter = $state(false);
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+  let input: HTMLInputElement;
+
+  onMount(() => {
+    requestAnimationFrame(() => input.focus());
+    store.loadBranches(); // also loads tags, for the "already exists" check
+  });
+
+  let exists = $derived(store.tags.some((t) => t.name === name.trim()));
+
+  async function create() {
+    const n = name.trim();
+    if (!n || exists || busy) return;
+    busy = true;
+    error = null;
+    try {
+      await store.createTag(commit.sha, n, message);
+      if (pushAfter) store.pushTag(n);
+      onclose();
+    } catch (e) {
+      error = String(e);
+      busy = false;
+    }
+  }
+</script>
+
+<Modal title="Tag {shortSha(commit.sha)}" width={480} {busy} {onclose}>
+  <p class="note subject">{commit.subject}</p>
+  <div class="field">
+    Tag name
+    <input
+      type="text"
+      class="mono"
+      placeholder="v1.2.0"
+      bind:this={input}
+      bind:value={name}
+      onkeydown={(e) => e.key === "Enter" && create()}
+    />
+  </div>
+  {#if exists}<div class="warn">A tag called {name.trim()} already exists.</div>{/if}
+  <div class="field">
+    Message <span class="opt">(optional; makes an annotated tag)</span>
+    <textarea rows="3" bind:value={message}></textarea>
+  </div>
+  <label class="check">
+    <input type="checkbox" bind:checked={pushAfter} />
+    Push it to the remote
+  </label>
+  {#if error}<div class="error">{error}</div>{/if}
+
+  {#snippet actions()}
+    <button onclick={onclose} disabled={busy}>Cancel</button>
+    <button class="primary" disabled={!name.trim() || exists || busy} onclick={create}>{busy ? "Tagging…" : "Create tag"}</button>
+  {/snippet}
+</Modal>
+
+<style>
+  .subject { margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .opt { color: var(--fg-faint); font-weight: 400; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
+</style>

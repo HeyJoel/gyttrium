@@ -2,6 +2,7 @@
   import { store } from "$lib/store.svelte";
   let c = $derived(store.confirm!);
   let busy = $state(false);
+  let optionOn = $state(false);
   let error = $state<string | null>(null);
 
   async function go() {
@@ -28,6 +29,12 @@
     <div class="title">{c.title}</div>
     <div class="items">{#each c.items as i}<code>{i}</code>{/each}</div>
     <p>{c.message}</p>
+    {#if c.option}
+      <label class="opt">
+        <input type="checkbox" bind:checked={optionOn} onchange={() => c.option!.set(optionOn)} disabled={busy} />
+        {c.option.label}
+      </label>
+    {/if}
     {#if error}<div class="error">{error}</div>{/if}
     <div class="actions">
       <button onclick={() => (store.confirm = null)} disabled={busy}>Cancel</button>
@@ -37,6 +44,8 @@
 </div>
 
 <style>
+  .opt { display: flex; align-items: center; gap: 7px; font-size: 12.5px; margin: 0 0 12px; }
+  .opt input { margin: 0; accent-color: var(--accent); }
   .backdrop {
     position: fixed;
     inset: 0;

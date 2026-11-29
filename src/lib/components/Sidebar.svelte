@@ -74,7 +74,16 @@
       };
     });
   });
-  let totalMatches = $derived(branchGroups.reduce((n, g) => n + g.matches, 0));
+  // Tags: a closed group after the branches, newest first.
+  let tagGroup = $derived.by(() => {
+    const terms = branchFilter.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = filtering ? store.tags.filter((t) => terms.every((x) => t.name.toLowerCase().includes(x))) : store.tags;
+    const open = filtering ? matches.length > 0 : !!groupOpen.Tags;
+    const limit = filtering ? FILTER_CAP : (groupLimit.Tags ?? PAGE);
+    const items = open ? matches.slice(0, limit) : [];
+    return { total: store.tags.length, matches: matches.length, open, items, hidden: open ? matches.length - items.length : 0 };
+  });
+  let totalMatches = $derived(branchGroups.reduce((n, g) => n + g.matches, 0) + tagGroup.matches);
 
   // --- hiding merged / stale branches (Branches options) ---
   let hiddenCount = $derived(branchGroups.reduce((n, g) => n + g.filteredOut, 0));
@@ -124,6 +133,20 @@
       });
     }
     menu = { x: e.clientX, y: e.clientY, items };
+  }
+  function tagMenu(e: MouseEvent, name: string) {
+    e.preventDefault();
+    const repo = store.selectedRepo!;
+    menu = {
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "View history", action: () => store.selectBranch(repo, name) },
+        { label: "Push tag", action: () => store.pushTag(name) },
+        { label: "Copy tag name", separator: true, action: () => copyText(name, "Copied tag name") },
+        { label: "Delete tag…", separator: true, action: () => store.requestDeleteTag(name) },
+      ],
+    };
   }
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const isMac = /Mac/.test(navigator.platform);
@@ -621,6 +644,36 @@
             {/if}
           {/if}
         {/each}
+        {#if tagGroup.total && (!filtering || tagGroup.matches)}
+          <button class="bgroup" disabled={filtering} onclick={() => (groupOpen.Tags = !groupOpen.Tags)}>
+            <span class="chev" class:open={tagGroup.open}><Icon name="chevron" size={10} /></span>
+            Tags
+            <span class="bcount">{filtering ? `${tagGroup.matches} of ${tagGroup.total.toLocaleString()}` : tagGroup.total.toLocaleString()}</span>
+          </button>
+          {#each tagGroup.items as t (t.name)}
+            <div
+              class="wt branch-row"
+              data-copy={t.name}
+              class:selected={store.viewRef === t.name}
+              role="button"
+              tabindex="0"
+              title="{t.name}{t.annotated ? ' (annotated)' : ''}\n{t.subject}\n{compactDate(t.time)} · {t.sha.slice(0, 8)}"
+              onclick={() => store.selectBranch(store.selectedRepo!, t.name)}
+              onkeydown={(e) => e.key === "Enter" && store.selectBranch(store.selectedRepo!, t.name)}
+              oncontextmenu={(e) => tagMenu(e, t.name)}
+            >
+              <span class="wt-text">
+                <span class="branch">{t.name}</span>
+                <span class="folder">{compactDate(t.time)} · {t.subject}</span>
+              </span>
+            </div>
+          {/each}
+          {#if tagGroup.hidden > 0 && !filtering}
+            <button class="more" onclick={() => (groupLimit.Tags = (groupLimit.Tags ?? PAGE) + 100)}>
+              Show {Math.min(100, tagGroup.hidden)} more (of {tagGroup.hidden.toLocaleString()})
+            </button>
+          {/if}
+        {/if}
         {#if !filtering && hiddenCount > 0}
           <div class="group-empty">
             {hiddenCount.toLocaleString()} merged or stale branch{hiddenCount === 1 ? "" : "es"} hidden ·
