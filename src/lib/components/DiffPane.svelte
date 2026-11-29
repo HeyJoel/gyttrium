@@ -2,9 +2,7 @@
   import { store } from "$lib/store.svelte";
   import type { Blob } from "$lib/types";
   import DiffView from "./DiffView.svelte";
-  import Icon from "./Icon.svelte";
-  // VS Code's icon font (Monaco ships it), for icons that should match VS Code.
-  import "monaco-esm/base/browser/ui/codicons/codicon/codicon.css";
+  import Codicon from "./Codicon.svelte";
 
   let view = $state<ReturnType<typeof DiffView> | null>(null);
   // Mount Monaco lazily (first time there's text to show), then keep it alive.
@@ -61,10 +59,10 @@
     </span>
     <span class="spacer"></span>
     <button title="Previous change (Shift+F7)" disabled={!showText} onclick={() => view?.navigate("previous")}>
-      <Icon name="up" />
+      <Codicon name="arrowUp" />
     </button>
     <button title="Next change (F7)" disabled={!showText} onclick={() => view?.navigate("next")}>
-      <Icon name="down" />
+      <Codicon name="arrowDown" />
     </button>
     <span class="sep"></span>
     <!-- One control: clicking anywhere switches between the two layouts. -->
@@ -73,20 +71,20 @@
       title={store.diffOptions.sideBySide ? "Side by side — click for inline" : "Inline — click for side by side"}
       onclick={() => store.setDiffOption("sideBySide", !store.diffOptions.sideBySide)}
     >
-      <span class:on={store.diffOptions.sideBySide}><Icon name="split" /></span>
-      <span class:on={!store.diffOptions.sideBySide}><Icon name="inline" /></span>
+      <span class:on={store.diffOptions.sideBySide}><Codicon name="diffSideBySide" /></span>
+      <span class:on={!store.diffOptions.sideBySide}><Codicon name="diffSingle" /></span>
     </button>
     <button
       class:on={store.diffOptions.ignoreWhitespace}
       title="Ignore leading/trailing whitespace"
       onclick={() => store.setDiffOption("ignoreWhitespace", !store.diffOptions.ignoreWhitespace)}
-      ><span class="codicon-glyph" aria-hidden="true">&#xeb7d;</span></button
+      ><Codicon name="whitespace" /></button
     >
     <button
       class:on={store.diffOptions.hideUnchanged}
       title="Collapse unchanged regions"
       onclick={() => store.setDiffOption("hideUnchanged", !store.diffOptions.hideUnchanged)}
-      ><Icon name="fold" /></button
+      ><Codicon name={store.diffOptions.hideUnchanged ? "mapFilled" : "map"} /></button
     >
   </div>
 
@@ -111,14 +109,6 @@
 </section>
 
 <style>
-  /* A codicon by code point (here U+EB7D "whitespace", as in VS Code's diff editor). */
-  .codicon-glyph {
-    font-family: codicon;
-    font-size: 16px;
-    line-height: 1;
-    display: inline-flex;
-    -webkit-font-smoothing: antialiased;
-  }
   .diff {
     display: flex;
     flex-direction: column;

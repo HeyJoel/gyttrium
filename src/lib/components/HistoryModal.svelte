@@ -6,6 +6,7 @@
   import { EMPTY_TREE, type FileChange, type FilePair, type HistoryEntry } from "$lib/types";
   import DiffView from "./DiffView.svelte";
   import Icon from "./Icon.svelte";
+  import Codicon from "./Codicon.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
   const PAGE = 200;
@@ -177,8 +178,8 @@
         title={store.diffOptions.sideBySide ? "Side by side — click for inline" : "Inline — click for side by side"}
         onclick={() => store.setDiffOption("sideBySide", !store.diffOptions.sideBySide)}
       >
-        <span class:on={store.diffOptions.sideBySide}><Icon name="split" /></span>
-        <span class:on={!store.diffOptions.sideBySide}><Icon name="inline" /></span>
+        <span class:on={store.diffOptions.sideBySide}><Codicon name="diffSideBySide" /></span>
+        <span class:on={!store.diffOptions.sideBySide}><Codicon name="diffSingle" /></span>
       </button>
       <button title="Close (Esc)" onclick={close}><Icon name="close" /></button>
     </div>
@@ -239,8 +240,8 @@
           {#if file}<span class="fpath">{file.oldPath ? `${file.oldPath} → ` : ""}{file.path}</span>{/if}
           <span class="sum">{summary}</span>
           <span class="spacer"></span>
-          <button title="Previous change" onclick={() => view?.navigate("previous")}><Icon name="up" /></button>
-          <button title="Next change" onclick={() => view?.navigate("next")}><Icon name="down" /></button>
+          <button title="Previous change" onclick={() => view?.navigate("previous")}><Codicon name="arrowUp" /></button>
+          <button title="Next change" onclick={() => view?.navigate("next")}><Codicon name="arrowDown" /></button>
         </div>
         <div class="diff-body">
           {#if pair && file && !problem}
