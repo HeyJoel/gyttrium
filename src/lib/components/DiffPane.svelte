@@ -3,6 +3,8 @@
   import type { Blob } from "$lib/types";
   import DiffView from "./DiffView.svelte";
   import Icon from "./Icon.svelte";
+  // VS Code's icon font (Monaco ships it), for icons that should match VS Code.
+  import "monaco-esm/base/browser/ui/codicons/codicon/codicon.css";
 
   let view = $state<ReturnType<typeof DiffView> | null>(null);
   // Mount Monaco lazily (first time there's text to show), then keep it alive.
@@ -78,7 +80,7 @@
       class:on={store.diffOptions.ignoreWhitespace}
       title="Ignore leading/trailing whitespace"
       onclick={() => store.setDiffOption("ignoreWhitespace", !store.diffOptions.ignoreWhitespace)}
-      ><Icon name="whitespace" /></button
+      ><span class="codicon-glyph" aria-hidden="true">&#xeb7d;</span></button
     >
     <button
       class:on={store.diffOptions.hideUnchanged}
@@ -109,6 +111,14 @@
 </section>
 
 <style>
+  /* A codicon by code point (here U+EB7D "whitespace", as in VS Code's diff editor). */
+  .codicon-glyph {
+    font-family: codicon;
+    font-size: 16px;
+    line-height: 1;
+    display: inline-flex;
+    -webkit-font-smoothing: antialiased;
+  }
   .diff {
     display: flex;
     flex-direction: column;
