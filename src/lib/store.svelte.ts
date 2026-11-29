@@ -1,5 +1,6 @@
 import { api } from "./api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { setTheme } from "@tauri-apps/api/app";
 import { buildFileRows, buildGroupedRows, type FileRow } from "./filetree";
 import { compileGlobs, DEFAULT_TEST_PATTERNS } from "./globs";
 import { DEFAULT_WORKTREE_PATTERN } from "./worktreePath";
@@ -38,6 +39,8 @@ export const DEFAULT_PREFS = {
   editor: "vscode",
   /** Custom editor command; {path} is replaced with the folder or file. */
   editorCustom: "",
+  /** Light or dark appearance, or follow the system setting. */
+  theme: "system" as Theme,
   /** Header bar colour: graphite | purple | teal | blue | amber. */
   barColor: "graphite",
   /** Worktree activity dot: "active" within this many hours… */
@@ -50,6 +53,16 @@ export const DEFAULT_PREFS = {
   branchHideStale: true,
   branchStaleMonths: 3,
 };
+
+export type Theme = "system" | "light" | "dark";
+
+/**
+ * Set the app's native appearance. The webview's prefers-color-scheme follows
+ * it, so app.css, Monaco and the title bar switch along without knowing why.
+ */
+export function applyTheme(theme: Theme) {
+  setTheme(theme === "system" ? null : theme).catch(() => {});
+}
 
 /** Header bar colour theme (see app.css). */
 export function applyBarColor(color: string) {
@@ -247,6 +260,7 @@ class Store {
     this.prefs[key] = value;
     saveJson("gw.prefs", this.prefs);
     if (key === "barColor") applyBarColor(value as string);
+    if (key === "theme") applyTheme(value as Theme);
   }
 
   setDiffFontSize(v: number, announce = false) {

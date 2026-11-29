@@ -253,6 +253,13 @@
         </div>
         <p class="hint">The diff code size is independent of the interface size.</p>
 
+        <div class="label">Appearance</div>
+        <div class="swatches">
+          {#each [["system", "System"], ["light", "Light"], ["dark", "Dark"]] as const as [id, name]}
+            <button class="swatch" class:on={p.theme === id} onclick={() => store.setPref("theme", id)}>{name}</button>
+          {/each}
+        </div>
+
         <div class="label">Header colour</div>
         <div class="swatches">
           {#each [["purple", "Purple"], ["teal", "Teal"], ["blue", "Blue"], ["amber", "Amber"], ["graphite", "Graphite"]] as [id, name]}

@@ -11,6 +11,7 @@
     "dialog:allow-open",
     "core:webview:allow-set-webview-zoom",
     "opener:allow-reveal-item-in-dir",
-    "core:window:allow-set-background-color"
+    "core:window:allow-set-background-color",
+    "core:app:allow-set-app-theme"
   ]
 }

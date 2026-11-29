@@ -1,7 +1,7 @@
 <script lang="ts">
   import "../app.css";
   import { onMount } from "svelte";
-  import { store, applyZoom, applyBarColor, DEFAULT_PREFS } from "$lib/store.svelte";
+  import { store, applyZoom, applyBarColor, applyTheme, DEFAULT_PREFS } from "$lib/store.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { api } from "$lib/api";
   import { initHome } from "$lib/paths";
@@ -157,6 +157,7 @@
       .catch((e) => (initError = String(e)));
     applyZoom(store.prefs.uiScale);
     applyBarColor(store.prefs.barColor);
+    applyTheme(store.prefs.theme);
     document.addEventListener("copy", onCopy);
     darkMedia.addEventListener("change", syncTitleBar);
     const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
