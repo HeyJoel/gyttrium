@@ -302,7 +302,7 @@
         {#if invalid.length}<div class="error">Invalid: {invalid.join(", ")}</div>{/if}
         <div class="try">
           <span>Try a path</span>
-          <input spellcheck="false" bind:value={sample} />
+          <input autocapitalize="off" autocorrect="off" spellcheck="false" bind:value={sample} />
           <span class="verdict" class:yes={sampleIsTest}>{sampleIsTest ? "test" : "not a test"}</span>
         </div>
         <div class="row-actions">
@@ -325,6 +325,9 @@
           <label>
             <span class="dot active"></span> Active if changed within
             <input
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
               type="number"
               min="1"
               max="168"
@@ -336,6 +339,9 @@
           <label>
             <span class="dot recent"></span> Recently active within
             <input
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
               type="number"
               min="1"
               max="60"
@@ -351,7 +357,14 @@
         </p>
 
         <div class="label">New worktree folder</div>
-        <input class="text mono" spellcheck="false" bind:value={wtPattern} onblur={saveWtPattern} />
+        <input
+          autocapitalize="off"
+          autocorrect="off"
+          class="text mono"
+          spellcheck="false"
+          bind:value={wtPattern}
+          onblur={saveWtPattern}
+        />
         <p class="hint">
           Tokens: <code>{"{parent}"}</code> folder containing the repo · <code>{"{repo}"}</code> repo folder name ·
           <code>{"{repoPath}"}</code> the repo itself · <code>{"{branch}"}</code> branch name as a folder (<code>
@@ -419,6 +432,8 @@
         </p>
         <div class="git-row">
           <input
+            autocapitalize="off"
+            autocorrect="off"
             class="text mono"
             spellcheck="false"
             placeholder={git ? `Automatic: ${git.autoPath}` : "Automatic"}
@@ -453,6 +468,8 @@
         </select>
         {#if p.editor === "custom"}
           <input
+            autocapitalize="off"
+            autocorrect="off"
             class="text mono"
             style="margin-top: 8px"
             spellcheck="false"
@@ -488,6 +505,8 @@
         </select>
         {#if p.terminal === "custom"}
           <input
+            autocapitalize="off"
+            autocorrect="off"
             class="text mono"
             style="margin-top: 8px"
             spellcheck="false"

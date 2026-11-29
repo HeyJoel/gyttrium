@@ -104,6 +104,9 @@ Svelte 5 frontend renders it.
   - Right-click menus use `ContextMenu` with `MenuItem[]`.
   - Destructive actions go through `store.confirm` (`ConfirmDialog`).
   - Feedback uses `store.showToast`.
+  - Text inputs take `autocapitalize="off" autocorrect="off" spellcheck="false"`:
+    they hold names, refs and paths, which macOS would otherwise capitalise
+    or "correct" (a `v1.0` tag becoming `V1.0`).
   - Copying uses `copyText`; elements with a `data-copy` attribute make ⌘C /
     Ctrl+C context-aware.
 - **Icons:**

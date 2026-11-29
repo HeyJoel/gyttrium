@@ -76,7 +76,16 @@
   <div class="field">
     Folder to scan
     <div class="inline">
-      <input type="text" class="mono" placeholder="e.g. ~/dev" bind:value={root} onchange={scan} />
+      <input
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        type="text"
+        class="mono"
+        placeholder="e.g. ~/dev"
+        bind:value={root}
+        onchange={scan}
+      />
       <button onclick={browse}>Browse…</button>
     </div>
   </div>

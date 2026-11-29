@@ -517,6 +517,8 @@
       <div class="branch-filter">
         <Icon name="search" size={12} />
         <input
+          autocapitalize="off"
+          autocorrect="off"
           placeholder="Filter worktrees"
           spellcheck="false"
           bind:value={wtFilter}
@@ -609,6 +611,8 @@
       <div class="branch-filter">
         <Icon name="search" size={12} />
         <input
+          autocapitalize="off"
+          autocorrect="off"
           placeholder="Filter branches"
           spellcheck="false"
           bind:value={branchFilter}

@@ -279,6 +279,8 @@
     <label class="filter">
       <Icon name="search" size={13} />
       <input
+        autocapitalize="off"
+        autocorrect="off"
         bind:this={filterInput}
         bind:value={filter}
         placeholder="Filter files"

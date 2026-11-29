@@ -82,6 +82,9 @@
     Repository URL
     <!-- svelte-ignore a11y_autofocus -->
     <input
+      autocapitalize="off"
+      autocorrect="off"
+      spellcheck="false"
       type="text"
       class="mono"
       autofocus
@@ -93,13 +96,30 @@
   <div class="field">
     Into folder
     <div class="inline">
-      <input type="text" class="mono" bind:value={parent} disabled={cloning} />
+      <input
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        type="text"
+        class="mono"
+        bind:value={parent}
+        disabled={cloning}
+      />
       <button onclick={browse} disabled={cloning}>Browse…</button>
     </div>
   </div>
   <div class="field">
     Folder name
-    <input type="text" class="mono" bind:value={name} disabled={cloning} oninput={() => (nameEdited = true)} />
+    <input
+      autocapitalize="off"
+      autocorrect="off"
+      spellcheck="false"
+      type="text"
+      class="mono"
+      bind:value={name}
+      disabled={cloning}
+      oninput={() => (nameEdited = true)}
+    />
   </div>
   {#if dest}<p class="note">Clones to <span class="mono">{dest}</span></p>{/if}
   <p class="note">Uses your git credential helper / SSH keys; there's no password prompt.</p>

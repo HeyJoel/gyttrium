@@ -98,7 +98,16 @@
     <div class="field">
       Branch name
       <!-- svelte-ignore a11y_autofocus -->
-      <input type="text" class="mono" autofocus placeholder="feature/my-change" bind:value={branch} />
+      <input
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        type="text"
+        class="mono"
+        autofocus
+        placeholder="feature/my-change"
+        bind:value={branch}
+      />
     </div>
     <div class="field">
       Start from
@@ -124,7 +133,15 @@
   <div class="field">
     Folder
     <div class="inline">
-      <input type="text" class="mono" bind:value={folder} oninput={() => (folderEdited = true)} />
+      <input
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        type="text"
+        class="mono"
+        bind:value={folder}
+        oninput={() => (folderEdited = true)}
+      />
       <button onclick={browse}>Browse…</button>
     </div>
   </div>
