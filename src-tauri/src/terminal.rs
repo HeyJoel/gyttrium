@@ -182,3 +182,59 @@ mod tests {
         assert!(presets().iter().any(|p| p.id == "iterm"));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Opening files and folders in other apps
+// ---------------------------------------------------------------------------
+
+/// Open a file with the OS's default app for its type.
+pub fn open_default(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err(format!("{} doesn't exist", path.display()));
+    }
+    let p = path.to_string_lossy().into_owned();
+    let argv: Vec<String> = if cfg!(target_os = "macos") {
+        vec!["open".into(), p]
+    } else if cfg!(windows) {
+        vec!["cmd".into(), "/c".into(), "start".into(), "".into(), p]
+    } else {
+        vec!["xdg-open".into(), p]
+    };
+    spawn_detached(&argv, path.parent().unwrap_or(path))
+}
+
+/// Open a folder (or file) in VS Code: the `code` command if installed,
+/// otherwise the app itself.
+pub fn open_vscode(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err(format!("{} doesn't exist", path.display()));
+    }
+    let p = path.to_string_lossy().into_owned();
+    let mut candidates: Vec<String> = vec![if cfg!(windows) { "code.cmd".into() } else { "code".into() }];
+    if cfg!(target_os = "macos") {
+        candidates.extend([
+            "/usr/local/bin/code".into(),
+            "/opt/homebrew/bin/code".into(),
+            "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code".into(),
+        ]);
+    }
+    let cli = candidates.into_iter().find(|c| if c.contains('/') { Path::new(c).exists() } else { on_path(c) });
+    let cwd = if path.is_dir() { path } else { path.parent().unwrap_or(path) };
+    match cli {
+        Some(code) => spawn_detached(&[code, p], cwd),
+        None if cfg!(target_os = "macos") => spawn_detached(&["open".into(), "-a".into(), "Visual Studio Code".into(), p], cwd),
+        None => Err("couldn't find VS Code (install its `code` command)".into()),
+    }
+}
+
+fn spawn_detached(argv: &[String], cwd: &Path) -> Result<(), String> {
+    let (bin, rest) = argv.split_first().ok_or("empty command")?;
+    let mut cmd = Command::new(bin);
+    cmd.args(rest).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| format!("couldn't start {bin}: {e}"))
+}

@@ -73,6 +73,8 @@ export const api = {
     invoke<{ count: number; lastActivity: number }>("worktree_status", { worktree }),
   listArchived: () => invoke<string[]>("list_archived"),
   setArchived: (path: string, archived: boolean) => invoke<void>("set_archived", { path, archived }),
+  openDefault: (path: string) => invoke<void>("open_default", { path }),
+  openVSCode: (path: string) => invoke<void>("open_vscode", { path }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number, topo = true) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit, topo }),

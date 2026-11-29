@@ -6,12 +6,15 @@ import { store } from "./store.svelte";
 export function fileMenuItems(opts: { path: string; isDir: boolean; canRevert: boolean }): MenuItem[] {
   const { path, isDir, canRevert } = opts;
   const name = path.split("/").pop() || path;
-  const items: MenuItem[] = [
-    { label: "Show history…", action: () => (store.historyTarget = { path, isDir }) },
+  const items: MenuItem[] = [];
+  // Files open in whatever app the OS associates with them.
+  if (!isDir) items.push({ label: "Open", action: () => store.openFile(store.absolutePath(path)) });
+  items.push(
+    { label: "Show history…", separator: !isDir, action: () => (store.historyTarget = { path, isDir }) },
     { label: "Copy relative path", separator: true, action: () => copyText(path, "Copied path") },
     { label: isDir ? "Copy folder name" : "Copy file name", action: () => copyText(name, "Copied name") },
     { label: "Copy full path", action: () => copyText(store.absolutePath(path), "Copied full path") },
-  ];
+  );
   if (canRevert) {
     items.push({
       label: isDir ? "Revert changes in folder…" : "Revert changes…",

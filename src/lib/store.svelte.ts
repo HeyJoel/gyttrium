@@ -579,6 +579,14 @@ class Store {
     return label.replace(/\s*\(.*\)$/, "");
   }
 
+  async openFile(path: string) {
+    await api.openDefault(path).catch((e) => this.showToast(`Couldn't open: ${errMsg(e)}`, 5000));
+  }
+
+  async openVSCode(path: string) {
+    await api.openVSCode(path).catch((e) => this.showToast(`Couldn't open VS Code: ${errMsg(e)}`, 5000));
+  }
+
   async openTerminal(path: string) {
     const custom = this.prefs.terminal === "custom" ? this.prefs.terminalCustom : "";
     try {

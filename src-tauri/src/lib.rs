@@ -579,6 +579,16 @@ async fn switch_branch(worktree: String, branch: Option<String>, create: Option<
 }
 
 #[tauri::command]
+async fn open_default(path: String) -> Result<(), String> {
+    blocking(move || terminal::open_default(&manage::expand_home(&path))).await
+}
+
+#[tauri::command]
+async fn open_vscode(path: String) -> Result<(), String> {
+    blocking(move || terminal::open_vscode(&manage::expand_home(&path))).await
+}
+
+#[tauri::command]
 fn terminal_presets() -> Vec<terminal::Preset> {
     terminal::presets()
 }
@@ -672,6 +682,8 @@ pub fn run() {
             rename_branch,
             switch_branch,
             open_terminal,
+            open_default,
+            open_vscode,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
