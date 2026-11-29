@@ -492,7 +492,6 @@
           >
             <span class="chev" class:open={archivedOpen || !!wtFilter}><Icon name="chevron" size={10} /></span>
             Archived
-            {#if !archivedWts.length}<span class="archive-hint">drag worktrees here</span>{/if}
             <span class="bcount">{archivedWts.length}</span>
           </button>
           {#if archivedOpen || wtFilter}
@@ -896,7 +895,6 @@
   .wt[draggable="true"] { cursor: default; }
   .archived-head { margin-top: 6px; border-top: 1px solid var(--border); }
   .drop-target { background: color-mix(in srgb, var(--accent) 16%, transparent) !important; outline: 1px dashed var(--accent); outline-offset: -2px; }
-  .archive-hint { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--fg-faint); }
   .drop-hint { justify-content: center; color: var(--fg-faint); text-transform: none; letter-spacing: 0; font-weight: 500; padding: 10px; }
   .wt-error { color: var(--del); font-size: 11px; padding: 2px 10px 4px 14px; }
 </style>
