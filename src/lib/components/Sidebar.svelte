@@ -794,9 +794,9 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    /* 2px selection border + 10px on the left; a little more on the right
-       so the row looks balanced against the badges. */
-    padding: 4px 18px 4px 10px;
+    /* The bullet sits with equal space either side: 2px selection border
+       + 9px before it, 11px after it (see .activity-hit). */
+    padding: 4px 16px 4px 9px;
     border-left: 2px solid transparent;
   }
   .wt:hover { background: var(--bg-hover); }
@@ -907,7 +907,7 @@
     font-size: 11.5px;
     color: var(--accent);
   }
-  .activity-hit { width: 8px; height: 16px; flex: none; display: inline-flex; align-items: center; }
+  .activity-hit { width: 8px; height: 16px; flex: none; display: inline-flex; align-items: center; margin-right: 4px; }
   .activity { width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; }
   .activity.active { background: var(--add); box-shadow: 0 0 0 2px color-mix(in srgb, var(--add) 25%, transparent); }
   .activity.recent { background: color-mix(in srgb, var(--add) 50%, var(--bg-pane)); }
