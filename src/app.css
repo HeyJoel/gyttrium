@@ -261,6 +261,9 @@ select:disabled {
 :root[data-bar="blue"] {
   --bg-bar: #d5e2f6;
 }
+:root[data-bar="amber"] {
+  --bg-bar: #f5e6c3;
+}
 @media (prefers-color-scheme: dark) {
   :root[data-bar="purple"] {
     --bg-bar: #3d3163;
@@ -270,6 +273,9 @@ select:disabled {
   }
   :root[data-bar="blue"] {
     --bg-bar: #213049;
+  }
+  :root[data-bar="amber"] {
+    --bg-bar: #4a3612;
   }
 }
 

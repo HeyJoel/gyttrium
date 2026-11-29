@@ -255,7 +255,7 @@
 
         <div class="label">Header colour</div>
         <div class="swatches">
-          {#each [["purple", "Purple"], ["teal", "Teal"], ["blue", "Blue"], ["graphite", "Graphite"]] as [id, name]}
+          {#each [["purple", "Purple"], ["teal", "Teal"], ["blue", "Blue"], ["amber", "Amber"], ["graphite", "Graphite"]] as [id, name]}
             <button
               class="swatch"
               class:on={p.barColor === id}
@@ -798,6 +798,9 @@
   [data-swatch="blue"] .chip {
     background: #d5e2f6;
   }
+  [data-swatch="amber"] .chip {
+    background: #f5e6c3;
+  }
   [data-swatch="graphite"] .chip {
     background: #e1e3e7;
   }
@@ -810,6 +813,9 @@
     }
     [data-swatch="blue"] .chip {
       background: #213049;
+    }
+    [data-swatch="amber"] .chip {
+      background: #4a3612;
     }
     [data-swatch="graphite"] .chip {
       background: #33363d;

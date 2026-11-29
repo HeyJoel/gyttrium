@@ -38,7 +38,7 @@ export const DEFAULT_PREFS = {
   editor: "vscode",
   /** Custom editor command; {path} is replaced with the folder or file. */
   editorCustom: "",
-  /** Header bar colour: graphite | purple | teal | blue. */
+  /** Header bar colour: graphite | purple | teal | blue | amber. */
   barColor: "graphite",
   /** Worktree activity dot: "active" within this many hours… */
   activeHours: 24,
