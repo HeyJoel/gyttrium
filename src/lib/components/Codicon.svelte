@@ -12,6 +12,7 @@
     mapFilled: 0xec06,
     diffSideBySide: 0xeae1,
     diffSingle: 0xec22,
+    compareChanges: 0xeafd,
   } as const;
 </script>
 

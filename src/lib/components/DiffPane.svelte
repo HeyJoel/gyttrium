@@ -50,6 +50,7 @@
 
 <section class="diff">
   <div class="toolbar">
+    <span class="lead"><Codicon name="compareChanges" size={15} /></span>
     <span class="title selectable" title={file?.path}>
       {#if file}
         {#if file.oldPath}<span class="old">{file.oldPath} →</span>{/if}
@@ -109,6 +110,8 @@
 </section>
 
 <style>
+  /* Leading pane icon, like the branch icon on the history header. */
+  .lead { display: inline-flex; flex: none; }
   .diff {
     display: flex;
     flex-direction: column;
