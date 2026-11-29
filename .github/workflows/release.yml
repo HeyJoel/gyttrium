@@ -23,11 +23,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+        # Take the id from the create response: a new draft can take a moment
+        # to appear when listing releases.
         run: |
-          flags=(--draft --title "Gyttrium $TAG" --generate-notes --repo "$GITHUB_REPOSITORY")
-          [[ "$TAG" == *-* ]] && flags+=(--prerelease)
-          gh release create "$TAG" "${flags[@]}"
-          echo "id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")" >> "$GITHUB_OUTPUT"
+          prerelease=false
+          [[ "$TAG" == *-* ]] && prerelease=true
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -X POST \
+            -f tag_name="$TAG" -f name="Gyttrium $TAG" \
+            -F draft=true -F prerelease=$prerelease -F generate_release_notes=true --jq .id)
+          [[ -n "$id" ]] || { echo "Couldn't create the release"; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
     needs: create
@@ -50,7 +55,7 @@ jobs:
             args: --bundles appimage,deb
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Linux system dependencies (Tauri)
         if: runner.os == 'Linux'
@@ -68,7 +73,7 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcrun actool --version --output-format human-readable-text | grep short-bundle-version
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -114,4 +119,9 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "${{ github.ref_name }}" --draft=false --repo "$GITHUB_REPOSITORY"
+          ID: ${{ needs.create.outputs.id }}
+        run: |
+          assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID" --jq '[.assets[].name] | join("\n")')
+          echo "$assets"
+          grep -q 'latest.json' <<< "$assets" || { echo "The builds didn't upload latest.json; leaving the release as a draft."; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/releases/$ID" -X PATCH -F draft=false > /dev/null
