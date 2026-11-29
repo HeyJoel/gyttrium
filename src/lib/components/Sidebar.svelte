@@ -895,8 +895,6 @@
   .branch-row.dim .branch { color: var(--fg-dim); }
   .linkish { padding: 0; color: var(--accent); font-size: inherit; }
   .linkish:hover { background: none; text-decoration: underline; }
-  /* Branch rows have no leading icon; indent them under their group header. */
-  .branch-row { padding-left: 24px; }
   .bgroup:disabled { opacity: 1; cursor: default; }
   .bcount { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; }
   .more {
