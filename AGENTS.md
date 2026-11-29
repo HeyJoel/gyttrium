@@ -158,6 +158,13 @@ files, and needs to stay fast at that scale:
   and a short body saying what changed and why.
 - Don't add `Co-Authored-By` or other AI attribution trailers.
 
+### App icon
+
+`src-tauri/icons/icon.svg` is the source artwork (letters already converted
+to outlines, so no font is needed). After changing it, regenerate every size
+with `npx tauri icon src-tauri/icons/icon.svg`, then delete the `android/` and
+`ios/` folders it also creates.
+
 ## Checking a UI change in the running app
 
 There's no browser test suite. To check a UI change end to end in the real
