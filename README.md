@@ -48,7 +48,7 @@ You need:
 Then:
 
 ```sh
-git clone <this repo's URL> gyttrium
+git clone https://github.com/HeyJoel/gyttrium.git
 cd gyttrium
 npm install
 npm run tauri dev

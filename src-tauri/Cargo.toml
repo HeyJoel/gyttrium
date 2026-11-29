@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "A git diff and history viewer built around worktrees"
 authors = ["Joel Mitchell"]
 license = "MIT"
+repository = "https://github.com/HeyJoel/gyttrium"
 edition = "2024"
 rust-version = "1.85"
 
