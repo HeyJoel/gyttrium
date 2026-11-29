@@ -136,11 +136,8 @@
   /** Repo actions; `inList` adds the list-only "Remove from list". */
   function repoMenu(e: MouseEvent, path: string, inList = true) {
     e.preventDefault();
+    // Push lives on worktrees and branches, not the repo.
     const items: MenuItem[] = [{ label: "Fetch", action: () => store.fetchRepo(path) }];
-    // Push the branch you're looking at, when it's a local branch of this repo.
-    const branch = path === store.selectedRepo ? (store.viewRef ?? store.currentWorktree?.branch) : null;
-    const isLocal = branch && !store.branchRefs.some((b) => b.remote && b.name === branch);
-    if (branch && isLocal) items.push({ label: `Push ${branch}…`, action: () => (dialog = { kind: "push", repo: path, branch }) });
     items.push(
       { label: "Copy path", separator: true, action: () => copyText(path, "Copied path") },
       { label: revealLabel, action: () => revealItemInDir(path).catch(() => {}) },
