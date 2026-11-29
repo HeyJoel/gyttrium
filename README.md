@@ -1,8 +1,8 @@
 # Gyttrium
 
-A fast, lightweight git diff and history viewer for macOS, Linux and Windows,
-built around a worktree-based workflow: keep several branches checked out side
-by side, and see what's changed in each one at a glance.
+A fast, lightweight, cross-platform git diff and history viewer built around a
+worktree-based workflow: keep several branches checked out side by side, and
+see what's changed in each one at a glance. Runs on Windows, macOS and Linux.
 
 - **Repositories and worktrees** in the sidebar, with uncommitted-change counts
   and a recent-activity dot. Add repos one at a time, clone them, or watch a
@@ -34,14 +34,16 @@ You need:
 - [Node.js](https://nodejs.org) 20.19 or newer
 - [Rust](https://rustup.rs) 1.85 or newer
 - Tauri's [system dependencies](https://tauri.app/start/prerequisites/) for
-  your OS. On macOS that's the Xcode Command Line Tools
-  (`xcode-select --install`). On Windows it's the Microsoft C++ Build Tools,
-  and WebView2 (already on Windows 11). On Ubuntu 22.04 or later:
+  your OS:
+  - **Windows:** the Microsoft C++ Build Tools, and WebView2 (already on
+    Windows 11).
+  - **macOS:** the Xcode Command Line Tools (`xcode-select --install`).
+  - **Linux (Ubuntu 22.04 or later):**
 
-  ```sh
-  sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file \
-    libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
-  ```
+    ```sh
+    sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file \
+      libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+    ```
 
 Then:
 
@@ -60,14 +62,14 @@ To build a standalone app instead:
 
 | OS | Build | Then |
 | --- | --- | --- |
+| Windows | `npm run tauri build -- --bundles nsis` | Run the installer in `src-tauri\target\release\bundle\nsis\` |
 | macOS | `npm run tauri build -- --bundles app` | Copy `src-tauri/target/release/bundle/macos/Gyttrium.app` to Applications |
 | Linux (Debian/Ubuntu) | `npm run tauri build -- --bundles deb` | `sudo apt install ./src-tauri/target/release/bundle/deb/*.deb` |
-| Windows | `npm run tauri build -- --bundles nsis` | Run the installer in `src-tauri\target\release\bundle\nsis\` |
 
 ## Settings
 
-Open Settings with ⌘, on macOS, or Ctrl+, / File › Preferences on Linux and
-Windows. There you can choose:
+Open Settings with Ctrl+, (⌘, on macOS), or from the menu: File › Preferences
+on Windows and Linux, Gyttrium › Settings on macOS. There you can choose:
 
 - the text sizes and header colour
 - which files count as tests (they're grouped separately in the file list)

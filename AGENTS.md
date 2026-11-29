@@ -1,0 +1,197 @@
+# Working on Gyttrium
+
+Notes for AI coding agents (and humans) picking up this codebase. Read
+`README.md` first for what the app does.
+
+## Commands
+
+```sh
+npm install
+npm run tauri dev              # run the app with hot reload (Rust changes rebuild and relaunch)
+npm run check                  # type-check Svelte/TS; must show 0 errors and 0 warnings
+(cd src-tauri && cargo test)   # backend tests; they create throwaway git repos in the temp dir
+(cd src-tauri && cargo build)  # quick compile check; must be warning-free
+npm run tauri build -- --bundles app   # release build (deb / nsis on Linux / Windows)
+```
+
+Before calling a change done: `npm run check` is clean, `cargo test` passes and
+`cargo build` gives no warnings.
+
+## Architecture
+
+It's a Tauri 2 app. The Rust backend does all git and filesystem work; the
+Svelte 5 frontend renders it.
+
+### Backend (`src-tauri/src`)
+
+| File | What's in it |
+| --- | --- |
+| `lib.rs` | App state, the persisted config (`repos.json` in the app config dir), and every `#[tauri::command]` (thin wrappers that call into the modules below). Also the `generate_handler!` list. |
+| `git.rs` | `command()` / `run` / `run_with` / `run_str`: the only way to call git. Log, commit details, changed files, file contents, branches, worktree list and status. Git binary selection and version check. |
+| `files.rs` | File browser listing, dirty paths, path history, blame, revert, commit. |
+| `rewrite.rs` | History rewriting: reword, squash and reset. Uses `commit-tree` plus a checked `update-ref`, never an interactive rebase. |
+| `manage.rs` | Repo and worktree management: scan folders, clone, add/remove worktrees, fetch/pull/push (with streaming output), rename/switch branch, rebase, tags. |
+| `watcher.rs` | File watching (`notify`). Emits debounced `fs-change` events per worktree, classified as git-dir vs working-file changes. |
+| `roots.rs` | Watches "watched folders" for repos appearing or disappearing (`repos-changed`). |
+| `menu.rs` | The native menu. Items emit a `menu` event the frontend handles. |
+| `terminal.rs`, `editor.rs` | "Open in terminal / editor": presets per OS, plus custom `{path}` command templates. |
+| `sysenv.rs` | Imports the login shell's PATH at startup (GUI apps don't get it), and `which()`. |
+
+### Frontend (`src`)
+
+| Path | What's in it |
+| --- | --- |
+| `routes/+page.svelte` | The main layout (sidebar · history · diff, with splitters), global keys, menu events, and the `fs-change` listeners. |
+| `lib/store.svelte.ts` | One `Store` class holding all app state (`$state` / `$derived`) and actions; exported as `store`. Its sections are marked with `// --- name ---` comments. |
+| `lib/api.ts` | Typed `invoke` wrappers, one per backend command. |
+| `lib/types.ts` | Shared types; these mirror the Rust structs, which serialise as camelCase. |
+| `lib/components/` | UI components. `manage/` holds the dialogs (built on `manage/Modal.svelte`). |
+| `lib/monaco.ts`, `lib/monaco-entry.ts` | Monaco loading. It's a slim build: only the editor contributions and languages imported in `monaco-entry.ts` are included. |
+| `app.css` | Theme tokens (`--bg`, `--bg-pane`, `--bg-bar`, `--fg`, `--accent`, `--add`, `--del`, `--mod` …) and global control styles. |
+
+## Conventions
+
+### Git and the backend
+
+- Call git only through `git::run*` or `git::command()`.
+  - These set `LC_ALL=C` (some output is parsed), turn off colour and
+    signature display, disable terminal prompts, and hide the console window
+    on Windows.
+  - Never use `Command::new("git")`.
+- Shell out to the git CLI rather than adding libgit2/gitoxide, so users' git
+  config, hooks, credential helpers and signing keep working.
+- Validate anything user-supplied that becomes a git argument (refs must not
+  start with `-`; use `check-ref-format` for new names). Put `--` before
+  pathspecs.
+- Commands that touch git or the disk are `async` and run through
+  `blocking(...)` in `lib.rs`, so the UI thread never waits on git.
+- Add a test in the module's `#[cfg(test)]` block for new git behaviour. The
+  existing tests show how to build a temp repo (and a bare "origin" for
+  network operations).
+- Return errors as `String`s meant for people to read; they're shown in toasts
+  and dialogs.
+
+### Adding a backend command
+
+1. Write the function in the right module.
+2. Add a `#[tauri::command]` wrapper in `lib.rs`.
+3. Register it in `generate_handler!`.
+4. Add a typed wrapper to `lib/api.ts`, and the types to `lib/types.ts`.
+5. If it uses a Tauri plugin API from the frontend, add the permission to
+   `src-tauri/capabilities/default.json`.
+
+### Frontend
+
+- Use Svelte 5 runes only (`$state`, `$derived`, `$effect`, `$props`); no
+  stores or legacy syntax.
+- Use `$state.raw` for big arrays from the backend (commits, files), so
+  they aren't deep-proxied.
+- Read state from, and send actions through, `store`. Components keep only
+  local UI state.
+- **Preferences:**
+  - Add a field to `DEFAULT_PREFS` and change it with `store.setPref`.
+  - Prefs are saved in localStorage under `gw.*` keys.
+  - Settings that the backend needs, such as the git path, go in the Rust
+    `Config` instead.
+- **UI building blocks:**
+  - Right-click menus use `ContextMenu` with `MenuItem[]`.
+  - Destructive actions go through `store.confirm` (`ConfirmDialog`).
+  - Feedback uses `store.showToast`.
+  - Copying uses `copyText`; elements with a `data-copy` attribute make ⌘C /
+    Ctrl+C context-aware.
+- **Icons:**
+  - Use `Icon.svelte` for the app's own icons.
+  - Use `Codicon.svelte` for VS Code codicons, which come from Monaco's
+    font; add their code points to its `CODICONS` table.
+- Long lists (commits, files, file browser) are virtualised with fixed row
+  heights. Keep rows at their fixed height and don't render whole lists.
+- **Styling:**
+  - Use the CSS variables in `app.css`; don't hard-code colours.
+  - Dark mode is the main target, but light mode must stay usable.
+  - Header bars are `--bar-h` tall, and their buttons are 26px with 15px
+    icons.
+
+### Cross-platform
+
+The app targets Windows, macOS and Linux equally.
+
+- **Paths:**
+  - Absolute paths may use either separator, so split them with `/[\\/]/`.
+  - Repo-relative paths from git always use `/`.
+  - Build absolute paths with `store.absolutePath`.
+- Find programs with `sysenv::which` and per-OS known locations. Don't
+  hard-code one machine's paths.
+- Shortcuts use Cmd on macOS and Ctrl elsewhere (check `ctrlKey || metaKey`).
+  Show the right symbol (see `lib/shortcuts.ts`).
+- Anything OS-specific needs a branch for each OS (`cfg!(target_os = ...)` /
+  `cfg!(windows)`), or a clear error elsewhere.
+
+### Performance
+
+The app has been tested against a synthetic repo with 60k commits and 30k
+files, and needs to stay fast at that scale:
+
+- Page the history.
+- Don't use `--topo-order` for base-branch history.
+- Limit how many status calls run at once.
+- Lowercase filter haystacks once, not per keystroke.
+
+### Formatting
+
+There's no formatter config yet. Match the style of the code around you, and
+don't run `cargo fmt` or Prettier over the whole codebase: that would rewrite
+every file and bury real changes in the diff.
+
+### Commits
+
+- Make one focused commit per finished change, with a plain-English subject
+  and a short body saying what changed and why.
+- Don't add `Co-Authored-By` or other AI attribution trailers.
+
+## Checking a UI change in the running app
+
+There's no browser test suite. To check a UI change end to end in the real
+app:
+
+1. Start `npm run tauri dev`, logging its output to a file. Vite forwards the
+   webview's `console.warn` / `console.error` output there.
+2. Temporarily add a script at the top of `onMount` in `routes/+page.svelte`:
+
+   ```ts
+   setTimeout(async () => { // GWDEBUG
+     const w = (ms: number) => new Promise((r) => setTimeout(r, ms));
+     const out: any = {};
+     try {
+       // drive the UI: call store methods, dispatch clicks/contextmenu events, read the DOM
+     } catch (e) { out.err = String(e); }
+     console.warn("[gwdebug] " + JSON.stringify(out));
+   }, 3500); // GWDEBUG
+   ```
+
+3. Save the file. Hot reload re-runs it; then grep the dev output for
+   `[gwdebug]`.
+4. Remove the script afterwards: `grep -rn GWDEBUG src` must find nothing.
+   Restore any state you changed, such as the selected repo or the panel.
+
+Notes:
+
+- Use a scratch repo for anything that changes git state. Never use a repo
+  the user works in.
+- Don't launch external apps (editors, terminals, file managers) from tests;
+  they open windows on the user's screen.
+- A Rust change rebuilds and relaunches the app, so wait for the new
+  `Running target/debug/gyttrium` line before reading results.
+
+## Not built yet
+
+Ideas discussed but deliberately left for later. Check with the maintainer
+before starting one:
+
+- custom keybindings
+- GitHub PR integration
+- staging individual hunks
+- history search
+- stashes
+- a command palette
+- cherry-pick / revert / drop
+- signed installers and auto-update
