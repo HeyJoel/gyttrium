@@ -47,7 +47,7 @@ pub fn scan_repos(root: &Path, depth: usize) -> Vec<FoundRepo> {
             if dot_git.is_dir() {
                 // A normal checkout: the folder is the repo (no git call needed,
                 // which keeps rescans of big folders fast, notably on Windows).
-                found.insert(dir.canonicalize().unwrap_or(dir));
+                found.insert(crate::git::canonical(&dir));
                 continue; // don't look for repos inside repos
             }
             if dot_git.exists() {
@@ -194,7 +194,7 @@ pub fn add_worktree(repo: &Path, path: &str, new_branch: Option<&str>, start: Op
         (None, None) => return Err("choose a branch".into()),
     }
     run(repo, &args)?;
-    Ok(std::fs::canonicalize(path).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| path.to_string()))
+    Ok(crate::git::canonical(Path::new(path)).to_string_lossy().into_owned())
 }
 
 #[derive(Serialize)]
@@ -390,9 +390,8 @@ mod rebase_tests {
 
     #[test]
     fn rebase_clean_and_with_conflicts() {
-        let root = std::fs::canonicalize(std::env::temp_dir())
-            .unwrap()
-            .join(format!("gyttrium-rebase-{}", std::process::id()));
+        let root =
+            dunce::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-rebase-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let g = |args: &[&str]| run_str(&root, args).unwrap();
@@ -560,7 +559,7 @@ mod tag_tests {
     #[test]
     fn create_list_push_delete() {
         let base =
-            std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-tags-{}", std::process::id()));
+            dunce::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-tags-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let (origin, root) = (base.join("origin.git"), base.join("work"));
         std::fs::create_dir_all(&root).unwrap();
@@ -661,7 +660,7 @@ mod branch_tests {
     #[test]
     fn rename_and_switch() {
         let root =
-            std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-br-{}", std::process::id()));
+            dunce::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-br-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let g = |args: &[&str]| run_str(&root, args).unwrap();
@@ -700,9 +699,8 @@ mod tests {
 
     #[test]
     fn scan_add_remove() {
-        let root = std::fs::canonicalize(std::env::temp_dir())
-            .unwrap()
-            .join(format!("gyttrium-manage-{}", std::process::id()));
+        let root =
+            dunce::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-manage-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
         for name in ["a", "group/b"] {
@@ -1040,7 +1038,7 @@ mod net_tests {
     #[test]
     fn fetch_pull_and_update() {
         let root =
-            std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-net-{}", std::process::id()));
+            dunce::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-net-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
         // An "upstream" repo, and a clone of it.

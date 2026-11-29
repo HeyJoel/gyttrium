@@ -106,6 +106,10 @@ pub fn command() -> Command {
     cmd.args(["-c", "color.ui=false", "-c", "log.showSignature=false"])
         .env("LC_ALL", "C")
         .env("GIT_TERMINAL_PROMPT", "0");
+    // Tests compare file contents byte for byte; Git for Windows defaults to
+    // core.autocrlf=true, which would check files out with CRLF endings.
+    #[cfg(test)]
+    cmd.args(["-c", "core.autocrlf=false"]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -193,21 +197,14 @@ pub fn resolve_repo_root(path: &Path) -> Result<PathBuf, String> {
     } else {
         common
     };
-    Ok(dunce_canonical(&root))
+    Ok(canonical(&root))
 }
 
-fn dunce_canonical(p: &Path) -> PathBuf {
-    match p.canonicalize() {
-        Ok(c) => {
-            // Strip Windows' \\?\ verbatim prefix so paths stay readable.
-            let s = c.to_string_lossy();
-            match s.strip_prefix(r"\\?\") {
-                Some(rest) => PathBuf::from(rest),
-                None => c,
-            }
-        }
-        Err(_) => p.to_path_buf(),
-    }
+/// The absolute, symlink-resolved form of a path, or the path itself if
+/// that fails. On Windows it avoids the `\\?\` form `canonicalize` gives,
+/// which git refuses.
+pub(crate) fn canonical(p: &Path) -> PathBuf {
+    dunce::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -971,7 +968,7 @@ mod tests {
         std::fs::write(wt.join("new.txt"), "x\n").unwrap();
 
         // Resolving from the linked worktree gives the main repo root.
-        assert_eq!(resolve_repo_root(&wt).unwrap(), dunce_canonical(&repo));
+        assert_eq!(resolve_repo_root(&wt).unwrap(), canonical(&repo));
 
         let wts = list_worktrees(&repo).unwrap();
         assert_eq!(wts.len(), 2);

@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Runtime};
 
-use crate::git::run_str;
+use crate::git::{canonical, run_str};
 
 /// Folders that are almost always build output or dependencies. Changes in
 /// them can't affect `git status` in any useful way and they can be huge.
@@ -83,10 +83,6 @@ enum Target {
 enum Kind {
     Git,
     Files,
-}
-
-fn canonical(p: &Path) -> PathBuf {
-    p.canonicalize().unwrap_or_else(|_| p.to_path_buf())
 }
 
 fn git_path(wt: &Path, flag: &str) -> Option<PathBuf> {
