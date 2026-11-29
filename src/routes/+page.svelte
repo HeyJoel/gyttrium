@@ -82,6 +82,36 @@
     getCurrentWindow().setTitle(title).catch(() => {});
   });
 
+  /**
+   * Cmd/Ctrl+C (or Edit › Copy) on a selected item copies something useful:
+   * commits → SHAs, changed files → paths, worktree/repo → path, branch →
+   * name. Text selections, inputs and the diff editor copy as normal.
+   */
+  function onCopy(e: ClipboardEvent) {
+    const ae = document.activeElement as HTMLElement | null;
+    if (!ae || ae.closest("input, textarea, [contenteditable], .monaco-editor")) return;
+    if (window.getSelection()?.toString()) return;
+    let text = "";
+    let what = "";
+    const tagged = ae.closest<HTMLElement>("[data-copy]");
+    if (tagged?.dataset.copy) {
+      text = tagged.dataset.copy;
+      what = "Copied";
+    } else if (ae.closest(".history .viewport")) {
+      const shas = store.selection.filter((id) => id !== "SINCE" && id !== "WORKTREE");
+      text = shas.join("\n");
+      what = shas.length > 1 ? `Copied ${shas.length} SHAs` : "Copied SHA";
+    } else if (ae.closest(".files .list")) {
+      const paths = store.fileSel.length ? store.fileSel : store.selectedFile ? [store.selectedFile.path] : [];
+      text = paths.join("\n");
+      what = paths.length > 1 ? `Copied ${paths.length} paths` : "Copied path";
+    }
+    if (!text) return;
+    e.preventDefault();
+    e.clipboardData?.setData("text/plain", text);
+    store.showToast(what === "Copied" ? `Copied ${text.length > 60 ? "…" + text.slice(-57) : text}` : what);
+  }
+
   // Cmd/Ctrl + scroll (and trackpad pinch, which arrives as ctrl+wheel):
   // over the diff it sizes the code, anywhere else the whole interface.
   let wheelAcc = 0;
@@ -104,6 +134,7 @@
     initHome().then(() => store.init()).catch((e) => (initError = String(e)));
     applyZoom(store.prefs.uiScale);
     applyBarColor(store.prefs.barColor);
+    document.addEventListener("copy", onCopy);
     darkMedia.addEventListener("change", syncTitleBar);
     const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
     // Capture phase so Monaco can't swallow it first; non-passive to block page zoom.
@@ -124,6 +155,7 @@
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("copy", onCopy);
       darkMedia.removeEventListener("change", syncTitleBar);
       document.removeEventListener("visibilitychange", onVisible);
       unlistenFs.then((f) => f());

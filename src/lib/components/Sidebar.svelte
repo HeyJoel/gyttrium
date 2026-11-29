@@ -229,6 +229,7 @@
   {@const count = (store.worktrees[r.path] ?? []).length}
   <div
     class="repo-row"
+    data-copy={r.path}
     class:selected={store.selectedRepo === r.path}
     class:missing={!r.ok}
     role="button"
@@ -347,6 +348,7 @@
           {@const dirty = store.dirty[wt.path] ?? 0}
           <div
             class="wt"
+            data-copy={wt.path}
             class:selected
             class:prunable={wt.prunable}
             role="button"
@@ -459,6 +461,7 @@
               {@const wtFor = worktreeFor(b)}
               <div
                 class="wt branch-row"
+                data-copy={b.name}
                 class:dim={!!hiddenReason(b)}
                 class:selected={store.viewRef === b.name || (!store.viewRef && wtFor && store.selectedWorktree === wtFor.path)}
                 role="button"

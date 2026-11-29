@@ -76,6 +76,7 @@
         ["Show / hide sidebar", `${mod}B`],
         ["Close dialog", "Esc"],
         ["Confirm dialog / commit", `${mod}↩`],
+        ["Copy selected item (SHA, path, branch name)", `${mod}C`],
       ],
     },
     {

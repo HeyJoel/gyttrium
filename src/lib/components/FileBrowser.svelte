@@ -303,6 +303,7 @@
     onscroll={() => (scrollTop = list.scrollTop)}
     tabindex="0"
     role="tree"
+    data-copy={cursor ?? undefined}
     onkeydown={keydown}
   >
     {#if filtering && loadingAll && !allFiles}
