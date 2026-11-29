@@ -1,0 +1,5 @@
+# Formatting-only commits, skipped by `git blame` (GitHub does this automatically;
+# locally: git config blame.ignoreRevsFile .git-blame-ignore-revs)
+
+# Format the codebase with rustfmt and Prettier
+c2634ee4e3dfdd09845d88a8f969dc029574b1e7
