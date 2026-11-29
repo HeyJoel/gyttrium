@@ -276,7 +276,7 @@
   }
 </script>
 
-{#snippet repoRow(r: RepoInfo)}
+{#snippet repoRow(r: RepoInfo, tree: "mid" | "last" | null = null)}
         {@const dirty = repoDirty(r.path)}
   {@const count = (store.worktrees[r.path] ?? []).length}
   <div
@@ -292,7 +292,10 @@
     onkeydown={(e) => e.key === "Enter" && store.selectRepo(r.path)}
     onmouseleave={() => confirmRemove === r.path && (confirmRemove = null)}
   >
-    <span class="repo-icon"><Icon name="repo" /></span>
+    {#if tree}
+      <!-- Tree connector (├─ / └─) showing the repo is inside a watched folder. -->
+      <span class="tree {tree}" aria-hidden="true"></span>
+    {/if}
     <span class="repo-text">
       <span class="name">{r.name}</span>
       <span class="path">{tildify(r.path)}</span>
@@ -409,7 +412,7 @@
             <button class="remove" title="Stop watching this folder" onclick={() => (confirmUnwatch = g.root.path)}><Icon name="close" size={12} /></button>
           {/if}
         </div>
-        {#each g.repos as r (r.path)}{@render repoRow(r)}{/each}
+        {#each g.repos as r, i (r.path)}{@render repoRow(r, i === g.repos.length - 1 ? "last" : "mid")}{/each}
         {#if !g.repos.length}<div class="group-empty">No repositories here yet.</div>{/if}
       {/each}
     </div>
@@ -729,6 +732,27 @@
     background: var(--bg);
   }
 
+  /* Tree connectors: a vertical line down the group with a branch into each
+     row; the last row's line stops at its branch (└). Lines run edge to
+     edge so consecutive rows join up. */
+  .tree { position: relative; align-self: stretch; width: 14px; flex: none; margin: -5px 0 -5px 3px; }
+  .tree::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--fg-faint);
+  }
+  .tree.last::before { bottom: 50%; }
+  .tree::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 10px;
+    border-top: 1px solid var(--fg-faint);
+  }
   .group-head {
     display: flex;
     align-items: center;
@@ -746,14 +770,12 @@
   .repo-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 5px 8px 5px 12px;
+    gap: 6px;
+    padding: 5px 8px 5px 14px;
     border-left: 2px solid transparent;
   }
   .repo-row:hover { background: var(--bg-hover); }
   .repo-row.selected { background: var(--bg-sel); border-left-color: var(--accent); }
-  .repo-icon { display: inline-flex; color: var(--fg-dim); flex: none; }
-  .repo-row.selected .repo-icon { color: var(--accent); }
   .repo-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .path {
