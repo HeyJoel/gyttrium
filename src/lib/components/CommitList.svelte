@@ -395,7 +395,10 @@
               {#if opts.sha}<span class="sha">{shortSha(row.commit.sha)}</span>{/if}
             {:else}
               <span class="subject wt-subject">
-                Uncommitted changes <span class="count">{row.count}</span>
+                Uncommitted changes
+                <!-- The count already shows on the "since" row above; keep it
+                     only where that row doesn't exist (e.g. on main itself). -->
+                {#if !store.hasBase}<span class="count">{row.count}</span>{/if}
               </span>
               {#each { length: extraCols } as _}<span></span>{/each}
             {/if}
