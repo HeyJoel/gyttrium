@@ -13,6 +13,7 @@
     diffSideBySide: 0xeae1,
     diffSingle: 0xec22,
     compareChanges: 0xeafd,
+    collapseAll: 0xeac5,
   } as const;
 </script>
 

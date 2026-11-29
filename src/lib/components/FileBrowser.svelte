@@ -5,6 +5,7 @@
   import { fileMenuItems } from "$lib/fileMenu";
   import type { DirEntry } from "$lib/types";
   import Icon from "./Icon.svelte";
+  import Codicon from "./Codicon.svelte";
   import ModeToggle from "./ModeToggle.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
@@ -262,7 +263,7 @@
     <button title="Show history of the whole worktree" disabled={!wt} onclick={() => (store.historyTarget = { path: "", isDir: true })}>
       <Icon name="clock" />
     </button>
-    <button title="Collapse all folders" disabled={!wt} onclick={collapseAll}><Icon name="fold" /></button>
+    <button title="Collapse all folders" disabled={!wt} onclick={collapseAll}><Codicon name="collapseAll" /></button>
   </div>
 
   <div class="filterbar">
