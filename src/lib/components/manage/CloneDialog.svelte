@@ -88,7 +88,6 @@
       placeholder="git@github.com:org/repo.git or https://…"
       bind:value={url}
       disabled={cloning}
-      onkeydown={(e) => e.key === "Enter" && go()}
     />
   </div>
   <div class="field">

@@ -40,14 +40,7 @@
   <p class="note subject">{commit.subject}</p>
   <div class="field">
     Tag name
-    <input
-      type="text"
-      class="mono"
-      placeholder="v1.2.0"
-      bind:this={input}
-      bind:value={name}
-      onkeydown={(e) => e.key === "Enter" && create()}
-    />
+    <input type="text" class="mono" placeholder="v1.2.0" bind:this={input} bind:value={name} />
   </div>
   {#if exists}<div class="warn">A tag called {name.trim()} already exists.</div>{/if}
   <div class="field">

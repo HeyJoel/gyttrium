@@ -45,13 +45,7 @@
 <Modal title="Rename branch" width={460} {busy} {onclose}>
   <div class="field">
     New name for <span class="mono">{branch}</span>
-    <input
-      type="text"
-      class="mono"
-      bind:this={input}
-      bind:value={name}
-      onkeydown={(e) => e.key === "Enter" && rename()}
-    />
+    <input type="text" class="mono" bind:this={input} bind:value={name} />
   </div>
   {#if upstream}
     <p class="note">

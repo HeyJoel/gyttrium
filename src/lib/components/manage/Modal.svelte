@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { isSubmitKey } from "$lib/dialogKeys";
 
   // Shared shell for the management dialogs.
   let {
@@ -17,15 +18,29 @@
     children: Snippet;
     actions: Snippet;
   } = $props();
+
+  let actionsEl: HTMLDivElement;
+
+  // Escape closes; Enter presses the main (primary or danger) button, if it's enabled.
+  function onkey(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      if (!busy) onclose();
+    } else if (isSubmitKey(e)) {
+      const main = actionsEl?.querySelector<HTMLButtonElement>("button.primary, button.danger");
+      if (!main || main.disabled) return;
+      e.preventDefault();
+      main.click();
+    }
+  }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && !busy && onclose()} />
+<svelte:window onkeydown={onkey} />
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && onclose()}>
   <div class="dialog" role="dialog" aria-modal="true" aria-label={title} style="width:min({width}px, 100%)">
     <div class="title">{title}</div>
     <div class="body">{@render children()}</div>
-    <div class="actions">{@render actions()}</div>
+    <div class="actions" bind:this={actionsEl}>{@render actions()}</div>
   </div>
 </div>
 

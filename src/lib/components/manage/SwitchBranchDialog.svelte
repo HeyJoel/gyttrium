@@ -108,13 +108,7 @@
   {:else}
     <div class="field">
       New branch from the current commit
-      <input
-        type="text"
-        class="mono"
-        placeholder="feature/my-change"
-        bind:value={newName}
-        onkeydown={(e) => e.key === "Enter" && go()}
-      />
+      <input type="text" class="mono" placeholder="feature/my-change" bind:value={newName} />
     </div>
   {/if}
 

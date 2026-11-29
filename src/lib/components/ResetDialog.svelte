@@ -2,6 +2,7 @@
   import { api } from "$lib/api";
   import { store, shortSha } from "$lib/store.svelte";
   import type { Commit } from "$lib/types";
+  import { isSubmitKey } from "$lib/dialogKeys";
 
   let { commit, onclose }: { commit: Commit; onclose: () => void } = $props();
 
@@ -58,7 +59,10 @@
 
   function key(e: KeyboardEvent) {
     if (e.key === "Escape" && !busy) onclose();
-    else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) go();
+    else if (isSubmitKey(e)) {
+      e.preventDefault();
+      go();
+    }
   }
 </script>
 

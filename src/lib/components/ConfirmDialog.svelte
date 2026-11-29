@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from "$lib/store.svelte";
+  import { isSubmitKey } from "$lib/dialogKeys";
   let c = $derived(store.confirm!);
   let busy = $state(false);
   let optionOn = $state(false);
@@ -18,7 +19,10 @@
   }
   function key(e: KeyboardEvent) {
     if (e.key === "Escape" && !busy) store.confirm = null;
-    else if (e.key === "Enter" && !busy) go();
+    else if (isSubmitKey(e) && !busy) {
+      e.preventDefault();
+      go();
+    }
   }
 </script>
 
