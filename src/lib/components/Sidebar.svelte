@@ -794,9 +794,9 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    /* 2px selection border + 12px, so names stay roomy without crowding
-       the edges. */
-    padding: 4px 16px 4px 12px;
+    /* 2px selection border + 10px on the left; a little more on the right
+       so the row looks balanced against the badges. */
+    padding: 4px 18px 4px 10px;
     border-left: 2px solid transparent;
   }
   .wt:hover { background: var(--bg-hover); }
