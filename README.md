@@ -26,13 +26,35 @@ see what's changed in each one at a glance. Runs on Windows, macOS and Linux.
 Gyttrium runs your installed `git` for everything, so your config, credential
 helpers, hooks and signing work exactly as they do on the command line.
 
+## Installing a release
+
+Releases are on the [releases page](https://github.com/HeyJoel/gyttrium/releases).
+They aren't code-signed yet, so each OS needs a small extra step the first
+time. After that, Gyttrium updates itself: it checks for a new release when it
+starts, or use Check for Updates… in the menu.
+
+- **macOS:** run this in Terminal. It downloads the latest release into
+  Applications and opens it:
+
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/HeyJoel/gyttrium/main/scripts/install-mac.sh | bash
+  ```
+
+  A `.dmg` downloaded in a browser is blocked as "damaged" because it isn't
+  signed. If you use one anyway, clear the block after copying the app in:
+  `xattr -dr com.apple.quarantine /Applications/Gyttrium.app`.
+- **Windows:** download and run the `-setup.exe`. SmartScreen warns about an
+  unrecognised app: choose More info › Run anyway.
+- **Linux:** the `.AppImage` runs anywhere and updates itself. The `.deb`
+  installs with `sudo apt install ./Gyttrium_*.deb` but doesn't auto-update.
+
 ## Getting it running
 
 You need:
 
 - [git](https://git-scm.com) 2.31 or newer
 - [Node.js](https://nodejs.org) 20.19 or newer
-- [Rust](https://rustup.rs) 1.85 or newer
+- [Rust](https://rustup.rs) 1.89 or newer
 - Tauri's [system dependencies](https://tauri.app/start/prerequisites/) for
   your OS:
   - **Windows:** the Microsoft C++ Build Tools, and WebView2 (already on
@@ -87,6 +109,24 @@ npm run check                  # type-check the frontend
 npm run format                 # format the code (Prettier + rustfmt)
 (cd src-tauri && cargo test)   # backend tests (use temporary repos)
 ```
+
+### Releasing
+
+Push a version tag, and `.github/workflows/release.yml` builds the installers
+for all three platforms and publishes them as a GitHub release:
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+The tag is the version (it's stamped into `tauri.conf.json` during the build),
+so there's nothing to bump first. A tag with a suffix, like `v0.2.0-beta.1`,
+makes a pre-release, which installed apps don't update to.
+
+Updates are signed with the updater key, whose public half is in
+`tauri.conf.json`. The private key is kept outside the repo and stored in the
+`TAURI_SIGNING_PRIVATE_KEY` repository secret. If it's lost, installed copies
+can't verify new releases and have to be reinstalled by hand.
 
 It's built with [Tauri 2](https://tauri.app). The Rust backend in
 `src-tauri/src` calls the git CLI, and the frontend in `src` uses Svelte 5 and

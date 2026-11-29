@@ -179,6 +179,25 @@ in `tauri.macos.conf.json`, so other platforms never see it.
 - Check a build with
   `xcrun assetutil --info src-tauri/target/release/bundle/macos/Gyttrium.app/Contents/Resources/Assets.car`.
 
+## Releases and updates
+
+- Pushing a `v*` tag runs `.github/workflows/release.yml`. It stamps the tag's
+  version into `tauri.conf.json`, builds every platform into a draft release,
+  and publishes the release once all of them succeed.
+- The in-app updater (`checkForUpdates` in the store) reads `latest.json` from
+  the latest GitHub release. Updates must be signed with the key whose public
+  half is `plugins.updater.pubkey`; CI gets the private key from the
+  `TAURI_SIGNING_PRIVATE_KEY` secret.
+- Local builds leave `createUpdaterArtifacts` off, so they don't need the key.
+  To test the updater locally, build with the key in the environment and
+  `--config '{"bundle":{"createUpdaterArtifacts":true}}'`, then point a dev run
+  at a local `latest.json` with a `--config` override of
+  `plugins.updater.endpoints` (plus `dangerousInsecureTransportProtocol` for
+  http). The version in `latest.json` must match the one the package was built
+  with, or the signature check rejects it.
+- Releases aren't code-signed, so `scripts/install-mac.sh` installs on macOS
+  with `curl`, which avoids the browser's quarantine flag.
+
 ## Checking a UI change in the running app
 
 There's no browser test suite. To check a UI change end to end in the real
@@ -225,4 +244,4 @@ before starting one:
 - stashes
 - a command palette
 - cherry-pick / revert / drop
-- signed installers and auto-update
+- code-signed installers (Apple Developer ID, Windows signing)
