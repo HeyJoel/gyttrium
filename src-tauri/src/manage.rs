@@ -279,6 +279,104 @@ pub fn prune_worktrees(repo: &Path) -> Result<(), String> {
     run(repo, &["worktree", "prune"]).map(|_| ())
 }
 
+// ---------------------------------------------------------------------------
+// Branch rename / switch
+// ---------------------------------------------------------------------------
+
+/// Check a new branch name with git's own rules.
+fn valid_branch_name(repo: &Path, name: &str) -> Result<(), String> {
+    if name.trim().is_empty() || name.starts_with('-') {
+        return Err("enter a branch name".into());
+    }
+    run(repo, &["check-ref-format", "--branch", name])
+        .map(|_| ())
+        .map_err(|_| format!("“{name}” isn't a valid branch name"))
+}
+
+/// Rename a local branch (works even if it's checked out in a worktree).
+/// With `unset_upstream`, stop tracking the old remote branch so the next
+/// push creates one under the new name.
+pub fn rename_branch(repo: &Path, old: &str, new: &str, unset_upstream: bool) -> Result<(), String> {
+    if old.starts_with('-') {
+        return Err("invalid branch".into());
+    }
+    valid_branch_name(repo, new)?;
+    if run(repo, &["show-ref", "--verify", "-q", &format!("refs/heads/{new}")]).is_ok() {
+        return Err(format!("a branch named “{new}” already exists"));
+    }
+    run(repo, &["branch", "-m", old, new])?;
+    if unset_upstream {
+        let _ = run(repo, &["branch", "--unset-upstream", new]);
+    }
+    Ok(())
+}
+
+/// Switch a worktree to another branch. `branch` may be local, or remote
+/// (`origin/x`, which checks out a tracking branch `x`). With `create`, a new
+/// branch of that name is made from the current HEAD instead.
+pub fn switch_branch(worktree: &Path, branch: Option<&str>, create: Option<&str>) -> Result<(), String> {
+    if let Some(name) = create {
+        valid_branch_name(worktree, name)?;
+        return run(worktree, &["switch", "-c", name]).map(|_| ());
+    }
+    let b = branch.ok_or("choose a branch")?;
+    if b.starts_with('-') {
+        return Err("invalid branch".into());
+    }
+    let local = run(worktree, &["show-ref", "--verify", "-q", &format!("refs/heads/{b}")]).is_ok();
+    if local {
+        return run(worktree, &["switch", b]).map(|_| ());
+    }
+    let remote = run(worktree, &["show-ref", "--verify", "-q", &format!("refs/remotes/{b}")]).is_ok();
+    if remote {
+        let short = b.split_once('/').map(|(_, r)| r).unwrap_or(b);
+        if run(worktree, &["show-ref", "--verify", "-q", &format!("refs/heads/{short}")]).is_ok() {
+            return run(worktree, &["switch", short]).map(|_| ());
+        }
+        return run(worktree, &["switch", "--track", b]).map(|_| ());
+    }
+    Err(format!("no branch named “{b}”"))
+}
+
+#[cfg(test)]
+mod branch_tests {
+    use super::*;
+
+    #[test]
+    fn rename_and_switch() {
+        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gitwomble-br-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let g = |args: &[&str]| run_str(&root, args).unwrap();
+        g(&["init", "-q", "-b", "main"]);
+        g(&["config", "user.email", "t@t"]);
+        g(&["config", "user.name", "T"]);
+        std::fs::write(root.join("f"), "1\n").unwrap();
+        g(&["add", "-A"]);
+        g(&["commit", "-qm", "one"]);
+        g(&["branch", "old"]);
+
+        assert!(rename_branch(&root, "old", "bad name", false).is_err());
+        assert!(rename_branch(&root, "old", "main", false).is_err(), "existing name");
+        rename_branch(&root, "old", "feature/new", false).unwrap();
+        assert!(run(&root, &["show-ref", "--verify", "-q", "refs/heads/feature/new"]).is_ok());
+        // Renaming the checked-out branch works too.
+        rename_branch(&root, "main", "trunk", false).unwrap();
+        assert_eq!(g(&["branch", "--show-current"]).trim(), "trunk");
+
+        // Switch: existing, new, and uncommitted changes carried over.
+        std::fs::write(root.join("g"), "dirty\n").unwrap();
+        switch_branch(&root, Some("feature/new"), None).unwrap();
+        assert_eq!(g(&["branch", "--show-current"]).trim(), "feature/new");
+        assert!(root.join("g").exists(), "uncommitted file carried over");
+        switch_branch(&root, None, Some("spike")).unwrap();
+        assert_eq!(g(&["branch", "--show-current"]).trim(), "spike");
+        assert!(switch_branch(&root, Some("nope"), None).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

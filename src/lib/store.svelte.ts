@@ -613,6 +613,36 @@ class Store {
     }
   }
 
+  /** Rename a local branch, keeping any view of it pointed at the new name. */
+  async renameBranch(repo: string, old: string, newName: string, unsetUpstream: boolean) {
+    await api.renameBranch(repo, old, newName, unsetUpstream);
+    if (this.selectedRepo === repo && this.viewRef === old) {
+      const oldKey = this.viewKey;
+      this.viewRef = newName;
+      if (this.baseOverrides[oldKey]) {
+        this.baseOverrides[this.viewKey] = this.baseOverrides[oldKey];
+        delete this.baseOverrides[oldKey];
+        saveJson("gw.base", this.baseOverrides);
+      }
+    }
+    await this.refreshWorktrees(repo, false);
+    if (repo === this.selectedRepo) {
+      this.loadBranches();
+      await this.reloadLog(true);
+    }
+    this.showToast(`Renamed ${old} → ${newName}`);
+  }
+
+  /** Switch a worktree to another (or a new) branch. */
+  async switchBranch(repo: string, worktree: string, branch: string | null, create: string | null) {
+    await api.switchBranch(worktree, branch, create);
+    await this.refreshWorktrees(repo, false);
+    if (worktree === this.selectedWorktree && !this.viewRef) await this.reloadLog();
+    if (repo === this.selectedRepo) this.loadBranches();
+    const now = this.worktrees[repo]?.find((w) => w.path === worktree)?.branch;
+    this.showToast(`Switched to ${now ?? create ?? branch}`);
+  }
+
   fetchRemoteBranch(repo: string, branch: string) {
     return this.network(`fetch:${repo}#${branch}`, `Fetching ${branch}`, () => api.fetchRemoteBranch(repo, branch), repo);
   }

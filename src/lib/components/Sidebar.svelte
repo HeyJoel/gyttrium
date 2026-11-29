@@ -16,13 +16,17 @@
   import NewWorktreeDialog from "./manage/NewWorktreeDialog.svelte";
   import RemoveWorktreeDialog from "./manage/RemoveWorktreeDialog.svelte";
   import PushDialog from "./manage/PushDialog.svelte";
+  import RenameBranchDialog from "./manage/RenameBranchDialog.svelte";
+  import SwitchBranchDialog from "./manage/SwitchBranchDialog.svelte";
 
   type Dialog =
     | { kind: "scan" }
     | { kind: "clone" }
     | { kind: "newWorktree"; repo: string; branch?: string }
     | { kind: "removeWorktree"; repo: string; worktree: Worktree }
-    | { kind: "push"; repo: string; branch: string };
+    | { kind: "push"; repo: string; branch: string }
+    | { kind: "rename"; repo: string; branch: string }
+    | { kind: "switch"; repo: string; worktree: Worktree };
   let dialog = $state<Dialog | null>(null);
 
   // --- Branches section ---
@@ -104,6 +108,7 @@
         : [
             { label: "Pull (fast-forward)", action: () => store.pullBranch(repo, name) },
             { label: "Push…", action: () => (dialog = { kind: "push", repo, branch: name }) },
+            { label: "Rename…", action: () => (dialog = { kind: "rename", repo, branch: name }) },
           ]),
       { label: "Copy branch name", separator: true, action: () => copyText(name, "Copied branch name") },
     ];
@@ -154,6 +159,10 @@
     if (wt.branch && !wt.prunable) {
       items.push({ label: "Pull (fast-forward)", separator: true, action: () => store.pullWorktree(repoPath, wt.path, wt.branch!) });
       items.push({ label: "Push…", action: () => (dialog = { kind: "push", repo: repoPath, branch: wt.branch! }) });
+    }
+    if (!wt.prunable && !wt.bare) {
+      items.push({ label: "Switch branch…", separator: true, action: () => (dialog = { kind: "switch", repo: repoPath, worktree: wt }) });
+      if (wt.branch) items.push({ label: "Rename branch…", action: () => (dialog = { kind: "rename", repo: repoPath, branch: wt.branch! }) });
     }
     items.push({ label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") });
     if (!wt.prunable) {
@@ -509,6 +518,10 @@
   <CloneDialog onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "newWorktree"}
   <NewWorktreeDialog repo={dialog.repo} branch={dialog.branch ?? null} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "rename"}
+  <RenameBranchDialog repo={dialog.repo} branch={dialog.branch} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "switch"}
+  <SwitchBranchDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "push"}
   <PushDialog repo={dialog.repo} branch={dialog.branch} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "removeWorktree"}

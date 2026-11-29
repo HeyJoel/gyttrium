@@ -64,6 +64,10 @@ export const api = {
   pushBranch: (repo: string, branch: string, forceWithLease: boolean, noVerify: boolean, key: string) =>
     invoke<string>("push_branch", { repo, branch, forceWithLease, noVerify, key }),
   cancelPush: () => invoke<void>("cancel_push"),
+  renameBranch: (repo: string, old: string, newName: string, unsetUpstream: boolean) =>
+    invoke<void>("rename_branch", { repo, old, new: newName, unsetUpstream }),
+  switchBranch: (worktree: string, branch: string | null, create: string | null) =>
+    invoke<void>("switch_branch", { worktree, branch, create }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number, topo = true) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit, topo }),

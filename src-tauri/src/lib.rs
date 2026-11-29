@@ -515,6 +515,16 @@ fn cancel_push(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
+async fn rename_branch(repo: String, old: String, new: String, unset_upstream: bool) -> Result<(), String> {
+    blocking(move || manage::rename_branch(Path::new(&repo), &old, &new, unset_upstream)).await
+}
+
+#[tauri::command]
+async fn switch_branch(worktree: String, branch: Option<String>, create: Option<String>) -> Result<(), String> {
+    blocking(move || manage::switch_branch(Path::new(&worktree), branch.as_deref(), create.as_deref())).await
+}
+
+#[tauri::command]
 fn terminal_presets() -> Vec<terminal::Preset> {
     terminal::presets()
 }
@@ -601,6 +611,8 @@ pub fn run() {
             push_info,
             push_branch,
             cancel_push,
+            rename_branch,
+            switch_branch,
             open_terminal,
         ])
         .run(tauri::generate_context!())

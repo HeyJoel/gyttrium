@@ -1,0 +1,66 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { api } from "$lib/api";
+  import { store } from "$lib/store.svelte";
+  import Modal from "./Modal.svelte";
+
+  let { repo, branch, onclose }: { repo: string; branch: string; onclose: () => void } = $props();
+
+  let name = $state("");
+  let unsetUpstream = $state(false);
+  let upstream = $state<string | null>(null);
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+  let input: HTMLInputElement;
+
+  onMount(() => {
+    name = branch;
+    // Select the last path segment, the part usually being renamed.
+    requestAnimationFrame(() => {
+      input.focus();
+      input.setSelectionRange(branch.lastIndexOf("/") + 1, branch.length);
+    });
+    api
+      .pushInfo(repo, branch)
+      .then((i) => (upstream = i.hasUpstream ? `${i.remote}/${i.remoteBranch}` : null))
+      .catch(() => {});
+  });
+
+  let changed = $derived(name.trim() !== "" && name.trim() !== branch);
+
+  async function rename() {
+    if (!changed || busy) return;
+    busy = true;
+    error = null;
+    try {
+      await store.renameBranch(repo, branch, name.trim(), unsetUpstream);
+      onclose();
+    } catch (e) {
+      error = String(e);
+      busy = false;
+    }
+  }
+</script>
+
+<Modal title="Rename branch" width={460} {busy} {onclose}>
+  <div class="field">
+    New name for <span class="mono">{branch}</span>
+    <input type="text" class="mono" bind:this={input} bind:value={name} onkeydown={(e) => e.key === "Enter" && rename()} />
+  </div>
+  {#if upstream}
+    <p class="note">
+      This renames the local branch only; <span class="mono">{upstream}</span> keeps its name and pushes still go
+      there.
+    </p>
+    <label class="check" title="The next push will then create the branch on the remote under the new name">
+      <input type="checkbox" bind:checked={unsetUpstream} />
+      Stop tracking <span class="mono">{upstream}</span>
+    </label>
+  {/if}
+  {#if error}<div class="error">{error}</div>{/if}
+
+  {#snippet actions()}
+    <button onclick={onclose} disabled={busy}>Cancel</button>
+    <button class="primary" disabled={!changed || busy} onclick={rename}>{busy ? "Renaming…" : "Rename"}</button>
+  {/snippet}
+</Modal>
