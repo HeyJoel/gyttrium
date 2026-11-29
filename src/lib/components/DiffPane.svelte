@@ -3,6 +3,7 @@
   import type { Blob } from "$lib/types";
   import DiffView from "./DiffView.svelte";
   import Codicon from "./Codicon.svelte";
+  import ImageDiff from "./ImageDiff.svelte";
 
   let view = $state<ReturnType<typeof DiffView> | null>(null);
   // Mount Monaco lazily (first time there's text to show), then keep it alive.
@@ -17,8 +18,13 @@
     return null;
   }
 
+  // Raster images get a visual before/after instead of "binary file".
+  const IMAGE = /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i;
+  let isImage = $derived(!!file && IMAGE.test(file.path));
+
   let message = $derived.by(() => {
     if (!file) return store.comparison ? "Select a file to view its diff." : "";
+    if (isImage) return null;
     if (store.pairError) return null;
     if (!pair) return store.loadingPair ? "" : "";
     const p = problem(pair.original) ?? problem(pair.modified);
@@ -29,7 +35,7 @@
     return null;
   });
 
-  let showText = $derived(!!pair && !!file && message === null && !store.pairError);
+  let showText = $derived(!!pair && !!file && !isImage && message === null && !store.pairError);
   $effect(() => {
     if (showText) mounted = true;
   });
@@ -101,7 +107,15 @@
         />
       </div>
     {/if}
-    {#if store.pairError}
+    {#if isImage && file && store.pairCmp && store.selectedWorktree}
+      <ImageDiff
+        worktree={store.selectedWorktree}
+        base={store.pairCmp.base}
+        target={store.pairCmp.target}
+        path={file.path}
+        oldPath={file.oldPath}
+      />
+    {:else if store.pairError}
       <div class="error">{store.pairError}</div>
     {:else if message}
       <div class="empty">{message}</div>

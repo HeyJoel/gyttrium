@@ -1355,8 +1355,12 @@ class Store {
     await this.loadPair(file, this.comparison);
   }
 
+  /** The comparison the current file pair was loaded for (image diffs need it). */
+  pairCmp = $state.raw<Comparison | null>(null);
+
   private async loadPair(file: FileChange | null, cmp: Comparison | null) {
     this.selectedFile = file;
+    this.pairCmp = cmp;
     this.pairError = null;
     const wt = this.selectedWorktree;
     const token = ++this.pairToken;

@@ -357,6 +357,29 @@ struct FilePair {
     modified: git::Blob,
 }
 
+#[derive(Serialize)]
+struct ImagePair {
+    original: git::ImageSide,
+    modified: git::ImageSide,
+}
+
+/// Both sides of an image file as data: URLs, for the image diff view.
+#[tauri::command]
+async fn get_image_pair(
+    worktree: String,
+    base: String,
+    target: String,
+    old_path: Option<String>,
+    path: String,
+) -> Result<ImagePair, String> {
+    blocking(move || {
+        let wt = Path::new(&worktree);
+        let old = old_path.as_deref().unwrap_or(&path);
+        Ok(ImagePair { original: git::image_side(wt, &base, old), modified: git::image_side(wt, &target, &path) })
+    })
+    .await
+}
+
 #[tauri::command]
 async fn get_file_pair(
     worktree: String,
@@ -655,6 +678,7 @@ pub fn run() {
             get_commit_details,
             get_changes,
             get_file_pair,
+            get_image_pair,
             reword_commit,
             squash_commits,
             remotes_containing,

@@ -102,6 +102,11 @@ export const api = {
     invoke<void>("reset_to", { worktree, sha, mode }),
   remotesContaining: (worktree: string, sha: string) =>
     invoke<string[]>("remotes_containing", { worktree, sha }),
+  getImagePair: (worktree: string, base: string, target: string, path: string, oldPath: string | null) =>
+    invoke<{
+      original: { dataUrl: string | null; size: number; tooLarge: boolean };
+      modified: { dataUrl: string | null; size: number; tooLarge: boolean };
+    }>("get_image_pair", { worktree, base, target, path, oldPath }),
   getFilePair: (
     worktree: string,
     base: string,

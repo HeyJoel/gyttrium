@@ -812,6 +812,52 @@ pub fn read_blob(worktree: &Path, rev: &str, file: &str) -> Blob {
     }
 }
 
+/// Raw bytes of `file` at `rev` (or on disk for WORKTREE); None if missing.
+pub fn read_bytes(worktree: &Path, rev: &str, file: &str) -> Option<Vec<u8>> {
+    if rev == EMPTY_TREE {
+        return None;
+    }
+    if rev == WORKTREE {
+        return std::fs::read(worktree.join(file)).ok();
+    }
+    run(worktree, &["cat-file", "blob", &format!("{rev}:{file}")]).ok()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageSide {
+    /// A data: URL the page can show directly.
+    pub data_url: Option<String>,
+    pub size: usize,
+    pub too_large: bool,
+}
+
+const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
+
+pub fn image_side(worktree: &Path, rev: &str, file: &str) -> ImageSide {
+    use base64::Engine;
+    let Some(bytes) = read_bytes(worktree, rev, file) else {
+        return ImageSide { data_url: None, size: 0, too_large: false };
+    };
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return ImageSide { data_url: None, size: bytes.len(), too_large: true };
+    }
+    let ext = file.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    let mime = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        "avif" => "image/avif",
+        "svg" => "image/svg+xml",
+        _ => "application/octet-stream",
+    };
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    ImageSide { data_url: Some(format!("data:{mime};base64,{b64}")), size: bytes.len(), too_large: false }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
