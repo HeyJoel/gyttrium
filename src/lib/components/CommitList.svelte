@@ -258,7 +258,10 @@
       </svg>
       <span class="since-label">All changes since <b>{store.baseName}</b></span>
       <span class="since-meta">
-        {plural(info?.ahead ?? 0, "commit")}{#if store.dirtyCount} + uncommitted{/if}
+        <span class="pill commits" title="{plural(info?.ahead ?? 0, 'commit')} on this branch since it forked from {store.baseName}">{info?.ahead ?? 0}</span>
+        {#if store.dirtyCount}
+          <span class="pill uncommitted" title="{plural(store.dirtyCount, 'file')} with uncommitted changes (included in this view)">{store.dirtyCount}</span>
+        {/if}
       </span>
     </div>
   {/if}
@@ -479,7 +482,19 @@
   }
   .since-icon { flex: none; }
   .since-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .since-meta { color: var(--fg-dim); font-size: 12px; white-space: nowrap; }
+  .since-meta { display: flex; gap: 4px; flex: none; }
+  .pill {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 9px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 17px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .pill.commits { color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .pill.uncommitted { color: var(--mod); background: color-mix(in srgb, var(--mod) 20%, transparent); }
 
   .header, .row {
     display: grid;
