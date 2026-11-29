@@ -61,8 +61,9 @@ export const api = {
   fetchRemoteBranch: (repo: string, branch: string) => invoke<string>("fetch_remote_branch", { repo, branch }),
   pushInfo: (repo: string, branch: string) =>
     invoke<{ remote: string; remoteBranch: string; hasUpstream: boolean; ahead: number; behind: number }>("push_info", { repo, branch }),
-  pushBranch: (repo: string, branch: string, forceWithLease: boolean, noVerify: boolean) =>
-    invoke<string>("push_branch", { repo, branch, forceWithLease, noVerify }),
+  pushBranch: (repo: string, branch: string, forceWithLease: boolean, noVerify: boolean, key: string) =>
+    invoke<string>("push_branch", { repo, branch, forceWithLease, noVerify, key }),
+  cancelPush: () => invoke<void>("cancel_push"),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number, topo = true) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit, topo }),

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onDestroy, tick } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
   import { api } from "$lib/api";
   import { store } from "$lib/store.svelte";
   import Modal from "./Modal.svelte";
@@ -9,8 +11,16 @@
   let info = $state<Info | null>(null);
   let forceWithLease = $state(false);
   let noVerify = $state(false);
-  let busy = $state(false);
+  type Phase = "ready" | "running" | "done" | "failed";
+  let phase = $state<Phase>("ready");
+  let result = $state("");
   let error = $state<string | null>(null);
+  let log = $state<string[]>([]);
+  let logEl = $state<HTMLPreElement | null>(null);
+  let started = 0;
+  let elapsed = $state(0);
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let unlisten: (() => void) | undefined;
 
   $effect(() => {
     api
@@ -18,57 +28,140 @@
       .then((i) => (info = i))
       .catch((e) => (error = String(e)));
   });
+  onDestroy(() => {
+    clearInterval(timer);
+    unlisten?.();
+  });
 
   async function push() {
-    if (busy || !info) return;
-    busy = true;
+    if (phase === "running" || !info) return;
+    const key = `push:${repo}#${branch}`;
+    phase = "running";
     error = null;
+    result = "";
+    log = [];
+    started = Date.now();
+    elapsed = 0;
+    timer = setInterval(() => (elapsed = Math.floor((Date.now() - started) / 1000)), 250);
+    unlisten = await listen<{ key: string; line: string }>("push-progress", async (e) => {
+      if (e.payload.key !== key) return;
+      log = [...log, e.payload.line];
+      await tick();
+      // Keep the newest output in view.
+      if (logEl) logEl.scrollTop = logEl.scrollHeight;
+    });
     try {
-      await store.pushBranch(repo, branch, forceWithLease, noVerify);
-      onclose();
+      result = await store.pushBranch(repo, branch, forceWithLease, noVerify);
+      phase = "done";
+      store.showToast(`Pushing ${branch}: ${result}`, 3500);
     } catch (e) {
       error = String(e);
+      phase = "failed";
     } finally {
-      busy = false;
+      clearInterval(timer);
+      unlisten?.();
+      unlisten = undefined;
     }
   }
+
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  let showLog = $derived(phase !== "ready");
 </script>
 
-<Modal title="Push {branch}" width={480} {busy} {onclose}>
+<Modal title="Push {branch}" width={560} busy={phase === "running"} {onclose}>
   {#if info}
     <p class="note">
-      To <span class="mono">{info.remote}/{info.remoteBranch}</span>
-      {#if !info.hasUpstream}<br />This branch has no upstream yet; pushing will create it and set it as the upstream.{/if}
-    </p>
-    <p class="note">
+      To <span class="mono">{info.remote}/{info.remoteBranch}</span>{#if !info.hasUpstream} (new upstream){/if} ·
       {#if info.ahead === 0 && info.behind === 0}
-        Nothing to push; the remote already has everything.
+        nothing to push
       {:else}
-        {plural(info.ahead, "commit")} to push{#if info.behind}, and the remote has {plural(info.behind, "commit")} you don't{/if}.
+        {plural(info.ahead, "commit")} to push{#if info.behind}, remote has {plural(info.behind, "commit")} you don't{/if}
       {/if}
     </p>
-    {#if info.behind > 0 && !forceWithLease}
-      <div class="warn">A normal push will be rejected because the remote has commits you don't. Pull first, or tick --force-with-lease to overwrite them.</div>
+    {#if info.behind > 0 && !forceWithLease && phase === "ready"}
+      <div class="warn">A normal push will be rejected: the remote has commits you don't. Pull first, or use --force-with-lease.</div>
     {/if}
   {:else if !error}
     <p class="note">Checking…</p>
   {/if}
 
-  <label class="check">
-    <input type="checkbox" bind:checked={forceWithLease} />
-    <span><span class="mono">--force-with-lease</span>: overwrite the remote branch, but only if nobody else has pushed to it since your last fetch</span>
-  </label>
-  <label class="check">
-    <input type="checkbox" bind:checked={noVerify} />
-    <span><span class="mono">--no-verify</span>: skip pre-push hooks</span>
-  </label>
+  <div class="opts">
+    <label class="check" title="Overwrite the remote branch, but only if nobody else has pushed to it since your last fetch">
+      <input type="checkbox" bind:checked={forceWithLease} disabled={phase === "running"} />
+      <span class="mono">--force-with-lease</span>
+    </label>
+    <label class="check" title="Skip pre-push hooks">
+      <input type="checkbox" bind:checked={noVerify} disabled={phase === "running"} />
+      <span class="mono">--no-verify</span>
+    </label>
+  </div>
+
+  {#if showLog}
+    <div class="status" class:ok={phase === "done"} class:bad={phase === "failed"}>
+      {#if phase === "running"}
+        <span class="spinner" aria-hidden="true"></span> Working… {clock(elapsed)}
+      {:else if phase === "done"}
+        ✓ {result} · {clock(elapsed)}
+      {:else}
+        ✕ Push failed · {clock(elapsed)}
+      {/if}
+    </div>
+    <pre class="log" bind:this={logEl}>{#if log.length}{log.join("\n")}{:else if phase === "running"}<span class="waiting">Waiting for output — git hooks can take a while to start…</span>{:else}<span class="waiting">(no output)</span>{/if}</pre>
+  {/if}
   {#if error}<div class="error">{error}</div>{/if}
 
   {#snippet actions()}
-    <button onclick={onclose} disabled={busy}>Cancel</button>
-    <button class={forceWithLease ? "danger" : "primary"} disabled={busy || !info} onclick={push}>
-      {busy ? "Pushing…" : forceWithLease ? "Force push" : "Push"}
-    </button>
+    {#if phase === "running"}
+      <button onclick={() => api.cancelPush()}>Cancel push</button>
+    {:else if phase === "done"}
+      <button class="primary" onclick={onclose}>Close</button>
+    {:else}
+      <button onclick={onclose}>{phase === "failed" ? "Close" : "Cancel"}</button>
+      <button class={forceWithLease ? "danger" : "primary"} disabled={!info} onclick={push}>
+        {phase === "failed" ? "Try again" : forceWithLease ? "Force push" : "Push"}
+      </button>
+    {/if}
   {/snippet}
 </Modal>
+
+<style>
+  .opts { display: flex; gap: 18px; flex-wrap: wrap; }
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--fg-dim);
+  }
+  .status.ok { color: var(--add); }
+  .status.bad { color: var(--del); }
+  .spinner {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+  .log {
+    margin: 0;
+    height: 220px;
+    overflow: auto;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-input);
+    color: var(--fg);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .waiting { color: var(--fg-faint); font-style: italic; }
+</style>

@@ -43,6 +43,8 @@ struct AppState {
     roots_watch: Mutex<Option<roots::RootWatch>>,
     /// The clone in progress, if any (for cancelling).
     clone: manage::CloneSlot,
+    /// The push in progress, if any (for cancelling).
+    push: manage::CloneSlot,
 }
 
 impl AppState {
@@ -56,7 +58,7 @@ impl AppState {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        Self { config: Mutex::new(config), config_path, watch: Mutex::new(None), roots_watch: Mutex::new(None), clone: Default::default() }
+        Self { config: Mutex::new(config), config_path, watch: Mutex::new(None), roots_watch: Mutex::new(None), clone: Default::default(), push: Default::default() }
     }
 
     fn save(&self, cfg: &Config) -> Result<(), String> {
@@ -485,9 +487,31 @@ async fn push_info(repo: String, branch: String) -> Result<manage::PushInfo, Str
     blocking(move || manage::push_info(Path::new(&repo), &branch)).await
 }
 
+/// Push, emitting `push-progress` { key, line } for each line of output.
 #[tauri::command]
-async fn push_branch(repo: String, branch: String, force_with_lease: bool, no_verify: bool) -> Result<String, String> {
-    blocking(move || manage::push(Path::new(&repo), &branch, force_with_lease, no_verify)).await
+async fn push_branch(
+    app: AppHandle,
+    repo: String,
+    branch: String,
+    force_with_lease: bool,
+    no_verify: bool,
+    key: String,
+) -> Result<String, String> {
+    let slot = app.state::<AppState>().push.clone();
+    let emitter = app.clone();
+    blocking(move || {
+        manage::push_streaming(Path::new(&repo), &branch, force_with_lease, no_verify, slot, move |line| {
+            let _ = emitter.emit("push-progress", serde_json::json!({ "key": key, "line": line }));
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn cancel_push(state: State<'_, AppState>) {
+    if let Some(child) = state.push.lock().unwrap().as_mut() {
+        let _ = child.kill();
+    }
 }
 
 #[tauri::command]
@@ -576,6 +600,7 @@ pub fn run() {
             fetch_remote_branch,
             push_info,
             push_branch,
+            cancel_push,
             open_terminal,
         ])
         .run(tauri::generate_context!())

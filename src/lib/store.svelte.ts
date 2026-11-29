@@ -597,12 +597,12 @@ class Store {
   }
 
   /** Push a branch (errors are thrown so the push dialog can show them). */
-  async pushBranch(repo: string, branch: string, forceWithLease: boolean, noVerify: boolean) {
+  async pushBranch(repo: string, branch: string, forceWithLease: boolean, noVerify: boolean): Promise<string> {
     const key = `push:${repo}#${branch}`;
     this.busy[key] = `Pushing ${branch}`;
     try {
-      const result = await api.pushBranch(repo, branch, forceWithLease, noVerify);
-      this.showToast(`Pushing ${branch}: ${result}`, 3500);
+      // Output streams as `push-progress` events tagged with this key.
+      return await api.pushBranch(repo, branch, forceWithLease, noVerify, key);
     } finally {
       delete this.busy[key];
       if (repo === this.selectedRepo) {

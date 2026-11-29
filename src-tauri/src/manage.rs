@@ -501,11 +501,89 @@ pub fn push_info(repo: &Path, branch: &str) -> Result<PushInfo, String> {
     Ok(PushInfo { remote, remote_branch, has_upstream, ahead, behind })
 }
 
+/// Run a long git command, calling `on_line` with every line it prints on
+/// stdout or stderr as it arrives (hook output included). `slot` holds the
+/// child so it can be cancelled. Returns all output, or an error summary.
+fn run_streaming(dir: &Path, args: &[&str], slot: CloneSlot, on_line: impl Fn(&str) + Send + Sync + 'static) -> Result<String, String> {
+    use std::sync::mpsc;
+    let mut cmd = Command::new(crate::git::binary());
+    cmd.args(["-c", "color.ui=false"])
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("failed to run git: {e}"))?;
+    let (tx, rx) = mpsc::channel::<String>();
+    // One reader thread per pipe; git rewrites progress lines with \r.
+    let spawn_reader = |mut pipe: Box<dyn Read + Send>, tx: mpsc::Sender<String>| {
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            let mut line = String::new();
+            loop {
+                let n = match pipe.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => n,
+                };
+                for ch in String::from_utf8_lossy(&buf[..n]).chars() {
+                    if ch == '\r' || ch == '\n' {
+                        if !line.trim().is_empty() {
+                            let _ = tx.send(std::mem::take(&mut line));
+                        }
+                        line.clear();
+                    } else {
+                        line.push(ch);
+                    }
+                }
+            }
+            if !line.trim().is_empty() {
+                let _ = tx.send(line);
+            }
+        })
+    };
+    let out_reader = spawn_reader(Box::new(child.stdout.take().ok_or("no stdout")?), tx.clone());
+    let err_reader = spawn_reader(Box::new(child.stderr.take().ok_or("no stderr")?), tx);
+    *slot.lock().unwrap() = Some(child);
+
+    let mut all = String::new();
+    for line in rx {
+        on_line(line.trim_end());
+        all.push_str(line.trim_end());
+        all.push('\n');
+    }
+    let _ = out_reader.join();
+    let _ = err_reader.join();
+    let status = slot.lock().unwrap().take().map(|mut c| c.wait());
+    match status {
+        Some(Ok(s)) if s.success() => Ok(all),
+        None => Err("cancelled".into()),
+        _ => Err(summarize(&all, "git failed")),
+    }
+}
+
 /// Push a local branch to its upstream (setting one on `remote` if missing).
 pub fn push(repo: &Path, branch: &str, force_with_lease: bool, no_verify: bool) -> Result<String, String> {
+    push_streaming(repo, branch, force_with_lease, no_verify, Default::default(), |_| {})
+}
+
+/// [`push`], streaming git's and the hooks' output line by line.
+pub fn push_streaming(
+    repo: &Path,
+    branch: &str,
+    force_with_lease: bool,
+    no_verify: bool,
+    slot: CloneSlot,
+    on_line: impl Fn(&str) + Send + Sync + 'static,
+) -> Result<String, String> {
     let info = push_info(repo, branch)?;
     let spec = format!("refs/heads/{branch}:refs/heads/{}", info.remote_branch);
-    let mut args = vec!["push"];
+    let mut args = vec!["push", "--progress"];
     if force_with_lease {
         args.push("--force-with-lease");
     }
@@ -516,7 +594,7 @@ pub fn push(repo: &Path, branch: &str, force_with_lease: bool, no_verify: bool) 
         args.push("--set-upstream");
     }
     args.extend([info.remote.as_str(), spec.as_str()]);
-    run_net(repo, &args)
+    run_streaming(repo, &args, slot, on_line)
         .map(|out| {
             if out.contains("Everything up-to-date") {
                 "already up to date".into()
@@ -602,6 +680,33 @@ mod net_tests {
         g(&clone, &["commit", "-q", "--amend", "-m", "topic one (rewritten)"]);
         assert!(push(&clone, "topic", false, false).unwrap_err().contains("--force-with-lease"));
         assert!(push(&clone, "topic", true, true).unwrap().starts_with("force-pushed"));
+
+        // Hook output streams through as it happens; --no-verify skips hooks.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let hook = clone.join(".git/hooks/pre-push");
+            std::fs::write(&hook, "#!/bin/sh\necho 'hook: checking'\nsleep 0.3\necho 'hook: all good' >&2\n").unwrap();
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::fs::write(clone.join("t"), "t2\n").unwrap();
+            g(&clone, &["commit", "-qam", "topic two"]);
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(std::time::Instant, String)>::new()));
+            let s2 = seen.clone();
+            push_streaming(&clone, "topic", false, false, Default::default(), move |l| {
+                s2.lock().unwrap().push((std::time::Instant::now(), l.to_string()))
+            })
+            .unwrap();
+            let lines = seen.lock().unwrap();
+            let first = lines.iter().position(|(_, l)| l == "hook: checking").expect("hook stdout streamed");
+            let second = lines.iter().position(|(_, l)| l == "hook: all good").expect("hook stderr streamed");
+            assert!(lines[second].0.duration_since(lines[first].0).as_millis() >= 250, "lines arrive as printed");
+            std::fs::write(clone.join("t"), "t3\n").unwrap();
+            g(&clone, &["commit", "-qam", "topic three"]);
+            let seen2 = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+            let s3 = seen2.clone();
+            push_streaming(&clone, "topic", false, true, Default::default(), move |l| s3.lock().unwrap().push(l.into())).unwrap();
+            assert!(!seen2.lock().unwrap().iter().any(|l| l.starts_with("hook:")), "--no-verify skips the hook");
+        }
 
         let _ = std::fs::remove_dir_all(&root);
     }
