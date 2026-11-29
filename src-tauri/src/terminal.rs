@@ -195,20 +195,14 @@ mod tests {
 // Opening files and folders in other apps
 // ---------------------------------------------------------------------------
 
-/// Open a file with the OS's default app for its type.
+/// Open a file with the OS's default app for its type (Launch Services,
+/// ShellExecute or xdg-open, via the opener plugin, which handles quoting
+/// and special characters properly).
 pub fn open_default(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Err(format!("{} doesn't exist", path.display()));
     }
-    let p = path.to_string_lossy().into_owned();
-    let argv: Vec<String> = if cfg!(target_os = "macos") {
-        vec!["open".into(), p]
-    } else if cfg!(windows) {
-        vec!["cmd".into(), "/c".into(), "start".into(), "".into(), p]
-    } else {
-        vec!["xdg-open".into(), p]
-    };
-    spawn_detached(&argv, path.parent().unwrap_or(path))
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
 }
 
 /// How to launch VS Code here: a command line to which the path is added.

@@ -50,6 +50,9 @@ export const DEFAULT_TEST_PATTERNS = `# .NET test projects (any folder with "Tes
 **/test/**
 **/tests/**
 **/__tests__/**
-# JS/TS test files next to the code they test
+# Test files next to the code they test (JS/TS, Go, Python, Ruby)
 *.test.*
-*.spec.*`;
+*.spec.*
+*_test.*
+test_*.py
+*_spec.rb`;

@@ -6,7 +6,7 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 
 /// Expand a leading `~` to the home folder (paths typed into dialogs).
@@ -116,19 +116,13 @@ pub fn clone(
     let parent = dest.parent().ok_or("invalid destination")?;
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
 
-    let mut cmd = Command::new(crate::git::binary());
+    let mut cmd = crate::git::command();
     cmd.args(["clone", "--progress", "--", url.trim()])
         .arg(dest)
         .current_dir(parent)
-        .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
     let mut child = cmd.spawn().map_err(|e| format!("failed to run git: {e}"))?;
     let mut stderr = child.stderr.take().ok_or("no stderr")?;
     *slot.lock().unwrap() = Some(child);
@@ -771,22 +765,15 @@ mod tests {
 /// A short, human summary of git's (stderr) output for a network command.
 fn summarize(out: &str, fallback: &str) -> String {
     let lines: Vec<&str> = out.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    if lines.is_empty() { fallback.to_string() } else { lines.join("\n") }
+    if lines.is_empty() { fallback.to_string() } else { crate::git::explain_error(lines.join("\n")) }
 }
 
 /// Run a network-touching git command, capturing stderr (where git reports).
 fn run_net(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let mut cmd = Command::new(crate::git::binary());
-    cmd.args(["-c", "color.ui=false"])
-        .args(args)
+    let mut cmd = crate::git::command();
+    cmd.args(args)
         .current_dir(dir)
-        .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
     let out = cmd.output().map_err(|e| format!("failed to run git: {e}"))?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() { Ok(text) } else { Err(summarize(&text, "git failed")) }
@@ -919,21 +906,14 @@ pub fn push_info(repo: &Path, branch: &str) -> Result<PushInfo, String> {
 /// child so it can be cancelled. Returns all output, or an error summary.
 fn run_streaming(dir: &Path, args: &[&str], slot: CloneSlot, on_line: impl Fn(&str) + Send + Sync + 'static) -> Result<String, String> {
     use std::sync::mpsc;
-    let mut cmd = Command::new(crate::git::binary());
-    cmd.args(["-c", "color.ui=false"])
-        .args(args)
+    let mut cmd = crate::git::command();
+    cmd.args(args)
         .current_dir(dir)
-        .env("GIT_TERMINAL_PROMPT", "0")
         // Never open an editor (rebase continue, merges): we're not a terminal.
         .env("GIT_EDITOR", "true")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
     let mut child = cmd.spawn().map_err(|e| format!("failed to run git: {e}"))?;
     let (tx, rx) = mpsc::channel::<String>();
     // One reader thread per pipe; git rewrites progress lines with \r.

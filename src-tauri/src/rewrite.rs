@@ -75,10 +75,19 @@ fn chain_to_head(wt: &Path, oldest: &str) -> Result<(String, Vec<String>, Option
     Ok((head, chain, base_parent))
 }
 
+fn signs_commits(wt: &Path) -> bool {
+    run_str(wt, &["config", "--bool", "commit.gpgsign"]).is_ok_and(|v| v.trim() == "true")
+}
+
 fn commit_tree(wt: &Path, e: &Entry, parent: Option<&str>) -> Result<String, String> {
     let mut args = vec!["commit-tree", e.tree.as_str()];
     if let Some(p) = parent {
         args.extend(["-p", p]);
+    }
+    // `git commit` signs when commit.gpgsign is set; commit-tree only does
+    // when asked, so rewritten commits would otherwise lose signatures.
+    if signs_commits(wt) {
+        args.push("-S");
     }
     let msg = format!("{}\n", e.message.trim_end());
     let out = run_with(

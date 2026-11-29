@@ -96,6 +96,42 @@ fn parse_version(v: &str) -> Option<(u32, u32)> {
     Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
 }
 
+/// A git command with the settings every invocation needs, whatever the
+/// user's own config or locale:
+/// - English messages (`LC_ALL=C`), since some output is parsed;
+/// - no colour, and no signature checks mixed into `log` output;
+/// - never prompt on a terminal (there isn't one), and no console window on Windows.
+pub fn command() -> Command {
+    let mut cmd = Command::new(binary());
+    cmd.args(["-c", "color.ui=false", "-c", "log.showSignature=false"])
+        .env("LC_ALL", "C")
+        .env("GIT_TERMINAL_PROMPT", "0");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// Add a hint to errors people hit when git can't sign in to a remote,
+/// since the app can't show git's username / passphrase prompts.
+pub fn explain_error(err: String) -> String {
+    let e = err.to_ascii_lowercase();
+    let hint = if e.contains("terminal prompts disabled") || e.contains("could not read username") || e.contains("could not read password") {
+        Some("Git needs a username and password for this remote and can't ask for them here. Set up a credential helper (e.g. Git Credential Manager, or `gh auth setup-git`), or use SSH.")
+    } else if e.contains("permission denied (publickey") || e.contains("host key verification failed") {
+        Some("SSH couldn't sign in. Make sure your key is loaded in ssh-agent (a passphrase can't be typed here) and the host is in known_hosts; try `ssh -T` with the host in a terminal.")
+    } else {
+        None
+    };
+    match hint {
+        Some(h) => format!("{err}\n\n{h}"),
+        None => err,
+    }
+}
+
 /// Run git in `cwd`, returning raw stdout bytes or stderr as the error.
 pub fn run(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     run_with(cwd, args, &[], None)
@@ -111,24 +147,16 @@ pub fn run_with(
     use std::io::Write;
     use std::process::Stdio;
 
-    let mut cmd = Command::new(binary());
-    cmd.args(["-c", "core.quotepath=off", "-c", "color.ui=false", "--no-pager"])
+    let mut cmd = command();
+    cmd.args(["-c", "core.quotepath=off", "--no-pager"])
         .args(args)
         .current_dir(cwd)
         // Read-only operations shouldn't take the index lock.
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GIT_TERMINAL_PROMPT", "0")
         .envs(env.iter().copied())
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
 
     let mut child = cmd.spawn().map_err(|e| format!("failed to run git: {e}"))?;
     if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
@@ -142,7 +170,7 @@ pub fn run_with(
         Err(if err.is_empty() {
             format!("git {} failed", args.first().unwrap_or(&""))
         } else {
-            err
+            explain_error(err)
         })
     }
 }
@@ -224,7 +252,8 @@ pub fn list_worktrees(repo: &Path) -> Result<Vec<Worktree>, String> {
                 result.push(wt);
             }
             cur = Some(Worktree {
-                path: val.to_string(),
+                // git prints C:/x/y on Windows; match the rest of the app's C:\\x\\y.
+                path: if cfg!(windows) { val.replace('/', "\\") } else { val.to_string() },
                 head: None,
                 branch: None,
                 detached: false,
