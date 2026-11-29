@@ -221,6 +221,71 @@ pub fn status_count(worktree: &Path) -> Result<usize, String> {
     Ok(count)
 }
 
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeStatus {
+    /// Uncommitted changes (staged, unstaged and untracked).
+    pub count: usize,
+    /// Unix seconds of the most recent sign of work: the latest commit,
+    /// HEAD moving (commit / checkout / reset, from the HEAD reflog), or the
+    /// newest modified uncommitted file. 0 if unknown.
+    pub last_activity: i64,
+}
+
+fn mtime_secs(p: &Path) -> i64 {
+    std::fs::metadata(p)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// The worktree's own git dir: `<wt>/.git` for the main worktree, or the
+/// directory named in a linked worktree's `.git` file.
+fn worktree_git_dir(worktree: &Path) -> Option<std::path::PathBuf> {
+    let dot = worktree.join(".git");
+    if dot.is_dir() {
+        return Some(dot);
+    }
+    let text = std::fs::read_to_string(&dot).ok()?;
+    let dir = text.trim().strip_prefix("gitdir:")?.trim();
+    let p = Path::new(dir);
+    Some(if p.is_absolute() { p.to_path_buf() } else { worktree.join(p) })
+}
+
+/// Uncommitted count plus when the worktree was last worked in. Deliberately
+/// ignores things like the index being touched by `git status` runs.
+pub fn worktree_status(worktree: &Path) -> Result<WorktreeStatus, String> {
+    let out = run(worktree, &["status", "--porcelain=v1", "-z", "--untracked-files=normal"])?;
+    let text = String::from_utf8_lossy(&out);
+    let mut count = 0;
+    let mut newest_file = 0;
+    let mut skip_next = false;
+    for entry in text.split('\0') {
+        if skip_next {
+            skip_next = false;
+            continue;
+        }
+        if entry.len() < 4 {
+            continue;
+        }
+        count += 1;
+        let xy = &entry[..2];
+        if xy.contains('R') || xy.contains('C') {
+            skip_next = true;
+        }
+        // Deleted files have no mtime; untracked folders report their own.
+        newest_file = newest_file.max(mtime_secs(&worktree.join(&entry[3..])));
+    }
+    let commit = run_str(worktree, &["log", "-1", "--format=%ct", "HEAD", "--"])
+        .ok()
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .unwrap_or(0);
+    let head_moved = worktree_git_dir(worktree).map(|d| mtime_secs(&d.join("logs/HEAD"))).unwrap_or(0);
+    Ok(WorktreeStatus { count, last_activity: newest_file.max(commit).max(head_moved) })
+}
+
 // ---------------------------------------------------------------------------
 // History
 // ---------------------------------------------------------------------------
@@ -821,6 +886,10 @@ mod tests {
         assert_eq!(first[0].additions, Some(1));
 
         assert_eq!(status_count(&wt).unwrap(), 2);
+        let ws = worktree_status(&wt).unwrap();
+        assert_eq!(ws.count, 2);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        assert!(now - ws.last_activity < 120, "just-edited worktree counts as active");
         let dirty = changes(&wt, "HEAD", WORKTREE).unwrap();
         let st: Vec<_> = dirty.iter().map(|f| (f.path.as_str(), f.status.as_str())).collect();
         assert_eq!(st, vec![("a.txt", "M"), ("new.txt", "?")]);

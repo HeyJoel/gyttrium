@@ -253,6 +253,24 @@
         </div>
       {:else if category === "worktrees"}
         <h2>Worktrees</h2>
+        <div class="label">Activity indicator</div>
+        <div class="thresholds">
+          <label>
+            <span class="dot active"></span> Active if changed within
+            <input type="number" min="1" max="168" value={p.activeHours} onchange={(e) => store.setPref("activeHours", Math.max(1, +e.currentTarget.value || 24))} />
+            hours
+          </label>
+          <label>
+            <span class="dot recent"></span> Recently active within
+            <input type="number" min="1" max="60" value={p.recentDays} onchange={(e) => store.setPref("recentDays", Math.max(1, +e.currentTarget.value || 3))} />
+            days
+          </label>
+        </div>
+        <p class="hint">
+          The dot beside each worktree in the sidebar. A change is the latest commit, HEAD moving (commit, checkout,
+          reset) or the newest uncommitted file edit, whichever is most recent.
+        </p>
+
         <div class="label">New worktree folder</div>
         <input class="text mono" spellcheck="false" bind:value={wtPattern} onblur={saveWtPattern} />
         <p class="hint">
@@ -471,6 +489,20 @@
     [data-swatch="blue"] .chip { background: #213049; }
     [data-swatch="graphite"] .chip { background: #33363d; }
   }
+  .thresholds { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .thresholds label { display: flex; align-items: center; gap: 7px; }
+  .thresholds input {
+    width: 58px;
+    font: inherit;
+    padding: 3px 6px;
+    color: var(--fg);
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot.active { background: var(--add); }
+  .dot.recent { background: color-mix(in srgb, var(--add) 45%, var(--bg-raised)); }
   .shortcuts {
     display: grid;
     grid-template-columns: 1fr auto;

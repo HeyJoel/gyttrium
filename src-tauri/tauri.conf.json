@@ -17,7 +17,8 @@
         "height": 920,
         "minWidth": 900,
         "minHeight": 500,
-        "titleBarStyle": "Transparent"
+        "titleBarStyle": "Transparent",
+        "dragDropEnabled": false
       }
     ],
     "security": {

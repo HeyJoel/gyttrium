@@ -69,6 +69,10 @@ export const api = {
     invoke<void>("rename_branch", { repo, old, new: newName, unsetUpstream }),
   switchBranch: (worktree: string, branch: string | null, create: string | null) =>
     invoke<void>("switch_branch", { worktree, branch, create }),
+  worktreeStatus: (worktree: string) =>
+    invoke<{ count: number; lastActivity: number }>("worktree_status", { worktree }),
+  listArchived: () => invoke<string[]>("list_archived"),
+  setArchived: (path: string, archived: boolean) => invoke<void>("set_archived", { path, archived }),
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number, topo = true) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit, topo }),

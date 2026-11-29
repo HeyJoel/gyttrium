@@ -30,6 +30,7 @@
     | { kind: "switch"; repo: string; worktree: Worktree };
   let dialog = $state<Dialog | null>(null);
 
+
   // --- Branches section ---
   let branchFilter = $state("");
   // Repos can have thousands of remote branches: groups other than Local
@@ -181,6 +182,14 @@
       });
     }
     if (!wt.isMain) {
+      const isArchived = !!store.archived[wt.path];
+      items.push({
+        label: isArchived ? "Unarchive" : "Archive",
+        separator: true,
+        action: () => store.setArchived(wt.path, !isArchived),
+      });
+    }
+    if (!wt.isMain) {
       items.push({
         label: wt.prunable ? "Clean up missing worktree…" : "Remove worktree…",
         separator: !wt.locked,
@@ -202,6 +211,40 @@
   let panel = $derived(store.selectedRepo ? store.sidebarPanel : "repos");
   let repo = $derived(store.repos.find((r) => r.path === store.selectedRepo) ?? null);
   let wts = $derived(store.selectedRepo ? (store.worktrees[store.selectedRepo] ?? []) : []);
+
+  // --- Worktrees: filter, archive (incl. drag and drop), activity ---
+  let wtFilter = $state("");
+  let archivedOpen = $state(false);
+  let dragFrom = $state<"active" | "archived" | null>(null);
+  let dropOver = $state<"main" | "archived" | null>(null);
+  const matchesWt = (w: Worktree) => {
+    const terms = wtFilter.toLowerCase().split(/\s+/).filter(Boolean);
+    const hay = `${w.branch ?? ""} ${folderName(w.path)} ${w.path}`.toLowerCase();
+    return terms.every((t) => hay.includes(t));
+  };
+  let activeWts = $derived(wts.filter((w) => !store.archived[w.path] && matchesWt(w)));
+  let archivedWts = $derived(wts.filter((w) => store.archived[w.path] && matchesWt(w)));
+  function dropWorktree(e: DragEvent, archive: boolean) {
+    e.preventDefault();
+    const path = e.dataTransfer?.getData("text/x-gyttrium-worktree");
+    dragFrom = null;
+    dropOver = null;
+    if (path) store.setArchived(path, archive);
+  }
+  // Re-evaluate "active"/"recent" as time passes.
+  let now = $state(Date.now() / 1000);
+  $effect(() => {
+    const t = setInterval(() => (now = Date.now() / 1000), 60_000);
+    return () => clearInterval(t);
+  });
+  function activityTitle(path: string, level: "active" | "recent" | null) {
+    const t = store.activity[path];
+    if (!t) return "No activity information yet";
+    const ago = compactDate(t, now);
+    const when = ago === "now" ? "just now" : /\d+[mhd]$/.test(ago) ? `${ago} ago` : `on ${ago}`;
+    const state = level === "active" ? "Active" : level === "recent" ? "Recently active" : "Quiet";
+    return `${state} · last change ${when}`;
+  }
 
   async function addRepo() {
     error = null;
@@ -272,6 +315,50 @@
         }}><Icon name="close" size={12} /></button
       >
     {/if}
+  </div>
+{/snippet}
+
+{#snippet worktreeRow(wt: Worktree)}
+  {@const selected = store.selectedWorktree === wt.path && !store.viewRef}
+  {@const dirty = store.dirty[wt.path] ?? 0}
+  {@const level = store.activityLevel(wt.path, now)}
+  <div
+    class="wt"
+    data-copy={wt.path}
+    class:selected
+    class:prunable={wt.prunable}
+    class:archived={!!store.archived[wt.path]}
+    role="button"
+    tabindex="0"
+    title={tildify(wt.path)}
+    draggable={!wt.isMain}
+    ondragstart={(e) => {
+      dragFrom = store.archived[wt.path] ? "archived" : "active";
+      e.dataTransfer?.setData("text/x-gyttrium-worktree", wt.path);
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+    }}
+    ondragend={() => {
+      dragFrom = null;
+      dropOver = null;
+    }}
+    onclick={() => !wt.bare && store.selectWorktree(store.selectedRepo!, wt.path)}
+    onkeydown={(e) => e.key === "Enter" && store.selectWorktree(store.selectedRepo!, wt.path)}
+    oncontextmenu={(e) => worktreeMenu(e, store.selectedRepo!, wt)}
+  >
+    <span
+      class="activity {level ?? ''}"
+      title={activityTitle(wt.path, level)}
+    ></span>
+    <span class="wt-icon"><Icon name="branch" /></span>
+    <span class="wt-text">
+      <span class="branch" class:detached={wt.detached}>{label(wt)}</span>
+      <span class="folder">
+        {folderName(wt.path)}{#if wt.isMain}<span class="tag">main</span>{/if}
+        {#if wt.locked}<span class="tag" title={wt.lockReason ?? "Locked"}>locked</span>{/if}
+        {#if wt.prunable}<span class="tag">missing</span>{/if}
+      </span>
+    </span>
+    {#if dirty > 0}<span class="dirty" title="{dirty} uncommitted change(s)">{dirty}</span>{/if}
   </div>
 {/snippet}
 
@@ -346,37 +433,88 @@
     </div>
 
     <div class="body" class:open={panel === "worktrees"} inert={panel !== "worktrees"}>
-      <div class="list">
+      <div class="branch-filter">
+        <Icon name="search" size={12} />
+        <input
+          placeholder="Filter worktrees"
+          spellcheck="false"
+          bind:value={wtFilter}
+          onkeydown={(e) => {
+            if (e.key === "Escape") {
+              wtFilter = "";
+              e.currentTarget.blur();
+            }
+          }}
+        />
+      </div>
+      <div
+        class="list"
+        class:drop-target={dragFrom === "archived" && dropOver === "main"}
+        role="list"
+        ondragover={(e) => {
+          if (dragFrom === "archived") {
+            e.preventDefault();
+            dropOver = "main";
+          }
+        }}
+        ondragleave={() => dropOver === "main" && (dropOver = null)}
+        ondrop={(e) => dropWorktree(e, false)}
+      >
         {#if store.worktreeErrors[store.selectedRepo]}
           <div class="wt-error">{store.worktreeErrors[store.selectedRepo]}</div>
         {/if}
-        {#each wts as wt (wt.path)}
-          {@const selected = store.selectedWorktree === wt.path && !store.viewRef}
-          {@const dirty = store.dirty[wt.path] ?? 0}
-          <div
-            class="wt"
-            data-copy={wt.path}
-            class:selected
-            class:prunable={wt.prunable}
-            role="button"
-            tabindex="0"
-            title={tildify(wt.path)}
-            onclick={() => !wt.bare && store.selectWorktree(store.selectedRepo!, wt.path)}
-            onkeydown={(e) => e.key === "Enter" && store.selectWorktree(store.selectedRepo!, wt.path)}
-            oncontextmenu={(e) => worktreeMenu(e, store.selectedRepo!, wt)}
+        {#each activeWts as wt (wt.path)}{@render worktreeRow(wt)}{/each}
+        {#if wtFilter && !activeWts.length && !archivedWts.length}
+          <div class="group-empty">No worktrees match “{wtFilter}”.</div>
+        {/if}
+
+        {#if archivedWts.length}
+          <button
+            class="bgroup archived-head"
+            class:drop-target={dragFrom === "active" && dropOver === "archived"}
+            title="Worktrees you've put aside. Archiving only files them here; nothing on disk changes. Drag worktrees here or right-click › Archive."
+            onclick={() => (archivedOpen = !archivedOpen)}
+            ondragover={(e) => {
+              if (dragFrom === "active") {
+                e.preventDefault();
+                e.stopPropagation();
+                dropOver = "archived";
+              }
+            }}
+            ondragleave={() => dropOver === "archived" && (dropOver = null)}
+            ondrop={(e) => {
+              e.stopPropagation();
+              dropWorktree(e, true);
+            }}
           >
-            <span class="wt-icon"><Icon name="branch" /></span>
-            <span class="wt-text">
-              <span class="branch" class:detached={wt.detached}>{label(wt)}</span>
-              <span class="folder">
-                {folderName(wt.path)}{#if wt.isMain}<span class="tag">main</span>{/if}
-                {#if wt.locked}<span class="tag" title={wt.lockReason ?? "Locked"}>locked</span>{/if}
-                {#if wt.prunable}<span class="tag">missing</span>{/if}
-              </span>
-            </span>
-            {#if dirty > 0}<span class="dirty" title="{dirty} uncommitted change(s)">{dirty}</span>{/if}
+            <span class="chev" class:open={archivedOpen || !!wtFilter}><Icon name="chevron" size={10} /></span>
+            Archived
+            <span class="bcount">{archivedWts.length}</span>
+          </button>
+          {#if archivedOpen || wtFilter}
+            {#each archivedWts as wt (wt.path)}{@render worktreeRow(wt)}{/each}
+          {/if}
+        {:else if dragFrom === "active"}
+          <!-- Drop zone shown while dragging when nothing is archived yet. -->
+          <div
+            class="bgroup archived-head drop-hint"
+            class:drop-target={dropOver === "archived"}
+            role="region"
+            aria-label="Archive"
+            ondragover={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              dropOver = "archived";
+            }}
+            ondragleave={() => dropOver === "archived" && (dropOver = null)}
+            ondrop={(e) => {
+              e.stopPropagation();
+              dropWorktree(e, true);
+            }}
+          >
+            Drop here to archive
           </div>
-        {/each}
+        {/if}
       </div>
     </div>
 
@@ -765,5 +903,20 @@
     font-size: 11.5px;
     color: var(--accent);
   }
+  .activity {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+    margin-left: -6px;
+    background: transparent;
+  }
+  .activity.active { background: var(--add); box-shadow: 0 0 0 2px color-mix(in srgb, var(--add) 25%, transparent); }
+  .activity.recent { background: color-mix(in srgb, var(--add) 45%, var(--bg-pane)); }
+  .wt.archived .branch { color: var(--fg-dim); }
+  .wt[draggable="true"] { cursor: default; }
+  .archived-head { margin-top: 6px; border-top: 1px solid var(--border); }
+  .drop-target { background: color-mix(in srgb, var(--accent) 16%, transparent) !important; outline: 1px dashed var(--accent); outline-offset: -2px; }
+  .drop-hint { justify-content: center; color: var(--fg-faint); text-transform: none; letter-spacing: 0; font-weight: 500; padding: 10px; }
   .wt-error { color: var(--del); font-size: 11px; padding: 2px 10px 4px 14px; }
 </style>

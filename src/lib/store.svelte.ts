@@ -34,6 +34,10 @@ export const DEFAULT_PREFS = {
   terminalCustom: "",
   /** Header bar colour: graphite | purple | teal | blue. */
   barColor: "graphite",
+  /** Worktree activity dot: "active" within this many hours… */
+  activeHours: 24,
+  /** …and "recent" within this many days. */
+  recentDays: 3,
   /** Branches section: hide branches merged into the default branch. */
   branchHideMerged: true,
   /** Branches section: hide branches with no commits for branchStaleMonths. */
@@ -544,6 +548,28 @@ class Store {
   // ---------------------------------------------------------------------------
 
   roots = $state<WatchedRoot[]>([]);
+
+  // --- worktree organisation: archive + activity ---------------------------
+  /** Unix seconds of the last sign of work in each worktree. */
+  activity = $state<Record<string, number>>({});
+  /** Worktree paths filed under "Archived" (just a sidebar grouping). */
+  archived = $state<Record<string, boolean>>({});
+
+  async setArchived(path: string, archived: boolean) {
+    if (archived) this.archived[path] = true;
+    else delete this.archived[path];
+    await api.setArchived(path, archived).catch(() => {});
+  }
+
+  /** "active" / "recent" / null, from the thresholds in Settings › Worktrees. */
+  activityLevel(path: string, now = Date.now() / 1000): "active" | "recent" | null {
+    const t = this.activity[path];
+    if (!t) return null;
+    const age = now - t;
+    if (age < this.prefs.activeHours * 3600) return "active";
+    if (age < this.prefs.recentDays * 86400) return "recent";
+    return null;
+  }
   terminalPresets = $state<{ id: string; label: string }[]>([]);
 
   /** Short name of the configured terminal, for menu labels. */
@@ -685,6 +711,7 @@ class Store {
   async init() {
     this.repos = await api.listRepos();
     this.roots = await api.listRoots().catch(() => []);
+    for (const p of await api.listArchived().catch(() => [])) this.archived[p] = true;
     api.terminalPresets().then((p) => (this.terminalPresets = p)).catch(() => {});
     const last = loadJson<{ repo?: string; worktree?: string }>("gw.last", {});
     await Promise.all(this.repos.map((r) => this.refreshWorktrees(r.path)));
@@ -777,8 +804,11 @@ class Store {
   recount(worktree: string): Promise<number> {
     const running = this.counting.get(worktree);
     if (running) return running;
-    const p = this.limitStatus(() => api.statusCount(worktree))
-      .then((n) => (this.dirty[worktree] = n))
+    const p = this.limitStatus(() => api.worktreeStatus(worktree))
+      .then((s) => {
+        this.activity[worktree] = s.lastActivity;
+        return (this.dirty[worktree] = s.count);
+      })
       .catch(() => this.dirty[worktree] ?? 0)
       .finally(() => this.counting.delete(worktree));
     this.counting.set(worktree, p);

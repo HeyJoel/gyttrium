@@ -32,6 +32,8 @@ struct Config {
     roots: Vec<RootCfg>,
     /// Repos under a watched folder that the user removed from the list.
     hidden: Vec<String>,
+    /// Worktree paths filed under "Archived" in the sidebar.
+    archived: Vec<String>,
 }
 
 struct AppState {
@@ -271,6 +273,26 @@ async fn get_user_email(worktree: String) -> Result<Option<String>, String> {
             .filter(|s| !s.is_empty()))
     })
     .await
+}
+
+#[tauri::command]
+async fn worktree_status(worktree: String) -> Result<git::WorktreeStatus, String> {
+    blocking(move || git::worktree_status(Path::new(&worktree))).await
+}
+
+#[tauri::command]
+fn list_archived(state: State<'_, AppState>) -> Vec<String> {
+    state.config.lock().unwrap().archived.clone()
+}
+
+#[tauri::command]
+fn set_archived(path: String, archived: bool, state: State<'_, AppState>) -> Result<(), String> {
+    let mut cfg = state.config.lock().unwrap();
+    cfg.archived.retain(|p| p != &path);
+    if archived {
+        cfg.archived.push(path);
+    }
+    state.save(&cfg)
 }
 
 #[tauri::command]
@@ -607,6 +629,9 @@ pub fn run() {
             list_roots,
             list_worktrees,
             status_count,
+            worktree_status,
+            list_archived,
+            set_archived,
             get_user_email,
             get_log,
             get_branch_info,
