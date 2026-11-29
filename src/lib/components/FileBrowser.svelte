@@ -259,12 +259,12 @@
     <span class="lead" title="Files in this worktree"><Icon name="folder" /></span>
     <span class="title">{store.viewName ?? "Files"}</span>
     <span class="spacer"></span>
+    <!-- The view toggle leads the header's buttons. -->
+    <ModeToggle />
     <button title="Show history of the whole worktree" disabled={!wt} onclick={() => (store.historyTarget = { path: "", isDir: true })}>
       <Icon name="clock" />
     </button>
     <button title="Collapse all folders" disabled={!wt} onclick={collapseAll}><Codicon name="collapseAll" /></button>
-    <!-- The view toggle is always last, so it stays put when switching views. -->
-    <ModeToggle />
   </div>
 
   <div class="filterbar">

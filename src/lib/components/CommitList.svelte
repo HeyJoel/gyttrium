@@ -208,7 +208,7 @@
 
 <section class="history" class:collapsed={store.layout.historyCollapsed}>
   <!-- Pane header pattern (shared with Files and Diff): pane icon, bold title,
-       dim extras … pane actions, with the History/Files toggle last. -->
+       dim extras … then the History/Files toggle followed by the pane's actions. -->
   <div class="toolbar">
     <span class="lead" title="Commit history"><Icon name="timeline" /></span>
     <!-- Ahead/behind lives in the tooltip to keep the header uncluttered. -->
@@ -225,6 +225,8 @@
       <span class="collapsed-sel" title={store.comparison.label}>· {store.comparison.label}</span>
     {/if}
     <span class="spacer"></span>
+    <!-- The view toggle leads the header's buttons. -->
+    <ModeToggle />
     <HistoryOptionsMenu />
     <button
       class="collapse"
@@ -233,8 +235,6 @@
     >
       <Icon name={store.layout.historyCollapsed ? "down" : "up"} />
     </button>
-    <!-- The view toggle is always last, so it stays put when switching views. -->
-    <ModeToggle />
   </div>
 
   {#if store.layout.historyCollapsed}
