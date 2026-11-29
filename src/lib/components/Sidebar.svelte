@@ -794,9 +794,9 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    /* 2px selection border + 8px: just inside the filter box's 8px inset,
-       keeping long names roomy without crowding the edges. */
-    padding: 4px 12px 4px 8px;
+    /* 2px selection border + 10px, so names stay roomy without crowding
+       the edges. */
+    padding: 4px 14px 4px 10px;
     border-left: 2px solid transparent;
   }
   .wt:hover { background: var(--bg-hover); }
