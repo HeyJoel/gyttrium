@@ -84,6 +84,7 @@ The Keyboard section lists the shortcuts.
 ```sh
 npm run tauri dev              # run with hot reload
 npm run check                  # type-check the frontend
+npm run format                 # format the code (Prettier + rustfmt)
 (cd src-tauri && cargo test)   # backend tests (use temporary repos)
 ```
 

@@ -9,13 +9,20 @@ Notes for AI coding agents (and humans) picking up this codebase. Read
 npm install
 npm run tauri dev              # run the app with hot reload (Rust changes rebuild and relaunch)
 npm run check                  # type-check Svelte/TS; must show 0 errors and 0 warnings
+npm run format                 # format the frontend (Prettier) and backend (rustfmt)
 (cd src-tauri && cargo test)   # backend tests; they create throwaway git repos in the temp dir
 (cd src-tauri && cargo build)  # quick compile check; must be warning-free
 npm run tauri build -- --bundles app   # release build (deb / nsis on Linux / Windows)
 ```
 
-Before calling a change done: `npm run check` is clean, `cargo test` passes and
-`cargo build` gives no warnings.
+Before calling a change done, all of these must pass. CI
+(`.github/workflows/ci.yml`) runs the same checks on Windows, macOS and
+Linux:
+
+- `npm run format:check`
+- `npm run check` with no errors or warnings
+- `cargo test`
+- `cargo build` with no warnings
 
 ## Architecture
 
@@ -138,9 +145,12 @@ files, and needs to stay fast at that scale:
 
 ### Formatting
 
-There's no formatter config yet. Match the style of the code around you, and
-don't run `cargo fmt` or Prettier over the whole codebase: that would rewrite
-every file and bury real changes in the diff.
+- Run `npm run format` before committing. It runs Prettier on `src` and
+  `cargo fmt` on the backend, using `.prettierrc` and
+  `src-tauri/rustfmt.toml` (both set to 120 columns).
+- CI fails if `npm run format:check` finds unformatted files.
+- If you ever reformat a lot of existing code in one go, put it in its own
+  commit and add that commit's hash to `.git-blame-ignore-revs`.
 
 ### Commits
 

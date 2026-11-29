@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux system dependencies (Tauri)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # Tests create throwaway repos and commit in them.
+      - name: Git identity for tests
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+
+      - run: npm ci
+
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: npm run format:check
+
+      - name: Type-check the frontend
+        run: npm run check
+
+      # Tauri embeds the built frontend, so it must exist before Rust compiles.
+      - name: Build the frontend
+        run: npm run build
+
+      - name: Rust warnings
+        working-directory: src-tauri
+        run: cargo build --locked
+        env:
+          RUSTFLAGS: -D warnings
+
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test --locked
