@@ -34,6 +34,10 @@ export const DEFAULT_PREFS = {
   terminal: "default",
   /** Custom terminal command; {path} is replaced with the folder. */
   terminalCustom: "",
+  /** Code editor preset id (see editor_presets), or "custom". */
+  editor: "vscode",
+  /** Custom editor command; {path} is replaced with the folder or file. */
+  editorCustom: "",
   /** Header bar colour: graphite | purple | teal | blue. */
   barColor: "graphite",
   /** Worktree activity dot: "active" within this many hours… */
@@ -675,8 +679,19 @@ class Store {
     await api.openDefault(path).catch((e) => this.showToast(`Couldn't open: ${errMsg(e)}`, 5000));
   }
 
-  async openVSCode(path: string) {
-    await api.openVSCode(path).catch((e) => this.showToast(`Couldn't open VS Code: ${errMsg(e)}`, 5000));
+  editorPresets = $state<{ id: string; label: string }[]>([]);
+
+  /** Name of the configured editor, for menu labels. */
+  get editorName() {
+    if (this.prefs.editor === "custom") return "Editor";
+    return this.editorPresets.find((p) => p.id === this.prefs.editor)?.label ?? "VS Code";
+  }
+
+  async openEditor(path: string) {
+    const custom = this.prefs.editor === "custom" ? this.prefs.editorCustom : "";
+    await api
+      .openEditor(path, this.prefs.editor === "custom" ? "vscode" : this.prefs.editor, custom)
+      .catch((e) => this.showToast(`Couldn't open ${this.editorName}: ${errMsg(e)}`, 5000));
   }
 
   async openTerminal(path: string) {
@@ -813,6 +828,7 @@ class Store {
     this.roots = await api.listRoots().catch(() => []);
     for (const p of await api.listArchived().catch(() => [])) this.archived[p] = true;
     api.terminalPresets().then((p) => (this.terminalPresets = p)).catch(() => {});
+    api.editorPresets().then((p) => (this.editorPresets = p)).catch(() => {});
     const last = loadJson<{ repo?: string; worktree?: string }>("gw.last", {});
     await Promise.all(this.repos.map((r) => this.refreshWorktrees(r.path)));
     const repo = this.repos.find((r) => r.path === last.repo) ?? this.repos[0];

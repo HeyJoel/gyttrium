@@ -19,7 +19,6 @@ import type {
 
 export const api = {
   listRepos: () => invoke<RepoInfo[]>("list_repos"),
-  takeLegacyUiState: () => invoke<string | null>("take_legacy_ui_state"),
   addRepo: (path: string) => invoke<RepoInfo>("add_repo", { path }),
   removeRepo: (path: string, fromRoot: boolean) => invoke<void>("remove_repo", { path, fromRoot }),
   listRoots: () => invoke<WatchedRoot[]>("list_roots"),
@@ -77,7 +76,8 @@ export const api = {
   listArchived: () => invoke<string[]>("list_archived"),
   setArchived: (path: string, archived: boolean) => invoke<void>("set_archived", { path, archived }),
   openDefault: (path: string) => invoke<void>("open_default", { path }),
-  openVSCode: (path: string) => invoke<void>("open_vscode", { path }),
+  editorPresets: () => invoke<{ id: string; label: string }[]>("editor_presets"),
+  openEditor: (path: string, preset: string, custom: string) => invoke<void>("open_editor", { path, preset, custom }),
   blameFile: (worktree: string, rev: string | null, path: string) =>
     invoke<{
       text: string;

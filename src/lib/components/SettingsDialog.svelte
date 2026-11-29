@@ -94,6 +94,10 @@
     if (typeof f === "string") gitDraft = f;
   }
 
+  // --- editor ---
+  let editorCmd = $state(store.prefs.editorCustom);
+  const editorExample = mac ? "open -a Nova {path}" : /Win/.test(navigator.platform) ? 'notepad++.exe "{path}"' : "idea {path}";
+
   // --- terminal ---
   let customCmd = $state(store.prefs.terminalCustom);
   const customExample = mac
@@ -359,6 +363,39 @@
           <div class="row-actions">
             <span class="hint">Not applied yet</span>
             <button class="primary" disabled={!!gitCheck?.error} onclick={() => applyGit()}>Use this git</button>
+          </div>
+        {/if}
+
+        <div class="label" style="margin-top: 18px">Editor</div>
+        <p class="hint top">Used by “Open in editor” on a worktree, and for resolving rebase conflicts.</p>
+        <select class="wide" value={p.editor} onchange={(e) => store.setPref("editor", e.currentTarget.value)}>
+          {#each store.editorPresets as t}<option value={t.id}>{t.label}</option>{/each}
+          <option value="custom">Custom command…</option>
+        </select>
+        {#if p.editor === "custom"}
+          <input
+            class="text mono"
+            style="margin-top: 8px"
+            spellcheck="false"
+            placeholder={editorExample}
+            bind:value={editorCmd}
+            onblur={() => store.setPref("editorCustom", editorCmd)}
+          />
+          <p class="hint">
+            <code>{"{path}"}</code> is replaced with the folder or file (added at the end if you leave it out). e.g.
+            <code>{editorExample}</code>
+          </p>
+        {/if}
+        {#if store.selectedWorktree}
+          <div class="row-actions">
+            <span class="hint">Test with <code>{tildify(store.selectedWorktree)}</code></span>
+            <button
+              class="primary"
+              onclick={() => {
+                store.setPref("editorCustom", editorCmd);
+                store.openEditor(store.selectedWorktree!);
+              }}>Open editor</button
+            >
           </div>
         {/if}
 

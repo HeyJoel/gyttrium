@@ -48,8 +48,8 @@
           <span class="state" class:ok={c.resolved}>{c.resolved ? "✓" : "!"}</span>
           <span class="path" title={c.path}>{c.path}</span>
           <span class="label">{c.resolved ? "resolved" : "conflict"}</span>
-          <button title="Resolve in VS Code (it shows the merge controls)" onclick={() => store.openVSCode(store.absolutePath(c.path))}>
-            <Icon name="file" size={13} /> Open in VS Code
+          <button title="Resolve the conflict in {store.editorName}" onclick={() => store.openEditor(store.absolutePath(c.path))}>
+            <Icon name="file" size={13} /> Open in {store.editorName}
           </button>
         </div>
       {/each}

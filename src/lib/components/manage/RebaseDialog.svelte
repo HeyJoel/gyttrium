@@ -101,8 +101,8 @@
     <div class="warn">This worktree has uncommitted changes; git won't rebase without --autostash.</div>
   {/if}
   <p class="note">
-    If a commit conflicts, the rebase pauses and a banner above the history lists the files to resolve (in VS
-    Code), with Continue / Skip / Abort.
+    If a commit conflicts, the rebase pauses and a banner above the history lists the files to resolve (in
+    {store.editorName}), with Continue / Skip / Abort.
   </p>
 
   {#if phase !== "ready"}

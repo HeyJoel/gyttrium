@@ -1,3 +1,4 @@
+mod editor;
 mod files;
 mod git;
 mod manage;
@@ -59,7 +60,6 @@ impl AppState {
             .app_config_dir()
             .unwrap_or_else(|_| PathBuf::from("."));
         let config_path = dir.join("repos.json");
-        migrate_from_old_name(&dir);
         let config = std::fs::read(&config_path)
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -98,37 +98,6 @@ fn repo_info(path: &str) -> RepoInfo {
             .unwrap_or_else(|| path.to_string()),
         ok: p.exists(),
     }
-}
-
-/// The app was renamed from GitWomble (identifier `com.gitwomble.app`). On
-/// first launch under the new name, bring the old settings across: the repo
-/// list/watched folders, and any saved interface settings (ui-state.json,
-/// restored into the webview by the frontend once).
-fn migrate_from_old_name(new_dir: &Path) {
-    if new_dir.join("repos.json").exists() {
-        return;
-    }
-    let Some(old_dir) = new_dir.parent().map(|p| p.join("com.gitwomble.app")) else { return };
-    if !old_dir.exists() {
-        return;
-    }
-    let _ = std::fs::create_dir_all(new_dir);
-    for name in ["repos.json", "ui-state.json"] {
-        let from = old_dir.join(name);
-        if from.exists() {
-            let _ = std::fs::copy(&from, new_dir.join(name));
-        }
-    }
-}
-
-/// Saved interface settings carried over from the old app name (see
-/// [`migrate_from_old_name`]). Returned once, then deleted.
-#[tauri::command]
-fn take_legacy_ui_state(state: State<'_, AppState>) -> Option<String> {
-    let path = state.config_path.with_file_name("ui-state.json");
-    let text = std::fs::read_to_string(&path).ok()?;
-    let _ = std::fs::remove_file(&path);
-    Some(text)
 }
 
 /// Run blocking git work off the main thread so the UI stays responsive.
@@ -615,8 +584,13 @@ async fn open_default(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn open_vscode(path: String) -> Result<(), String> {
-    blocking(move || terminal::open_vscode(&manage::expand_home(&path))).await
+fn editor_presets() -> Vec<editor::Preset> {
+    editor::presets()
+}
+
+#[tauri::command]
+async fn open_editor(path: String, preset: String, custom: String) -> Result<(), String> {
+    blocking(move || editor::open(&manage::expand_home(&path), &preset, &custom)).await
 }
 
 #[tauri::command]
@@ -763,7 +737,6 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list_repos,
-            take_legacy_ui_state,
             add_repo,
             remove_repo,
             reorder_repos,
@@ -832,7 +805,8 @@ pub fn run() {
             switch_branch,
             open_terminal,
             open_default,
-            open_vscode,
+            editor_presets,
+            open_editor,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

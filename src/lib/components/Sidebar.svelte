@@ -194,7 +194,7 @@
     }
     items.push({ label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") });
     if (!wt.prunable) {
-      items.push({ label: "Open in VS Code", action: () => store.openVSCode(wt.path) });
+      items.push({ label: `Open in ${store.editorName}`, action: () => store.openEditor(wt.path) });
       items.push({ label: `Open in ${store.terminalName}`, action: () => store.openTerminal(wt.path) });
       items.push({ label: revealLabel, action: () => revealItemInDir(wt.path).catch(() => {}) });
     }
