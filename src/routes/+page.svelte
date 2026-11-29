@@ -77,12 +77,6 @@
     requestAnimationFrame(syncTitleBar);
   });
 
-  // Window title: where you are, e.g. "Cofoundry: feature/x".
-  $effect(() => {
-    const repo = store.repos.find((r) => r.path === store.selectedRepo)?.name;
-    const title = repo ? (store.viewName ? `${repo}: ${store.viewName}` : repo) : "Gyttrium";
-    getCurrentWindow().setTitle(title).catch(() => {});
-  });
 
   /**
    * Cmd/Ctrl+C (or Edit › Copy) on a selected item copies something useful:
