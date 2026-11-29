@@ -392,6 +392,30 @@ class Store {
     saveJson("gw.layout", this.layout);
   }
 
+  /**
+   * Review mode: hide the sidebar and collapse the commit list so the
+   * changed files and the diff get the whole window. Toggling it off
+   * restores whatever layout you had before.
+   */
+  reviewMode = $state(false);
+  private beforeReview: { sidebarDocked: boolean; historyCollapsed: boolean } | null = null;
+  toggleReviewMode() {
+    if (!this.reviewMode) {
+      this.beforeReview = { sidebarDocked: this.layout.sidebarDocked, historyCollapsed: this.layout.historyCollapsed };
+      this.layout.sidebarDocked = false;
+      this.layout.historyCollapsed = true;
+      this.reviewMode = true;
+    } else {
+      const prev = this.beforeReview ?? { sidebarDocked: true, historyCollapsed: false };
+      this.layout.sidebarDocked = prev.sidebarDocked;
+      this.layout.historyCollapsed = prev.historyCollapsed;
+      this.reviewMode = false;
+      this.beforeReview = null;
+    }
+    saveJson("gw.layout", this.layout);
+    this.showToast(this.reviewMode ? "Review mode on" : "Review mode off");
+  }
+
   toggleHistoryCollapsed() {
     this.layout.historyCollapsed = !this.layout.historyCollapsed;
     saveJson("gw.layout", this.layout);

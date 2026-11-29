@@ -666,6 +666,7 @@ fn run_streaming(dir: &Path, args: &[&str], slot: CloneSlot, on_line: impl Fn(&s
 }
 
 /// Push a local branch to its upstream (setting one on `remote` if missing).
+#[cfg_attr(not(test), allow(dead_code))] // tests use it; the app calls the streaming / ordered variant
 pub fn push(repo: &Path, branch: &str, force_with_lease: bool, no_verify: bool) -> Result<String, String> {
     push_streaming(repo, branch, force_with_lease, no_verify, Default::default(), |_| {})
 }

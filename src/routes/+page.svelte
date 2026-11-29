@@ -54,6 +54,7 @@
       case "refresh": store.refreshEverything(); break;
       case "reload": location.reload(); break;
       case "toggle_sidebar": store.toggleSidebar(); break;
+      case "review_mode": store.toggleReviewMode(); break;
       case "ui_zoom_in": store.setUiScale(p.uiScale + 0.1, true); break;
       case "ui_zoom_out": store.setUiScale(p.uiScale - 0.1, true); break;
       case "ui_zoom_reset": store.setUiScale(DEFAULT_PREFS.uiScale, true); break;

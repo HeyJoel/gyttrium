@@ -74,6 +74,7 @@
         ["Refresh everything (repos, history, files)", `${mod}R`],
         ["Reload interface", `${shift}${mod}R`],
         ["Show / hide sidebar", `${mod}B`],
+        ["Review mode (hide sidebar and commit list)", `${shift}${mod}↩`],
         ["Close dialog", "Esc"],
         ["Confirm dialog / commit", `${mod}↩`],
         ["Copy selected item (SHA, path, branch name)", `${mod}C`],

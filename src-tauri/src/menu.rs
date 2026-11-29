@@ -30,6 +30,7 @@ pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
         .item(&item("reload", "Reload Interface", "CmdOrCtrl+Shift+R")?)
         .separator()
         .item(&item("toggle_sidebar", "Toggle Sidebar", "CmdOrCtrl+B")?)
+        .item(&item("review_mode", "Review Mode", "CmdOrCtrl+Shift+Enter")?)
         .separator()
         .item(&item("ui_zoom_in", "Larger Text", "CmdOrCtrl+=")?)
         .item(&item("ui_zoom_out", "Smaller Text", "CmdOrCtrl+-")?)

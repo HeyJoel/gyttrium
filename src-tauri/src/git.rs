@@ -276,6 +276,7 @@ pub fn parse_refs(decor: &str) -> Vec<RefLabel> {
 }
 
 /// Commits reachable from `rev` (any rev-list spec, e.g. `base..HEAD`).
+#[cfg_attr(not(test), allow(dead_code))] // tests use it; the app calls the streaming / ordered variant
 pub fn log(worktree: &Path, rev: &str, skip: usize, limit: usize) -> Result<Vec<Commit>, String> {
     log_ordered(worktree, rev, skip, limit, true)
 }
