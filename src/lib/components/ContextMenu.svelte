@@ -4,6 +4,9 @@
     hint?: string;
     /** Draw a divider above this item. */
     separator?: boolean;
+    /** Shown greyed out (with `title` explaining why). */
+    disabled?: boolean;
+    title?: string;
     action: () => void;
   }
 </script>
@@ -43,6 +46,8 @@
     {#if item.separator}<div class="sep"></div>{/if}
     <button
       role="menuitem"
+      disabled={item.disabled}
+      title={item.title}
       onclick={() => {
         item.action();
         onclose();
@@ -74,7 +79,8 @@
     text-align: left;
     gap: 16px;
   }
-  button:hover { background: var(--accent); color: white; }
+  button:hover:not(:disabled) { background: var(--accent); color: white; }
+  button:disabled { opacity: 0.45; }
   .sep { height: 1px; margin: 4px 6px; background: var(--border); }
   .hint { font-family: var(--mono); font-size: 11px; opacity: 0.6; }
 </style>

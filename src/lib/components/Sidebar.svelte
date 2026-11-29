@@ -181,11 +181,13 @@
         },
       });
     }
-    if (!wt.isMain) {
+    {
       const isArchived = !!store.archived[wt.path];
       items.push({
         label: isArchived ? "Unarchive" : "Archive",
         separator: true,
+        disabled: wt.isMain,
+        title: wt.isMain ? "The main worktree is the repository itself, so it can't be archived" : "Move to the Archived group (nothing on disk changes)",
         action: () => store.setArchived(wt.path, !isArchived),
       });
     }
@@ -345,11 +347,11 @@
     onkeydown={(e) => e.key === "Enter" && store.selectWorktree(store.selectedRepo!, wt.path)}
     oncontextmenu={(e) => worktreeMenu(e, store.selectedRepo!, wt)}
   >
-    <span
-      class="activity {level ?? ''}"
-      title={activityTitle(wt.path, level)}
-    ></span>
-    <span class="wt-icon"><Icon name="branch" /></span>
+    <!-- The activity dot doubles as the row's bullet: filled when active,
+         dimmer when recent, a hollow ring when quiet. -->
+    <span class="activity-hit" title={activityTitle(wt.path, level)}>
+      <span class="activity {level ?? 'quiet'}"></span>
+    </span>
     <span class="wt-text">
       <span class="branch" class:detached={wt.detached}>{label(wt)}</span>
       <span class="folder">
@@ -468,7 +470,8 @@
           <div class="group-empty">No worktrees match “{wtFilter}”.</div>
         {/if}
 
-        {#if archivedWts.length}
+        {#if !wtFilter || archivedWts.length}
+          <!-- Always shown so there's somewhere to drag worktrees to. -->
           <button
             class="bgroup archived-head"
             class:drop-target={dragFrom === "active" && dropOver === "archived"}
@@ -489,31 +492,12 @@
           >
             <span class="chev" class:open={archivedOpen || !!wtFilter}><Icon name="chevron" size={10} /></span>
             Archived
+            {#if !archivedWts.length}<span class="archive-hint">drag worktrees here</span>{/if}
             <span class="bcount">{archivedWts.length}</span>
           </button>
           {#if archivedOpen || wtFilter}
             {#each archivedWts as wt (wt.path)}{@render worktreeRow(wt)}{/each}
           {/if}
-        {:else if dragFrom === "active"}
-          <!-- Drop zone shown while dragging when nothing is archived yet. -->
-          <div
-            class="bgroup archived-head drop-hint"
-            class:drop-target={dropOver === "archived"}
-            role="region"
-            aria-label="Archive"
-            ondragover={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              dropOver = "archived";
-            }}
-            ondragleave={() => dropOver === "archived" && (dropOver = null)}
-            ondrop={(e) => {
-              e.stopPropagation();
-              dropWorktree(e, true);
-            }}
-          >
-            Drop here to archive
-          </div>
         {/if}
       </div>
     </div>
@@ -903,20 +887,16 @@
     font-size: 11.5px;
     color: var(--accent);
   }
-  .activity {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    flex: none;
-    margin-left: -6px;
-    background: transparent;
-  }
+  .activity-hit { width: 16px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+  .activity { width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; }
   .activity.active { background: var(--add); box-shadow: 0 0 0 2px color-mix(in srgb, var(--add) 25%, transparent); }
-  .activity.recent { background: color-mix(in srgb, var(--add) 45%, var(--bg-pane)); }
+  .activity.recent { background: color-mix(in srgb, var(--add) 50%, var(--bg-pane)); }
+  .activity.quiet { border: 1.5px solid var(--fg-faint); }
   .wt.archived .branch { color: var(--fg-dim); }
   .wt[draggable="true"] { cursor: default; }
   .archived-head { margin-top: 6px; border-top: 1px solid var(--border); }
   .drop-target { background: color-mix(in srgb, var(--accent) 16%, transparent) !important; outline: 1px dashed var(--accent); outline-offset: -2px; }
+  .archive-hint { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--fg-faint); }
   .drop-hint { justify-content: center; color: var(--fg-faint); text-transform: none; letter-spacing: 0; font-weight: 500; padding: 10px; }
   .wt-error { color: var(--del); font-size: 11px; padding: 2px 10px 4px 14px; }
 </style>
