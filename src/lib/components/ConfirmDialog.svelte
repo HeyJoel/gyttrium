@@ -48,7 +48,9 @@
     {#if error}<div class="error">{error}</div>{/if}
     <div class="actions">
       <button onclick={() => (store.confirm = null)} disabled={busy}>Cancel</button>
-      <button class="danger" onclick={go} disabled={busy}>{busy ? "Working…" : c.confirmLabel}</button>
+      <button class:danger={!c.safe} class:primary={c.safe} onclick={go} disabled={busy}>
+        {busy ? "Working…" : c.confirmLabel}
+      </button>
     </div>
   </div>
 </div>
@@ -131,5 +133,13 @@
   }
   .danger:hover {
     background: color-mix(in srgb, var(--del) 85%, black);
+  }
+  .primary {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent) !important;
+  }
+  .primary:hover {
+    background: color-mix(in srgb, var(--accent) 85%, black);
   }
 </style>

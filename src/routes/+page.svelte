@@ -55,6 +55,9 @@
       case "settings":
         store.showSettings = true;
         break;
+      case "check_updates":
+        store.checkForUpdates(true);
+        break;
       case "refresh":
         store.refreshEverything();
         break;
@@ -158,6 +161,9 @@
     applyZoom(store.prefs.uiScale);
     applyBarColor(store.prefs.barColor);
     applyTheme(store.prefs.theme);
+    // Dev builds aren't releases, so don't offer to replace them.
+    const updateTimer =
+      !import.meta.env.DEV && store.prefs.checkUpdates ? setTimeout(() => store.checkForUpdates(false), 5000) : 0;
     document.addEventListener("copy", onCopy);
     darkMedia.addEventListener("change", syncTitleBar);
     const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
@@ -178,6 +184,7 @@
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      clearTimeout(updateTimer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("copy", onCopy);
       darkMedia.removeEventListener("change", syncTitleBar);

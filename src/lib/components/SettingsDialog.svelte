@@ -7,6 +7,7 @@
   import { api } from "$lib/api";
   import type { GitInfo } from "$lib/types";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
+  import { getVersion } from "@tauri-apps/api/app";
 
   const mac = /Mac/.test(navigator.platform);
   const mod = mac ? "⌘" : "Ctrl+";
@@ -14,14 +15,17 @@
   const shift = mac ? "⇧" : "Shift+";
   let p = $derived(store.prefs);
 
-  type Category = "appearance" | "files" | "worktrees" | "apps" | "keyboard";
+  type Category = "appearance" | "files" | "worktrees" | "apps" | "keyboard" | "updates";
   const CATEGORIES: { id: Category; label: string; icon: string }[] = [
     { id: "appearance", label: "Appearance", icon: "sliders" },
     { id: "files", label: "Files", icon: "file" },
     { id: "worktrees", label: "Worktrees", icon: "branch" },
     { id: "apps", label: "Apps", icon: "terminal" },
     { id: "keyboard", label: "Keyboard", icon: "keyboard" },
+    { id: "updates", label: "Updates", icon: "download" },
   ];
+  let version = $state("");
+  getVersion().then((v) => (version = v));
   let category = $state<Category>("appearance");
 
   // --- test patterns: edit a draft, validate, try it against a sample path ---
@@ -393,6 +397,20 @@
             Apply
           </button>
         </div>
+      {:else if category === "updates"}
+        <h2>Updates</h2>
+        <p class="hint top">You have Gyttrium {version}. New versions come from the project's GitHub releases.</p>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={p.checkUpdates}
+            onchange={(e) => store.setPref("checkUpdates", e.currentTarget.checked)}
+          />
+          Check for updates when Gyttrium starts
+        </label>
+        <button disabled={store.updateBusy} onclick={() => store.checkForUpdates(true)}>
+          {store.updateBusy ? "Checking…" : "Check now"}
+        </button>
       {:else if category === "apps"}
         <h2>Apps</h2>
         <div class="label">Git</div>

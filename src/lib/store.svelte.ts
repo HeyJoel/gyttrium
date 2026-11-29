@@ -1,6 +1,8 @@
 import { api } from "./api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { setTheme } from "@tauri-apps/api/app";
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import { relaunch } from "@tauri-apps/plugin-process";
 import { buildFileRows, buildGroupedRows, type FileRow } from "./filetree";
 import { compileGlobs, DEFAULT_TEST_PATTERNS } from "./globs";
 import { DEFAULT_WORKTREE_PATTERN } from "./worktreePath";
@@ -41,6 +43,8 @@ export const DEFAULT_PREFS = {
   editorCustom: "",
   /** Light or dark appearance, or follow the system setting. */
   theme: "system" as Theme,
+  /** Look for a new release on GitHub when the app starts. */
+  checkUpdates: true,
   /** Header bar colour: graphite | purple | teal | blue | amber. */
   barColor: "graphite",
   /** Worktree activity dot: "active" within this many hours… */
@@ -349,10 +353,56 @@ class Store {
     message: string;
     items: string[];
     confirmLabel: string;
+    /** Show the main button in the normal colour rather than as destructive. */
+    safe?: boolean;
     /** An optional checkbox (e.g. "also delete from the remote"). */
     option?: { label: string; get: () => boolean; set: (v: boolean) => void };
     run: () => Promise<void>;
   } | null>(null);
+
+  // --- updates ----------------------------------------------------------------
+  /** Checking for, or downloading, an update. */
+  updateBusy = $state(false);
+
+  /**
+   * Look for a newer release (see plugins.updater in tauri.conf.json). A
+   * manual check reports every outcome; the one at startup stays quiet
+   * unless there's an update.
+   */
+  async checkForUpdates(manual: boolean) {
+    if (this.updateBusy) return;
+    this.updateBusy = true;
+    let update: Update | null;
+    try {
+      update = await check();
+    } catch (e) {
+      if (manual) this.showToast(`Couldn't check for updates: ${errMsg(e)}`, 5000);
+      return;
+    } finally {
+      this.updateBusy = false;
+    }
+    if (!update) {
+      if (manual) this.showToast("Gyttrium is up to date");
+      return;
+    }
+    const u = update;
+    this.confirm = {
+      title: `Gyttrium ${u.version} is available`,
+      message: `You have ${u.currentVersion}. The update downloads and installs, then Gyttrium restarts.`,
+      items: [],
+      confirmLabel: "Install and restart",
+      safe: true,
+      run: async () => {
+        this.updateBusy = true;
+        try {
+          await u.downloadAndInstall();
+        } finally {
+          this.updateBusy = false;
+        }
+        await relaunch();
+      },
+    };
+  }
 
   // --- committing (Uncommitted changes view) --------------------------------
   /** Which uncommitted files are ticked for the next commit. */
