@@ -19,7 +19,7 @@ const MAX_BLOB_BYTES: usize = 10 * 1024 * 1024;
 pub fn binary() -> &'static str {
     static BIN: OnceLock<String> = OnceLock::new();
     BIN.get_or_init(|| {
-        if let Ok(p) = std::env::var("GITWOMBLE_GIT") {
+        if let Ok(p) = std::env::var("GYTTRIUM_GIT") {
             return p;
         }
         // Apps launched from Finder/desktop launchers get a minimal PATH, so
@@ -768,7 +768,7 @@ mod tests {
     /// merge, a rename, a linked worktree and uncommitted changes.
     #[test]
     fn plumbing_against_real_repo() {
-        let root = std::env::temp_dir().join(format!("gitwomble-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("gyttrium-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let repo = root.join("repo");
         std::fs::create_dir_all(&repo).unwrap();

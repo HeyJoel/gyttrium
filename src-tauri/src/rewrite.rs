@@ -130,7 +130,7 @@ pub fn reword(wt: &Path, sha: &str, message: &str) -> Result<String, String> {
     let mut entries = chain.iter().map(|c| read_entry(wt, c)).collect::<Result<Vec<_>, _>>()?;
     entries[0].message = message.to_string();
     let short = &entries[0].sha[..8];
-    replay(wt, &head, base_parent, &entries, 0, &format!("gitwomble: reword {short}"))
+    replay(wt, &head, base_parent, &entries, 0, &format!("gyttrium: reword {short}"))
 }
 
 /// Squash the consecutive commits `oldest..=newest` into one commit with
@@ -154,7 +154,7 @@ pub fn squash(wt: &Path, oldest: &str, newest: &str, message: &str) -> Result<St
     for c in &chain[end + 1..] {
         entries.push(read_entry(wt, c)?);
     }
-    let reason = format!("gitwomble: squash {} commits", end + 1);
+    let reason = format!("gyttrium: squash {} commits", end + 1);
     replay(wt, &head, base_parent, &entries, 0, &reason)
 }
 
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn reword_and_squash_keep_tree_and_worktree() {
-        let root = std::env::temp_dir().join(format!("gitwomble-rewrite-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("gyttrium-rewrite-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let g = |args: &[&str]| run_str(&root, args).unwrap();

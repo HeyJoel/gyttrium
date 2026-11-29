@@ -16,6 +16,7 @@ import type {
 
 export const api = {
   listRepos: () => invoke<RepoInfo[]>("list_repos"),
+  takeLegacyUiState: () => invoke<string | null>("take_legacy_ui_state"),
   addRepo: (path: string) => invoke<RepoInfo>("add_repo", { path }),
   removeRepo: (path: string, fromRoot: boolean) => invoke<void>("remove_repo", { path, fromRoot }),
   listRoots: () => invoke<WatchedRoot[]>("list_roots"),

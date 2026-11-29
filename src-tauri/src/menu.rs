@@ -43,7 +43,7 @@ pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
 
     #[cfg(target_os = "macos")]
     let menu = {
-        let app_menu = SubmenuBuilder::new(app, "GitWomble")
+        let app_menu = SubmenuBuilder::new(app, "Gyttrium")
             .about(None)
             .separator()
             .item(&settings)

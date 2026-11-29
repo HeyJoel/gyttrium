@@ -1,4 +1,4 @@
-# GitWomble
+# Gyttrium
 
 A fast, lightweight, cross-platform (macOS / Linux / Windows) git history and
 diff viewer, built around worktrees.
@@ -27,7 +27,7 @@ diff viewer, built around worktrees.
 | Interface text size | ⌘+ / ⌘− / ⌘0, or ⌘-scroll / pinch outside the diff (Ctrl on Linux/Windows) |
 | Diff code size | ⌥⌘+ / ⌥⌘− / ⌥⌘0, or ⌘-scroll over the diff |
 | Show/hide the sidebar | ⌘B |
-| Settings | GitWomble › Settings… (⌘,), or File › Preferences… on Linux/Windows |
+| Settings | Gyttrium › Settings… (⌘,), or File › Preferences… on Linux/Windows |
 | Edit a commit message / combine commits | Right-click branch commits |
 | Copy path/name, file or folder history, revert | Right-click a file or folder |
 | Browse the worktree | The history/files toggle at the left of the commit list header |
@@ -39,7 +39,7 @@ The app refreshes when its window regains focus.
 - [Tauri 2](https://tauri.app): Rust backend, using the OS webview
 - Rust calls the `git` CLI for all git work, so worktrees, config, credential
   helpers and attributes behave exactly as they do on the command line
-  (`src-tauri/src/git.rs`). Set `GITWOMBLE_GIT` to use a specific git binary.
+  (`src-tauri/src/git.rs`). Set `GYTTRIUM_GIT` to use a specific git binary.
 - Svelte 5 + SvelteKit (SPA mode) + TypeScript (`src/`)
 - Monaco diff editor, loaded on first use, in a slimmed-down build with no
   language services, only syntax highlighting (`src/lib/monaco-entry.ts`)
@@ -64,4 +64,4 @@ npm run tauri build    # release bundle (.app/.dmg, .deb/.AppImage, .msi)
 ```
 
 The list of added repos is stored in the app config dir as `repos.json`
-(on macOS: `~/Library/Application Support/com.gitwomble.app/`).
+(on macOS: `~/Library/Application Support/com.gyttrium.app/`).

@@ -344,7 +344,7 @@ mod branch_tests {
 
     #[test]
     fn rename_and_switch() {
-        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gitwomble-br-{}", std::process::id()));
+        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-br-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let g = |args: &[&str]| run_str(&root, args).unwrap();
@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn scan_add_remove() {
-        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gitwomble-manage-{}", std::process::id()));
+        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-manage-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
         for name in ["a", "group/b"] {
@@ -727,7 +727,7 @@ mod net_tests {
 
     #[test]
     fn fetch_pull_and_update() {
-        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gitwomble-net-{}", std::process::id()));
+        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-net-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
         // An "upstream" repo, and a clone of it.

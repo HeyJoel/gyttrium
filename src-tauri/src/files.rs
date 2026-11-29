@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn history_browse_and_revert() {
-        let root = std::env::temp_dir().join(format!("gitwomble-files-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("gyttrium-files-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("src/sub")).unwrap();
         let g = |args: &[&str]| run_str(&root, args).unwrap();

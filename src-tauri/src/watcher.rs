@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn classifies_paths() {
-        let root = canonical(&std::env::temp_dir()).join(format!("gitwomble-watch-{}", std::process::id()));
+        let root = canonical(&std::env::temp_dir()).join(format!("gyttrium-watch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let repo = root.join("repo");
         std::fs::create_dir_all(&repo).unwrap();

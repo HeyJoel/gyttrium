@@ -80,7 +80,7 @@
   // Window title: where you are, e.g. "Cofoundry: feature/x".
   $effect(() => {
     const repo = store.repos.find((r) => r.path === store.selectedRepo)?.name;
-    const title = repo ? (store.viewName ? `${repo}: ${store.viewName}` : repo) : "GitWomble";
+    const title = repo ? (store.viewName ? `${repo}: ${store.viewName}` : repo) : "Gyttrium";
     getCurrentWindow().setTitle(title).catch(() => {});
   });
 
@@ -132,7 +132,27 @@
   }
   let wt = $derived(store.currentWorktree);
 
+  /**
+   * One-off: interface settings saved under the old app name (GitWomble).
+   * Restored into this webview's storage if it has none yet, then reload so
+   * everything picks them up. The backend hands them over only once.
+   */
+  async function restoreLegacyUiState() {
+    const text = await api.takeLegacyUiState().catch(() => null);
+    if (!text) return false;
+    try {
+      if (localStorage.getItem("gw.prefs")) return false;
+      const saved = JSON.parse(text) as Record<string, string>;
+      for (const [k, v] of Object.entries(saved)) localStorage.setItem(k, v);
+      location.reload();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   onMount(() => {
+    restoreLegacyUiState();
     initHome().then(() => store.init()).catch((e) => (initError = String(e)));
     applyZoom(store.prefs.uiScale);
     applyBarColor(store.prefs.barColor);
