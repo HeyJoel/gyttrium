@@ -207,9 +207,11 @@
 </script>
 
 <section class="history" class:collapsed={store.layout.historyCollapsed}>
+  <!-- Pane header pattern (shared with Files and Diff): pane icon, bold title,
+       dim extras … pane actions, then the History/Files toggle and collapse
+       in fixed places at the far right. -->
   <div class="toolbar">
-    <ModeToggle />
-    <Icon name="branch" />
+    <span class="lead" title="Commit history"><Icon name="timeline" /></span>
     <!-- Ahead/behind lives in the tooltip to keep the header uncluttered. -->
     <span
       class="title"
@@ -225,6 +227,7 @@
     {/if}
     <span class="spacer"></span>
     <HistoryOptionsMenu />
+    <ModeToggle />
     <button
       class="collapse"
       title={`${store.layout.historyCollapsed ? "Show the commit list" : "Collapse the commit list to its header, giving the files and diff more room"}\n${reviewTip}`}
@@ -449,6 +452,7 @@
     background: var(--bg);
   }
   .history.collapsed { height: auto; }
+  .lead { display: inline-flex; flex: none; }
   .collapse { padding: 2px 4px; }
   .collapsed-sel {
     color: var(--fg-dim);
