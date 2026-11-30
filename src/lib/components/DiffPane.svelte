@@ -100,7 +100,13 @@
   <div class="body">
     {#if mounted}
       <div class="editor" class:hidden={!showText}>
-        <DiffView bind:this={view} {original} {modified} path={file?.path ?? ""} options={store.diffOptions} />
+        <DiffView
+          bind:this={view}
+          {original}
+          {modified}
+          path={pair ? (store.pairPath ?? "") : ""}
+          options={store.diffOptions}
+        />
       </div>
     {/if}
     {#if isImage && file && store.pairCmp && store.selectedWorktree}

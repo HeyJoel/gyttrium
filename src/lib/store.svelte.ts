@@ -244,6 +244,8 @@ class Store {
   fileSel = $state<string[]>([]);
   private fileAnchor: string | null = null;
   pair = $state.raw<FilePair | null>(null);
+  /** The path `pair` was loaded for: `selectedFile` moves on before the new pair arrives. */
+  pairPath = $state<string | null>(null);
   loadingPair = $state(false);
   pairError = $state<string | null>(null);
   private pairToken = 0;
@@ -1146,7 +1148,7 @@ class Store {
     if (this.rebase) this.loadRebase();
     this.afterFilesChanged(this.layout.middle !== "files");
     if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
-      if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault();
+      if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault(true);
       else await this.loadChanges(true);
     }
   }
@@ -1256,7 +1258,7 @@ class Store {
     if (info) this.branchInfo = info;
     this.afterFilesChanged();
     if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
-      if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault();
+      if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault(true);
       else await this.loadChanges(true);
     }
   }
@@ -1305,7 +1307,9 @@ class Store {
     const wtPath = this.selectedWorktree;
     const wt = this.currentWorktree;
     const prevSelection = keepSelection ? this.selection : [];
-    this.clearHistory();
+    // Keeping the selection (a refresh): leave the current history, files and
+    // diff on screen until the new history is ready, so nothing flickers.
+    if (!keepSelection || !wtPath) this.clearHistory();
     if (!wtPath) return;
     // Note which refs these labels reflect, so refresh() can spot them moving.
     api
@@ -1324,31 +1328,38 @@ class Store {
         this.viewRef,
       );
       if (!current()) return;
-      this.branchInfo = info;
       const range = info.mergeBase && !info.onBase ? `${info.mergeBase}..${head}` : head;
-      this.branch = new CommitPager(wtPath, range);
-      this.baseHistory = info.mergeBase ? new CommitPager(wtPath, info.mergeBase, false) : null;
-      await this.branch.more(current);
-      if (this.baseExpanded) await this.baseHistory?.more(current);
+      const branch = new CommitPager(wtPath, range);
+      const baseHistory = info.mergeBase ? new CommitPager(wtPath, info.mergeBase, false) : null;
+      await branch.more(current);
+      if (this.baseExpanded) await baseHistory?.more(current);
+      if (!current()) return;
+      this.branchInfo = info;
+      this.branch = branch;
+      this.baseHistory = baseHistory;
+      this.logError = null;
     } catch (e) {
-      if (current()) this.logError = errMsg(e);
+      if (current()) {
+        if (keepSelection) this.clearHistory();
+        this.logError = errMsg(e);
+      }
       return;
     }
-    if (!current()) return;
 
     const valid = prevSelection.filter((id) => this.navIds.includes(id));
     if (valid.length) {
       this.selection = valid;
       this.anchor = this.cursor = valid[valid.length - 1];
-      await this.loadChanges();
+      // A refresh (e.g. a commit made elsewhere): stay on the open file.
+      await this.loadChanges(keepSelection);
     } else {
-      this.selectDefault();
+      this.selectDefault(keepSelection);
     }
   }
 
   /** Default view: everything since the base branch, else the newest row. */
-  selectDefault() {
-    this.selectRow(this.navIds[0] ?? null);
+  selectDefault(keepFile = false) {
+    this.selectRow(this.navIds[0] ?? null, keepFile);
   }
 
   async loadMore() {
@@ -1450,10 +1461,11 @@ class Store {
     return this.navIds.indexOf(id);
   }
 
-  selectRow(id: string | null) {
+  /** `keepFile`: stay on the open file if the new selection changed it too (live refreshes). */
+  selectRow(id: string | null, keepFile = false) {
     this.selection = id ? [id] : [];
     this.anchor = this.cursor = id;
-    this.loadChanges();
+    this.loadChanges(keepFile);
   }
 
   /**
@@ -1618,7 +1630,10 @@ class Store {
     this.loadingPair = true;
     try {
       const pair = await api.getFilePair(wt, cmp.base, cmp.target, file.path, file.oldPath);
-      if (token === this.pairToken) this.pair = pair;
+      if (token === this.pairToken) {
+        this.pair = pair;
+        this.pairPath = file.path;
+      }
     } catch (e) {
       if (token === this.pairToken) this.pairError = errMsg(e);
     } finally {

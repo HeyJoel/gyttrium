@@ -41,17 +41,21 @@
       scrollbar: { alwaysConsumeMouseWheel: false },
     });
     editor.onDidUpdateDiff(() => {
-      if (pendingReveal) {
-        pendingReveal = false;
-        // Can reject with "no diff result available" when files are
-        // switched quickly; that's harmless, the next diff reveals itself.
-        try {
-          const r = editor?.revealFirstDiff() as Promise<unknown> | undefined;
-          r?.catch?.(() => {});
-        } catch {
-          /* no diff computed yet */
-        }
-      }
+      // The first event after a new file comes before its diff is computed.
+      if (!pendingReveal || !editor?.getLineChanges()) return;
+      pendingReveal = false;
+      // Wait for the diff's layout (the padding that lines the two sides up,
+      // collapsed regions) before scrolling, or the change lands off screen.
+      const target = editor?.getModel();
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!editor || editor.getModel() !== target) return;
+          const first = editor.getLineChanges()?.[0];
+          if (!first) return;
+          // A pure deletion has no modified lines; its start is where it was.
+          editor.getModifiedEditor().revealLineInCenterIfOutsideViewport(Math.max(1, first.modifiedStartLineNumber));
+        }),
+      );
     });
     ready = true;
   });
@@ -63,23 +67,47 @@
     model?.modified.dispose();
   });
 
+  type TextModel = ReturnType<Monaco["editor"]["createModel"]>;
+
+  /**
+   * Change a model's text by replacing only the part that differs, so the
+   * lines around it (and the scroll position) stay put. No-op if unchanged.
+   */
+  function setText(model: TextModel, text: string) {
+    const cur = model.getValue();
+    if (cur === text || !monaco) return;
+    const max = Math.min(cur.length, text.length);
+    let a = 0;
+    while (a < max && cur.charCodeAt(a) === text.charCodeAt(a)) a++;
+    let b = 0;
+    while (b < max - a && cur.charCodeAt(cur.length - 1 - b) === text.charCodeAt(text.length - 1 - b)) b++;
+    const s = model.getPositionAt(a);
+    const e = model.getPositionAt(cur.length - b);
+    model.applyEdits([
+      {
+        range: new monaco.Range(s.lineNumber, s.column, e.lineNumber, e.column),
+        text: text.slice(a, text.length - b),
+      },
+    ]);
+  }
+
   let lastPath = "";
   $effect(() => {
     if (!ready || !monaco || !editor) return;
     const old = editor.getModel();
-    const samePath = path === lastPath;
-    // Live refresh of the same file: skip if nothing changed, otherwise keep
-    // the scroll position rather than jumping back to the first change.
-    if (samePath && old && old.original.getValue() === original && old.modified.getValue() === modified) {
+    // Live refresh of the same file (it changed on disk, or a commit moved
+    // it): update the text in place, so an unchanged file doesn't redraw and
+    // a changed one keeps your place rather than jumping to the first change.
+    if (path === lastPath && old) {
+      setText(old.original, original);
+      setText(old.modified, modified);
       return;
     }
-    const view = samePath ? editor.saveViewState() : null;
     const lang = languageFor(monaco, path);
     const o = monaco.editor.createModel(original, lang);
     const m = monaco.editor.createModel(modified, lang);
-    pendingReveal = !samePath;
+    pendingReveal = true;
     editor.setModel({ original: o, modified: m });
-    if (view) editor.restoreViewState(view);
     lastPath = path;
     old?.original.dispose();
     old?.modified.dispose();
