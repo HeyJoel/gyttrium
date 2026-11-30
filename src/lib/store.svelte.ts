@@ -29,7 +29,7 @@ export const DEFAULT_PREFS = {
   uiScale: 1,
   diffFontSize: 13,
   /** Show test files in their own section of the changed-files list. */
-  groupTests: true,
+  groupTests: false,
   testPatterns: DEFAULT_TEST_PATTERNS,
   /** Folder for new worktrees (see worktreePath.ts for the tokens). */
   worktreePattern: DEFAULT_WORKTREE_PATTERN,
