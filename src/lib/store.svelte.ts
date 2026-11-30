@@ -514,24 +514,30 @@ class Store {
    * Review mode: hide the sidebar and collapse the commit list so the
    * changed files and the diff get the whole window. Toggling it off
    * restores whatever layout you had before.
+   *
+   * It's read from the layout rather than kept as a flag, and the layout to
+   * go back to is saved with it, so it still toggles off after a restart or
+   * reload (the collapsed layout itself is saved).
    */
-  reviewMode = $state(false);
-  private beforeReview: { sidebarDocked: boolean; historyCollapsed: boolean } | null = null;
+  reviewMode = $derived(!this.layout.sidebarDocked && this.layout.historyCollapsed);
   toggleReviewMode() {
-    if (!this.reviewMode) {
-      this.beforeReview = { sidebarDocked: this.layout.sidebarDocked, historyCollapsed: this.layout.historyCollapsed };
+    const entering = !this.reviewMode;
+    if (entering) {
+      saveJson("gw.beforeReview", {
+        sidebarDocked: this.layout.sidebarDocked,
+        historyCollapsed: this.layout.historyCollapsed,
+      });
       this.layout.sidebarDocked = false;
       this.layout.historyCollapsed = true;
-      this.reviewMode = true;
     } else {
-      const prev = this.beforeReview ?? { sidebarDocked: true, historyCollapsed: false };
+      let prev = loadJson("gw.beforeReview", { sidebarDocked: true, historyCollapsed: false });
+      // Saved from the review layout itself: fall back to showing everything.
+      if (!prev.sidebarDocked && prev.historyCollapsed) prev = { sidebarDocked: true, historyCollapsed: false };
       this.layout.sidebarDocked = prev.sidebarDocked;
       this.layout.historyCollapsed = prev.historyCollapsed;
-      this.reviewMode = false;
-      this.beforeReview = null;
     }
     saveJson("gw.layout", this.layout);
-    this.showToast(this.reviewMode ? "Review mode on" : "Review mode off");
+    this.showToast(entering ? "Review mode on" : "Review mode off");
   }
 
   toggleHistoryCollapsed() {
