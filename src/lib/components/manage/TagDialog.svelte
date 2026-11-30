@@ -12,10 +12,18 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let input: HTMLInputElement;
+  /** Set once the user types, so the suggested name never overwrites theirs. */
+  let typed = false;
 
-  onMount(() => {
+  onMount(async () => {
     requestAnimationFrame(() => input.focus());
-    store.loadBranches(); // also loads tags, for the "already exists" check
+    await store.loadBranches(); // also loads tags, for the "already exists" check
+    // Suggest the next patch version (v1.2.3 → v1.2.4), selected so typing replaces it.
+    const next = store.nextVersionTag();
+    if (next && !typed && !name && !store.tags.some((t) => t.name === next)) {
+      name = next;
+      requestAnimationFrame(() => input.select());
+    }
   });
 
   let exists = $derived(store.tags.some((t) => t.name === name.trim()));
@@ -49,6 +57,7 @@
       placeholder="v1.2.0"
       bind:this={input}
       bind:value={name}
+      oninput={() => (typed = true)}
     />
   </div>
   {#if exists}<div class="warn">A tag called {name.trim()} already exists.</div>{/if}

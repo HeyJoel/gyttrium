@@ -620,6 +620,23 @@ class Store {
   // --- tags ------------------------------------------------------------------
   tags = $state.raw<Tag[]>([]);
 
+  /**
+   * The next patch version after the highest `1.2.3` / `v1.2.3` tag, keeping
+   * its `v` prefix (or null if there are none). Pre-release and other tags are
+   * ignored. Reads the tag list, not history, so it's cheap at any size.
+   */
+  nextVersionTag(): string | null {
+    let best: { prefix: string; v: number[] } | null = null;
+    for (const t of this.tags) {
+      const m = /^([vV]?)(\d+)\.(\d+)\.(\d+)$/.exec(t.name);
+      if (!m) continue;
+      const v = [+m[2], +m[3], +m[4]];
+      const cmp = best ? v[0] - best.v[0] || v[1] - best.v[1] || v[2] - best.v[2] : 1;
+      if (cmp > 0) best = { prefix: m[1], v };
+    }
+    return best ? `${best.prefix}${best.v[0]}.${best.v[1]}.${best.v[2] + 1}` : null;
+  }
+
   /** Labels changed but HEAD didn't, so a normal refresh wouldn't redraw them. */
   private async afterTagChange() {
     await Promise.all([this.reloadLog(true), this.loadBranches()]);
