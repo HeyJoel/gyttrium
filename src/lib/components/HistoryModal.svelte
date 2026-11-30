@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import { store, shortSha } from "$lib/store.svelte";
-  import { compactDate, formatAuthor, fullDate } from "$lib/historyFormat";
-  import { copyText } from "$lib/clipboard";
-  import { EMPTY_TREE, type FileChange, type FilePair, type HistoryEntry } from "$lib/types";
+  import { api } from "#lib/api.ts";
+  import { store, shortSha } from "#lib/store.svelte.ts";
+  import { compactDate, formatAuthor, fullDate } from "#lib/historyFormat.ts";
+  import { copyText } from "#lib/clipboard.ts";
+  import { EMPTY_TREE, type FileChange, type FilePair, type HistoryEntry } from "#lib/types.ts";
   import DiffView from "./DiffView.svelte";
   import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";

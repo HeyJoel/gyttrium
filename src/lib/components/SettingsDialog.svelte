@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { store, DEFAULT_PREFS } from "$lib/store.svelte";
-  import { compileGlobs, globToRegex } from "$lib/globs";
-  import { DEFAULT_WORKTREE_PATTERN, worktreeFolder } from "$lib/worktreePath";
-  import { tildify } from "$lib/paths";
+  import { store, DEFAULT_PREFS } from "#lib/store.svelte.ts";
+  import { compileGlobs, globToRegex } from "#lib/globs.ts";
+  import { DEFAULT_WORKTREE_PATTERN, worktreeFolder } from "#lib/worktreePath.ts";
+  import { tildify } from "#lib/paths.ts";
   import Icon from "./Icon.svelte";
-  import { api } from "$lib/api";
-  import type { GitInfo } from "$lib/types";
+  import { api } from "#lib/api.ts";
+  import type { GitInfo } from "#lib/types.ts";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import { getVersion } from "@tauri-apps/api/app";
 

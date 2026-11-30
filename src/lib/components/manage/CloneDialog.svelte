@@ -1,10 +1,10 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
   import { listen } from "@tauri-apps/api/event";
-  import { api } from "$lib/api";
-  import { store } from "$lib/store.svelte";
+  import { api } from "#lib/api.ts";
+  import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
-  import { tildify } from "$lib/paths";
+  import { tildify } from "#lib/paths.ts";
 
   let { onclose }: { onclose: () => void } = $props();
 

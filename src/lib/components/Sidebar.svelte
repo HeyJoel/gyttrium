@@ -1,16 +1,16 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
-  import { store } from "$lib/store.svelte";
-  import type { Worktree } from "$lib/types";
+  import { store } from "#lib/store.svelte.ts";
+  import type { Worktree } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
-  import { tildify } from "$lib/paths";
-  import { keys, reviewTip } from "$lib/shortcuts";
-  import { compactDate } from "$lib/historyFormat";
+  import { tildify } from "#lib/paths.ts";
+  import { keys, reviewTip } from "#lib/shortcuts.ts";
+  import { compactDate } from "#lib/historyFormat.ts";
   import { untrack } from "svelte";
-  import type { BranchRef, RepoInfo } from "$lib/types";
+  import type { BranchRef, RepoInfo } from "#lib/types.ts";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-  import { copyText } from "$lib/clipboard";
-  import { api } from "$lib/api";
+  import { copyText } from "#lib/clipboard.ts";
+  import { api } from "#lib/api.ts";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import ScanDialog from "./manage/ScanDialog.svelte";
   import CloneDialog from "./manage/CloneDialog.svelte";

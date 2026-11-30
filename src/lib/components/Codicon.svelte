@@ -1,7 +1,7 @@
 <script lang="ts" module>
   // VS Code's icon font, shipped with Monaco. Loaded once, wherever a
   // codicon is first used.
-  import "monaco-esm/base/browser/ui/codicons/codicon/codicon.css";
+  import "#monaco-esm/base/browser/ui/codicons/codicon/codicon.css";
 
   /** Code points of the codicons we use (from Monaco's codiconsLibrary). */
   export const CODICONS = {

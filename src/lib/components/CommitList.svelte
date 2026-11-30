@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { store, shortSha } from "$lib/store.svelte";
-  import { SINCE } from "$lib/types";
-  import { displayRefs, formatAuthor, formatDate } from "$lib/historyFormat";
-  import type { Commit } from "$lib/types";
+  import { store, shortSha } from "#lib/store.svelte.ts";
+  import { SINCE } from "#lib/types.ts";
+  import { displayRefs, formatAuthor, formatDate } from "#lib/historyFormat.ts";
+  import type { Commit } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import HistoryOptionsMenu from "./HistoryOptionsMenu.svelte";
   import ModeToggle from "./ModeToggle.svelte";
   import RebaseBanner from "./RebaseBanner.svelte";
-  import { reviewTip } from "$lib/shortcuts";
+  import { reviewTip } from "#lib/shortcuts.ts";
   import CommitTooltip from "./CommitTooltip.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-  import { copyText } from "$lib/clipboard";
-  import { api } from "$lib/api";
+  import { copyText } from "#lib/clipboard.ts";
+  import { api } from "#lib/api.ts";
   import MessageDialog from "./MessageDialog.svelte";
   import ResetDialog from "./ResetDialog.svelte";
   import TagDialog from "./manage/TagDialog.svelte";

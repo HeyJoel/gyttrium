@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import { store, shortSha } from "$lib/store.svelte";
-  import type { Commit } from "$lib/types";
-  import { isSubmitKey } from "$lib/dialogKeys";
+  import { api } from "#lib/api.ts";
+  import { store, shortSha } from "#lib/store.svelte.ts";
+  import type { Commit } from "#lib/types.ts";
+  import { isSubmitKey } from "#lib/dialogKeys.ts";
 
   let { commit, onclose }: { commit: Commit; onclose: () => void } = $props();
 

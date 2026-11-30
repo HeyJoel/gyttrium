@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { isSubmitKey } from "$lib/dialogKeys";
+  import { isSubmitKey } from "#lib/dialogKeys.ts";
 
   // Shared shell for the management dialogs.
   let {

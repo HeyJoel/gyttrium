@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api } from "$lib/api";
-  import { store } from "$lib/store.svelte";
+  import { api } from "#lib/api.ts";
+  import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
 
   let { repo, branch, onclose }: { repo: string; branch: string; onclose: () => void } = $props();

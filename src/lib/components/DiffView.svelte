@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { loadMonaco, languageFor } from "$lib/monaco";
-  import { store, type DiffOptions } from "$lib/store.svelte";
+  import { loadMonaco, languageFor } from "#lib/monaco.ts";
+  import { store, type DiffOptions } from "#lib/store.svelte.ts";
 
   let {
     original,

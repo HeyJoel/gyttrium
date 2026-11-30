@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { store } from "$lib/store.svelte";
-  import type { Blob } from "$lib/types";
+  import { store } from "#lib/store.svelte.ts";
+  import type { Blob } from "#lib/types.ts";
   import DiffView from "./DiffView.svelte";
   import Codicon from "./Codicon.svelte";
   import ImageDiff from "./ImageDiff.svelte";

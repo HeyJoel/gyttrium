@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { store, shortSha } from "$lib/store.svelte";
-  import type { Commit } from "$lib/types";
+  import { store, shortSha } from "#lib/store.svelte.ts";
+  import type { Commit } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
 
   let { commit, onclose }: { commit: Commit; onclose: () => void } = $props();

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { store } from "$lib/store.svelte";
-  import { isSubmitKey } from "$lib/dialogKeys";
+  import { store } from "#lib/store.svelte.ts";
+  import { isSubmitKey } from "#lib/dialogKeys.ts";
   let c = $derived(store.confirm!);
   let busy = $state(false);
   let optionOn = $state(store.confirm?.option?.get() ?? false);

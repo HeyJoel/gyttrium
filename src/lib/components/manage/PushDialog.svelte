@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
   import { listen } from "@tauri-apps/api/event";
-  import { api } from "$lib/api";
-  import { store } from "$lib/store.svelte";
+  import { api } from "#lib/api.ts";
+  import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
 
   let { repo, branch, onclose }: { repo: string; branch: string; onclose: () => void } = $props();

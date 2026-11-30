@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { store } from "$lib/store.svelte";
-  import type { FileChange } from "$lib/types";
+  import { store } from "#lib/store.svelte.ts";
+  import type { FileChange } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-  import { fileMenuItems, multiFileMenuItems } from "$lib/fileMenu";
-  import { WORKTREE } from "$lib/types";
+  import { fileMenuItems, multiFileMenuItems } from "#lib/fileMenu.ts";
+  import { WORKTREE } from "#lib/types.ts";
 
   import CommitBox from "./CommitBox.svelte";
 

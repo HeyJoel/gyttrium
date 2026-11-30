@@ -1,8 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { api } from "$lib/api";
-  import { compactDate, fullDate } from "$lib/historyFormat";
-  import type { Commit, CommitDetails } from "$lib/types";
+  import { api } from "#lib/api.ts";
+  import { compactDate, fullDate } from "#lib/historyFormat.ts";
+  import type { Commit, CommitDetails } from "#lib/types.ts";
 
   let { commit, worktree, x, y }: { commit: Commit; worktree: string; x: number; y: number } = $props();
 

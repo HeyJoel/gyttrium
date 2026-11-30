@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import { store } from "$lib/store.svelte";
-  import type { Worktree } from "$lib/types";
+  import { api } from "#lib/api.ts";
+  import { store } from "#lib/store.svelte.ts";
+  import type { Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
-  import { tildify } from "$lib/paths";
+  import { tildify } from "#lib/paths.ts";
 
   let { repo, worktree, onclose }: { repo: string; worktree: Worktree; onclose: () => void } = $props();
 

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { api } from "$lib/api";
-  import { store } from "$lib/store.svelte";
-  import { fileMenuItems } from "$lib/fileMenu";
-  import type { DirEntry } from "$lib/types";
+  import { api } from "#lib/api.ts";
+  import { store } from "#lib/store.svelte.ts";
+  import { fileMenuItems } from "#lib/fileMenu.ts";
+  import type { DirEntry } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";
   import ModeToggle from "./ModeToggle.svelte";

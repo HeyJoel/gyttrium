@@ -1,23 +1,23 @@
 <script lang="ts">
   import "../app.css";
   import { onMount } from "svelte";
-  import { store, applyZoom, applyBarColor, applyTheme, DEFAULT_PREFS } from "$lib/store.svelte";
+  import { store, applyZoom, applyBarColor, applyTheme, DEFAULT_PREFS } from "#lib/store.svelte.ts";
   import { listen } from "@tauri-apps/api/event";
-  import { api } from "$lib/api";
-  import { initHome } from "$lib/paths";
-  import { keys, reviewTip } from "$lib/shortcuts";
+  import { api } from "#lib/api.ts";
+  import { initHome } from "#lib/paths.ts";
+  import { keys, reviewTip } from "#lib/shortcuts.ts";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import SettingsDialog from "$lib/components/SettingsDialog.svelte";
-  import FileBrowser from "$lib/components/FileBrowser.svelte";
-  import HistoryModal from "$lib/components/HistoryModal.svelte";
-  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
-  import BlameModal from "$lib/components/BlameModal.svelte";
-  import Sidebar from "$lib/components/Sidebar.svelte";
-  import CommitList from "$lib/components/CommitList.svelte";
-  import FileList from "$lib/components/FileList.svelte";
-  import DiffPane from "$lib/components/DiffPane.svelte";
-  import Splitter from "$lib/components/Splitter.svelte";
-  import Icon from "$lib/components/Icon.svelte";
+  import SettingsDialog from "#lib/components/SettingsDialog.svelte";
+  import FileBrowser from "#lib/components/FileBrowser.svelte";
+  import HistoryModal from "#lib/components/HistoryModal.svelte";
+  import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
+  import BlameModal from "#lib/components/BlameModal.svelte";
+  import Sidebar from "#lib/components/Sidebar.svelte";
+  import CommitList from "#lib/components/CommitList.svelte";
+  import FileList from "#lib/components/FileList.svelte";
+  import DiffPane from "#lib/components/DiffPane.svelte";
+  import Splitter from "#lib/components/Splitter.svelte";
+  import Icon from "#lib/components/Icon.svelte";
 
   function loadSizes() {
     try {

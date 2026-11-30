@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { store, type HistoryOptions } from "$lib/store.svelte";
+  import { store, type HistoryOptions } from "#lib/store.svelte.ts";
   import Icon from "./Icon.svelte";
-  import { api } from "$lib/api";
+  import { api } from "#lib/api.ts";
 
   let open = $state(false);
   let root: HTMLDivElement;

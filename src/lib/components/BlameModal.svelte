@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { api } from "$lib/api";
-  import { store, shortSha } from "$lib/store.svelte";
-  import { compactDate, formatAuthor, fullDate } from "$lib/historyFormat";
-  import { loadMonaco, languageFor } from "$lib/monaco";
-  import { copyText } from "$lib/clipboard";
+  import { api } from "#lib/api.ts";
+  import { store, shortSha } from "#lib/store.svelte.ts";
+  import { compactDate, formatAuthor, fullDate } from "#lib/historyFormat.ts";
+  import { loadMonaco, languageFor } from "#lib/monaco.ts";
+  import { copyText } from "#lib/clipboard.ts";
   import Icon from "./Icon.svelte";
 
   let { path }: { path: string } = $props();

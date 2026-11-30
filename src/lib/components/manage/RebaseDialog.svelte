@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
   import { listen } from "@tauri-apps/api/event";
-  import { api } from "$lib/api";
-  import { store } from "$lib/store.svelte";
-  import type { Worktree } from "$lib/types";
+  import { api } from "#lib/api.ts";
+  import { store } from "#lib/store.svelte.ts";
+  import type { Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
 
   let { repo, worktree, onclose }: { repo: string; worktree: Worktree; onclose: () => void } = $props();

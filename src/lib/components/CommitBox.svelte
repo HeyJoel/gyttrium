@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { store } from "$lib/store.svelte";
+  import { store } from "#lib/store.svelte.ts";
 
   let error = $state<string | null>(null);
   let wt = $derived(store.selectedWorktree!);
