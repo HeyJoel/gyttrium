@@ -338,7 +338,9 @@ async fn get_image_pair(
     blocking(move || {
         let wt = Path::new(&worktree);
         let old = old_path.as_deref().unwrap_or(&path);
-        Ok(ImagePair { original: git::image_side(wt, &base, old), modified: git::image_side(wt, &target, &path) })
+        let mut sides = git::read_many(wt, &[(&base, old), (&target, &path)]).into_iter();
+        let (original, modified) = (sides.next().flatten(), sides.next().flatten());
+        Ok(ImagePair { original: git::image_side(original, old), modified: git::image_side(modified, &path) })
     })
     .await
 }
@@ -354,7 +356,9 @@ async fn get_file_pair(
     blocking(move || {
         let wt = Path::new(&worktree);
         let old = old_path.as_deref().unwrap_or(&path);
-        Ok(FilePair { original: git::read_blob(wt, &base, old), modified: git::read_blob(wt, &target, &path) })
+        let mut sides = git::read_blobs(wt, &[(&base, old), (&target, &path)]).into_iter();
+        let (original, modified) = (sides.next().unwrap_or_default(), sides.next().unwrap_or_default());
+        Ok(FilePair { original, modified })
     })
     .await
 }

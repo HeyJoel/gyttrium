@@ -968,32 +968,75 @@ fn to_blob(bytes: Vec<u8>) -> Blob {
 }
 
 /// Read `file` (repo-relative) at `rev`, or from disk when rev is WORKTREE.
+#[cfg_attr(not(test), allow(dead_code))] // the app reads both sides at once with read_blobs
 pub fn read_blob(worktree: &Path, rev: &str, file: &str) -> Blob {
-    if rev == EMPTY_TREE {
-        return Blob { missing: true, ..Default::default() };
-    }
-    if rev == WORKTREE {
-        return match std::fs::read(worktree.join(file)) {
-            Ok(b) => to_blob(b),
-            Err(_) => Blob { missing: true, ..Default::default() },
-        };
-    }
-    let spec = format!("{rev}:{file}");
-    match run(worktree, &["cat-file", "blob", &spec]) {
-        Ok(b) => to_blob(b),
-        Err(_) => Blob { missing: true, ..Default::default() },
-    }
+    read_blobs(worktree, &[(rev, file)]).pop().unwrap_or_default()
 }
 
-/// Raw bytes of `file` at `rev` (or on disk for WORKTREE); None if missing.
-pub fn read_bytes(worktree: &Path, rev: &str, file: &str) -> Option<Vec<u8>> {
-    if rev == EMPTY_TREE {
-        return None;
+/// [`read_blob`] for several files, with at most one git call.
+pub fn read_blobs(worktree: &Path, wanted: &[(&str, &str)]) -> Vec<Blob> {
+    read_many(worktree, wanted)
+        .into_iter()
+        .map(|b| match b {
+            Some(b) => to_blob(b),
+            None => Blob { missing: true, ..Default::default() },
+        })
+        .collect()
+}
+
+/// Raw bytes of each `(rev, file)` (from disk for WORKTREE); None if missing.
+/// Everything not on disk comes from one `git cat-file --batch`, since
+/// starting git is the slow part (especially on Windows).
+pub fn read_many(worktree: &Path, wanted: &[(&str, &str)]) -> Vec<Option<Vec<u8>>> {
+    let from_git = |rev: &str| rev != WORKTREE && rev != EMPTY_TREE;
+    // cat-file reads one object name per line, so a path with a newline in it
+    // can't go in the batch; read those one at a time.
+    let batched = |rev: &str, file: &str| from_git(rev) && !file.contains(['\n', '\r']);
+    let input: String = wanted.iter().filter(|(r, f)| batched(r, f)).map(|(r, f)| format!("{r}:{f}\n")).collect();
+    let mut objects = if input.is_empty() {
+        Vec::new()
+    } else {
+        run_with(worktree, &["cat-file", "--batch"], &[], Some(input.as_bytes()))
+            .map(|out| parse_cat_file_batch(&out))
+            .unwrap_or_default()
     }
-    if rev == WORKTREE {
-        return std::fs::read(worktree.join(file)).ok();
+    .into_iter();
+    wanted
+        .iter()
+        .map(|&(rev, file)| {
+            if rev == WORKTREE {
+                std::fs::read(worktree.join(file)).ok()
+            } else if !from_git(rev) {
+                None
+            } else if batched(rev, file) {
+                objects.next().flatten()
+            } else {
+                run(worktree, &["cat-file", "blob", &format!("{rev}:{file}")]).ok()
+            }
+        })
+        .collect()
+}
+
+/// Split `git cat-file --batch` output into one entry per requested object:
+/// `<sha> <type> <size>\n<content>\n`, or `<name> missing\n` (also
+/// `ambiguous`). Anything that isn't a blob (a folder, a submodule) is None.
+fn parse_cat_file_batch(out: &[u8]) -> Vec<Option<Vec<u8>>> {
+    let mut result = Vec::new();
+    let mut rest = out;
+    while let Some(nl) = rest.iter().position(|&b| b == b'\n') {
+        let header = String::from_utf8_lossy(&rest[..nl]).into_owned();
+        rest = &rest[nl + 1..];
+        let mut f = header.rsplitn(3, ' ');
+        let (size, kind) = (f.next().and_then(|s| s.parse::<usize>().ok()), f.next());
+        match (size, kind) {
+            (Some(size), Some(kind)) if rest.len() >= size => {
+                result.push((kind == "blob").then(|| rest[..size].to_vec()));
+                rest = &rest[(size + 1).min(rest.len())..];
+            }
+            _ => result.push(None), // "<name> missing" / "ambiguous"
+        }
     }
-    run(worktree, &["cat-file", "blob", &format!("{rev}:{file}")]).ok()
+    result
 }
 
 #[derive(Serialize)]
@@ -1007,9 +1050,10 @@ pub struct ImageSide {
 
 const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
 
-pub fn image_side(worktree: &Path, rev: &str, file: &str) -> ImageSide {
+/// One side of an image diff, from its bytes (see [`read_many`]).
+pub fn image_side(bytes: Option<Vec<u8>>, file: &str) -> ImageSide {
     use base64::Engine;
-    let Some(bytes) = read_bytes(worktree, rev, file) else {
+    let Some(bytes) = bytes else {
         return ImageSide { data_url: None, size: 0, too_large: false };
     };
     if bytes.len() > MAX_IMAGE_BYTES {
@@ -1079,6 +1123,50 @@ mod tests {
         assert_eq!(r[1].kind, "remote");
         assert_eq!(r[2].kind, "tag");
         assert_eq!(r[2].name, "v1.0");
+    }
+
+    #[test]
+    fn parses_cat_file_batch() {
+        let out =
+            b"aaa blob 3\none\nHEAD:gone.txt missing\nbbb tree 30\n012345678901234567890123456789\nccc blob 0\n\n";
+        let r = parse_cat_file_batch(out);
+        assert_eq!(r, vec![Some(b"one".to_vec()), None, None, Some(Vec::new())]);
+    }
+
+    /// Both sides of a diff come from one `cat-file --batch`, whatever mix of
+    /// commit, disk, folder, missing and empty-tree reads is asked for.
+    #[test]
+    fn reads_blobs_in_one_batch() {
+        let repo = std::env::temp_dir().join(format!("gyttrium-blobs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        std::fs::create_dir_all(repo.join("dir")).unwrap();
+        let g = |args: &[&str]| run_str(&repo, args).unwrap();
+        g(&["init", "-q", "-b", "main"]);
+        g(&["config", "user.email", "t@t"]);
+        g(&["config", "user.name", "T"]);
+        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        std::fs::write(repo.join("img.bin"), b"\0\x01\x02").unwrap();
+        std::fs::write(repo.join("dir/x.txt"), "x\n").unwrap();
+        g(&["add", "-A"]);
+        g(&["commit", "-qm", "first"]);
+        std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
+
+        let b = read_blobs(
+            &repo,
+            &[
+                ("HEAD", "a.txt"),
+                (WORKTREE, "a.txt"),
+                ("HEAD", "dir"),
+                ("HEAD", "nope.txt"),
+                (EMPTY_TREE, "a.txt"),
+                ("HEAD", "img.bin"),
+            ],
+        );
+        assert_eq!(b[0].text.as_deref(), Some("one\n"));
+        assert_eq!(b[1].text.as_deref(), Some("one\ntwo\n"));
+        assert!(b[2].missing && b[3].missing && b[4].missing);
+        assert!(b[5].binary && b[5].size == 3);
+        let _ = std::fs::remove_dir_all(&repo);
     }
 
     /// End-to-end check of the git plumbing against a throwaway repo with a
