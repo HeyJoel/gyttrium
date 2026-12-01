@@ -1,0 +1,3 @@
+# Check out text files with LF line endings on every OS, whatever the user's
+# core.autocrlf setting, so Prettier and rustfmt see the same files as CI.
+* text=auto eol=lf
