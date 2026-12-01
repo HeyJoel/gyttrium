@@ -531,8 +531,83 @@ fn rev_exists(worktree: &Path, rev: &str) -> bool {
     run(worktree, &["rev-parse", "--verify", "-q", &format!("{rev}^{{commit}}")]).is_ok()
 }
 
-fn count(worktree: &Path, range: &str) -> usize {
-    run_str(worktree, &["rev-list", "--count", range, "--"]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)
+/// Commits only on `a`'s side and only on `b`'s side of `a...b`, in one call.
+fn left_right(worktree: &Path, a: &str, b: &str) -> (usize, usize) {
+    run_str(worktree, &["rev-list", "--left-right", "--count", &format!("{a}...{b}"), "--"])
+        .ok()
+        .and_then(|s| {
+            let (l, r) = s.trim().split_once('\t')?;
+            Some((l.parse().ok()?, r.parse().ok()?))
+        })
+        .unwrap_or((0, 0))
+}
+
+/// Every local and remote-tracking branch, read with one `for-each-ref`, so
+/// questions like "does origin/main exist?" don't each start a git process
+/// (slow on Windows).
+struct RefMap {
+    /// Short name (`main`, `origin/main`) to commit.
+    branches: std::collections::HashMap<String, String>,
+    /// Remotes that have tracking branches (`origin`).
+    remotes: std::collections::HashSet<String>,
+    /// What `origin/HEAD` points at, e.g. `origin/main`.
+    origin_head: Option<String>,
+}
+
+impl RefMap {
+    fn load(worktree: &Path) -> Self {
+        let out = run_str(
+            worktree,
+            &["for-each-ref", "--format=%(objectname) %(refname) %(symref)", "refs/heads", "refs/remotes"],
+        )
+        .unwrap_or_default();
+        let mut map = RefMap { branches: Default::default(), remotes: Default::default(), origin_head: None };
+        for line in out.lines() {
+            let mut f = line.splitn(3, ' ');
+            let (Some(sha), Some(name)) = (f.next(), f.next()) else { continue };
+            let symref = f.next().unwrap_or("").trim();
+            if let Some(b) = name.strip_prefix("refs/heads/") {
+                map.branches.insert(b.to_string(), sha.to_string());
+            } else if let Some(r) = name.strip_prefix("refs/remotes/") {
+                if let Some((remote, _)) = r.split_once('/') {
+                    map.remotes.insert(remote.to_string());
+                }
+                if r == "origin/HEAD" {
+                    map.origin_head = symref.strip_prefix("refs/remotes/").map(String::from);
+                } else if !r.ends_with("/HEAD") {
+                    map.branches.insert(r.to_string(), sha.to_string());
+                }
+            }
+        }
+        map
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.branches.contains_key(name)
+    }
+
+    /// The repo's default branch name (`main`, `master`, ...).
+    ///
+    /// `origin/HEAD` is preferred but only if it still resolves: it's set at
+    /// clone time and goes stale when the default branch is renamed (e.g.
+    /// master → main).
+    fn default_branch(&self) -> Option<String> {
+        let exists = |b: &str| self.has(b) || self.has(&format!("origin/{b}"));
+        if let Some(name) = self.origin_head.as_deref().and_then(|h| h.strip_prefix("origin/")) {
+            if exists(name) {
+                return Some(name.to_string());
+            }
+        }
+        ["main", "master", "develop", "trunk"].into_iter().find(|b| exists(b)).map(String::from)
+    }
+
+    /// Strip a remote prefix for comparing branch names (`origin/main` → `main`).
+    fn local_name<'a>(&self, name: &'a str) -> &'a str {
+        match name.split_once('/') {
+            Some((remote, rest)) if self.remotes.contains(remote) => rest,
+            _ => name,
+        }
+    }
 }
 
 pub fn list_branches(worktree: &Path) -> Vec<String> {
@@ -547,22 +622,6 @@ pub fn list_branches(worktree: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The repo's default branch name (`main`, `master`, ...).
-///
-/// `origin/HEAD` is preferred but only if it still resolves: it's set at clone
-/// time and goes stale when the default branch is renamed (e.g. master → main).
-fn default_branch(worktree: &Path) -> Option<String> {
-    let exists = |b: &str| rev_exists(worktree, b) || rev_exists(worktree, &format!("origin/{b}"));
-    if let Ok(s) = run_str(worktree, &["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]) {
-        if let Some(name) = s.trim().strip_prefix("origin/") {
-            if exists(name) {
-                return Some(name.to_string());
-            }
-        }
-    }
-    ["main", "master", "develop", "trunk"].into_iter().find(|b| exists(b)).map(String::from)
-}
-
 /// Work out what HEAD should be compared against. `requested` is a
 /// user-chosen base; otherwise we use the default branch, picking whichever of
 /// the local and `origin/` copies forked most recently (fewest commits ahead),
@@ -572,57 +631,61 @@ pub fn branch_info(worktree: &Path, current: Option<&str>, requested: Option<&st
     branch_info_at(worktree, "HEAD", current, requested)
 }
 
-/// Strip a remote prefix for comparing branch names (`origin/main` → `main`).
-fn local_name<'a>(name: &'a str, worktree: &Path) -> &'a str {
-    match name.split_once('/') {
-        Some((remote, rest)) if run(worktree, &["config", "--get", &format!("remote.{remote}.url")]).is_ok() => rest,
-        _ => name,
-    }
-}
-
 /// [`branch_info`] for any revision `head` (e.g. a branch being explored
 /// without a worktree), not just the checked-out HEAD.
+///
+/// This runs before any history can be shown, so it keeps git calls to a
+/// minimum: one to list branches, one to check `head` (skipped when it's a
+/// branch), one per candidate base for ahead/behind (skipped when the local
+/// and origin copies are the same commit), and one for the merge base.
 pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, requested: Option<&str>) -> BranchInfo {
     // The picker's branch list is fetched separately, only when it's opened
-    // (listing every ref on each refresh is wasted work in big repos).
+    // (sending every ref on each refresh is wasted work in big repos).
     let candidates = Vec::new();
     let mut info = BranchInfo { base: None, merge_base: None, on_base: false, ahead: 0, behind: 0, candidates };
-    if head.starts_with('-') || !rev_exists(worktree, head) {
+    if head.starts_with('-') {
         return info;
     }
-    let is_current = |b: &str| current.is_some_and(|c| c == b || local_name(c, worktree) == local_name(b, worktree));
+    let refs = RefMap::load(worktree);
+    if !refs.has(head) && !rev_exists(worktree, head) {
+        return info;
+    }
+    let is_current = |b: &str| current.is_some_and(|c| c == b || refs.local_name(c) == refs.local_name(b));
 
     let options: Vec<String> = match requested.filter(|r| !r.is_empty() && !r.starts_with('-')) {
-        Some(r) => vec![r.to_string()],
-        None => match default_branch(worktree) {
+        Some(r) if refs.has(r) || rev_exists(worktree, r) => vec![r.to_string()],
+        Some(_) => Vec::new(),
+        None => match refs.default_branch() {
             Some(d) => {
                 if is_current(&d) {
                     info.on_base = true;
                     info.base = Some(d);
                     return info;
                 }
-                vec![d.clone(), format!("origin/{d}")]
+                vec![d.clone(), format!("origin/{d}")].into_iter().filter(|b| refs.has(b)).collect()
             }
             None => return info,
         },
     };
 
-    let best = options
-        .into_iter()
-        .filter(|b| rev_exists(worktree, b))
-        .map(|b| {
-            let ahead = count(worktree, &format!("{b}..{head}"));
-            (b, ahead)
-        })
-        .min_by_key(|(_, ahead)| *ahead);
+    // (base, behind, ahead) for each option; the same commit is counted once.
+    let mut counted: Vec<(String, usize, usize)> = Vec::new();
+    for b in options {
+        let sha = refs.branches.get(&b);
+        let same = counted.iter().find(|(o, ..)| sha.is_some() && refs.branches.get(o) == sha).map(|&(_, l, r)| (l, r));
+        let (behind, ahead) = same.unwrap_or_else(|| left_right(worktree, &b, head));
+        counted.push((b, behind, ahead));
+    }
+    // Pick whichever forked most recently (fewest commits ahead); the first on a tie.
+    let best = counted.into_iter().reduce(|best, o| if o.2 < best.2 { o } else { best });
 
-    if let Some((base, ahead)) = best {
+    if let Some((base, behind, ahead)) = best {
         if is_current(&base) {
             info.on_base = true;
         } else if let Ok(mb) = run_str(worktree, &["merge-base", head, &base]) {
             info.merge_base = Some(mb.trim().to_string());
             info.ahead = ahead;
-            info.behind = count(worktree, &format!("{head}..{base}"));
+            info.behind = behind;
         }
         info.base = Some(base);
     }
@@ -661,12 +724,13 @@ pub struct BranchRef {
 pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
     // What counts as "merged": reachable from the default branch, preferring
     // its origin/ copy (usually the most up to date).
-    let default = default_branch(worktree);
+    let refs = RefMap::load(worktree);
+    let default = refs.default_branch();
     let base = default.as_ref().and_then(|d| {
         let remote = format!("origin/{d}");
-        if rev_exists(worktree, &remote) {
+        if refs.has(&remote) {
             Some(remote)
-        } else if rev_exists(worktree, d) {
+        } else if refs.has(d) {
             Some(d.clone())
         } else {
             None
@@ -1121,5 +1185,50 @@ mod tests {
         assert_eq!(d.message, "rename");
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The base branch is chosen from one `for-each-ref`, with ahead/behind
+    /// from one `rev-list --left-right` per candidate.
+    #[test]
+    fn chooses_base_branch() {
+        let repo = std::env::temp_dir().join(format!("gyttrium-base-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        std::fs::create_dir_all(&repo).unwrap();
+        let g = |args: &[&str]| run_str(&repo, args).unwrap();
+        g(&["init", "-q", "-b", "main"]);
+        g(&["config", "user.email", "t@t"]);
+        g(&["config", "user.name", "T"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "first"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "second"]);
+        let second = g(&["rev-parse", "HEAD"]).trim().to_string();
+
+        // main and origin/main differ; the branch forked from origin/main, so
+        // that's the closer base (fewer commits ahead).
+        g(&["update-ref", "refs/remotes/origin/main", &second]);
+        g(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+        g(&["reset", "-q", "--hard", "HEAD~1"]); // local main is one behind origin/main
+        g(&["checkout", "-qb", "feat", "origin/main"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "feat 1"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "feat 2"]);
+        let info = branch_info(&repo, Some("feat"), None);
+        assert_eq!(info.base.as_deref(), Some("origin/main"));
+        assert_eq!(info.merge_base.as_deref(), Some(second.as_str()));
+        assert_eq!((info.ahead, info.behind), (2, 0));
+
+        // A requested base is used as given. Give local main a commit of its
+        // own so it's behind as well as ahead.
+        let tree = g(&["rev-parse", "main^{tree}"]).trim().to_string();
+        let own = g(&["commit-tree", "-p", "main", "-m", "main only", &tree]).trim().to_string();
+        g(&["update-ref", "refs/heads/main", &own]);
+        let info = branch_info(&repo, Some("feat"), Some("main"));
+        assert_eq!(info.base.as_deref(), Some("main"));
+        assert_eq!((info.ahead, info.behind), (3, 1));
+
+        // Being on the default branch, or on its origin copy, counts as on base.
+        assert!(branch_info_at(&repo, "origin/main", Some("origin/main"), None).on_base);
+        assert!(branch_info_at(&repo, "main", Some("main"), None).on_base);
+        // An unknown requested base gives no base rather than an error.
+        assert!(branch_info(&repo, Some("feat"), Some("no-such-branch")).base.is_none());
+        let _ = std::fs::remove_dir_all(&repo);
     }
 }
