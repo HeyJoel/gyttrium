@@ -206,6 +206,17 @@ pub fn run_str(cwd: &Path, args: &[&str]) -> Result<String, String> {
     run(cwd, args).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
+/// Run two independent pieces of git work at the same time. Starting git
+/// costs ~50 ms on Windows, and two starts overlap well; elsewhere it costs
+/// next to nothing either way.
+pub fn both<A: Send, B: Send>(a: impl FnOnce() -> A + Send, b: impl FnOnce() -> B + Send) -> (A, B) {
+    std::thread::scope(|s| {
+        let other = s.spawn(b);
+        let first = a();
+        (first, other.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Repositories & worktrees
 // ---------------------------------------------------------------------------
@@ -363,7 +374,16 @@ pub fn worktree_git_dir(worktree: &Path) -> Option<std::path::PathBuf> {
 /// Uncommitted count plus when the worktree was last worked in. Deliberately
 /// ignores things like the index being touched by `git status` runs.
 pub fn worktree_status(worktree: &Path) -> Result<WorktreeStatus, String> {
-    let out = run(worktree, &["status", "--porcelain=v1", "-z", "--untracked-files=normal"])?;
+    let (out, commit) = both(
+        || run(worktree, &["status", "--porcelain=v1", "-z", "--untracked-files=normal"]),
+        || {
+            run_str(worktree, &["log", "-1", "--format=%ct", "HEAD", "--"])
+                .ok()
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .unwrap_or(0)
+        },
+    );
+    let out = out?;
     let text = String::from_utf8_lossy(&out);
     let mut count = 0;
     let mut newest_file = 0;
@@ -384,10 +404,6 @@ pub fn worktree_status(worktree: &Path) -> Result<WorktreeStatus, String> {
         // Deleted files have no mtime; untracked folders report their own.
         newest_file = newest_file.max(mtime_secs(&worktree.join(&entry[3..])));
     }
-    let commit = run_str(worktree, &["log", "-1", "--format=%ct", "HEAD", "--"])
-        .ok()
-        .and_then(|s| s.trim().parse::<i64>().ok())
-        .unwrap_or(0);
     let head_moved = worktree_git_dir(worktree).map(|d| mtime_secs(&d.join("logs/HEAD"))).unwrap_or(0);
     Ok(WorktreeStatus { count, last_activity: newest_file.max(commit).max(head_moved) })
 }
@@ -636,8 +652,9 @@ pub fn branch_info(worktree: &Path, current: Option<&str>, requested: Option<&st
 ///
 /// This runs before any history can be shown, so it keeps git calls to a
 /// minimum: one to list branches, one to check `head` (skipped when it's a
-/// branch), one per candidate base for ahead/behind (skipped when the local
-/// and origin copies are the same commit), and one for the merge base.
+/// branch), one per candidate base for ahead/behind (run at the same time,
+/// and only once when the local and origin copies are the same commit), and
+/// one for the merge base.
 pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, requested: Option<&str>) -> BranchInfo {
     // The picker's branch list is fetched separately, only when it's opened
     // (sending every ref on each refresh is wasted work in big repos).
@@ -668,16 +685,24 @@ pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, reques
         },
     };
 
-    // (base, behind, ahead) for each option; the same commit is counted once.
-    let mut counted: Vec<(String, usize, usize)> = Vec::new();
-    for b in options {
-        let sha = refs.branches.get(&b);
-        let same = counted.iter().find(|(o, ..)| sha.is_some() && refs.branches.get(o) == sha).map(|&(_, l, r)| (l, r));
-        let (behind, ahead) = same.unwrap_or_else(|| left_right(worktree, &b, head));
-        counted.push((b, behind, ahead));
-    }
+    // (behind, ahead) for each option: both at once when they differ, once
+    // when the local and origin copies are the same commit.
+    let same_commit =
+        |a: &str, b: &str| matches!((refs.branches.get(a), refs.branches.get(b)), (Some(x), Some(y)) if x == y);
+    let counts: Vec<(usize, usize)> = match options.as_slice() {
+        [a, b] if !same_commit(a, b) => {
+            let (x, y) = both(|| left_right(worktree, a, head), || left_right(worktree, b, head));
+            vec![x, y]
+        }
+        [a, ..] => vec![left_right(worktree, a, head); options.len()],
+        [] => Vec::new(),
+    };
     // Pick whichever forked most recently (fewest commits ahead); the first on a tie.
-    let best = counted.into_iter().reduce(|best, o| if o.2 < best.2 { o } else { best });
+    let best = options
+        .into_iter()
+        .zip(counts)
+        .map(|(b, (behind, ahead))| (b, behind, ahead))
+        .reduce(|best, o| if o.2 < best.2 { o } else { best });
 
     if let Some((base, behind, ahead)) = best {
         if is_current(&base) {
@@ -850,7 +875,10 @@ pub fn changes(worktree: &Path, base: &str, target: &str) -> Result<Vec<FileChan
         args.push("--");
         run(worktree, &args)
     };
-    let out = match diff(base) {
+    // For the worktree, list untracked files at the same time as the diff.
+    let (out, untracked) =
+        both(|| diff(base), || if target == WORKTREE { untracked_files(worktree).map(Some) } else { Ok(None) });
+    let out = match out {
         Ok(o) => o,
         // A new repo has no HEAD yet: everything on disk is new.
         Err(_) if target == WORKTREE && base == "HEAD" && !has_head(worktree) => diff(EMPTY_TREE)?,
@@ -858,8 +886,8 @@ pub fn changes(worktree: &Path, base: &str, target: &str) -> Result<Vec<FileChan
     };
     let mut files = parse_raw_numstat(&String::from_utf8_lossy(&out));
 
-    if target == WORKTREE {
-        files.extend(untracked_files(worktree)?.into_iter().map(|path| FileChange {
+    if let Some(untracked) = untracked? {
+        files.extend(untracked.into_iter().map(|path| FileChange {
             path,
             old_path: None,
             status: "?".into(),
@@ -1110,6 +1138,15 @@ mod tests {
         assert_eq!(direct_git_for_windows(&real), None);
         assert_eq!(direct_git_for_windows(&root.join("scoop").join("shims").join("git.exe")), None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn runs_both_and_keeps_order() {
+        let here = Path::new(".");
+        let (a, b) =
+            both(|| run_str(here, &["--version"]), || run_str(here, &["rev-parse", "--verify", "-q", "no-such-ref-x"]));
+        assert!(a.unwrap().starts_with("git version"));
+        assert!(b.is_err());
     }
 
     #[test]
@@ -1393,6 +1430,13 @@ mod tests {
         assert!(branch_info_at(&repo, "main", Some("main"), None).on_base);
         // An unknown requested base gives no base rather than an error.
         assert!(branch_info(&repo, Some("feat"), Some("no-such-branch")).base.is_none());
+
+        // main and origin/main on the same commit: counted once, and the
+        // local copy wins the tie.
+        g(&["update-ref", "refs/heads/main", &second]);
+        let info = branch_info(&repo, Some("feat"), None);
+        assert_eq!(info.base.as_deref(), Some("main"));
+        assert_eq!((info.ahead, info.behind), (2, 0));
         let _ = std::fs::remove_dir_all(&repo);
     }
 }
