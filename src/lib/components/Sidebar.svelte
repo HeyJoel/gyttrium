@@ -348,6 +348,19 @@
     return new Map(wts.map((w, i) => [w.path, text(i)]));
   });
 
+  /** The worktree row's tooltip: where it is and what state it's in. */
+  function worktreeTitle(wt: Worktree, dirty: number, level: "active" | "recent" | null) {
+    const lines = [label(wt), tildify(wt.path)];
+    if (wt.head && !wt.detached && !wt.bare) lines.push(`At ${wt.head.slice(0, 7)}`);
+    lines.push(dirty ? `${dirty} uncommitted change${dirty === 1 ? "" : "s"}` : "No uncommitted changes");
+    if (store.activity[wt.path]) lines.push(activityTitle(wt.path, level));
+    if (wt.isMain && wts.length > 1) lines.push("Main worktree (where .git lives)");
+    if (store.parked[wt.path]) lines.push("Parked");
+    if (wt.locked) lines.push(wt.lockReason ? `Locked: ${wt.lockReason}` : "Locked");
+    if (wt.prunable) lines.push("Missing: its folder no longer exists");
+    return lines.join("\n");
+  }
+
   function label(wt: Worktree) {
     if (wt.bare) return "(bare)";
     if (wt.branch) return wt.branch;
@@ -422,7 +435,7 @@
     class:parked={!!store.parked[wt.path]}
     role="button"
     tabindex="0"
-    title={tildify(wt.path)}
+    title={worktreeTitle(wt, dirty, level)}
     draggable={!wt.isMain}
     ondragstart={(e) => {
       dragFrom = store.parked[wt.path] ? "parked" : "active";
