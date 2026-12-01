@@ -44,11 +44,7 @@ const HEAVY_DIRS: &[&str] = &[
 ];
 
 /// Quiet period before emitting, and the longest we'll hold events during a
-/// continuous stream (e.g. a build). Process spawning is much slower on
-/// Windows, so batch harder there.
-#[cfg(windows)]
-const DEBOUNCE: Duration = Duration::from_millis(750);
-#[cfg(not(windows))]
+/// continuous stream (e.g. a build).
 const DEBOUNCE: Duration = Duration::from_millis(300);
 const MAX_DELAY: Duration = Duration::from_millis(2000);
 
