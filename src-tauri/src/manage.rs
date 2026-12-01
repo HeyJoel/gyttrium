@@ -97,6 +97,40 @@ pub fn repo_name_from_url(url: &str) -> String {
     last.strip_suffix(".git").unwrap_or(last).to_string()
 }
 
+/// The clone URL in `text` (e.g. the clipboard), if it holds one and nothing
+/// else: `https://…` / `http://…` on a known host or ending in `.git`,
+/// `ssh://…`, `git://…`, or scp-style `user@host:path`.
+pub fn git_url_in(text: &str) -> Option<String> {
+    let t = text.trim();
+    if t.is_empty() || t.len() > 500 || t.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let lower = t.to_ascii_lowercase();
+    let ok = if let Some(rest) = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://")) {
+        let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+        let host = host.rsplit('@').next().unwrap_or(host);
+        const HOSTS: [&str; 6] =
+            ["github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "dev.azure.com", "visualstudio.com"];
+        let known = HOSTS.iter().any(|h| host == *h || host.ends_with(&format!(".{h}")));
+        let looks_like_repo = path.trim_end_matches('/').ends_with(".git") || path.contains("/_git/");
+        // A repo path has at least owner/name; a bare host or a profile page isn't one.
+        !path.is_empty() && (looks_like_repo || (known && path.trim_end_matches('/').contains('/')))
+    } else if lower.starts_with("ssh://") || lower.starts_with("git://") {
+        lower.len() > "ssh://".len()
+    } else {
+        // scp-style: user@host:path. (The @ rules out a Windows drive like C:\….)
+        match t.split_once(':') {
+            Some((user_host, path)) => {
+                user_host.contains('@')
+                    && !path.is_empty()
+                    && user_host.chars().all(|c| c.is_ascii_alphanumeric() || "@.-_".contains(c))
+            }
+            None => false,
+        }
+    };
+    ok.then(|| t.to_string())
+}
+
 /// `git clone --progress <url> <dest>`, calling `progress` with each status
 /// line. If the clone fails or is cancelled, a destination folder that
 /// didn't exist beforehand is removed again.
@@ -751,6 +785,35 @@ mod branch_tests {
         g(&["branch", "shared", "origin/shared"]);
         assert!(check_case_clash(&repo, "branch", "Shared", Some("refs/heads/shared")).is_err());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn finds_clone_urls() {
+        for url in [
+            "https://github.com/owner/repo",
+            "https://github.com/owner/repo.git",
+            "https://gitlab.com/group/sub/repo/",
+            "https://dev.azure.com/org/project/_git/repo",
+            "https://git.example.com/team/repo.git",
+            "git@github.com:owner/repo.git",
+            "git@host:/srv/repo.git",
+            "ssh://git@host:2222/repo.git",
+            "  https://github.com/owner/repo\n",
+        ] {
+            assert_eq!(git_url_in(url).as_deref(), Some(url.trim()), "{url}");
+        }
+        for text in [
+            "",
+            "https://github.com",
+            "https://github.com/owner",
+            "https://example.com/page",
+            "see https://github.com/owner/repo",
+            "C:\\dev\\repo",
+            "hello world",
+            "user@example.com",
+        ] {
+            assert_eq!(git_url_in(text), None, "{text}");
+        }
     }
 
     #[test]

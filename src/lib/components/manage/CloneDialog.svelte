@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { listen } from "@tauri-apps/api/event";
   import { api } from "#lib/api.ts";
@@ -33,6 +34,14 @@
     }
     return tildify([...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "");
   }
+
+  // Like TortoiseGit: start with the clone URL on the clipboard, if there is one.
+  onMount(() => {
+    api
+      .clipboardGitUrl()
+      .then((u) => u && !url && (url = u))
+      .catch(() => {});
+  });
 
   // Suggest the folder name from the URL until the user types their own.
   $effect(() => {

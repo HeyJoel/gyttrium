@@ -561,6 +561,13 @@ async fn create_branch(worktree: String, name: String, start: Option<String>, sw
     blocking(move || manage::create_branch(Path::new(&worktree), &name, start.as_deref(), switch)).await
 }
 
+/// A clone URL on the clipboard, if that's all it holds (for the Clone dialog).
+#[tauri::command]
+fn clipboard_git_url(app: AppHandle) -> Option<String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    app.clipboard().read_text().ok().and_then(|t| manage::git_url_in(&t))
+}
+
 #[tauri::command]
 async fn switch_branch(worktree: String, branch: Option<String>, create: Option<String>) -> Result<(), String> {
     blocking(move || manage::switch_branch(Path::new(&worktree), branch.as_deref(), create.as_deref())).await
@@ -727,6 +734,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             #[cfg(desktop)]
@@ -809,6 +817,7 @@ pub fn run() {
             rename_branch,
             switch_branch,
             create_branch,
+            clipboard_git_url,
             open_terminal,
             open_default,
             editor_presets,
