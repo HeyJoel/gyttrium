@@ -35,8 +35,6 @@ struct Config {
     /// Repos under a watched folder that the user removed from the list.
     hidden: Vec<String>,
     /// Worktree paths filed under "Parked" in the sidebar.
-    /// Saved as `archived` before the group was renamed; the alias reads old configs.
-    #[serde(alias = "archived")]
     parked: Vec<String>,
     /// The git program chosen in Settings (None = automatic).
     git_path: Option<String>,
@@ -802,17 +800,4 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn config_reads_old_archived_key_as_parked() {
-        let cfg: Config = serde_json::from_str(r#"{"archived":["/a/wt"]}"#).unwrap();
-        assert_eq!(cfg.parked, vec!["/a/wt".to_string()]);
-        let saved = serde_json::to_string(&cfg).unwrap();
-        assert!(saved.contains(r#""parked":["/a/wt"]"#), "{saved}");
-    }
 }
