@@ -111,7 +111,10 @@ fn preset_command(preset: &str, path: &str) -> Result<Vec<String>, String> {
                 "-Command",
                 &format!("Set-Location -LiteralPath '{}'", path.replace('\'', "''")),
             ]),
-            "cmd" => v(&["cmd", "/c", "start", "", "cmd", "/k", &format!("cd /d \"{path}\"")]),
+            // The new window starts in the folder `open` runs it in. Passing
+            // `cd /d "<path>"` instead fails for every path: the quotes reach
+            // cmd escaped as \", which it doesn't understand.
+            "cmd" => v(&["cmd", "/c", "start", "", "cmd"]),
             other => return Err(format!("unknown terminal: {other}")),
         });
     }
@@ -179,6 +182,39 @@ mod tests {
         assert_eq!(split_template("open -a \"My Term\"", "/x"), ["open", "-a", "My Term", "/x"]);
         assert_eq!(split_template("kitty --directory={path}", "/x"), ["kitty", "--directory=/x"]);
         assert_eq!(split_template("wt -d '{path}' -p ''", "/x"), ["wt", "-d", "/x", "-p", ""]);
+    }
+
+    /// Runs each Windows preset's command line with `start ""` taken out, so
+    /// it prints the folder it ends up in instead of opening a window.
+    #[cfg(windows)]
+    #[test]
+    fn windows_presets_reach_awkward_folders() {
+        let base = std::env::temp_dir().join(format!("gyttrium-term-{}", std::process::id()));
+        for name in ["plain", "with space", "R&D", "it's", "100%", "a^b", "x (1)"] {
+            let dir = base.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            let p = dir.to_string_lossy().into_owned();
+            for preset in ["powershell", "cmd"] {
+                let mut argv = preset_command(preset, &p).unwrap();
+                let i = argv.iter().position(|a| a == "start").unwrap();
+                argv.drain(i..i + 2);
+                argv.retain(|a| a != "-NoExit");
+                if preset == "powershell" {
+                    argv.last_mut().unwrap().push_str("; (Get-Location).Path");
+                } else {
+                    argv.extend(["/c".into(), "cd".into()]);
+                }
+                let mut cmd = Command::new(&argv[0]);
+                // As `open` does: the terminal starts in the folder.
+                cmd.args(&argv[1..]).current_dir(&dir).stdin(Stdio::null());
+                let out = cmd.output().unwrap();
+                let text = String::from_utf8_lossy(&out.stdout);
+                let err = String::from_utf8_lossy(&out.stderr);
+                assert!(text.trim().ends_with(name), "{preset} in {name}: {text:?} {err:?}");
+                assert!(err.trim().is_empty(), "{preset} in {name} printed an error: {err:?}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[cfg(target_os = "macos")]
