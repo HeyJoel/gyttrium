@@ -39,8 +39,12 @@ pub fn auto_binary() -> &'static str {
         if let Ok(p) = std::env::var("GYTTRIUM_GIT") {
             return p;
         }
+        let direct = |p: PathBuf| {
+            let p = if cfg!(windows) { direct_git_for_windows(&p).unwrap_or(p) } else { p };
+            p.to_string_lossy().into_owned()
+        };
         if let Some(p) = crate::sysenv::which("git") {
-            return p.to_string_lossy().into_owned();
+            return direct(p);
         }
         let known: &[&str] = if cfg!(target_os = "macos") {
             &["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]
@@ -49,8 +53,29 @@ pub fn auto_binary() -> &'static str {
         } else {
             &["/usr/bin/git", "/usr/local/bin/git"]
         };
-        known.iter().find(|p| Path::new(p).exists()).map(|p| p.to_string()).unwrap_or_else(|| "git".into())
+        known.iter().find(|p| Path::new(p).exists()).map(|p| direct(PathBuf::from(p))).unwrap_or_else(|| "git".into())
     })
+}
+
+/// Git for Windows puts only `<install>\cmd\git.exe` on PATH: a launcher
+/// that starts the real `<install>\mingw64\bin\git.exe` as a second process,
+/// adding ~15 ms to every call. The real one sets up the same environment
+/// itself (HOME, MSYSTEM, and its own bin folders on PATH, so hooks and ssh
+/// are found the same way), so run it directly when it's there.
+fn direct_git_for_windows(launcher: &Path) -> Option<PathBuf> {
+    let is = |p: Option<&std::ffi::OsStr>, name: &str| {
+        p.and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case(name))
+    };
+    let cmd_dir = launcher.parent()?;
+    if !is(launcher.file_name(), "git.exe") || !is(cmd_dir.file_name(), "cmd") {
+        return None;
+    }
+    let install = cmd_dir.parent()?;
+    // mingw64: x64 builds; clangarm64: ARM64 builds; mingw32: 32-bit builds.
+    ["mingw64", "clangarm64", "mingw32"]
+        .iter()
+        .map(|d| install.join(d).join("bin").join("git.exe"))
+        .find(|p| p.is_file())
 }
 
 /// The oldest git with everything the app uses (e.g. lock reasons in
@@ -934,6 +959,30 @@ mod tests {
         assert!(parse_version("2.25.1").unwrap() < MIN_VERSION);
         assert!(info_for(auto_binary()).version.is_some());
         assert!(info_for("/no/such/git").error.is_some());
+    }
+
+    #[test]
+    fn finds_the_real_git_behind_the_windows_launcher() {
+        let root = std::env::temp_dir().join(format!("gyttrium-gitexe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let launcher = root.join("Git").join("cmd").join("git.exe");
+        std::fs::create_dir_all(launcher.parent().unwrap()).unwrap();
+        std::fs::write(&launcher, "").unwrap();
+        // No real git beside it (e.g. some other layout): keep the launcher.
+        assert_eq!(direct_git_for_windows(&launcher), None);
+        let real = root.join("Git").join("clangarm64").join("bin").join("git.exe");
+        std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+        std::fs::write(&real, "").unwrap();
+        assert_eq!(direct_git_for_windows(&launcher), Some(real));
+        let real = root.join("Git").join("mingw64").join("bin").join("git.exe");
+        std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+        std::fs::write(&real, "").unwrap();
+        assert_eq!(direct_git_for_windows(&launcher), Some(real.clone()));
+        // Case doesn't matter on Windows; anything not in a `cmd` folder is left alone.
+        assert_eq!(direct_git_for_windows(&root.join("Git").join("CMD").join("GIT.EXE")), Some(real.clone()));
+        assert_eq!(direct_git_for_windows(&real), None);
+        assert_eq!(direct_git_for_windows(&root.join("scoop").join("shims").join("git.exe")), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
