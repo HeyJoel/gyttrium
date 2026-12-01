@@ -29,6 +29,7 @@
     tree: "M3 3h4M3 3v10M5 8h4M5 13h4M3 8h2M3 13h2M11 3h2M11 8h2M11 13h2",
     list: "M3 4h10M3 8h10M3 12h10",
     folderOpen: "M2 4.5h4l1.5 1.5H13v1.5M2 4.5v8h10.5l1.5-5H4.5L3 12.5",
+    home: "M2.5 7.5L8 3l5.5 4.5M4 6.5V13h8V6.5M6.5 13V9.5h3V13",
   };
   let { name, size = 14 }: { name: keyof typeof paths | string; size?: number } = $props();
 </script>

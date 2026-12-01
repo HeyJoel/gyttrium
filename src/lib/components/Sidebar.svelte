@@ -269,6 +269,8 @@
   let panel = $derived(store.selectedRepo ? store.sidebarPanel : "repos");
   let repo = $derived(store.repos.find((r) => r.path === store.selectedRepo) ?? null);
   let wts = $derived(store.selectedRepo ? (store.worktrees[store.selectedRepo] ?? []) : []);
+  // With no linked worktrees, the main-worktree mark and the Parked group mean nothing, so they're
+  // left out and the list reads as just the repository.
 
   // --- Worktrees: filter, parking (incl. drag and drop), activity ---
   let wtFilter = $state("");
@@ -417,7 +419,14 @@
     <span class="wt-text">
       <span class="branch" class:detached={wt.detached}>{label(wt)}</span>
       <span class="folder">
-        {folderName(wt.path)}{#if wt.isMain}<span class="tag">main</span>{/if}
+        {folderName(wt.path)}{#if wt.isMain && wts.length > 1}<span
+            class="main-mark"
+            role="img"
+            aria-label="Main worktree"
+            title="The main worktree: the repository's original checkout, where .git lives. It can't be removed or parked."
+          >
+            <Icon name="home" size={11} />
+          </span>{/if}
         {#if wt.locked}<span class="tag" title={wt.lockReason ?? "Locked"}>locked</span>{/if}
         {#if wt.prunable}<span class="tag">missing</span>{/if}
       </span>
@@ -551,8 +560,9 @@
           <div class="group-empty">No worktrees match “{wtFilter}”.</div>
         {/if}
 
-        {#if !wtFilter || parkedWts.length}
-          <!-- Always shown so there's somewhere to drag worktrees to. -->
+        {#if wts.length > 1 && (!wtFilter || parkedWts.length)}
+          <!-- Shown even when empty so there's somewhere to drag worktrees to, but only once
+               there's a linked worktree: the main one can't be parked. -->
           <button
             class="bgroup parked-head"
             class:drop-target={dragFrom === "active" && dropOver === "parked"}
@@ -1039,6 +1049,12 @@
     border-radius: 3px;
     background: var(--bg-hover);
     font-size: 10px;
+  }
+  .main-mark {
+    display: inline-flex;
+    margin-left: 5px;
+    vertical-align: -1px;
+    color: var(--fg-dim);
   }
   .dirty {
     flex: none;
