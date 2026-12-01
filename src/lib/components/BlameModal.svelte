@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { api } from "#lib/api.ts";
-  import { store, shortSha } from "#lib/store.svelte.ts";
-  import { compactDate, formatAuthor, fullDate } from "#lib/historyFormat.ts";
+  import { store } from "#lib/store.svelte.ts";
+  import { compactDate, fullDate } from "#lib/historyFormat.ts";
   import { loadMonaco, languageFor } from "#lib/monaco.ts";
   import { copyText } from "#lib/clipboard.ts";
   import Icon from "./Icon.svelte";
@@ -38,14 +38,23 @@
       blame = b;
       const monaco = await loadMonaco();
       const { diffFontSize, uiScale } = store.prefs;
-      // Each line's gutter label shows its commit, on the first line of each
-      // run of lines from the same commit.
+      // Each line's gutter label shows its commit's date then author (the
+      // author last, where the eye lands next to the code), on the first line
+      // of each run of lines from the same commit. The columns are sized to
+      // the longest date and name in this file.
+      const MAX_NAME = 20;
+      const name = (c: (typeof b.commits)[number]) =>
+        c.author.length > MAX_NAME ? c.author.slice(0, MAX_NAME - 1) + "…" : c.author;
+      const shown = b.commits.filter((c) => !c.uncommitted);
+      const dateW = Math.max(0, ...shown.map((c) => compactDate(c.time, now).length));
+      const nameW = Math.max(0, ...shown.map((c) => name(c).length));
+      const width = Math.max(dateW + 1 + nameW, "uncommitted".length);
       const label = (n: number) => {
         const i = n - 1;
         const c = b.commits[b.lines[i]];
         if (!c || (i > 0 && b.lines[i - 1] === b.lines[i])) return "";
-        if (c.uncommitted) return "uncommitted";
-        return `${shortSha(c.sha).slice(0, 7)} ${formatAuthor(c.author, "first").slice(0, 10).padEnd(10)} ${compactDate(c.time, now)}`;
+        const text = c.uncommitted ? "uncommitted" : `${compactDate(c.time, now).padEnd(dateW)} ${name(c)}`;
+        return text.padEnd(width);
       };
       const ed = monaco.editor.create(el, {
         value: b.text,
@@ -55,7 +64,7 @@
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
         lineNumbers: label,
-        lineNumbersMinChars: 30,
+        lineNumbersMinChars: width + 1,
         lineDecorationsWidth: 6,
         glyphMargin: false,
         folding: false,
@@ -268,6 +277,10 @@
 
   /* Age colours: recent = warm and bright, old = faint. Used in Monaco's
      line-decoration column (outside this component's DOM, hence :global). */
+  /* Keep the gutter labels' padding, which lines up their columns. */
+  .editor :global(.line-numbers) {
+    white-space: pre;
+  }
   :global(.blame-heat) {
     width: 4px !important;
     margin-left: 2px;
