@@ -5,6 +5,14 @@
 
   let open = $state(false);
   let root: HTMLDivElement;
+  // The menu is placed against the window, not the History pane, which clips
+  // its contents (and is only a header tall when collapsed).
+  let pos = $state({ top: 0, right: 0 });
+  function toggle() {
+    const r = root.getBoundingClientRect();
+    pos = { top: r.bottom + 6, right: window.innerWidth - r.right };
+    open = !open;
+  }
   let o = $derived(store.historyOptions);
 
   // --- base branch (moved here from the header) ---
@@ -42,14 +50,19 @@
   ];
 </script>
 
-<svelte:window onmousedown={outside} onkeydown={key} />
+<svelte:window onmousedown={outside} onkeydown={key} onresize={() => (open = false)} />
 
 <div class="wrap" bind:this={root}>
-  <button class:on={open} title="Display options" onclick={() => (open = !open)}>
+  <button class:on={open} title="Display options" onclick={toggle}>
     <Icon name="sliders" />
   </button>
   {#if open}
-    <div class="menu" role="dialog" aria-label="History display options">
+    <div
+      class="menu"
+      role="dialog"
+      aria-label="History display options"
+      style="top:{pos.top}px; right:{pos.right}px; max-height:calc(100vh - {pos.top + 8}px)"
+    >
       {#if info && store.selectedWorktree}
         <div class="group">
           <div class="label">Compare against</div>
@@ -145,9 +158,8 @@
     position: relative;
   }
   .menu {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 6px);
+    position: fixed;
+    overflow-y: auto;
     z-index: 50;
     width: 260px;
     padding: 10px 12px;
