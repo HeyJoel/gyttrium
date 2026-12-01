@@ -127,6 +127,9 @@ button.on {
   cursor: text;
 }
 
+/* Header bars: the pane headers, the sidebar's section headers and the
+   dialogs' title bars all carry this class, so their buttons, icons and
+   colours match. Components add only their own layout on top. */
 .toolbar {
   display: flex;
   align-items: center;
@@ -149,10 +152,15 @@ button.on {
 .toolbar button:not(.seg) {
   padding: 0 6px;
 }
+/* 15px icons, also when wrapped in an .icon span (e.g. to pulse while busy). */
 .toolbar button > svg,
+.toolbar button > .icon > svg,
 .toolbar .seg svg {
   width: 15px;
   height: 15px;
+}
+.toolbar button .codicon-glyph {
+  font-size: 15px;
 }
 /* Icons sitting directly in a header never shrink (they'd be clipped). */
 .toolbar > svg {
@@ -168,12 +176,29 @@ button.on {
 .toolbar .seg {
   align-items: stretch;
 }
-/* Two-way toggles: each half fills the full button height, so the active
-   highlight covers the whole half rather than a band in the middle. */
+/* Two-way toggles: a bordered button with two halves, the current one lit. */
+.seg {
+  display: flex;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px;
+  flex: none;
+}
+/* Each half fills the full button height, so the active highlight covers
+   the whole half rather than a band in the middle. */
 .seg > span {
+  display: inline-flex;
   align-self: stretch;
   align-items: center;
   justify-content: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--fg-dim);
+}
+.seg > span.on {
+  background: var(--bg-sel);
+  color: var(--accent);
 }
 .toolbar button.seg,
 .filterbar button.seg {
@@ -281,9 +306,7 @@ select:disabled {
 
 /* Inside header bars, derive control colours from the bar colour so borders,
    outlines, hovers and toggles match whichever header colour is chosen. */
-.toolbar,
-.section-head,
-.repo-bar {
+.toolbar {
   --border: color-mix(in srgb, var(--bg-bar) 80%, var(--fg) 20%);
   --bg-hover: color-mix(in srgb, var(--bg-bar) 88%, var(--fg) 12%);
   --bg-input: color-mix(in srgb, var(--bg-bar) 70%, var(--bg) 30%);

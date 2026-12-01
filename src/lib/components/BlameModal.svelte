@@ -118,7 +118,7 @@
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Blame">
-    <div class="head">
+    <div class="head toolbar">
       <Icon name="file" />
       <span class="title">Blame</span>
       <code class="path">{path}</code>
@@ -182,20 +182,6 @@
     flex-direction: column;
     overflow: hidden;
   }
-  .head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 38px;
-    padding: 0 10px 0 12px;
-    border-bottom: 1px solid var(--divider);
-    background: var(--bg-bar);
-    flex: none;
-    min-width: 0;
-  }
-  .title {
-    font-weight: 600;
-  }
   .path {
     font-family: var(--mono);
     font-size: 12px;
@@ -211,9 +197,6 @@
     color: var(--fg-dim);
     font-size: 12px;
     white-space: nowrap;
-  }
-  .spacer {
-    flex: 1;
   }
   .legend {
     display: flex;

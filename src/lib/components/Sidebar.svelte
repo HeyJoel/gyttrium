@@ -480,7 +480,7 @@
   <!-- With a repository chosen and the list closed, a second, quieter line
        under the header shows the repo's name (aligned with the label) and its
        most-used action, Fetch. The header row itself keeps its usual height. -->
-  <div class="section-head" class:open={panel === "repos"} class:has-repo={showRepo}>
+  <div class="section-head toolbar" class:open={panel === "repos"} class:has-repo={showRepo}>
     <button
       class="head-main"
       title={panel === "repos" ? "Repositories" : "Choose a different repository"}
@@ -499,7 +499,7 @@
   </div>
   {#if showRepo && repo}
     {@const fetching = !!store.busy[`fetch:${repo.path}`]}
-    <div class="repo-bar">
+    <div class="repo-bar toolbar">
       <button
         class="repo-name"
         title={`${tildify(repo.path)}\nClick to choose a different repository`}
@@ -514,7 +514,7 @@
         disabled={fetching}
         onclick={() => store.fetchRepo(repo.path)}
       >
-        <span class:spin={fetching}><Icon name="download" /></span>
+        <span class="icon" class:spin={fetching}><Icon name="download" /></span>
       </button>
     </div>
   {/if}
@@ -566,7 +566,7 @@
 
   <!-- ── Worktree section ─────────────────────────────────────────────── -->
   {#if store.selectedRepo}
-    <div class="section-head" class:open={panel === "worktrees"}>
+    <div class="section-head toolbar" class:open={panel === "worktrees"}>
       <button
         class="head-main"
         title={panel === "worktrees" ? "Worktrees" : "Back to this repository's worktrees"}
@@ -654,7 +654,7 @@
     </div>
 
     <!-- ── Branches section: explore any branch without a worktree ──────── -->
-    <div class="section-head" class:open={panel === "branches"}>
+    <div class="section-head toolbar" class:open={panel === "branches"}>
       <button
         class="head-main"
         title="Look at any branch's history without creating a worktree"
@@ -674,7 +674,7 @@
       {#if panel === "branches"}
         {@const fetching = !!store.busy[`fetch:${store.selectedRepo}`]}
         <button title="Fetch all remotes" disabled={fetching} onclick={() => store.fetchRepo(store.selectedRepo!)}>
-          <span class:spin={fetching}><Icon name="download" /></span>
+          <span class="icon" class:spin={fetching}><Icon name="download" /></span>
         </button>
       {/if}
     </div>
@@ -872,16 +872,11 @@
     min-height: 0;
   }
 
-  /* Accordion headers; the open section's list fills the space. */
+  /* Accordion headers (header bars, see .toolbar in app.css); the open
+     section's list fills the space. */
   .section-head {
-    flex: none;
-    display: flex;
-    align-items: center;
     gap: 2px;
-    height: var(--bar-h);
     padding: 0 calc(var(--bar-pad) - 4px) 0 calc(var(--bar-pad) - 6px);
-    border-bottom: 1px solid var(--divider);
-    background: var(--bg-bar);
   }
   /* The repo line under the header: part of the same bar (no divider between
      them), its text left-aligned with the header's label. */
@@ -889,16 +884,12 @@
     border-bottom: none;
   }
   .repo-bar {
-    flex: none;
-    display: flex;
-    align-items: center;
+    height: auto;
     gap: 4px;
     margin-top: -6px;
     padding: 0 calc(var(--bar-pad) - 4px) 5px calc(var(--bar-pad) - 6px);
-    border-bottom: 1px solid var(--divider);
-    background: var(--bg-bar);
   }
-  .repo-name {
+  .repo-bar .repo-name {
     display: block;
     flex: 1;
     min-width: 0;
@@ -914,28 +905,11 @@
   .body + .section-head {
     border-top: 1px solid var(--divider);
   }
-  .section-head > button:not(.head-main),
-  .repo-bar > .fetch {
-    min-width: 26px;
-    height: 26px;
-    justify-content: center;
-    padding: 0 6px;
-    flex: none;
-  }
-  .section-head > button:not(.head-main) :global(svg),
-  .repo-bar > .fetch :global(svg) {
-    width: 15px;
-    height: 15px;
-  }
-  .head-main {
-    height: 26px;
-  }
   .head-main {
     flex: 1;
     min-width: 0;
     justify-content: flex-start;
     gap: 6px;
-    padding: 4px 6px;
   }
   .head-label {
     font-size: 11px;

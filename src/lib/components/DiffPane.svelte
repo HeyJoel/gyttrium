@@ -148,23 +148,6 @@
     background: var(--border);
     margin: 0 2px;
   }
-  .seg {
-    display: flex;
-    gap: 0;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 1px;
-  }
-  .seg span {
-    display: inline-flex;
-    padding: 1px 5px;
-    border-radius: 4px;
-    color: var(--fg-dim);
-  }
-  .seg span.on {
-    background: var(--bg-sel);
-    color: var(--accent);
-  }
   .body {
     position: relative;
     flex: 1;

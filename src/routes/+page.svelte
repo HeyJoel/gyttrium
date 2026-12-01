@@ -144,7 +144,7 @@
     if (!mac || e.button !== 0) return;
     const t = e.target as HTMLElement;
     if (t.closest("button, input, select, textarea, a, label, [role='button'], [role='dialog'], .seg")) return;
-    const head = t.closest(".toolbar, .section-head");
+    const head = t.closest(".toolbar");
     // Only the headers along the top edge, not ones further down a pane.
     if (!head || head.getBoundingClientRect().top > 2) return;
     const win = getCurrentWindow();

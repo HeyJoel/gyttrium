@@ -18,24 +18,3 @@
   <span class:on={!files}><Icon name="timeline" size={13} /></span>
   <span class:on={files}><Icon name="folder" size={13} /></span>
 </button>
-
-<style>
-  .seg {
-    display: flex;
-    gap: 0;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 1px;
-    flex: none;
-  }
-  .seg span {
-    display: inline-flex;
-    padding: 1px 5px;
-    border-radius: 4px;
-    color: var(--fg-dim);
-  }
-  .seg span.on {
-    background: var(--bg-sel);
-    color: var(--accent);
-  }
-</style>

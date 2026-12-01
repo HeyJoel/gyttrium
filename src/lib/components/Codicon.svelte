@@ -18,13 +18,17 @@
 </script>
 
 <script lang="ts">
-  let { name, size = 16 }: { name: keyof typeof CODICONS; size?: number } = $props();
+  let { name, size }: { name: keyof typeof CODICONS; size?: number } = $props();
 </script>
 
-<span class="codicon-glyph" style="font-size:{size}px" aria-hidden="true">{String.fromCodePoint(CODICONS[name])}</span>
+<span class="codicon-glyph" style:font-size={size ? `${size}px` : null} aria-hidden="true">
+  {String.fromCodePoint(CODICONS[name])}
+</span>
 
 <style>
+  /* 16px unless a size is given; header buttons make it 15px (app.css). */
   .codicon-glyph {
+    font-size: 16px;
     font-family: codicon;
     line-height: 1;
     display: inline-flex;

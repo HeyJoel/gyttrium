@@ -166,7 +166,7 @@
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
   <div class="dialog" role="dialog" aria-modal="true" aria-label="History">
-    <div class="head">
+    <div class="head toolbar">
       <Icon name="clock" />
       <span class="title">History</span>
       <code class="path selectable">{path || "(whole worktree)"}{isDir && path ? "/" : ""}</code>
@@ -288,20 +288,6 @@
     flex-direction: column;
     overflow: hidden;
   }
-  .head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 38px;
-    padding: 0 10px 0 12px;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-pane);
-    flex: none;
-    min-width: 0;
-  }
-  .title {
-    font-weight: 600;
-  }
   .path {
     font-family: var(--mono);
     font-size: 12px;
@@ -325,23 +311,6 @@
   }
   .spacer {
     flex: 1;
-  }
-  .seg {
-    display: flex;
-    gap: 0;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 1px;
-  }
-  .seg span {
-    display: inline-flex;
-    padding: 1px 5px;
-    border-radius: 4px;
-    color: var(--fg-dim);
-  }
-  .seg span.on {
-    background: var(--bg-sel);
-    color: var(--accent);
   }
 
   .body {

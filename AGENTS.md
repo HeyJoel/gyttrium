@@ -119,7 +119,9 @@ Svelte 5 frontend renders it.
   - Use the CSS variables in `app.css`; don't hard-code colours.
   - Dark mode is the main target, but light mode must stay usable.
   - Header bars are `--bar-h` tall, and their buttons are 26px with 15px
-    icons.
+    icons. Give every header bar (pane, sidebar section, dialog title bar)
+    the `toolbar` class: `app.css` styles its buttons, icons, two-way toggles
+    (`.seg`) and colours, so a component only adds its own layout.
 
 ### Cross-platform
 
