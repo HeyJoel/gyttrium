@@ -15,6 +15,7 @@
   import MessageDialog from "./MessageDialog.svelte";
   import ResetDialog from "./ResetDialog.svelte";
   import TagDialog from "./manage/TagDialog.svelte";
+  import PushDialog from "./manage/PushDialog.svelte";
 
   // --- right-click menu --------------------------------------------------------
   const isMac = /Mac/.test(navigator.platform);
@@ -58,6 +59,18 @@
 
   let resetTarget = $state<Commit | null>(null);
   let tagTarget = $state<Commit | null>(null);
+
+  // --- push --------------------------------------------------------------------
+  // Pushes the selected worktree's branch (not a branch being viewed without one).
+  let pushing = $state<{ repo: string; branch: string } | null>(null);
+  let pushBranch = $derived(store.viewRef ? null : (store.currentWorktree?.branch ?? null));
+  let pushTitle = $derived(
+    pushBranch
+      ? `Push ${pushBranch}…`
+      : store.viewRef
+        ? "Push: open the branch's worktree to push it"
+        : "Push: the worktree isn't on a branch (detached HEAD)",
+  );
 
   // --- reword / squash dialog -----------------------------------------------------
   let dialog = $state<{
@@ -243,6 +256,13 @@
       <span class="collapsed-sel" title={store.comparison.label}>· {store.comparison.label}</span>
     {/if}
     <span class="spacer"></span>
+    <button
+      title={pushTitle}
+      disabled={!pushBranch}
+      onclick={() => store.selectedRepo && pushBranch && (pushing = { repo: store.selectedRepo, branch: pushBranch })}
+    >
+      <Icon name="upload" />
+    </button>
     <!-- The view toggle leads the header's buttons. -->
     <ModeToggle />
     <HistoryOptionsMenu />
@@ -462,6 +482,9 @@
 
 {#if tagTarget}
   <TagDialog commit={tagTarget} onclose={() => (tagTarget = null)} />
+{/if}
+{#if pushing}
+  <PushDialog repo={pushing.repo} branch={pushing.branch} onclose={() => (pushing = null)} />
 {/if}
 {#if resetTarget}
   <ResetDialog commit={resetTarget} onclose={() => (resetTarget = null)} />
