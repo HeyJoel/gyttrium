@@ -172,6 +172,9 @@ pub fn add_worktree(repo: &Path, path: &str, new_branch: Option<&str>, start: Op
     if Path::new(path).exists() && std::fs::read_dir(path).map(|mut d| d.next().is_some()).unwrap_or(true) {
         return Err(format!("{path} already exists and isn't empty"));
     }
+    if let Some(b) = new_branch {
+        check_case_clash(repo, "branch", b, None)?;
+    }
     let mut args = vec!["worktree", "add"];
     let local_from_remote;
     match (new_branch, start) {
@@ -507,9 +510,40 @@ fn check_tag_name(repo: &Path, name: &str) -> Result<(), String> {
         .map_err(|_| format!("\"{name}\" isn't a valid tag name"))
 }
 
+/// Refuse a new tag or branch name that differs only in capitals from an
+/// existing one (`V1.0` beside `v1.0`). Git keeps each ref as a file, and
+/// Windows and macOS file systems ignore case, so once both names reach a
+/// remote, fetching on those systems fails. Branches are compared with
+/// remote branches too (`Feature` against `origin/feature`). `except` is a
+/// full ref name to leave out, e.g. the branch being renamed.
+fn check_case_clash(repo: &Path, kind: &str, name: &str, except: Option<&str>) -> Result<(), String> {
+    let patterns: &[&str] = if kind == "tag" { &["refs/tags"] } else { &["refs/heads", "refs/remotes"] };
+    let mut args = vec!["for-each-ref", "--format=%(refname)"];
+    args.extend(patterns);
+    let refs = run_str(repo, &args)?;
+    let lower = name.to_lowercase();
+    let clash = refs.lines().filter(|r| Some(*r) != except).find_map(|r| {
+        let short = if let Some(t) = r.strip_prefix("refs/tags/") {
+            t
+        } else if let Some(b) = r.strip_prefix("refs/heads/") {
+            b
+        } else {
+            r.strip_prefix("refs/remotes/")?.split_once('/')?.1
+        };
+        (short != name && short != "HEAD" && short.to_lowercase() == lower).then(|| short.to_string())
+    });
+    match clash {
+        Some(other) => Err(format!(
+            "“{name}” differs from the existing {kind} “{other}” only in capitals. Windows and macOS can't store both, so fetching would fail there; pick another name."
+        )),
+        None => Ok(()),
+    }
+}
+
 /// Tag `sha`: annotated when there's a message, lightweight otherwise.
 pub fn create_tag(repo: &Path, name: &str, sha: &str, message: &str) -> Result<(), String> {
     check_tag_name(repo, name)?;
+    check_case_clash(repo, "tag", name, None)?;
     if sha.starts_with('-') {
         return Err("invalid commit".into());
     }
@@ -616,6 +650,9 @@ pub fn rename_branch(repo: &Path, old: &str, new: &str, unset_upstream: bool) ->
         return Err("invalid branch".into());
     }
     valid_branch_name(repo, new)?;
+    // The branch being renamed doesn't count (main → Main is allowed), but
+    // its remote copy does, since pushing would then add a second branch.
+    check_case_clash(repo, "branch", new, Some(&format!("refs/heads/{old}")))?;
     if run(repo, &["show-ref", "--verify", "-q", &format!("refs/heads/{new}")]).is_ok() {
         return Err(format!("a branch named “{new}” already exists"));
     }
@@ -632,6 +669,7 @@ pub fn rename_branch(repo: &Path, old: &str, new: &str, unset_upstream: bool) ->
 pub fn switch_branch(worktree: &Path, branch: Option<&str>, create: Option<&str>) -> Result<(), String> {
     if let Some(name) = create {
         valid_branch_name(worktree, name)?;
+        check_case_clash(worktree, "branch", name, None)?;
         return run(worktree, &["switch", "-c", name]).map(|_| ());
     }
     let b = branch.ok_or("choose a branch")?;
@@ -656,6 +694,40 @@ pub fn switch_branch(worktree: &Path, branch: Option<&str>, create: Option<&str>
 #[cfg(test)]
 mod branch_tests {
     use super::*;
+
+    /// New tags and branches can't differ from existing ones only in
+    /// capitals, which would break fetching on Windows and macOS.
+    #[test]
+    fn refuses_names_differing_only_in_case() {
+        let root =
+            dunce::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-case-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let repo = root.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let g = |args: &[&str]| run_str(&repo, args).unwrap();
+        g(&["init", "-q", "-b", "main"]);
+        g(&["config", "user.email", "t@t"]);
+        g(&["config", "user.name", "T"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "one"]);
+        let head = g(&["rev-parse", "HEAD"]).trim().to_string();
+        g(&["branch", "feature"]);
+        g(&["tag", "v1.0"]);
+        g(&["update-ref", "refs/remotes/origin/shared", &head]);
+
+        let err = create_tag(&repo, "V1.0", &head, "").unwrap_err();
+        assert!(err.contains("only in capitals") && err.contains("v1.0"), "{err}");
+        create_tag(&repo, "v1.1", &head, "").unwrap();
+        assert!(switch_branch(&repo, None, Some("Feature")).unwrap_err().contains("only in capitals"));
+        let wt = root.join("wt").to_string_lossy().into_owned();
+        // A remote branch counts too: pushing would put both on the remote.
+        let err = add_worktree(&repo, &wt, Some("Shared"), None).unwrap_err();
+        assert!(err.contains("only in capitals") && err.contains("“shared”"), "{err}");
+        // Renaming a branch is only checked against the others.
+        assert!(check_case_clash(&repo, "branch", "Feature", Some("refs/heads/feature")).is_ok());
+        g(&["branch", "shared", "origin/shared"]);
+        assert!(check_case_clash(&repo, "branch", "Shared", Some("refs/heads/shared")).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn rename_and_switch() {
