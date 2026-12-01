@@ -1000,9 +1000,11 @@ fn parse_raw_numstat(text: &str) -> Vec<FileChange> {
 
 /// Untracked, non-ignored files, one per file. `git status` finds these much
 /// faster than `ls-files --others` (about 60 ms against 155 ms in a 30k-file
-/// repo on Windows), and gives the same list.
+/// repo on Windows), and gives the same list. Submodules are skipped:
+/// otherwise status starts git in each one to see if it's dirty, which only
+/// the diff needs.
 fn untracked_files(worktree: &Path) -> Result<Vec<String>, String> {
-    let out = run(worktree, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
+    let out = run(worktree, &["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all"])?;
     let text = String::from_utf8_lossy(&out);
     let mut files = Vec::new();
     let mut it = text.split('\0');
@@ -1514,5 +1516,38 @@ mod tests {
         g(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gone"]);
         assert_eq!(branch_info(&repo, Some("feat"), None).base.as_deref(), Some("main"));
         let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    /// Untracked files are listed without checking submodules, but a changed
+    /// submodule still shows, from the diff.
+    #[test]
+    fn changes_with_a_submodule() {
+        let root = std::env::temp_dir().join(format!("gyttrium-submodule-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (sub, repo) = (root.join("sub"), root.join("repo"));
+        for dir in [&sub, &repo] {
+            std::fs::create_dir_all(dir).unwrap();
+            let g = |args: &[&str]| run_str(dir, args).unwrap();
+            g(&["init", "-q", "-b", "main"]);
+            g(&["config", "user.email", "t@t"]);
+            g(&["config", "user.name", "T"]);
+            std::fs::write(dir.join("f.txt"), "one\n").unwrap();
+            g(&["add", "-A"]);
+            g(&["commit", "-qm", "first"]);
+        }
+        let g = |args: &[&str]| run_str(&repo, args).unwrap();
+        g(&["-c", "protocol.file.allow=always", "submodule", "add", "-q", &sub.to_string_lossy(), "sub"]);
+        g(&["commit", "-qm", "add submodule"]);
+        // A new commit inside the submodule, and an untracked file beside it.
+        run_str(
+            &repo.join("sub"),
+            &["-c", "user.name=T", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "moved"],
+        )
+        .unwrap();
+        std::fs::write(repo.join("new.txt"), "n\n").unwrap();
+        let dirty = changes(&repo, "HEAD", WORKTREE).unwrap();
+        let st: Vec<_> = dirty.iter().map(|f| (f.path.as_str(), f.status.as_str())).collect();
+        assert_eq!(st, vec![("new.txt", "?"), ("sub", "M")]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
