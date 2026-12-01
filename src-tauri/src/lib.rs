@@ -34,8 +34,10 @@ struct Config {
     roots: Vec<RootCfg>,
     /// Repos under a watched folder that the user removed from the list.
     hidden: Vec<String>,
-    /// Worktree paths filed under "Archived" in the sidebar.
-    archived: Vec<String>,
+    /// Worktree paths filed under "Parked" in the sidebar.
+    /// Saved as `archived` before the group was renamed; the alias reads old configs.
+    #[serde(alias = "archived")]
+    parked: Vec<String>,
     /// The git program chosen in Settings (None = automatic).
     git_path: Option<String>,
 }
@@ -243,16 +245,16 @@ async fn worktree_status(worktree: String) -> Result<git::WorktreeStatus, String
 }
 
 #[tauri::command]
-fn list_archived(state: State<'_, AppState>) -> Vec<String> {
-    state.config.lock().unwrap().archived.clone()
+fn list_parked(state: State<'_, AppState>) -> Vec<String> {
+    state.config.lock().unwrap().parked.clone()
 }
 
 #[tauri::command]
-fn set_archived(path: String, archived: bool, state: State<'_, AppState>) -> Result<(), String> {
+fn set_parked(path: String, parked: bool, state: State<'_, AppState>) -> Result<(), String> {
     let mut cfg = state.config.lock().unwrap();
-    cfg.archived.retain(|p| p != &path);
-    if archived {
-        cfg.archived.push(path);
+    cfg.parked.retain(|p| p != &path);
+    if parked {
+        cfg.parked.push(path);
     }
     state.save(&cfg)
 }
@@ -735,8 +737,8 @@ pub fn run() {
             list_worktrees,
             status_count,
             worktree_status,
-            list_archived,
-            set_archived,
+            list_parked,
+            set_parked,
             get_user_email,
             get_log,
             get_branch_info,
@@ -800,4 +802,17 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_reads_old_archived_key_as_parked() {
+        let cfg: Config = serde_json::from_str(r#"{"archived":["/a/wt"]}"#).unwrap();
+        assert_eq!(cfg.parked, vec!["/a/wt".to_string()]);
+        let saved = serde_json::to_string(&cfg).unwrap();
+        assert!(saved.contains(r#""parked":["/a/wt"]"#), "{saved}");
+    }
 }

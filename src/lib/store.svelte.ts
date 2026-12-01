@@ -766,16 +766,16 @@ class Store {
 
   roots = $state<WatchedRoot[]>([]);
 
-  // --- worktree organisation: archive + activity ---------------------------
+  // --- worktree organisation: parking + activity ---------------------------
   /** Unix seconds of the last sign of work in each worktree. */
   activity = $state<Record<string, number>>({});
-  /** Worktree paths filed under "Archived" (just a sidebar grouping). */
-  archived = $state<Record<string, boolean>>({});
+  /** Worktree paths filed under "Parked" (just a sidebar grouping). */
+  parked = $state<Record<string, boolean>>({});
 
-  async setArchived(path: string, archived: boolean) {
-    if (archived) this.archived[path] = true;
-    else delete this.archived[path];
-    await api.setArchived(path, archived).catch(() => {});
+  async setParked(path: string, parked: boolean) {
+    if (parked) this.parked[path] = true;
+    else delete this.parked[path];
+    await api.setParked(path, parked).catch(() => {});
   }
 
   /** "active" / "recent" / null, from the thresholds in Settings › Worktrees. */
@@ -963,7 +963,7 @@ class Store {
   async init() {
     this.repos = await api.listRepos();
     this.roots = await api.listRoots().catch(() => []);
-    for (const p of await api.listArchived().catch(() => [])) this.archived[p] = true;
+    for (const p of await api.listParked().catch(() => [])) this.parked[p] = true;
     api
       .terminalPresets()
       .then((p) => (this.terminalPresets = p))

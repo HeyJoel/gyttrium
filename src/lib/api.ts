@@ -80,8 +80,8 @@ export const api = {
     invoke<void>("switch_branch", { worktree, branch, create }),
   worktreeStatus: (worktree: string) =>
     invoke<{ count: number; lastActivity: number }>("worktree_status", { worktree }),
-  listArchived: () => invoke<string[]>("list_archived"),
-  setArchived: (path: string, archived: boolean) => invoke<void>("set_archived", { path, archived }),
+  listParked: () => invoke<string[]>("list_parked"),
+  setParked: (path: string, parked: boolean) => invoke<void>("set_parked", { path, parked }),
   openDefault: (path: string) => invoke<void>("open_default", { path }),
   editorPresets: () => invoke<{ id: string; label: string }[]>("editor_presets"),
   openEditor: (path: string, preset: string, custom: string) => invoke<void>("open_editor", { path, preset, custom }),

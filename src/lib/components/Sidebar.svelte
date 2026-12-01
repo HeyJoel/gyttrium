@@ -236,15 +236,15 @@
       });
     }
     {
-      const isArchived = !!store.archived[wt.path];
+      const isParked = !!store.parked[wt.path];
       items.push({
-        label: isArchived ? "Unarchive" : "Archive",
+        label: isParked ? "Unpark" : "Park",
         separator: true,
         disabled: wt.isMain,
         title: wt.isMain
-          ? "The main worktree is the repository itself, so it can't be archived"
-          : "Move to the Archived group (nothing on disk changes)",
-        action: () => store.setArchived(wt.path, !isArchived),
+          ? "The main worktree is the repository itself, so it can't be parked"
+          : "Move to the Parked group (nothing on disk changes)",
+        action: () => store.setParked(wt.path, !isParked),
       });
     }
     if (!wt.isMain) {
@@ -270,24 +270,24 @@
   let repo = $derived(store.repos.find((r) => r.path === store.selectedRepo) ?? null);
   let wts = $derived(store.selectedRepo ? (store.worktrees[store.selectedRepo] ?? []) : []);
 
-  // --- Worktrees: filter, archive (incl. drag and drop), activity ---
+  // --- Worktrees: filter, parking (incl. drag and drop), activity ---
   let wtFilter = $state("");
-  let archivedOpen = $state(false);
-  let dragFrom = $state<"active" | "archived" | null>(null);
-  let dropOver = $state<"main" | "archived" | null>(null);
+  let parkedOpen = $state(false);
+  let dragFrom = $state<"active" | "parked" | null>(null);
+  let dropOver = $state<"main" | "parked" | null>(null);
   const matchesWt = (w: Worktree) => {
     const terms = wtFilter.toLowerCase().split(/\s+/).filter(Boolean);
     const hay = `${w.branch ?? ""} ${folderName(w.path)} ${w.path}`.toLowerCase();
     return terms.every((t) => hay.includes(t));
   };
-  let activeWts = $derived(wts.filter((w) => !store.archived[w.path] && matchesWt(w)));
-  let archivedWts = $derived(wts.filter((w) => store.archived[w.path] && matchesWt(w)));
-  function dropWorktree(e: DragEvent, archive: boolean) {
+  let activeWts = $derived(wts.filter((w) => !store.parked[w.path] && matchesWt(w)));
+  let parkedWts = $derived(wts.filter((w) => store.parked[w.path] && matchesWt(w)));
+  function dropWorktree(e: DragEvent, park: boolean) {
     e.preventDefault();
     const path = e.dataTransfer?.getData("text/x-gyttrium-worktree");
     dragFrom = null;
     dropOver = null;
-    if (path) store.setArchived(path, archive);
+    if (path) store.setParked(path, park);
   }
   // Re-evaluate "active"/"recent" as time passes.
   let now = $state(Date.now() / 1000);
@@ -391,13 +391,13 @@
     data-copy={wt.path}
     class:selected
     class:prunable={wt.prunable}
-    class:archived={!!store.archived[wt.path]}
+    class:parked={!!store.parked[wt.path]}
     role="button"
     tabindex="0"
     title={tildify(wt.path)}
     draggable={!wt.isMain}
     ondragstart={(e) => {
-      dragFrom = store.archived[wt.path] ? "archived" : "active";
+      dragFrom = store.parked[wt.path] ? "parked" : "active";
       e.dataTransfer?.setData("text/x-gyttrium-worktree", wt.path);
       if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
     }}
@@ -532,10 +532,10 @@
       </div>
       <div
         class="list"
-        class:drop-target={dragFrom === "archived" && dropOver === "main"}
+        class:drop-target={dragFrom === "parked" && dropOver === "main"}
         role="list"
         ondragover={(e) => {
-          if (dragFrom === "archived") {
+          if (dragFrom === "parked") {
             e.preventDefault();
             dropOver = "main";
           }
@@ -547,36 +547,36 @@
           <div class="wt-error">{store.worktreeErrors[store.selectedRepo]}</div>
         {/if}
         {#each activeWts as wt (wt.path)}{@render worktreeRow(wt)}{/each}
-        {#if wtFilter && !activeWts.length && !archivedWts.length}
+        {#if wtFilter && !activeWts.length && !parkedWts.length}
           <div class="group-empty">No worktrees match “{wtFilter}”.</div>
         {/if}
 
-        {#if !wtFilter || archivedWts.length}
+        {#if !wtFilter || parkedWts.length}
           <!-- Always shown so there's somewhere to drag worktrees to. -->
           <button
-            class="bgroup archived-head"
-            class:drop-target={dragFrom === "active" && dropOver === "archived"}
-            title="Worktrees you've put aside. Archiving only files them here; nothing on disk changes. Drag worktrees here or right-click › Archive."
-            onclick={() => (archivedOpen = !archivedOpen)}
+            class="bgroup parked-head"
+            class:drop-target={dragFrom === "active" && dropOver === "parked"}
+            title="Worktrees you've put aside. Parking only files them here; nothing on disk changes. Drag worktrees here or right-click › Park."
+            onclick={() => (parkedOpen = !parkedOpen)}
             ondragover={(e) => {
               if (dragFrom === "active") {
                 e.preventDefault();
                 e.stopPropagation();
-                dropOver = "archived";
+                dropOver = "parked";
               }
             }}
-            ondragleave={() => dropOver === "archived" && (dropOver = null)}
+            ondragleave={() => dropOver === "parked" && (dropOver = null)}
             ondrop={(e) => {
               e.stopPropagation();
               dropWorktree(e, true);
             }}
           >
-            <span class="chev" class:open={archivedOpen || !!wtFilter}><Icon name="chevron" size={10} /></span>
-            Archived
-            <span class="bcount">{archivedWts.length}</span>
+            <span class="chev" class:open={parkedOpen || !!wtFilter}><Icon name="chevron" size={10} /></span>
+            Parked
+            <span class="bcount">{parkedWts.length}</span>
           </button>
-          {#if archivedOpen || wtFilter}
-            {#each archivedWts as wt (wt.path)}{@render worktreeRow(wt)}{/each}
+          {#if parkedOpen || wtFilter}
+            {#each parkedWts as wt (wt.path)}{@render worktreeRow(wt)}{/each}
           {/if}
         {/if}
       </div>
@@ -1190,13 +1190,13 @@
   .activity.quiet {
     border: 1.5px solid var(--fg-faint);
   }
-  .wt.archived .branch {
+  .wt.parked .branch {
     color: var(--fg-dim);
   }
   .wt[draggable="true"] {
     cursor: default;
   }
-  .archived-head {
+  .parked-head {
     margin-top: 6px;
     border-top: 1px solid var(--border);
   }

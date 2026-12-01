@@ -15,7 +15,7 @@ see what's changed in each one at a glance. Runs on Windows, macOS and Linux.
 - **Files.** Browse the worktree, view a file's or folder's history, see
   blame, and revert or commit uncommitted changes.
 - **Everyday git management:**
-  - Create, remove and archive worktrees.
+  - Create, remove and park worktrees.
   - Fetch, pull, push, rename and switch branches.
   - Edit commit messages, combine commits and reset.
   - Create, push and delete tags.
