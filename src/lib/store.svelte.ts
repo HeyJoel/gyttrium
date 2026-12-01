@@ -1259,7 +1259,10 @@ class Store {
   async selectRepo(repo: string) {
     this.sidebarPanel = "worktrees";
     if (repo !== this.selectedRepo) this.branchRefs = [];
+    // Only the selected repo is watched, so another repo's worktrees and
+    // badges may be out of date: re-read them (waiting only the first time).
     if (!this.worktrees[repo]?.length) await this.refreshWorktrees(repo);
+    else this.refreshWorktrees(repo);
     const wts = (this.worktrees[repo] ?? []).filter((w) => !w.bare);
     const wt = wts.find((w) => w.path === this.lastWorktree[repo]) ?? wts.find((w) => w.isMain) ?? wts[0];
     if (wt) await this.selectWorktree(repo, wt.path);
@@ -1370,8 +1373,26 @@ class Store {
 
   /** Window became visible/focused: catch up on queued changes. */
   async onActivate() {
+    this.recountOtherRepos();
     if (this.pending.size) await this.flush();
     else if (!this.liveFiles) await this.refreshFiles();
+  }
+
+  /**
+   * Only the selected repo is watched, so the other repos' badges go stale
+   * when they change behind the app's back (a commit from a terminal, say).
+   * Re-count them when the app comes back to the front, at most every 30s;
+   * the counts queue behind the status limit, so a long list doesn't swamp git.
+   */
+  private lastOtherRecount = 0;
+  private recountOtherRepos() {
+    const now = Date.now();
+    if (now - this.lastOtherRecount < 30_000) return;
+    this.lastOtherRecount = now;
+    for (const [repo, wts] of Object.entries(this.worktrees)) {
+      if (repo === this.selectedRepo) continue;
+      for (const wt of wts) if (!wt.bare && !wt.prunable) this.recount(wt.path);
+    }
   }
 
   // ---------------------------------------------------------------------------
