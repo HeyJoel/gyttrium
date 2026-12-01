@@ -159,6 +159,15 @@ pub fn explain_error(err: String) -> String {
         Some(
             "SSH couldn't sign in. Make sure your key is loaded in ssh-agent (a passphrase can't be typed here) and the host is in known_hosts; try `ssh -T` with the host in a terminal.",
         )
+    } else if e.contains("only differ in casing") {
+        // Git keeps each ref as a file, and Windows and macOS ignore case.
+        Some(
+            "The remote has branches or tags whose names differ only in capitals (like v1.0 and V1.0), and this computer can't store both. Delete or rename one of them on the remote.",
+        )
+    } else if e.contains("filename too long") {
+        Some(
+            "Some paths in this repo are longer than Windows allows by default. Turn on long paths for git with `git config --global core.longpaths true`, then try again.",
+        )
     } else {
         None
     };
@@ -1138,6 +1147,17 @@ mod tests {
         assert_eq!(direct_git_for_windows(&real), None);
         assert_eq!(direct_git_for_windows(&root.join("scoop").join("shims").join("git.exe")), None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn explains_windows_errors() {
+        let casing = explain_error(
+            "error: You're on a case-insensitive filesystem, and the remote you are\ntrying to fetch from has references that only differ in casing.".into(),
+        );
+        assert!(casing.contains("differ only in capitals"), "{casing}");
+        let long = explain_error("error: unable to create file a/b/c.js: Filename too long".into());
+        assert!(long.contains("core.longpaths true"), "{long}");
+        assert_eq!(explain_error("fatal: something else".into()), "fatal: something else");
     }
 
     #[test]
