@@ -322,6 +322,32 @@
     return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
   }
 
+  /**
+   * Each worktree's folder, with as many parent folders as it takes to tell it
+   * apart from the others: worktrees are often checked out into folders that
+   * share the repo's name (`~/wt/feature/app`, `~/wt/fix/app`).
+   */
+  let folderLabels = $derived.by(() => {
+    const parts = wts.map((w) => w.path.split(/[\\/]/).filter(Boolean));
+    const depth = wts.map(() => 1);
+    const text = (i: number) => parts[i].slice(-depth[i]).join(wts[i].path.includes("\\") ? "\\" : "/");
+    for (let grew = true; grew;) {
+      grew = false;
+      const groups = new Map<string, number[]>();
+      wts.forEach((_, i) => groups.set(text(i), [...(groups.get(text(i)) ?? []), i]));
+      for (const same of groups.values()) {
+        if (same.length < 2) continue;
+        for (const i of same) {
+          if (depth[i] < parts[i].length) {
+            depth[i]++;
+            grew = true;
+          }
+        }
+      }
+    }
+    return new Map(wts.map((w, i) => [w.path, text(i)]));
+  });
+
   function label(wt: Worktree) {
     if (wt.bare) return "(bare)";
     if (wt.branch) return wt.branch;
@@ -419,7 +445,7 @@
     <span class="wt-text">
       <span class="branch" class:detached={wt.detached}>{label(wt)}</span>
       <span class="folder">
-        {folderName(wt.path)}{#if wt.isMain && wts.length > 1}<span
+        {folderLabels.get(wt.path) ?? folderName(wt.path)}{#if wt.isMain && wts.length > 1}<span
             class="main-mark"
             role="img"
             aria-label="Main worktree"
