@@ -268,6 +268,7 @@
 
   let panel = $derived(store.selectedRepo ? store.sidebarPanel : "repos");
   let repo = $derived(store.repos.find((r) => r.path === store.selectedRepo) ?? null);
+  let showRepo = $derived(panel !== "repos" && !!repo);
   let wts = $derived(store.selectedRepo ? (store.worktrees[store.selectedRepo] ?? []) : []);
   // With no linked worktrees, the main-worktree mark and the Parked group mean nothing, so they're
   // left out and the list reads as just the repository.
@@ -476,18 +477,18 @@
 
 <aside class="sidebar">
   <!-- ── Repository section ───────────────────────────────────────────── -->
-  <div class="section-head" class:open={panel === "repos"}>
+  <!-- With a repository chosen and the list closed, a second, quieter line
+       under the header shows the repo's name (aligned with the label) and its
+       most-used action, Fetch. The header row itself keeps its usual height. -->
+  <div class="section-head" class:open={panel === "repos"} class:has-repo={showRepo}>
     <button
       class="head-main"
       title={panel === "repos" ? "Repositories" : "Choose a different repository"}
       onclick={() => (store.sidebarPanel = panel === "repos" && store.selectedRepo ? "worktrees" : "repos")}
-      oncontextmenu={(e) => (panel !== "repos" && repo ? repoMenu(e, repo.path, false) : e.preventDefault())}
+      oncontextmenu={(e) => (showRepo ? repoMenu(e, repo!.path, false) : e.preventDefault())}
     >
       <span class="chev" class:open={panel === "repos"}><Icon name="chevron" size={11} /></span>
-      <span class="head-label">Repository</span>
-      {#if panel !== "repos" && repo}
-        <span class="current" title={repo.path}>{repo.name}</span>
-      {/if}
+      <span class="head-label">Repositories</span>
     </button>
     {#if panel === "repos"}
       <button title="Add, clone or scan for repositories" onclick={addMenu}><Icon name="plus" /></button>
@@ -496,6 +497,27 @@
       <Icon name="sidebar" />
     </button>
   </div>
+  {#if showRepo && repo}
+    {@const fetching = !!store.busy[`fetch:${repo.path}`]}
+    <div class="repo-bar">
+      <button
+        class="repo-name"
+        title={`${tildify(repo.path)}\nClick to choose a different repository`}
+        onclick={() => (store.sidebarPanel = "repos")}
+        oncontextmenu={(e) => repoMenu(e, repo.path, false)}
+      >
+        {repo.name}
+      </button>
+      <button
+        class="fetch"
+        title={`Fetch all remotes for ${repo.name}`}
+        disabled={fetching}
+        onclick={() => store.fetchRepo(repo.path)}
+      >
+        <span class:spin={fetching}><Icon name="download" /></span>
+      </button>
+    </div>
+  {/if}
 
   {#if error}<div class="error">{error}</div>{/if}
 
@@ -861,17 +883,47 @@
     border-bottom: 1px solid var(--divider);
     background: var(--bg-bar);
   }
+  /* The repo line under the header: part of the same bar (no divider between
+     them), its text left-aligned with the header's label. */
+  .section-head.has-repo {
+    border-bottom: none;
+  }
+  .repo-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: -6px;
+    padding: 0 calc(var(--bar-pad) - 4px) 5px calc(var(--bar-pad) - 6px);
+    border-bottom: 1px solid var(--divider);
+    background: var(--bg-bar);
+  }
+  .repo-name {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    /* The header's label starts after the chevron (11px) and a 6px gap. */
+    padding: 0 6px 0 23px;
+    text-align: left;
+    font-size: 12.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .body + .section-head {
     border-top: 1px solid var(--divider);
   }
-  .section-head > button:not(.head-main) {
+  .section-head > button:not(.head-main),
+  .repo-bar > .fetch {
     min-width: 26px;
     height: 26px;
     justify-content: center;
     padding: 0 6px;
     flex: none;
   }
-  .section-head > button:not(.head-main) > :global(svg) {
+  .section-head > button:not(.head-main) :global(svg),
+  .repo-bar > .fetch :global(svg) {
     width: 15px;
     height: 15px;
   }

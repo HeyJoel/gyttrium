@@ -282,7 +282,8 @@ select:disabled {
 /* Inside header bars, derive control colours from the bar colour so borders,
    outlines, hovers and toggles match whichever header colour is chosen. */
 .toolbar,
-.section-head {
+.section-head,
+.repo-bar {
   --border: color-mix(in srgb, var(--bg-bar) 80%, var(--fg) 20%);
   --bg-hover: color-mix(in srgb, var(--bg-bar) 88%, var(--fg) 12%);
   --bg-input: color-mix(in srgb, var(--bg-bar) 70%, var(--bg) 30%);
