@@ -20,6 +20,7 @@
   import RenameBranchDialog from "./manage/RenameBranchDialog.svelte";
   import SwitchBranchDialog from "./manage/SwitchBranchDialog.svelte";
   import RebaseDialog from "./manage/RebaseDialog.svelte";
+  import NewBranchDialog from "./manage/NewBranchDialog.svelte";
 
   type Dialog =
     | { kind: "scan" }
@@ -29,7 +30,8 @@
     | { kind: "push"; repo: string; branch: string }
     | { kind: "rename"; repo: string; branch: string }
     | { kind: "switch"; repo: string; worktree: Worktree }
-    | { kind: "rebase"; repo: string; worktree: Worktree };
+    | { kind: "rebase"; repo: string; worktree: Worktree }
+    | { kind: "newBranch"; repo: string; worktree: Worktree; start: string | null };
   let dialog = $state<Dialog | null>(null);
 
   // --- Branches section ---
@@ -122,6 +124,12 @@
     if (panel === "branches" && store.selectedRepo) untrack(() => store.loadBranches());
   });
 
+  /** New branch, made in (and optionally switching) the selected worktree. */
+  function newBranch(start: string | null = null) {
+    const worktree = store.currentWorktree;
+    if (store.selectedRepo && worktree) dialog = { kind: "newBranch", repo: store.selectedRepo, worktree, start };
+  }
+
   function branchMenu(e: MouseEvent, name: string, hasWorktree: boolean, remote = false) {
     e.preventDefault();
     const repo = store.selectedRepo!;
@@ -136,10 +144,13 @@
           ]),
       { label: "Copy branch name", separator: true, action: () => copyText(name, "Copied branch name") },
     ];
+    if (store.currentWorktree) {
+      items.push({ label: "New branch from here…", separator: true, action: () => newBranch(name) });
+    }
     if (!hasWorktree) {
       items.push({
         label: "New worktree from this branch…",
-        separator: true,
+        separator: !store.currentWorktree,
         action: () => (dialog = { kind: "newWorktree", repo: store.selectedRepo!, branch: name }),
       });
     }
@@ -671,11 +682,8 @@
           <span class="head-count">{store.branchRefs.length || ""}</span>
         {/if}
       </button>
-      {#if panel === "branches"}
-        {@const fetching = !!store.busy[`fetch:${store.selectedRepo}`]}
-        <button title="Fetch all remotes" disabled={fetching} onclick={() => store.fetchRepo(store.selectedRepo!)}>
-          <span class="icon" class:spin={fetching}><Icon name="download" /></span>
-        </button>
+      {#if panel === "branches" && store.currentWorktree}
+        <button title="New branch…" onclick={() => newBranch()}><Icon name="plus" /></button>
       {/if}
     </div>
     <div class="body" class:open={panel === "branches"} inert={panel !== "branches"}>
@@ -841,6 +849,8 @@
   <SwitchBranchDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "push"}
   <PushDialog repo={dialog.repo} branch={dialog.branch} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "newBranch"}
+  <NewBranchDialog repo={dialog.repo} worktree={dialog.worktree} start={dialog.start} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "removeWorktree"}
   <RemoveWorktreeDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {/if}

@@ -691,6 +691,30 @@ pub fn switch_branch(worktree: &Path, branch: Option<&str>, create: Option<&str>
     Err(format!("no branch named “{b}”"))
 }
 
+/// Make a branch `name` at `start` (a branch, remote branch or commit; the
+/// worktree's HEAD if None), and with `switch` check it out in `worktree`.
+/// The new branch never tracks `start`: starting from `origin/main` shouldn't
+/// make a later push go to main.
+pub fn create_branch(worktree: &Path, name: &str, start: Option<&str>, switch: bool) -> Result<(), String> {
+    valid_branch_name(worktree, name)?;
+    check_case_clash(worktree, "branch", name, None)?;
+    if run(worktree, &["show-ref", "--verify", "-q", &format!("refs/heads/{name}")]).is_ok() {
+        return Err(format!("a branch named “{name}” already exists"));
+    }
+    let start = start.unwrap_or("HEAD");
+    if start.starts_with('-')
+        || run(worktree, &["rev-parse", "--verify", "--quiet", &format!("{start}^{{commit}}")]).is_err()
+    {
+        return Err(format!("“{start}” isn't a branch or commit"));
+    }
+    if switch {
+        run(worktree, &["switch", "--no-track", "-c", name, start])?;
+    } else {
+        run(worktree, &["branch", "--no-track", name, start])?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod branch_tests {
     use super::*;
@@ -726,6 +750,42 @@ mod branch_tests {
         assert!(check_case_clash(&repo, "branch", "Feature", Some("refs/heads/feature")).is_ok());
         g(&["branch", "shared", "origin/shared"]);
         assert!(check_case_clash(&repo, "branch", "Shared", Some("refs/heads/shared")).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn create_branch_at_a_start_point() {
+        let root =
+            dunce::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-newbr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let g = |args: &[&str]| run_str(&root, args).unwrap().trim().to_string();
+        g(&["init", "-q", "-b", "main"]);
+        g(&["config", "user.email", "t@t"]);
+        g(&["config", "user.name", "T"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "one"]);
+        let first = g(&["rev-parse", "HEAD"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "two"]);
+        let second = g(&["rev-parse", "HEAD"]);
+        g(&["update-ref", "refs/remotes/origin/main", &first]);
+
+        // From HEAD, staying on main.
+        create_branch(&root, "here", None, false).unwrap();
+        assert_eq!(g(&["rev-parse", "here"]), second);
+        assert_eq!(g(&["branch", "--show-current"]), "main");
+        // From a remote branch: no upstream is set.
+        create_branch(&root, "from-remote", Some("origin/main"), false).unwrap();
+        assert_eq!(g(&["rev-parse", "from-remote"]), first);
+        assert!(run_str(&root, &["rev-parse", "--abbrev-ref", "from-remote@{upstream}"]).is_err());
+        // And switching to it.
+        create_branch(&root, "topic", Some(&first), true).unwrap();
+        assert_eq!(g(&["branch", "--show-current"]), "topic");
+        assert_eq!(g(&["rev-parse", "HEAD"]), first);
+
+        assert!(create_branch(&root, "here", None, false).unwrap_err().contains("already exists"));
+        assert!(create_branch(&root, "x", Some("no-such-thing"), false).is_err());
+        assert!(create_branch(&root, "x", Some("-d"), false).is_err());
+        assert!(create_branch(&root, "bad..name", None, false).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -76,6 +76,8 @@ export const api = {
   cancelPush: () => invoke<void>("cancel_push"),
   renameBranch: (repo: string, old: string, newName: string, unsetUpstream: boolean) =>
     invoke<void>("rename_branch", { repo, old, new: newName, unsetUpstream }),
+  createBranch: (worktree: string, name: string, start: string | null, doSwitch: boolean) =>
+    invoke<void>("create_branch", { worktree, name, start, switch: doSwitch }),
   switchBranch: (worktree: string, branch: string | null, create: string | null) =>
     invoke<void>("switch_branch", { worktree, branch, create }),
   worktreeStatus: (worktree: string) =>

@@ -557,6 +557,11 @@ async fn rename_branch(repo: String, old: String, new: String, unset_upstream: b
 }
 
 #[tauri::command]
+async fn create_branch(worktree: String, name: String, start: Option<String>, switch: bool) -> Result<(), String> {
+    blocking(move || manage::create_branch(Path::new(&worktree), &name, start.as_deref(), switch)).await
+}
+
+#[tauri::command]
 async fn switch_branch(worktree: String, branch: Option<String>, create: Option<String>) -> Result<(), String> {
     blocking(move || manage::switch_branch(Path::new(&worktree), branch.as_deref(), create.as_deref())).await
 }
@@ -803,6 +808,7 @@ pub fn run() {
             rebase_abort,
             rename_branch,
             switch_branch,
+            create_branch,
             open_terminal,
             open_default,
             editor_presets,

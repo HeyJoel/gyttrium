@@ -930,6 +930,17 @@ class Store {
     this.showToast(`Renamed ${old} → ${newName}`);
   }
 
+  /** Make a new branch at `start` (the worktree's HEAD if null), optionally switching the worktree to it. */
+  async createBranch(repo: string, worktree: string, name: string, start: string | null, doSwitch: boolean) {
+    await api.createBranch(worktree, name, start, doSwitch);
+    if (doSwitch) {
+      await this.refreshWorktrees(repo, false);
+      if (worktree === this.selectedWorktree && !this.viewRef) await this.reloadLog();
+    }
+    if (repo === this.selectedRepo) this.loadBranches();
+    this.showToast(doSwitch ? `Created and switched to ${name}` : `Created branch ${name}`);
+  }
+
   /** Switch a worktree to another (or a new) branch. */
   async switchBranch(repo: string, worktree: string, branch: string | null, create: string | null) {
     await api.switchBranch(worktree, branch, create);
