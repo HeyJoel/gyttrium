@@ -147,6 +147,17 @@
     if (store.currentWorktree) {
       items.push({ label: "New branch from here…", separator: true, action: () => newBranch(name) });
     }
+    const deleteItem: MenuItem = remote
+      ? { label: "Delete from remote…", separator: true, action: () => store.requestDeleteRemoteBranch(name) }
+      : {
+          label: "Delete…",
+          separator: true,
+          disabled: hasWorktree,
+          title: hasWorktree
+            ? "It's checked out in a worktree: switch that worktree to another branch first"
+            : undefined,
+          action: () => store.requestDeleteBranch(name),
+        };
     if (!hasWorktree) {
       items.push({
         label: "New worktree from this branch…",
@@ -154,6 +165,7 @@
         action: () => (dialog = { kind: "newWorktree", repo: store.selectedRepo!, branch: name }),
       });
     }
+    items.push(deleteItem);
     menu = { x: e.clientX, y: e.clientY, items };
   }
   function tagMenu(e: MouseEvent, name: string) {

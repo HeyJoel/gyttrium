@@ -941,6 +941,68 @@ class Store {
     this.showToast(doSwitch ? `Created and switched to ${name}` : `Created branch ${name}`);
   }
 
+  /**
+   * Delete a local branch, after confirming. Unmerged branches are allowed
+   * (git's -D), so the message says whether any commits would be left off
+   * every branch. If it tracks a remote branch, that can go too.
+   */
+  async requestDeleteBranch(name: string) {
+    const repo = this.selectedRepo!;
+    const ref = this.branchRefs.find((r) => !r.remote && r.name === name);
+    const base = this.branchRefs.find((r) => r.isDefault)?.name ?? "the default branch";
+    const info = await api.pushInfo(repo, name).catch(() => null);
+    const upstream = info?.hasUpstream ? `${info.remote}/${info.remoteBranch}` : null;
+    const remoteToo = { value: false };
+    this.confirm = {
+      title: `Delete branch ${name}?`,
+      message: ref?.isDefault
+        ? "This is the repository's default branch."
+        : ref?.merged
+          ? `It's merged into ${base}, so no commits are lost.`
+          : `It isn't merged into ${base}. Commits that are only on this branch won't be on any branch any more` +
+            (upstream ? ` (unless they're on ${upstream}).` : "."),
+      items: [name],
+      confirmLabel: "Delete branch",
+      option: upstream
+        ? { label: `Also delete ${upstream}`, get: () => remoteToo.value, set: (v) => (remoteToo.value = v) }
+        : undefined,
+      run: async () => {
+        await api.deleteBranch(repo, name, remoteToo.value);
+        this.confirm = null;
+        this.showToast(remoteToo.value ? `Deleted ${name} and ${upstream}` : `Deleted branch ${name}`);
+        await this.afterBranchDeleted(repo, [name, ...(remoteToo.value && upstream ? [upstream] : [])]);
+      },
+    };
+  }
+
+  /** Delete a branch from its remote (`origin/feature`), after confirming. */
+  requestDeleteRemoteBranch(name: string) {
+    const repo = this.selectedRepo!;
+    this.confirm = {
+      title: `Delete ${name}?`,
+      message: "Deletes the branch on the remote, for everyone who uses it. Local branches aren't affected.",
+      items: [name],
+      confirmLabel: "Delete from remote",
+      run: async () => {
+        await api.deleteRemoteBranch(repo, name);
+        this.confirm = null;
+        this.showToast(`Deleted ${name}`);
+        await this.afterBranchDeleted(repo, [name]);
+      },
+    };
+  }
+
+  /** After deleting branches: stop viewing one that's gone, and refresh. */
+  private async afterBranchDeleted(repo: string, names: string[]) {
+    if (repo !== this.selectedRepo) return;
+    if (this.viewRef && names.includes(this.viewRef) && this.selectedWorktree) {
+      await this.selectWorktree(repo, this.selectedWorktree);
+    } else {
+      await this.reloadLog(true);
+    }
+    this.loadBranches();
+  }
+
   /** Switch a worktree to another (or a new) branch. */
   async switchBranch(repo: string, worktree: string, branch: string | null, create: string | null) {
     await api.switchBranch(worktree, branch, create);

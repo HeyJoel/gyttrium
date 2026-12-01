@@ -749,6 +749,42 @@ pub fn create_branch(worktree: &Path, name: &str, start: Option<&str>, switch: b
     Ok(())
 }
 
+/// Delete a local branch, even if it isn't merged (the UI warns first). With
+/// `remote_too`, delete the branch it tracks on its remote as well.
+pub fn delete_branch(repo: &Path, name: &str, remote_too: bool) -> Result<(), String> {
+    if name.starts_with('-') || run(repo, &["show-ref", "--verify", "-q", &format!("refs/heads/{name}")]).is_err() {
+        return Err(format!("no branch named “{name}”"));
+    }
+    if remote_too {
+        let up = run_str(
+            repo,
+            &["for-each-ref", "--format=%(upstream:remotename)%00%(upstream:remoteref)", &format!("refs/heads/{name}")],
+        )?;
+        match up.trim().split_once('\0') {
+            Some((remote, rref)) if !remote.is_empty() && !rref.is_empty() => {
+                run(repo, &["push", remote, "--delete", rref])?;
+            }
+            _ => return Err(format!("{name} doesn't track a remote branch")),
+        }
+    }
+    run(repo, &["branch", "-D", "--", name]).map(|_| ())
+}
+
+/// Delete a branch from its remote: `origin/feature` → push origin --delete.
+pub fn delete_remote_branch(repo: &Path, remote_branch: &str) -> Result<(), String> {
+    // Remote names can contain '/', so match against the real remotes.
+    let remotes = run_str(repo, &["remote"])?;
+    let (remote, branch) = remotes
+        .lines()
+        .filter_map(|r| remote_branch.strip_prefix(r).and_then(|b| b.strip_prefix('/')).map(|b| (r, b)))
+        .max_by_key(|(r, _)| r.len())
+        .ok_or_else(|| format!("“{remote_branch}” isn't a remote branch"))?;
+    if branch.is_empty() || branch.starts_with('-') {
+        return Err(format!("“{remote_branch}” isn't a remote branch"));
+    }
+    run(repo, &["push", remote, "--delete", &format!("refs/heads/{branch}")]).map(|_| ())
+}
+
 #[cfg(test)]
 mod branch_tests {
     use super::*;
@@ -1299,6 +1335,49 @@ pub fn push_streaming(
 #[cfg(test)]
 mod net_tests {
     use super::*;
+
+    #[test]
+    fn delete_local_and_remote_branches() {
+        let root =
+            dunce::canonicalize(std::env::temp_dir()).unwrap().join(format!("gyttrium-delbr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
+        let origin = root.join("origin.git");
+        g(&root, &["init", "-q", "--bare", origin.to_str().unwrap()]);
+        let repo = root.join("repo");
+        g(&root, &["init", "-q", "-b", "main", repo.to_str().unwrap()]);
+        g(&repo, &["config", "user.email", "t@t"]);
+        g(&repo, &["config", "user.name", "T"]);
+        g(&repo, &["remote", "add", "origin", origin.to_str().unwrap()]);
+        g(&repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        g(&repo, &["push", "-q", "-u", "origin", "main"]);
+        // An unmerged, pushed branch, and one that only exists on the remote.
+        g(&repo, &["switch", "-q", "-c", "topic"]);
+        g(&repo, &["commit", "-q", "--allow-empty", "-m", "two"]);
+        g(&repo, &["push", "-q", "-u", "origin", "topic"]);
+        g(&repo, &["push", "-q", "origin", "main:refs/heads/elsewhere"]);
+        g(&repo, &["switch", "-q", "main"]);
+        g(&repo, &["branch", "local-only"]);
+        let exists = |dir: &Path, r: &str| run_str(dir, &["show-ref", "--verify", "-q", r]).is_ok();
+
+        assert!(delete_branch(&repo, "local-only", true).unwrap_err().contains("doesn't track"));
+        delete_branch(&repo, "local-only", false).unwrap();
+        assert!(!exists(&repo, "refs/heads/local-only"));
+        // Unmerged, and the remote copy too.
+        delete_branch(&repo, "topic", true).unwrap();
+        assert!(!exists(&repo, "refs/heads/topic"));
+        assert!(!exists(&origin, "refs/heads/topic"));
+        // The checked-out branch can't go.
+        assert!(delete_branch(&repo, "main", false).is_err());
+        assert!(delete_branch(&repo, "-D", false).is_err());
+
+        delete_remote_branch(&repo, "origin/elsewhere").unwrap();
+        assert!(!exists(&origin, "refs/heads/elsewhere"));
+        assert!(!exists(&repo, "refs/remotes/origin/elsewhere"));
+        assert!(delete_remote_branch(&repo, "nope/elsewhere").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// Tags on unpushed commits: listed by push_info, flagged by
     /// tag_push_info, and pushed along with the branch when asked.

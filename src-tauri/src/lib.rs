@@ -561,6 +561,16 @@ async fn create_branch(worktree: String, name: String, start: Option<String>, sw
     blocking(move || manage::create_branch(Path::new(&worktree), &name, start.as_deref(), switch)).await
 }
 
+#[tauri::command]
+async fn delete_branch(repo: String, name: String, remote_too: bool) -> Result<(), String> {
+    blocking(move || manage::delete_branch(Path::new(&repo), &name, remote_too)).await
+}
+
+#[tauri::command]
+async fn delete_remote_branch(repo: String, branch: String) -> Result<(), String> {
+    blocking(move || manage::delete_remote_branch(Path::new(&repo), &branch)).await
+}
+
 /// A clone URL on the clipboard, if that's all it holds (for the Clone dialog).
 #[tauri::command]
 fn clipboard_git_url(app: AppHandle) -> Option<String> {
@@ -817,6 +827,8 @@ pub fn run() {
             rename_branch,
             switch_branch,
             create_branch,
+            delete_branch,
+            delete_remote_branch,
             clipboard_git_url,
             open_terminal,
             open_default,
