@@ -77,6 +77,29 @@ pub fn which(bin: &str) -> Option<PathBuf> {
         .find_map(|dir| exts.iter().map(|e| dir.join(format!("{bin}{e}"))).find(|p| p.is_file()))
 }
 
+/// What double-clicking a window's title bar should do, from macOS's
+/// "Double-click a window's title bar to" setting: "zoom", "minimize" or
+/// "none". Zoom (the macOS default) everywhere else.
+pub fn title_bar_double_click() -> String {
+    if !cfg!(target_os = "macos") {
+        return "zoom".into();
+    }
+    let out = Command::new("defaults").args(["read", "-g", "AppleActionOnDoubleClick"]).stderr(Stdio::null()).output();
+    // An unset value (a non-zero exit) means the default, zoom.
+    let value = out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    double_click_action(value.as_deref().unwrap_or(""))
+}
+
+fn double_click_action(setting: &str) -> String {
+    match setting.trim() {
+        "Minimize" => "minimize",
+        "None" | "No Action" => "none",
+        // "Maximize", "Fill" (newer macOS) and unset all zoom.
+        _ => "zoom",
+    }
+    .into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +109,14 @@ mod tests {
         let out = "Welcome!\n@@\nHOME=/u\nPATH=/opt/homebrew/bin:/usr/bin\nX=1\n@@\nbye";
         assert_eq!(parse_env_path(out, "@@").as_deref(), Some("/opt/homebrew/bin:/usr/bin"));
         assert_eq!(parse_env_path("no markers", "@@"), None);
+    }
+
+    #[test]
+    fn reads_double_click_setting() {
+        assert_eq!(double_click_action("Minimize\n"), "minimize");
+        assert_eq!(double_click_action("None"), "none");
+        assert_eq!(double_click_action("Maximize"), "zoom");
+        assert_eq!(double_click_action(""), "zoom");
     }
 
     #[cfg(unix)]

@@ -1,4 +1,4 @@
-const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+export const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 
 /** Platform-appropriate shortcut labels for tooltips. */
 export const keys = {

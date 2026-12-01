@@ -566,6 +566,12 @@ async fn open_default(path: String) -> Result<(), String> {
     blocking(move || terminal::open_default(&manage::expand_home(&path))).await
 }
 
+/// What a double-click on the title bar should do (the macOS setting).
+#[tauri::command]
+async fn title_bar_double_click() -> Result<String, String> {
+    blocking(|| Ok(sysenv::title_bar_double_click())).await
+}
+
 #[tauri::command]
 fn editor_presets() -> Vec<editor::Preset> {
     editor::presets()
@@ -800,6 +806,7 @@ pub fn run() {
             open_terminal,
             open_default,
             editor_presets,
+            title_bar_double_click,
             open_editor,
         ])
         .run(tauri::generate_context!())

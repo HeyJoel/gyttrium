@@ -5,7 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { api } from "#lib/api.ts";
   import { initHome } from "#lib/paths.ts";
-  import { keys, reviewTip } from "#lib/shortcuts.ts";
+  import { keys, mac, reviewTip } from "#lib/shortcuts.ts";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import SettingsDialog from "#lib/components/SettingsDialog.svelte";
   import FileBrowser from "#lib/components/FileBrowser.svelte";
@@ -136,6 +136,27 @@
     store.showToast(what === "Copied" ? `Copied ${text.length > 60 ? "…" + text.slice(-57) : text}` : what);
   }
 
+  // macOS: the title bar is coloured like the header row below it, so the two
+  // read as one bar. Let empty space in the top header row act like the title
+  // bar too: drag it to move the window, double-click it to zoom (or whatever
+  // the system's title bar setting says).
+  function onHeaderMouseDown(e: MouseEvent) {
+    if (!mac || e.button !== 0) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("button, input, select, textarea, a, label, [role='button'], [role='dialog'], .seg")) return;
+    const head = t.closest(".toolbar, .section-head");
+    // Only the headers along the top edge, not ones further down a pane.
+    if (!head || head.getBoundingClientRect().top > 2) return;
+    const win = getCurrentWindow();
+    if (e.detail === 2) {
+      // Read each time, so a change to the system setting applies straight away.
+      api
+        .titleBarDoubleClick()
+        .catch(() => "zoom" as const)
+        .then((a) => (a === "zoom" ? win.toggleMaximize() : a === "minimize" ? win.minimize() : null));
+    } else if (e.detail === 1) win.startDragging();
+  }
+
   // Cmd/Ctrl + scroll (and trackpad pinch, which arrives as ctrl+wheel):
   // over the diff it sizes the code, anywhere else the whole interface.
   let wheelAcc = 0;
@@ -165,6 +186,7 @@
     const updateTimer =
       !import.meta.env.DEV && store.prefs.checkUpdates ? setTimeout(() => store.checkForUpdates(false), 5000) : 0;
     document.addEventListener("copy", onCopy);
+    window.addEventListener("mousedown", onHeaderMouseDown);
     darkMedia.addEventListener("change", syncTitleBar);
     const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
     // Capture phase so Monaco can't swallow it first; non-passive to block page zoom.
@@ -187,6 +209,7 @@
       clearTimeout(updateTimer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("copy", onCopy);
+      window.removeEventListener("mousedown", onHeaderMouseDown);
       darkMedia.removeEventListener("change", syncTitleBar);
       document.removeEventListener("visibilitychange", onVisible);
       unlistenFs.then((f) => f());
