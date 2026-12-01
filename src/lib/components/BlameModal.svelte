@@ -40,20 +40,25 @@
       const { diffFontSize, uiScale } = store.prefs;
       // Each line's gutter label shows its commit's date then author (the
       // author last, where the eye lands next to the code), on the first line
-      // of each run of lines from the same commit. The columns are sized to
-      // the longest date and name in this file.
+      // of each run of lines from the same commit. The column is sized to
+      // the longest name in this file.
       const MAX_NAME = 20;
       const name = (c: (typeof b.commits)[number]) =>
         c.author.length > MAX_NAME ? c.author.slice(0, MAX_NAME - 1) + "…" : c.author;
       const shown = b.commits.filter((c) => !c.uncommitted);
-      const dateW = Math.max(0, ...shown.map((c) => compactDate(c.time, now).length));
+      // yyyy/MM/dd: the same width on every line, and easy to compare at a glance.
+      const day = (t: number) => {
+        const d = new Date(t * 1000);
+        return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const dateW = "yyyy/MM/dd".length;
       const nameW = Math.max(0, ...shown.map((c) => name(c).length));
       const width = Math.max(dateW + 1 + nameW, "uncommitted".length);
       const label = (n: number) => {
         const i = n - 1;
         const c = b.commits[b.lines[i]];
         if (!c || (i > 0 && b.lines[i - 1] === b.lines[i])) return "";
-        const text = c.uncommitted ? "uncommitted" : `${compactDate(c.time, now).padEnd(dateW)} ${name(c)}`;
+        const text = c.uncommitted ? "uncommitted" : `${day(c.time)} ${name(c)}`;
         return text.padEnd(width);
       };
       const ed = monaco.editor.create(el, {
