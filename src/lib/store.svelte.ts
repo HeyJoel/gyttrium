@@ -1583,7 +1583,6 @@ class Store {
   async loadChanges(keepFile = false) {
     const wt = this.selectedWorktree;
     const cmp = this.computeComparison();
-    const prevFile = keepFile ? this.selectedFile : null;
     this.comparison = cmp;
     const token = ++this.changesToken;
     if (!keepFile) {
@@ -1611,7 +1610,10 @@ class Store {
       const present = new Set(files.map((f) => f.path));
       this.fileSel = this.fileSel.filter((p) => present.has(p));
       if (cmp.target === WORKTREE) this.applyCommitDefaults();
-      const keep = prevFile && files.find((f) => f.path === prevFile.path);
+      // Keep the file that's selected now, not the one selected when the
+      // reload started: the user may have clicked another one while it ran.
+      const current = keepFile ? this.selectedFile : null;
+      const keep = current && files.find((f) => f.path === current.path);
       this.selectFile(keep || this.visibleFiles[0] || files[0] || null, !!keep);
     } catch (e) {
       if (token === this.changesToken) this.changesError = errMsg(e);
