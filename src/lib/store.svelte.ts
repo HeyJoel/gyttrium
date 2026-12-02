@@ -1204,10 +1204,12 @@ class Store {
     api
       .watchRepo(repo, paths)
       .then((warning) => {
+        // A newer watch replaced this one while it started: its result counts.
+        if (key !== this.watchedKey) return;
         this.liveFiles = !warning;
         if (warning) this.showToast(warning, 6000);
       })
-      .catch(() => (this.liveFiles = false));
+      .catch(() => key === this.watchedKey && (this.liveFiles = false));
   }
 
   /** A debounced change from the watcher. Applied now if the window is visible. */
@@ -1374,9 +1376,11 @@ class Store {
 
   /**
    * Re-read everything (View › Refresh). Live file watching normally makes
-   * this unnecessary; it's the fallback for network drives or anything stuck.
+   * this unnecessary; it's the fallback for network drives or anything stuck,
+   * so it also restarts the watcher.
    */
   async refreshEverything() {
+    this.watchedKey = "";
     await this.reloadRepos();
     await Promise.all(this.repos.map((r) => this.refreshWorktrees(r.path)));
     if (this.selectedWorktree) {

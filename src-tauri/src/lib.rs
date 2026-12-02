@@ -12,6 +12,7 @@ mod watcher;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 // ---------------------------------------------------------------------------
@@ -45,6 +46,9 @@ struct AppState {
     config_path: PathBuf,
     /// The live file watcher for the selected repo (replaced on switch).
     watch: Mutex<Option<watcher::Session>>,
+    /// Counts `watch_repo` calls, so a slow, older call can't replace the
+    /// watcher a newer one set up.
+    watch_gen: AtomicU64,
     /// Watcher for the watched root folders.
     roots_watch: Mutex<Option<roots::RootWatch>>,
     /// The clone in progress, if any (for cancelling).
@@ -62,6 +66,7 @@ impl AppState {
             config: Mutex::new(config),
             config_path,
             watch: Mutex::new(None),
+            watch_gen: AtomicU64::new(0),
             roots_watch: Mutex::new(None),
             clone: Default::default(),
             push: Default::default(),
@@ -742,10 +747,19 @@ async fn open_terminal(path: String, preset: String, custom: String) -> Result<(
 #[tauri::command]
 async fn watch_repo(app: AppHandle, repo: String, worktrees: Vec<String>) -> Result<Option<String>, String> {
     let handle = app.clone();
+    let state = app.state::<AppState>();
+    let ticket = state.watch_gen.fetch_add(1, Ordering::SeqCst) + 1;
     // Stop the old watcher first so we never hold two sets of watches.
-    app.state::<AppState>().watch.lock().unwrap().take();
+    state.watch.lock().unwrap().take();
     let (session, warning) = blocking(move || watcher::start(handle, Path::new(&repo), &worktrees)).await?;
-    *app.state::<AppState>().watch.lock().unwrap() = Some(session);
+    // Calls overlap when the worktree list changes quickly (an agent adding
+    // worktrees, or switching repos). Keep this watcher only if no newer call
+    // started meanwhile: otherwise it watches an out-of-date set of worktrees
+    // and would replace the current one if it finished last.
+    let mut slot = state.watch.lock().unwrap();
+    if state.watch_gen.load(Ordering::SeqCst) == ticket {
+        *slot = Some(session);
+    }
     Ok(warning)
 }
 
