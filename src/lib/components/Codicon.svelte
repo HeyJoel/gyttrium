@@ -14,7 +14,6 @@
     diffSingle: 0xec22,
     compareChanges: 0xeafd,
     collapseAll: 0xeac5,
-    gitCommit: 0xeafc,
   } as const;
 </script>
 
