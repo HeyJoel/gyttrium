@@ -129,6 +129,8 @@
     editor.updateOptions({
       renderSideBySide: options.sideBySide,
       ignoreTrimWhitespace: options.ignoreWhitespace,
+      // Both sides wrap, and Monaco keeps their lines lined up.
+      wordWrap: store.wrapsLines(path) ? "on" : "off",
       hideUnchangedRegions: {
         enabled: options.hideUnchanged,
         contextLineCount: 4,

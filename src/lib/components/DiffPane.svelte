@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { store } from "#lib/store.svelte.ts";
+  import { isProse, store } from "#lib/store.svelte.ts";
   import type { Blob } from "#lib/types.ts";
   import DiffView from "./DiffView.svelte";
   import Codicon from "./Codicon.svelte";
@@ -39,6 +39,9 @@
   $effect(() => {
     if (showText) mounted = true;
   });
+
+  // The open file's path, which decides whether its diff wraps (prose or code).
+  let wrapPath = $derived(pair ? (store.pairPath ?? "") : "");
 
   let original = $derived(pair?.original.text ?? "");
   let modified = $derived(pair?.modified.text ?? "");
@@ -95,18 +98,22 @@
     >
       <Codicon name={store.diffOptions.hideUnchanged ? "mapFilled" : "map"} />
     </button>
+    <button
+      class:on={wrapPath && store.wrapsLines(wrapPath)}
+      disabled={!showText || !wrapPath}
+      title={wrapPath && isProse(wrapPath)
+        ? "Wrap long lines (prose files: Markdown, text)"
+        : "Wrap long lines (code files)"}
+      onclick={() => wrapPath && store.toggleWrap(wrapPath)}
+    >
+      <Codicon name="wordWrap" />
+    </button>
   </div>
 
   <div class="body">
     {#if mounted}
       <div class="editor" class:hidden={!showText}>
-        <DiffView
-          bind:this={view}
-          {original}
-          {modified}
-          path={pair ? (store.pairPath ?? "") : ""}
-          options={store.diffOptions}
-        />
+        <DiffView bind:this={view} {original} {modified} path={wrapPath} options={store.diffOptions} />
       </div>
     {/if}
     {#if isImage && file && store.pairCmp && store.selectedWorktree}

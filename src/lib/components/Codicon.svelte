@@ -14,6 +14,7 @@
     diffSingle: 0xec22,
     compareChanges: 0xeafd,
     collapseAll: 0xeac5,
+    wordWrap: 0xeb80,
   } as const;
 </script>
 

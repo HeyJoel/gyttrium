@@ -123,7 +123,22 @@ export interface DiffOptions {
   sideBySide: boolean;
   ignoreWhitespace: boolean;
   hideUnchanged: boolean;
+  /** Wrap long lines: remembered separately for prose (Markdown, text) and code. */
+  wrapProse: boolean;
+  wrapCode: boolean;
 }
+
+const DEFAULT_DIFF_OPTIONS: DiffOptions = {
+  sideBySide: true,
+  ignoreWhitespace: false,
+  hideUnchanged: true,
+  wrapProse: true,
+  wrapCode: false,
+};
+
+/** Files written as paragraphs rather than lines, where wrapping helps. */
+const PROSE = /\.(md|markdown|mdx|txt|text|rst|adoc|asciidoc|org)$/i;
+export const isProse = (path: string) => PROSE.test(path);
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
@@ -579,9 +594,7 @@ class Store {
     saveJson("gw.history", this.historyOptions);
   }
 
-  diffOptions = $state<DiffOptions>(
-    loadJson("gw.diff", { sideBySide: true, ignoreWhitespace: false, hideUnchanged: true }),
-  );
+  diffOptions = $state<DiffOptions>({ ...DEFAULT_DIFF_OPTIONS, ...loadJson("gw.diff", {}) });
 
   get currentWorktree(): Worktree | null {
     if (!this.selectedRepo || !this.selectedWorktree) return null;
@@ -1895,6 +1908,16 @@ class Store {
   setDiffOption<K extends keyof DiffOptions>(key: K, value: DiffOptions[K]) {
     this.diffOptions[key] = value;
     saveJson("gw.diff", this.diffOptions);
+  }
+
+  /** Whether diffs of `path` wrap long lines. */
+  wrapsLines(path: string) {
+    return isProse(path) ? this.diffOptions.wrapProse : this.diffOptions.wrapCode;
+  }
+
+  /** Turn wrapping on or off for files like `path` (prose or code). */
+  toggleWrap(path: string) {
+    this.setDiffOption(isProse(path) ? "wrapProse" : "wrapCode", !this.wrapsLines(path));
   }
 }
 
