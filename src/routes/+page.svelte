@@ -146,6 +146,15 @@
   // webview can miss the first click's release and report the second click as
   // a new single one. So the drag starts only once the mouse moves, and, as
   // in a real title bar, the zoom happens when the second click is released.
+  //
+  // A real click often moves a pixel or two while the button is down. Past
+  // DRAG_START that asks macOS for a drag, which it ignores once the button is
+  // up (macOS 27 logs "Window move completed without beginning"), so such a
+  // click must still count towards a double-click. Presses are compared in
+  // screen coordinates: after a real drag the window has moved with the
+  // pointer, so the next press is far from the last one on screen.
+  const DRAG_START = 5;
+  const CLICK_SLOP = 6;
   let press: { x: number; y: number; second: boolean } | null = null;
   let lastPress = { x: 0, y: 0, at: -Infinity };
   let clickInterval = 500;
@@ -157,11 +166,11 @@
     const head = t.closest(".toolbar");
     // Only the headers along the top edge, not ones further down a pane.
     if (!head || head.getBoundingClientRect().top > 2) return;
-    const near = Math.abs(e.clientX - lastPress.x) <= 4 && Math.abs(e.clientY - lastPress.y) <= 4;
+    const near = Math.abs(e.screenX - lastPress.x) <= CLICK_SLOP && Math.abs(e.screenY - lastPress.y) <= CLICK_SLOP;
     const second = near && e.timeStamp - lastPress.at <= clickInterval;
     press = { x: e.clientX, y: e.clientY, second };
     // A third click starts counting again, as macOS does.
-    lastPress = second ? { x: 0, y: 0, at: -Infinity } : { x: e.clientX, y: e.clientY, at: e.timeStamp };
+    lastPress = second ? { x: 0, y: 0, at: -Infinity } : { x: e.screenX, y: e.screenY, at: e.timeStamp };
   }
 
   function onHeaderMouseMove(e: MouseEvent) {
@@ -170,9 +179,9 @@
       press = null;
       return;
     }
-    if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) < 3) return;
+    if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) < DRAG_START) return;
+    // Moving cancels a double-click's zoom, as in a real title bar.
     press = null;
-    lastPress.at = -Infinity;
     getCurrentWindow().startDragging();
   }
 
