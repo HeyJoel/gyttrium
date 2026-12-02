@@ -90,6 +90,7 @@ export const api = {
   setParked: (path: string, parked: boolean) => invoke<void>("set_parked", { path, parked }),
   openDefault: (path: string) => invoke<void>("open_default", { path }),
   titleBarDoubleClick: () => invoke<"zoom" | "minimize" | "none">("title_bar_double_click"),
+  doubleClickInterval: () => invoke<number>("double_click_interval"),
   editorPresets: () => invoke<{ id: string; label: string }[]>("editor_presets"),
   openEditor: (path: string, preset: string, custom: string) => invoke<void>("open_editor", { path, preset, custom }),
   blameFile: (worktree: string, rev: string | null, path: string) =>

@@ -612,6 +612,12 @@ async fn title_bar_double_click() -> Result<String, String> {
     blocking(|| Ok(sysenv::title_bar_double_click())).await
 }
 
+/// How quickly two clicks must follow each other to count as a double-click.
+#[tauri::command]
+async fn double_click_interval() -> Result<u32, String> {
+    blocking(|| Ok(sysenv::double_click_interval())).await
+}
+
 #[tauri::command]
 fn editor_presets() -> Vec<editor::Preset> {
     editor::presets()
@@ -862,6 +868,7 @@ pub fn run() {
             open_default,
             editor_presets,
             title_bar_double_click,
+            double_click_interval,
             open_editor,
         ])
         .run(tauri::generate_context!())

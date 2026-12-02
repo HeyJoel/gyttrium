@@ -90,6 +90,28 @@ pub fn title_bar_double_click() -> String {
     double_click_action(value.as_deref().unwrap_or(""))
 }
 
+/// The longest gap between two clicks that makes a double-click, in
+/// milliseconds: macOS's "Double-click speed" setting (half a second unless
+/// changed), and the usual half second elsewhere.
+pub fn double_click_interval() -> u32 {
+    if !cfg!(target_os = "macos") {
+        return 500;
+    }
+    let out = Command::new("defaults")
+        .args(["read", "-g", "com.apple.mouse.doubleClickThreshold"])
+        .stderr(Stdio::null())
+        .output();
+    let value = out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    interval_ms(value.as_deref().unwrap_or(""))
+}
+
+fn interval_ms(setting: &str) -> u32 {
+    match setting.trim().parse::<f64>() {
+        Ok(secs) if secs > 0.0 && secs <= 5.0 => (secs * 1000.0).round() as u32,
+        _ => 500,
+    }
+}
+
 fn double_click_action(setting: &str) -> String {
     match setting.trim() {
         "Minimize" => "minimize",
@@ -117,6 +139,14 @@ mod tests {
         assert_eq!(double_click_action("None"), "none");
         assert_eq!(double_click_action("Maximize"), "zoom");
         assert_eq!(double_click_action(""), "zoom");
+    }
+
+    #[test]
+    fn reads_double_click_speed() {
+        assert_eq!(interval_ms("0.25\n"), 250);
+        assert_eq!(interval_ms("1"), 1000);
+        assert_eq!(interval_ms(""), 500);
+        assert_eq!(interval_ms("junk"), 500);
     }
 
     #[cfg(unix)]
