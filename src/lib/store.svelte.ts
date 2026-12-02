@@ -1736,12 +1736,28 @@ class Store {
     };
   }
 
+  /**
+   * The last file list of each comparison with the working tree. Listing
+   * those has to scan the whole working tree (half a second in a big
+   * monorepo), so going back to one shows its last list at once while the
+   * real one loads. Commits don't need this: their lists come quickly.
+   */
+  private worktreeChanges = new Map<string, FileChange[]>();
+
   async loadChanges(keepFile = false) {
     const wt = this.selectedWorktree;
     const cmp = this.computeComparison();
     this.comparison = cmp;
     const token = ++this.changesToken;
-    if (!keepFile) {
+    const cacheKey = wt && cmp?.target === WORKTREE ? `${wt}\n${cmp.base}` : null;
+    const cached = cacheKey && !keepFile ? this.worktreeChanges.get(cacheKey) : undefined;
+    if (cached) {
+      this.changes = cached;
+      this.applyCommitDefaults();
+      this.selectFile(this.visibleFiles[0] ?? cached[0] ?? null, true);
+      // Then refresh it like a live update: stay on the file now open.
+      keepFile = true;
+    } else if (!keepFile) {
       this.changes = [];
       this.selectedFile = null;
       this.pair = null;
@@ -1762,6 +1778,12 @@ class Store {
     try {
       const files = await api.getChanges(wt, cmp.base, cmp.target);
       if (token !== this.changesToken) return;
+      if (cacheKey) {
+        this.worktreeChanges.delete(cacheKey);
+        this.worktreeChanges.set(cacheKey, files);
+        // Keep the most recent few (Map order is insertion order).
+        if (this.worktreeChanges.size > 16) this.worktreeChanges.delete(this.worktreeChanges.keys().next().value!);
+      }
       this.changes = files;
       const present = new Set(files.map((f) => f.path));
       this.fileSel = this.fileSel.filter((p) => present.has(p));
