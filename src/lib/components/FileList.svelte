@@ -2,6 +2,7 @@
   import { store } from "#lib/store.svelte.ts";
   import type { FileChange } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
+  import Codicon from "./Codicon.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { fileMenuItems, multiFileMenuItems } from "#lib/fileMenu.ts";
   import { WORKTREE } from "#lib/types.ts";
@@ -124,6 +125,7 @@
 
 <section class="files">
   <div class="toolbar">
+    <span class="lead" title="What the selection changed"><Codicon name="gitCommit" size={15} /></span>
     <span class="title">
       {#if store.comparison}{store.comparison.label}{:else}Changes{/if}
     </span>
@@ -501,6 +503,10 @@
     font-size: 11px;
     color: var(--fg-faint);
     margin-left: 4px;
+  }
+  .lead {
+    display: inline-flex;
+    flex: none;
   }
   .stats {
     color: var(--fg-dim);

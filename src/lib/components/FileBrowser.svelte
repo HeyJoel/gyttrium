@@ -8,6 +8,7 @@
   import Codicon from "./Codicon.svelte";
   import ModeToggle from "./ModeToggle.svelte";
   import FilterBar from "./FilterBar.svelte";
+  import PushButton from "./PushButton.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
   const INDENT = 14;
@@ -270,6 +271,13 @@
   <div class="toolbar">
     <span class="lead" title="Files in this worktree"><Icon name="folder" /></span>
     <span class="title">{store.viewName ?? "Files"}</span>
+    <span class="spacer"></span>
+    <!-- Same buttons as the History header, so the header doesn't change
+         between views; only History's list can collapse. -->
+    <PushButton />
+    <button class="collapse" title="Only the commit list collapses (switch to History)" disabled>
+      <Icon name="up" />
+    </button>
   </div>
 
   <!-- Filter, then the view toggle (same place as in History). -->
@@ -398,6 +406,9 @@
   }
   .vbox {
     position: relative;
+  }
+  .collapse {
+    padding: 2px 4px;
   }
   .lead {
     display: inline-flex;

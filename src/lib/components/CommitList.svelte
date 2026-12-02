@@ -17,7 +17,7 @@
   import MessageDialog from "./MessageDialog.svelte";
   import ResetDialog from "./ResetDialog.svelte";
   import TagDialog from "./manage/TagDialog.svelte";
-  import PushDialog from "./manage/PushDialog.svelte";
+  import PushButton from "./PushButton.svelte";
 
   // --- right-click menu --------------------------------------------------------
   const isMac = /Mac/.test(navigator.platform);
@@ -61,40 +61,6 @@
 
   let resetTarget = $state<Commit | null>(null);
   let tagTarget = $state<Commit | null>(null);
-
-  // --- push --------------------------------------------------------------------
-  // Pushes the selected worktree's branch (not a branch being viewed without one).
-  let pushing = $state<{ repo: string; branch: string } | null>(null);
-  let pushBranch = $derived(store.viewRef ? null : (store.currentWorktree?.branch ?? null));
-  // What would be pushed, read when the pointer reaches the button (it's a
-  // quick local check) so the tooltip can say.
-  let pushState = $state<{ branch: string; text: string } | null>(null);
-  function loadPushState() {
-    const repo = store.selectedRepo;
-    const branch = pushBranch;
-    if (!repo || !branch) return;
-    api
-      .pushInfo(repo, branch)
-      .then((i) => {
-        const to = `${i.remote}/${i.remoteBranch}`;
-        const n = (k: number) => `${k} commit${k === 1 ? "" : "s"}`;
-        let text = !i.hasUpstream
-          ? `${n(i.ahead)} to push to ${to} (new upstream)`
-          : i.ahead === 0
-            ? `Nothing to push: up to date with ${to}`
-            : `${n(i.ahead)} to push to ${to}`;
-        if (i.behind > 0) text += `\n${to} has ${n(i.behind)} you don't`;
-        pushState = { branch, text };
-      })
-      .catch(() => (pushState = null));
-  }
-  let pushTitle = $derived(
-    pushBranch
-      ? `Push ${pushBranch}…` + (pushState?.branch === pushBranch ? `\n${pushState.text}` : "")
-      : store.viewRef
-        ? "Push: open the branch's worktree to push it"
-        : "Push: the worktree isn't on a branch (detached HEAD)",
-  );
 
   // --- reword / squash dialog -----------------------------------------------------
   let dialog = $state<{
@@ -308,14 +274,7 @@
       <span class="collapsed-sel" title={store.comparison.label}>· {store.comparison.label}</span>
     {/if}
     <span class="spacer"></span>
-    <button
-      title={pushTitle}
-      disabled={!pushBranch}
-      onmouseenter={loadPushState}
-      onclick={() => store.selectedRepo && pushBranch && (pushing = { repo: store.selectedRepo, branch: pushBranch })}
-    >
-      <Icon name="upload" />
-    </button>
+    <PushButton />
     <button
       class="collapse"
       title={`${store.layout.historyCollapsed ? "Show the commit list" : "Collapse the commit list to its header, giving the files and diff more room"}\n${reviewTip}`}
@@ -568,9 +527,6 @@
 
 {#if tagTarget}
   <TagDialog commit={tagTarget} onclose={() => (tagTarget = null)} />
-{/if}
-{#if pushing}
-  <PushDialog repo={pushing.repo} branch={pushing.branch} onclose={() => (pushing = null)} />
 {/if}
 {#if resetTarget}
   <ResetDialog commit={resetTarget} onclose={() => (resetTarget = null)} />
