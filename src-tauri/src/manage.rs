@@ -145,10 +145,9 @@ pub fn clone(url: &str, dest: &Path, slot: CloneSlot, mut progress: impl FnMut(&
     let parent = dest.parent().ok_or("invalid destination")?;
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
 
-    let mut cmd = crate::git::command();
+    let mut cmd = crate::git::command_in(parent);
     cmd.args(["clone", "--progress", "--", url.trim()])
         .arg(dest)
-        .current_dir(parent)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -1009,8 +1008,8 @@ fn summarize(out: &str, fallback: &str) -> String {
 
 /// Run a network-touching git command, capturing stderr (where git reports).
 fn run_net(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let mut cmd = crate::git::command();
-    cmd.args(args).current_dir(dir).stdin(Stdio::null());
+    let mut cmd = crate::git::command_in(dir);
+    cmd.args(args).stdin(Stdio::null());
     let out = cmd.output().map_err(|e| format!("failed to run git: {e}"))?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() { Ok(text) } else { Err(summarize(&text, "git failed")) }
@@ -1205,9 +1204,8 @@ fn run_streaming(
     on_line: impl Fn(&str) + Send + Sync + 'static,
 ) -> Result<String, String> {
     use std::sync::mpsc;
-    let mut cmd = crate::git::command();
+    let mut cmd = crate::git::command_in(dir);
     cmd.args(args)
-        .current_dir(dir)
         // Never open an editor (rebase continue, merges): we're not a terminal.
         .env("GIT_EDITOR", "true")
         .stdin(Stdio::null())

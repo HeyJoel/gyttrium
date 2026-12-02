@@ -144,6 +144,50 @@ pub fn command() -> Command {
     cmd
 }
 
+/// [`command`], run in `cwd`. Use this rather than `command().current_dir()`
+/// for anything that may read the working tree.
+///
+/// In a repo with `core.fsmonitor` on, git starts a long-running
+/// `fsmonitor--daemon` the first time it needs one. One started by the app
+/// stays tied to it on macOS, so the Dock goes on showing Gyttrium as running
+/// after it quits. So use fsmonitor only when its daemon is already running
+/// (started from a terminal, say), and otherwise turn it off for the call
+/// rather than start one.
+pub fn command_in(cwd: &Path) -> Command {
+    let mut cmd = command();
+    if cfg!(target_os = "macos") && !fsmonitor_running(cwd) {
+        cmd.args(["-c", "core.fsmonitor=false"]);
+    }
+    cmd.current_dir(cwd);
+    cmd
+}
+
+/// Whether an fsmonitor daemon is watching `cwd`'s worktree. Remembered for
+/// a few seconds, since nearly every git call asks.
+fn fsmonitor_running(cwd: &Path) -> bool {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static SEEN: OnceLock<Mutex<HashMap<PathBuf, (bool, Instant)>>> = OnceLock::new();
+    let seen = SEEN.get_or_init(Default::default);
+    if let Some(&(running, at)) = seen.lock().unwrap().get(cwd) {
+        if at.elapsed() < Duration::from_secs(10) {
+            return running;
+        }
+    }
+    // Asking doesn't start one. Old gits without the daemon fail: not running.
+    let running = command()
+        .args(["fsmonitor--daemon", "status"])
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    seen.lock().unwrap().insert(cwd.to_path_buf(), (running, Instant::now()));
+    running
+}
+
 /// Add a hint to errors people hit when git can't sign in to a remote,
 /// since the app can't show git's username / passphrase prompts.
 pub fn explain_error(err: String) -> String {
@@ -187,10 +231,9 @@ pub fn run_with(cwd: &Path, args: &[&str], env: &[(&str, &str)], stdin: Option<&
     use std::io::Write;
     use std::process::Stdio;
 
-    let mut cmd = command();
+    let mut cmd = command_in(cwd);
     cmd.args(["-c", "core.quotepath=off", "--no-pager"])
         .args(args)
-        .current_dir(cwd)
         // Read-only operations shouldn't take the index lock.
         .env("GIT_OPTIONAL_LOCKS", "0")
         .envs(env.iter().copied())
@@ -1277,6 +1320,27 @@ mod tests {
         assert!(parse_version("2.25.1").unwrap() < MIN_VERSION);
         assert!(info_for(auto_binary()).version.is_some());
         assert!(info_for("/no/such/git").error.is_some());
+    }
+
+    /// A repo with fsmonitor on: the app's own status calls mustn't start
+    /// the daemon (on macOS it would keep the app "running" in the Dock).
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn does_not_start_the_fsmonitor_daemon() {
+        let repo = canonical(&std::env::temp_dir()).join(format!("gyttrium-fsmon-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        std::fs::create_dir_all(&repo).unwrap();
+        run(&repo, &["init", "-q"]).unwrap();
+        run(&repo, &["config", "core.fsmonitor", "true"]).unwrap();
+        std::fs::write(repo.join("a.txt"), "a").unwrap();
+        run(&repo, &["status", "--porcelain"]).unwrap();
+        let daemon = || command().args(["fsmonitor--daemon", "status"]).current_dir(&repo).output().unwrap();
+        let started = daemon().status.success();
+        if started {
+            let _ = command().args(["fsmonitor--daemon", "stop"]).current_dir(&repo).output();
+        }
+        let _ = std::fs::remove_dir_all(&repo);
+        assert!(!started, "git status started an fsmonitor daemon");
     }
 
     #[test]

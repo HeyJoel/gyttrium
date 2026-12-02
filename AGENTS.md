@@ -60,10 +60,13 @@ Svelte 5 frontend renders it.
 
 ### Git and the backend
 
-- Call git only through `git::run*` or `git::command()`.
+- Call git only through `git::run*`, or `git::command_in(cwd)` when you need
+  the `Command` itself (streaming output, cancelling).
   - These set `LC_ALL=C` (some output is parsed), turn off colour and
     signature display, disable terminal prompts, and hide the console window
     on Windows.
+  - `command_in` also stops git starting an fsmonitor daemon on macOS,
+    which would keep the app showing as running in the Dock after it quits.
   - Never use `Command::new("git")`.
 - Shell out to the git CLI rather than adding libgit2/gitoxide, so users' git
   config, hooks, credential helpers and signing keep working.
