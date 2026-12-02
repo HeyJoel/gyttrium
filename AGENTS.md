@@ -168,19 +168,23 @@ files, and needs to stay fast at that scale:
 
 ### App icon
 
-`src-tauri/icons/icon.svg` is the source artwork (letters already converted
-to outlines, so no font is needed). After changing it, regenerate every size
-with `npx tauri icon src-tauri/icons/icon.svg`, then delete the `android/` and
-`ios/` folders it also creates.
+`src-tauri/icons/icon.svg` is the source artwork: a small unified diff (a
+context line, a removed line, an added line, a context line, with −/+ in the
+gutter) on a dark tile. It's plain shapes, with no text or fonts. After
+changing it, regenerate every size with `npx tauri icon src-tauri/icons/icon.svg`,
+then delete the `android/` and `ios/` folders it also creates. Copy the new
+`64x64.png` to `static/favicon.png` too.
 
-macOS 26 and later re-render plain `.icns` icons and wash out the letters, so
-macOS also gets `src-tauri/icons/Gyttrium.icon`, an Icon Composer icon: the
-amber gradient as the background and `Assets/gy.svg` (the letters from
-`icon.svg`, scaled to the full 1024 canvas) as the one layer. It's listed only
-in `tauri.macos.conf.json`, so other platforms never see it.
+macOS 26 and later re-render plain `.icns` icons and wash out the artwork, so
+macOS also gets `src-tauri/icons/Gyttrium.icon`, an Icon Composer icon. Its
+background is the tile's dark gradient, and it has two layers, both cut from
+`icon.svg`: `Assets/lines.svg` (the lines and the −/+ signs) and
+`Assets/tint.svg` (the tinted backgrounds of the removed and added rows). The
+layer SVGs use `viewBox="100 100 824 824"`, so the tile fills the 1024 canvas.
+It's listed only in `tauri.macos.conf.json`, so other platforms never see it.
 
-- Edit it in Icon Composer (Xcode › Open Developer Tool), and keep it in step
-  with `icon.svg`.
+- Keep it in step with `icon.svg`. Either edit the layer SVGs and `icon.json`
+  directly, or use Icon Composer (Xcode › Open Developer Tool).
 - Tauri compiles it into `Assets.car` with `actool`, which needs Xcode 26 or
   later selected (`xcode-select -p`). Without it, the build logs a message,
   skips the new icon and uses `icon.icns`.
