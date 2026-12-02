@@ -270,14 +270,6 @@
   <div class="toolbar">
     <span class="lead" title="Files in this worktree"><Icon name="folder" /></span>
     <span class="title">{store.viewName ?? "Files"}</span>
-    <span class="spacer"></span>
-    <button
-      title="Show history of the whole worktree"
-      disabled={!wt}
-      onclick={() => (store.historyTarget = { path: "", isDir: true })}
-    >
-      <Icon name="clock" />
-    </button>
   </div>
 
   <!-- Filter, then the view toggle (same place as in History). -->
