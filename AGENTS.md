@@ -245,7 +245,6 @@ before starting one:
 - custom keybindings
 - GitHub PR integration
 - staging individual hunks
-- history search
 - stashes
 - a command palette
 - cherry-pick / revert / drop

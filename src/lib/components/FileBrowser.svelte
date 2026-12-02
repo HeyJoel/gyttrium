@@ -213,7 +213,15 @@
   }
 
   function collapseAll() {
-    expanded = {};
+    if (filtering) {
+      // Every folder in the filtered tree starts open; close them all.
+      const all: Record<string, boolean> = {};
+      for (const p of matches.slice(0, FILTER_CAP)) {
+        const parts = p.split("/");
+        for (let i = 1; i < parts.length; i++) all[parts.slice(0, i).join("/")] = true;
+      }
+      filterCollapsed = all;
+    } else expanded = {};
   }
 
   function openMenu(ev: MouseEvent, e: DirEntry) {
@@ -270,7 +278,6 @@
     >
       <Icon name="clock" />
     </button>
-    <button title="Collapse all folders" disabled={!wt} onclick={collapseAll}><Codicon name="collapseAll" /></button>
   </div>
 
   <!-- Filter, then the view toggle (same place as in History). -->
@@ -288,6 +295,9 @@
       }
     }}
   >
+    <button class="bar-button" title="Collapse all folders" disabled={!wt} onclick={collapseAll}>
+      <Codicon name="collapseAll" />
+    </button>
     <ModeToggle />
   </FilterBar>
 

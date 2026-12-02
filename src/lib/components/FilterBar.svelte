@@ -127,4 +127,7 @@
     width: 14px;
     height: 14px;
   }
+  .controls :global(button.bar-button .codicon-glyph) {
+    font-size: 14px;
+  }
 </style>
