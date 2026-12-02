@@ -273,6 +273,19 @@ async fn get_log(
     blocking(move || git::log_ordered(Path::new(&worktree), &rev, skip, limit, topo.unwrap_or(true))).await
 }
 
+/// Commits in `rev` that match a search (see `git::search_log`).
+#[tauri::command]
+async fn search_log(
+    worktree: String,
+    rev: String,
+    query: String,
+    skip: usize,
+    limit: usize,
+    topo: Option<bool>,
+) -> Result<Vec<git::Commit>, String> {
+    blocking(move || git::search_log(Path::new(&worktree), &rev, &query, skip, limit, topo.unwrap_or(true))).await
+}
+
 /// Branch names for the "Compare against" picker.
 #[tauri::command]
 async fn list_branch_names(worktree: String) -> Result<Vec<String>, String> {
@@ -772,6 +785,7 @@ pub fn run() {
             set_parked,
             get_user_email,
             get_log,
+            search_log,
             get_branch_info,
             refs_fingerprint,
             list_branch_refs,

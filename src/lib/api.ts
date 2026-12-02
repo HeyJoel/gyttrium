@@ -118,6 +118,8 @@ export const api = {
   statusCount: (worktree: string) => invoke<number>("status_count", { worktree }),
   getLog: (worktree: string, rev: string, skip: number, limit: number, topo = true) =>
     invoke<Commit[]>("get_log", { worktree, rev, skip, limit, topo }),
+  searchLog: (worktree: string, rev: string, query: string, skip: number, limit: number, topo = true) =>
+    invoke<Commit[]>("search_log", { worktree, rev, query, skip, limit, topo }),
   listBranchNames: (worktree: string) => invoke<string[]>("list_branch_names", { worktree }),
   getBranchInfo: (worktree: string, branch: string | null, base: string | null, head: string | null) =>
     invoke<BranchInfo>("get_branch_info", { worktree, branch, base, head }),

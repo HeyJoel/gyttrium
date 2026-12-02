@@ -53,7 +53,7 @@
 <svelte:window onmousedown={outside} onkeydown={key} onresize={() => (open = false)} />
 
 <div class="wrap" bind:this={root}>
-  <button class:on={open} title="Display options" onclick={toggle}>
+  <button class="bar-button" class:on={open} title="Display options" onclick={toggle}>
     <Icon name="sliders" />
   </button>
   {#if open}

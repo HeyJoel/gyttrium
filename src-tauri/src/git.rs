@@ -508,27 +508,136 @@ pub fn log_ordered(worktree: &Path, rev: &str, skip: usize, limit: usize, topo: 
         Err(e) => return Err(e),
     };
     let text = String::from_utf8_lossy(&out);
-    let mut commits = Vec::with_capacity(limit);
-    for rec in text.split('\x1e') {
-        let rec = rec.trim_start_matches('\n');
-        if rec.is_empty() {
-            continue;
-        }
-        let f: Vec<&str> = rec.splitn(7, '\x1f').collect();
-        if f.len() < 7 {
-            continue;
-        }
-        commits.push(Commit {
-            sha: f[0].to_string(),
-            parents: f[1].split_whitespace().map(String::from).collect(),
-            author: f[2].to_string(),
-            email: f[3].to_string(),
-            time: f[4].parse().unwrap_or(0),
-            refs: parse_refs(f[5]),
-            subject: f[6].to_string(),
-        });
+    Ok(text.split('\x1e').filter_map(|rec| parse_log_record(rec).map(|(c, _)| c)).collect())
+}
+
+/// One `LOG_FORMAT` record: the commit, and the message body if the format
+/// included it.
+fn parse_log_record(rec: &str) -> Option<(Commit, &str)> {
+    let rec = rec.trim_start_matches('\n');
+    if rec.is_empty() {
+        return None;
     }
-    Ok(commits)
+    let f: Vec<&str> = rec.splitn(8, '\x1f').collect();
+    if f.len() < 7 {
+        return None;
+    }
+    let commit = Commit {
+        sha: f[0].to_string(),
+        parents: f[1].split_whitespace().map(String::from).collect(),
+        author: f[2].to_string(),
+        email: f[3].to_string(),
+        time: f[4].parse().unwrap_or(0),
+        refs: parse_refs(f[5]),
+        subject: f[6].to_string(),
+    };
+    Some((commit, f.get(7).copied().unwrap_or("")))
+}
+
+/// Does a commit match every (lower-cased) search term? A term matches the
+/// message, author name or email, a ref name, or the start of the SHA.
+fn commit_matches(c: &Commit, body: &str, terms: &[String]) -> bool {
+    let mut hay = String::with_capacity(c.subject.len() + body.len() + 64);
+    for part in [c.subject.as_str(), body, c.author.as_str(), c.email.as_str()] {
+        hay.push_str(part);
+        hay.push('\n');
+    }
+    for r in &c.refs {
+        hay.push_str(&r.name);
+        hay.push('\n');
+    }
+    let hay = hay.to_lowercase();
+    terms.iter().all(|t| hay.contains(t.as_str()) || c.sha.starts_with(t.as_str()))
+}
+
+/// Like [`log_ordered`], keeping only commits that match `query` (every
+/// whitespace-separated term, case-insensitively; see [`commit_matches`]).
+/// `skip` and `limit` count matches. git's output is read as it streams and
+/// git is stopped once the page is full, so a page near the top of a big
+/// history comes back quickly.
+pub fn search_log(
+    worktree: &Path,
+    rev: &str,
+    query: &str,
+    skip: usize,
+    limit: usize,
+    topo: bool,
+) -> Result<Vec<Commit>, String> {
+    use std::io::{BufRead, BufReader, Read};
+
+    if rev.starts_with('-') {
+        return Err("invalid revision".into());
+    }
+    let terms: Vec<String> = query.split_whitespace().map(|t| t.to_lowercase()).collect();
+    if terms.is_empty() {
+        return log_ordered(worktree, rev, skip, limit, topo);
+    }
+    let mut cmd = command();
+    cmd.args(["-c", "core.quotepath=off", "--no-pager", "log"]);
+    if topo {
+        cmd.arg("--topo-order");
+    }
+    cmd.args(["--decorate=full", "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1f%b%x1e", rev, "--"])
+        .current_dir(worktree)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| format!("failed to run git: {e}"))?;
+    let mut stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
+
+    let mut found = Vec::new();
+    let mut seen = 0;
+    let mut buf = Vec::new();
+    let mut full = false;
+    loop {
+        buf.clear();
+        match stdout.read_until(0x1e, &mut buf) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(e.to_string());
+            }
+        }
+        let text = String::from_utf8_lossy(&buf);
+        let Some((commit, body)) = parse_log_record(text.trim_end_matches('\x1e')) else {
+            continue;
+        };
+        if !commit_matches(&commit, body, &terms) {
+            continue;
+        }
+        seen += 1;
+        if seen > skip {
+            found.push(commit);
+            if found.len() >= limit {
+                full = true;
+                break;
+            }
+        }
+    }
+    drop(stdout);
+    if full {
+        // Stop git walking the rest of the history.
+        let _ = child.kill();
+        let _ = child.wait();
+        return Ok(found);
+    }
+    let mut err = String::new();
+    if let Some(mut e) = child.stderr.take() {
+        let _ = e.read_to_string(&mut err);
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if status.success() {
+        return Ok(found);
+    }
+    let err = err.trim().to_string();
+    // A freshly-initialised repo has no HEAD yet.
+    if err.contains("does not have any commits") || err.contains("unknown revision") {
+        return Ok(Vec::new());
+    }
+    Err(if err.is_empty() { "git log failed".into() } else { explain_error(err) })
 }
 
 // ---------------------------------------------------------------------------
@@ -1398,6 +1507,24 @@ mod tests {
         assert_eq!(commits[0].subject, "rename");
         assert!(commits.iter().any(|c| c.parents.len() == 2));
         assert!(commits[0].refs.iter().any(|r| r.name == "main" && r.current));
+
+        // Search: every term must match (message, author, ref or SHA prefix).
+        let subjects = |q: &str, skip, limit| -> Vec<String> {
+            search_log(&repo, "HEAD", q, skip, limit, true).unwrap().into_iter().map(|c| c.subject).collect()
+        };
+        // In the same order as the plain log.
+        let changes_in_order: Vec<String> =
+            commits.iter().map(|c| c.subject.clone()).filter(|s| s.ends_with(" change")).collect();
+        assert_eq!(changes_in_order.len(), 2);
+        assert_eq!(subjects("CHANGE", 0, 10), changes_in_order);
+        assert_eq!(subjects("change side", 0, 10), vec!["side change"]);
+        assert_eq!(subjects("change", 1, 10), changes_in_order[1..]);
+        assert_eq!(subjects("change", 0, 1), changes_in_order[..1]);
+        assert_eq!(subjects("t@t first", 0, 10), vec!["first"]);
+        assert_eq!(subjects(&commits[2].sha[..7], 0, 10), vec![commits[2].subject.clone()]);
+        assert_eq!(subjects("main rename", 0, 10), vec!["rename"]);
+        assert!(subjects("nothing-matches-this", 0, 10).is_empty());
+        assert_eq!(search_log(&repo, "HEAD", " ", 0, 100, true).unwrap().len(), 5);
 
         let rename = changes(&repo, &commits[0].parents[0], &commits[0].sha).unwrap();
         assert_eq!(rename.len(), 1);

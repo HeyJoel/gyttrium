@@ -152,7 +152,7 @@ export function shortSha(sha: string) {
 
 const isSelectable = (r: HistoryRow) => r.kind === "commit" || r.kind === "worktree";
 
-/** A paged list of commits for one rev range. */
+/** A paged list of commits for one rev range, optionally only those matching a search. */
 class CommitPager {
   commits = $state.raw<Commit[]>([]);
   hasMore = $state(true);
@@ -164,13 +164,18 @@ class CommitPager {
     /** Topological order: right for a branch's own commits, but slow for a
      *  big repo's whole history (git must walk it all before printing). */
     private topo = true,
+    /** Search text; empty for every commit. */
+    private query = "",
   ) {}
 
   async more(isCurrent: () => boolean) {
     if (!this.hasMore || this.loading) return;
     this.loading = true;
     try {
-      const page = await api.getLog(this.worktree, this.rev, this.commits.length, PAGE_SIZE, this.topo);
+      const skip = this.commits.length;
+      const page = this.query
+        ? await api.searchLog(this.worktree, this.rev, this.query, skip, PAGE_SIZE, this.topo)
+        : await api.getLog(this.worktree, this.rev, skip, PAGE_SIZE, this.topo);
       if (!isCurrent()) return;
       this.commits = [...this.commits, ...page];
       this.hasMore = page.length === PAGE_SIZE;
@@ -197,6 +202,12 @@ class Store {
   baseHistory = $state.raw<CommitPager | null>(null);
   baseExpanded = $state(false);
   logError = $state<string | null>(null);
+  /** Search text for the history; when set, only matching commits are listed,
+   *  from the base branch's history too. */
+  historyFilter = $state("");
+  filteringHistory = $derived(this.historyFilter.trim().length > 0);
+  /** Selected commits that the search hides, so the diff can stay on them. */
+  private heldCommits: Commit[] = [];
   private logToken = 0;
 
   selection = $state<string[]>([]);
@@ -732,7 +743,8 @@ class Store {
 
   rows = $derived.by<HistoryRow[]>(() => {
     const out: HistoryRow[] = [];
-    if (this.dirtyCount > 0) out.push({ kind: "worktree", id: WORKTREE, count: this.dirtyCount });
+    const filtering = this.filteringHistory;
+    if (this.dirtyCount > 0 && !filtering) out.push({ kind: "worktree", id: WORKTREE, count: this.dirtyCount });
     for (const c of this.branch?.commits ?? []) {
       out.push({ kind: "commit", id: c.sha, commit: c, section: "branch" });
     }
@@ -741,7 +753,7 @@ class Store {
         out.push({ kind: "empty-branch", id: "EMPTY_BRANCH" });
       }
       out.push({ kind: "divider", id: "DIVIDER" });
-      if (this.baseExpanded) {
+      if (this.baseExpanded || filtering) {
         for (const c of this.baseHistory?.commits ?? []) {
           out.push({ kind: "commit", id: c.sha, commit: c, section: "base" });
         }
@@ -758,7 +770,11 @@ class Store {
   });
 
   loadingLog = $derived(!!(this.branch?.loading || this.baseHistory?.loading));
-  hasMore = $derived(!!(this.branch?.hasMore || (this.hasBase && this.baseExpanded && this.baseHistory?.hasMore)));
+  hasMore = $derived(!!(this.branch?.hasMore || (this.hasBase && this.showBase && this.baseHistory?.hasMore)));
+  /** Whether the base branch's commits are listed (always, while searching). */
+  private get showBase() {
+    return this.baseExpanded || this.filteringHistory;
+  }
 
   // ---------------------------------------------------------------------------
   // Repos & worktrees
@@ -1414,10 +1430,28 @@ class Store {
     this.pair = null;
   }
 
-  async reloadLog(keepSelection = false) {
+  /** Search the history (or show all of it again, for ""). The selection is
+   *  left alone, even when the search hides it. */
+  async setHistoryFilter(query: string) {
+    if (query === this.historyFilter) return;
+    const clearing = !query.trim();
+    // Cleared while on an older commit of the base branch: show that history.
+    if (clearing && this.selection.some((id) => this.baseHistory?.commits.some((c) => c.sha === id))) {
+      this.baseExpanded = true;
+    }
+    this.historyFilter = query;
+    await this.reloadLog(true, true);
+  }
+
+  /** `keepHidden`: a search changed, so keep the whole selection even where
+   *  the new list doesn't show it (and don't reload the diff). */
+  async reloadLog(keepSelection = false, keepHidden = false) {
     const wtPath = this.selectedWorktree;
     const wt = this.currentWorktree;
     const prevSelection = keepSelection ? this.selection : [];
+    const commitsBefore = new Map<string, Commit>();
+    for (const c of this.heldCommits) commitsBefore.set(c.sha, c);
+    for (const r of this.rows) if (r.kind === "commit") commitsBefore.set(r.id, r.commit);
     // Keeping the selection (a refresh): leave the current history, files and
     // diff on screen until the new history is ready, so nothing flickers.
     if (!keepSelection || !wtPath) this.clearHistory();
@@ -1440,10 +1474,11 @@ class Store {
       );
       if (!current()) return;
       const range = info.mergeBase && !info.onBase ? `${info.mergeBase}..${head}` : head;
-      const branch = new CommitPager(wtPath, range);
-      const baseHistory = info.mergeBase ? new CommitPager(wtPath, info.mergeBase, false) : null;
+      const query = this.historyFilter.trim();
+      const branch = new CommitPager(wtPath, range, true, query);
+      const baseHistory = info.mergeBase ? new CommitPager(wtPath, info.mergeBase, false, query) : null;
       await branch.more(current);
-      if (this.baseExpanded) await baseHistory?.more(current);
+      if (this.baseExpanded || query) await baseHistory?.more(current);
       if (!current()) return;
       this.branchInfo = info;
       this.branch = branch;
@@ -1458,6 +1493,14 @@ class Store {
     }
 
     const valid = prevSelection.filter((id) => this.navIds.includes(id));
+    if (keepHidden && wtPath === this.selectedWorktree) {
+      const shown = new Set(this.navIds);
+      this.heldCommits = prevSelection
+        .filter((id) => !shown.has(id))
+        .map((id) => commitsBefore.get(id))
+        .filter((c): c is Commit => !!c);
+      return;
+    }
     if (valid.length) {
       this.selection = valid;
       this.anchor = this.cursor = valid[valid.length - 1];
@@ -1478,13 +1521,14 @@ class Store {
     const token = this.logToken;
     try {
       if (this.branch?.hasMore) await this.branch.more(current);
-      else if (this.hasBase && this.baseExpanded) await this.baseHistory?.more(current);
+      else if (this.hasBase && this.showBase) await this.baseHistory?.more(current);
     } catch (e) {
       if (current()) this.logError = errMsg(e);
     }
   }
 
   async toggleBaseExpanded() {
+    if (this.filteringHistory) return; // a search always lists the base branch's matches
     this.baseExpanded = !this.baseExpanded;
     if (this.baseExpanded && this.baseHistory && !this.baseHistory.commits.length) {
       const token = this.logToken;
@@ -1525,7 +1569,10 @@ class Store {
     const idx = this.selection.map((id) => commits.findIndex((c) => c.sha === id)).sort((a, b) => a - b);
     if (idx.length < 2 || idx.some((i) => i < 0)) return null;
     if (!idx.every((v, i) => i === 0 || v === idx[i - 1] + 1)) return null;
-    return idx.map((i) => commits[i]);
+    const run = idx.map((i) => commits[i]);
+    // While searching, neighbours in the list may have other commits between them.
+    if (this.filteringHistory && !run.every((c, i) => i === 0 || run[i - 1].parents[0] === c.sha)) return null;
+    return run;
   }
 
   /** After rewriting history: reload and select the rewritten commit. */
@@ -1574,6 +1621,7 @@ class Store {
 
   /** `keepFile`: stay on the open file if the new selection changed it too (live refreshes). */
   selectRow(id: string | null, keepFile = false) {
+    this.heldCommits = [];
     this.selection = id ? [id] : [];
     this.anchor = this.cursor = id;
     this.loadChanges(keepFile);
@@ -1631,10 +1679,13 @@ class Store {
     const ids = this.selection;
     if (!ids.length) return null;
     const info = this.branchInfo;
-    const commitOf = (id: string) => this.rows.find((r) => r.id === id && r.kind === "commit");
+    const commitOf = (id: string) => {
+      const r = this.rows.find((r) => r.id === id && r.kind === "commit");
+      return r?.kind === "commit" ? r.commit : this.heldCommits.find((c) => c.sha === id);
+    };
     const parentOf = (id: string) => {
-      const r = commitOf(id);
-      return r && r.kind === "commit" ? (r.commit.parents[0] ?? EMPTY_TREE) : null;
+      const c = commitOf(id);
+      return c ? (c.parents[0] ?? EMPTY_TREE) : null;
     };
     const label = (id: string) => (id === WORKTREE ? "working tree" : shortSha(id));
 
@@ -1658,7 +1709,12 @@ class Store {
     const newest = sorted[0];
     const oldest = sorted[sorted.length - 1];
     const positions = sorted.map((id) => this.posOf(id));
-    const contiguous = positions.every((p, i) => i === 0 || p === positions[i - 1] + 1);
+    // While searching, rows next to each other may have hidden commits between them.
+    const contiguous = positions.every(
+      (p, i) =>
+        i === 0 ||
+        (p === positions[i - 1] + 1 && (!this.filteringHistory || commitOf(sorted[i - 1])?.parents[0] === sorted[i])),
+    );
 
     // Exactly two separate commits: compare them directly.
     if (!contiguous && ids.length === 2) {
@@ -1670,7 +1726,9 @@ class Store {
     return {
       base,
       target: newest,
-      label: `${ids.length} commits: ${label(oldest)}^ → ${label(newest)}`,
+      label: contiguous
+        ? `${ids.length} commits: ${label(oldest)}^ → ${label(newest)}`
+        : `${label(oldest)}^ → ${label(newest)}`,
     };
   }
 

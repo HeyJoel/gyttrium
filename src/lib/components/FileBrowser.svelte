@@ -7,6 +7,7 @@
   import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";
   import ModeToggle from "./ModeToggle.svelte";
+  import FilterBar from "./FilterBar.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
   const INDENT = 14;
@@ -76,7 +77,6 @@
   // --- filter: search every file (from git's index), shown as a tree ---
   const FILTER_CAP = 5000;
   let filter = $state("");
-  let filterInput: HTMLInputElement;
   let filtering = $derived(filter.trim().length > 0);
   let allFiles = $state.raw<string[] | null>(null);
   let allKey = "";
@@ -263,8 +263,6 @@
     <span class="lead" title="Files in this worktree"><Icon name="folder" /></span>
     <span class="title">{store.viewName ?? "Files"}</span>
     <span class="spacer"></span>
-    <!-- The view toggle leads the header's buttons. -->
-    <ModeToggle />
     <button
       title="Show history of the whole worktree"
       disabled={!wt}
@@ -275,40 +273,23 @@
     <button title="Collapse all folders" disabled={!wt} onclick={collapseAll}><Codicon name="collapseAll" /></button>
   </div>
 
-  <div class="filterbar">
-    <label class="filter">
-      <Icon name="search" size={13} />
-      <input
-        autocapitalize="off"
-        autocorrect="off"
-        bind:this={filterInput}
-        bind:value={filter}
-        placeholder="Filter files"
-        spellcheck="false"
-        autocomplete="off"
-        oninput={() => (filterCollapsed = {})}
-        onkeydown={(e) => {
-          if (e.key === "Escape") {
-            filter = "";
-            filterInput.blur();
-          } else if (e.key === "ArrowDown" || e.key === "Enter") {
-            e.preventDefault();
-            list?.focus();
-            const first = rows.find((r) => !r.entry.isDir);
-            if (first) activate(first.entry);
-          }
-        }}
-      />
-      {#if filter}
-        <button class="clear" title="Clear filter (Esc)" onclick={() => (filter = "")}>
-          <Icon name="close" size={11} />
-        </button>
-      {/if}
-    </label>
-    {#if filtering && allFiles}
-      <span class="match">{matches.length.toLocaleString()} file{matches.length === 1 ? "" : "s"}</span>
-    {/if}
-  </div>
+  <!-- Filter, then the view toggle (same place as in History). -->
+  <FilterBar
+    bind:value={filter}
+    placeholder="Filter files"
+    note={filtering && allFiles ? `${matches.length.toLocaleString()} file${matches.length === 1 ? "" : "s"}` : null}
+    oninput={() => (filterCollapsed = {})}
+    onkeydown={(e) => {
+      if (e.key === "ArrowDown" || e.key === "Enter") {
+        e.preventDefault();
+        list?.focus();
+        const first = rows.find((r) => !r.entry.isDir);
+        if (first) activate(first.entry);
+      }
+    }}
+  >
+    <ModeToggle />
+  </FilterBar>
 
   <div
     class="list"
@@ -407,51 +388,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0;
-  }
-  .filterbar {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 8px;
-    border-bottom: 1px solid var(--border);
-  }
-  .filter {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    height: 24px;
-    padding: 0 4px 0 7px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--bg-input);
-    color: var(--fg-faint);
-  }
-  .filter:focus-within {
-    border-color: var(--accent);
-  }
-  .filter input {
-    flex: 1;
-    min-width: 0;
-    border: none;
-    outline: none;
-    background: transparent;
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  .clear {
-    padding: 2px;
-    color: var(--fg-dim);
-  }
-  .match {
-    color: var(--fg-dim);
-    font-size: 11.5px;
-    white-space: nowrap;
   }
   .more-note {
     padding: 6px 12px;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { store, shortSha } from "#lib/store.svelte.ts";
   import { SINCE } from "#lib/types.ts";
   import { displayRefs, formatAuthor, formatDate } from "#lib/historyFormat.ts";
@@ -6,6 +7,7 @@
   import Icon from "./Icon.svelte";
   import HistoryOptionsMenu from "./HistoryOptionsMenu.svelte";
   import ModeToggle from "./ModeToggle.svelte";
+  import FilterBar from "./FilterBar.svelte";
   import RebaseBanner from "./RebaseBanner.svelte";
   import { reviewTip } from "#lib/shortcuts.ts";
   import CommitTooltip from "./CommitTooltip.svelte";
@@ -252,6 +254,34 @@
     else if (top + ROW_H > viewport.scrollTop + height) viewport.scrollTop = top + ROW_H - height;
   }
 
+  // --- search ----------------------------------------------------------------
+  // The box updates at once; the search runs once typing pauses.
+  let filter = $state(store.historyFilter);
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  function search(now = false) {
+    clearTimeout(searchTimer);
+    const run = async () => {
+      const clearing = !filter.trim() && store.filteringHistory;
+      await store.setHistoryFilter(filter);
+      // Back to the full list: show where the selection sits in it.
+      if (clearing) requestAnimationFrame(scrollIntoView);
+    };
+    if (now || !filter.trim()) run();
+    else searchTimer = setTimeout(run, 250);
+  }
+  $effect(() => {
+    filter;
+    untrack(() => search());
+  });
+  let matchCount = $derived(store.filteringHistory ? rows.filter((r) => r.kind === "commit").length : 0);
+  let matchNote = $derived(
+    !store.filteringHistory
+      ? null
+      : store.loadingLog && !matchCount
+        ? "Searching…"
+        : `${matchCount.toLocaleString()}${store.hasMore ? "+" : ""} commit${matchCount === 1 && !store.hasMore ? "" : "s"}`,
+  );
+
   function plural(n: number, word: string) {
     return `${n} ${word}${n === 1 ? "" : "s"}`;
   }
@@ -286,9 +316,6 @@
     >
       <Icon name="upload" />
     </button>
-    <!-- The view toggle leads the header's buttons. -->
-    <ModeToggle />
-    <HistoryOptionsMenu />
     <button
       class="collapse"
       title={`${store.layout.historyCollapsed ? "Show the commit list" : "Collapse the commit list to its header, giving the files and diff more room"}\n${reviewTip}`}
@@ -297,6 +324,33 @@
       <Icon name={store.layout.historyCollapsed ? "down" : "up"} />
     </button>
   </div>
+
+  {#if !store.layout.historyCollapsed}
+    <!-- Search, then the view controls (same place as in Files). -->
+    <FilterBar
+      bind:value={filter}
+      placeholder="Search commits"
+      note={matchNote}
+      onkeydown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          search(true);
+          viewport?.focus();
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          viewport?.focus();
+          const first = rows.find((r) => r.kind === "commit" || r.kind === "worktree");
+          if (first) {
+            store.selectRow(first.id);
+            scrollIntoView();
+          }
+        }
+      }}
+    >
+      <HistoryOptionsMenu />
+      <ModeToggle />
+    </FilterBar>
+  {/if}
 
   {#if store.rebase}<RebaseBanner />{/if}
 
@@ -369,7 +423,9 @@
       {:else if !wt}
         <div class="empty">Select a worktree on the left to see its history.</div>
       {:else if !rows.length && !store.loadingLog}
-        <div class="empty">No commits yet.</div>
+        <div class="empty">
+          {store.filteringHistory ? `No commits match “${store.historyFilter.trim()}”.` : "No commits yet."}
+        </div>
       {/if}
 
       <div class="spacer-box" style="height:{rows.length * ROW_H}px">
@@ -381,6 +437,7 @@
               style="top:{top}px; height:{ROW_H}px"
               role="button"
               tabindex="-1"
+              class:searching={store.filteringHistory}
               onmousedown={(e) => {
                 if (e.button === 0) {
                   e.preventDefault();
@@ -388,16 +445,22 @@
                 }
               }}
             >
-              <span class="chev" class:open={store.baseExpanded}><Icon name="chevron" size={12} /></span>
+              {#if !store.filteringHistory}
+                <span class="chev" class:open={store.baseExpanded}><Icon name="chevron" size={12} /></span>
+              {/if}
               <span>Earlier commits on <b>{store.baseName}</b></span>
               {#if info?.mergeBase}
                 <span class="fork">forked at {shortSha(info.mergeBase)}</span>
               {/if}
-              {#if store.baseExpanded && store.baseHistory?.loading}<span class="fork">loading…</span>{/if}
+              {#if (store.baseExpanded || store.filteringHistory) && store.baseHistory?.loading}
+                <span class="fork">loading…</span>
+              {/if}
             </div>
           {:else if row.kind === "empty-branch"}
             <div class="row note" style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}">
-              <span></span><span>No commits on this branch yet</span>
+              <span></span><span>
+                {store.filteringHistory ? "No matches on this branch" : "No commits on this branch yet"}
+              </span>
             </div>
           {:else}
             {@const idx = first + i}
@@ -700,7 +763,10 @@
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
   }
-  .divider:hover {
+  .divider.searching {
+    cursor: default;
+  }
+  .divider:not(.searching):hover {
     color: var(--fg);
     background: var(--bg-hover);
   }
