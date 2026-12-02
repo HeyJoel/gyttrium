@@ -171,9 +171,17 @@ files, and needs to stay fast at that scale:
 `src-tauri/icons/icon.svg` is the source artwork: a small unified diff (a
 context line, a removed line, an added line, a context line, with −/+ in the
 gutter) on a dark tile. It's plain shapes, with no text or fonts. After
-changing it, regenerate every size with `npx tauri icon src-tauri/icons/icon.svg`,
-then delete the `android/` and `ios/` folders it also creates. Copy the new
-`64x64.png` to `static/favicon.png` too.
+changing it, run `npm run icons` (`scripts/icons.sh`). That regenerates every
+size with `tauri icon`, deletes the `android/` and `ios/` folders it also
+creates, and copies `64x64.png` to `static/favicon.png`.
+
+`icon.svg` is drawn on Apple's grid, with the tile inside a transparent margin.
+Windows draws icons nearly edge to edge, so with that margin Gyttrium looked
+smaller than other apps in the taskbar. The script therefore makes the Windows
+files (`icon.ico` and the `Square*Logo.png` / `StoreLogo.png` set) from a copy
+of `icon.svg` with its `viewBox` cropped to the tile. Keep `icon.svg`'s
+`viewBox="0 0 1024 1024"` and the tile at 100–924, or update the crop in the
+script.
 
 macOS 26 and later re-render plain `.icns` icons and wash out the artwork, so
 macOS also gets `src-tauri/icons/Gyttrium.icon`, an Icon Composer icon. Its
