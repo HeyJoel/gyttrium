@@ -24,7 +24,7 @@
   });
   let title = $derived(
     {
-      since: `All changes since ${store.baseName}`,
+      since: `All changes since ${store.baseName}${store.dirtyCount ? ", including uncommitted ones" : ""}`,
       worktree: "Uncommitted changes",
       many: `${store.selection.length} selected`,
       merge: "One merge commit",

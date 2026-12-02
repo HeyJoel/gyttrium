@@ -1697,7 +1697,7 @@ class Store {
         return {
           base: info.mergeBase,
           target: dirty ? WORKTREE : this.headRev,
-          label: `All changes since ${this.baseName}${dirty ? " (incl. uncommitted)" : ""}`,
+          label: `All changes since ${this.baseName}`,
         };
       }
       if (id === WORKTREE) return { base: "HEAD", target: WORKTREE, label: "Uncommitted changes" };
