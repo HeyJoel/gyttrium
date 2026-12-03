@@ -43,7 +43,7 @@ Svelte 5 frontend renders it.
 | `menu.rs` | The native menu. Items emit a `menu` event the frontend handles. |
 | `terminal.rs`, `editor.rs` | "Open in terminal / editor": presets per OS, plus custom `{path}` command templates. |
 | `sysenv.rs` | Imports the login shell's PATH at startup (GUI apps don't get it), and `which()`. |
-| `titlebar.rs` | macOS only: zooms (or minimises) on a double-click in the title bar's empty space, which macOS 27 ignores for transparent title bars. |
+| `titlebar.rs` | macOS only: carries out the system's title bar double-click action (zoom, minimise or nothing) when the page's title strip asks. |
 | `testutil.rs` | Test-only helpers: a scratch folder per test, and a new repo with a test identity. |
 
 ### Frontend (`src`)
@@ -51,6 +51,7 @@ Svelte 5 frontend renders it.
 | Path | What's in it |
 | --- | --- |
 | `routes/+page.svelte` | The main layout (sidebar · history · diff, with splitters), global keys, menu events, and the `fs-change` listeners. |
+| `lib/components/TitleBar.svelte` | The window's title strip on macOS and Windows (see "Title bar" below). |
 | `lib/store.svelte.ts` | The `Store` class, exported as `store`: app-wide state (`$state` / `$derived`) and actions. That's the repo list and worktrees, prefs, dialogs and toasts, network operations and live updates. Its sections are marked with `// --- name ---` comments. |
 | `lib/view.svelte.ts` | The `View` class, reached as `store.view`: what the window shows. That's the selected repo, worktree or branch, its history, selection, changed files and diff, and the pane layout. It reaches app-wide state through `app`. |
 | `lib/api.ts` | Typed `invoke` wrappers, one per backend command. |
@@ -148,6 +149,25 @@ The app targets Windows, macOS and Linux equally.
   Show the right symbol (see `lib/shortcuts.ts`).
 - Anything OS-specific needs a branch for each OS (`cfg!(target_os = ...)` /
   `cfg!(windows)`), or a clear error elsewhere.
+
+### Title bar
+
+The page draws the title strip on macOS and Windows, so tabs can go in it.
+Linux keeps its native title bar.
+
+- **macOS:** `tauri.macos.conf.json` uses an overlay title bar with the title
+  hidden, and moves the traffic lights down so they're centred in the 38pt
+  strip (`trafficLightPosition`). Dragging the strip moves the window (the
+  header drag in `routes/+page.svelte`). A double-click on its empty space
+  calls `title_bar_double_click`, which follows the system setting.
+- **Windows:** `tauri.windows.conf.json` turns off decorations. `TitleBar`
+  draws the minimise, maximise and close buttons. `data-tauri-drag-region`
+  gives dragging, Aero Snap and double-click to maximise.
+- **Every platform:** the strip uses CSS `zoom` to undo the interface size,
+  so it stays level with the native window controls.
+- **Keep the platform configs in step:** JSON merge patch replaces arrays, so
+  each platform config repeats the whole `app.windows` entry. A change to the
+  window in `tauri.conf.json` must be copied to both.
 
 ### Performance
 

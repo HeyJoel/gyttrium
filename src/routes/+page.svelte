@@ -5,7 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { api } from "#lib/api.ts";
   import { initHome } from "#lib/paths.ts";
-  import { keys, mac, reviewTip } from "#lib/shortcuts.ts";
+  import { keys, mac, windows, reviewTip } from "#lib/shortcuts.ts";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import SettingsDialog from "#lib/components/SettingsDialog.svelte";
   import FileBrowser from "#lib/components/FileBrowser.svelte";
@@ -18,6 +18,7 @@
   import DiffPane from "#lib/components/DiffPane.svelte";
   import Splitter from "#lib/components/Splitter.svelte";
   import Icon from "#lib/components/Icon.svelte";
+  import TitleBar from "#lib/components/TitleBar.svelte";
 
   function loadSizes() {
     try {
@@ -152,8 +153,10 @@
     const t = e.target as HTMLElement;
     if (t.closest("button, input, select, textarea, a, label, [role='button'], [role='dialog'], .seg")) return;
     const head = t.closest(".toolbar");
-    // Only the headers along the top edge, not ones further down a pane.
-    if (!head || head.getBoundingClientRect().top > 2) return;
+    // Only the title strip and the headers just under it, not ones further
+    // down a pane.
+    const top = document.querySelector(".titlebar")?.getBoundingClientRect().bottom ?? 0;
+    if (!head || head.getBoundingClientRect().top > top + 2) return;
     press = { x: e.clientX, y: e.clientY };
   }
 
@@ -239,57 +242,56 @@
   });
 </script>
 
-<main
-  class="app"
-  class:mac
-  style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)"
->
-  {#if docked}
-    <Sidebar />
-    <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
-  {:else}
-    <button
-      class="rail"
-      title={`Show the sidebar (${keys.sidebar})\n${reviewTip}`}
-      onclick={() => store.view.toggleSidebar()}
-    >
-      <Icon name="sidebar" />
-      {#if wt}
-        {@const repoName = store.repos.find((r) => r.path === store.view.selectedRepo)?.name}
-        <span class="rail-label">{repoName ? `${repoName}: ` : ""}{wt.branch ?? wt.head?.slice(0, 7)}</span>
-      {/if}
-    </button>
-    <div class="sep"></div>
-  {/if}
-  <div
-    class="middle"
-    bind:this={middleEl}
-    style="grid-template-rows: {browsing
-      ? 'minmax(0, 1fr)'
-      : collapsedHistory
-        ? `auto ${SEP}px minmax(0, 1fr)`
-        : `minmax(0, ${history}fr) ${SEP}px minmax(0, ${1 - history}fr)`}"
-  >
-    {#if browsing}
-      <!-- Browsing shows the branch's current files: no changed-files list. -->
-      <FileBrowser />
+<div class="window">
+  {#if mac || windows}<TitleBar />{/if}
+  <main class="app" style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)">
+    {#if docked}
+      <Sidebar />
+      <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
     {:else}
-      <CommitList />
-      {#if collapsedHistory}
-        <div class="sep"></div>
-      {:else}
-        <Splitter
-          direction="horizontal"
-          onresize={(d) => (history = clamp(history + d / middleEl.clientHeight, 0.15, 0.85))}
-          ondone={save}
-        />
-      {/if}
-      <FileList />
+      <button
+        class="rail"
+        title={`Show the sidebar (${keys.sidebar})\n${reviewTip}`}
+        onclick={() => store.view.toggleSidebar()}
+      >
+        <Icon name="sidebar" />
+        {#if wt}
+          {@const repoName = store.repos.find((r) => r.path === store.view.selectedRepo)?.name}
+          <span class="rail-label">{repoName ? `${repoName}: ` : ""}{wt.branch ?? wt.head?.slice(0, 7)}</span>
+        {/if}
+      </button>
+      <div class="sep"></div>
     {/if}
-  </div>
-  <Splitter onresize={(d) => (middle = clamp(middle + d, 360, window.innerWidth - left - 300))} ondone={save} />
-  <DiffPane />
-</main>
+    <div
+      class="middle"
+      bind:this={middleEl}
+      style="grid-template-rows: {browsing
+        ? 'minmax(0, 1fr)'
+        : collapsedHistory
+          ? `auto ${SEP}px minmax(0, 1fr)`
+          : `minmax(0, ${history}fr) ${SEP}px minmax(0, ${1 - history}fr)`}"
+    >
+      {#if browsing}
+        <!-- Browsing shows the branch's current files: no changed-files list. -->
+        <FileBrowser />
+      {:else}
+        <CommitList />
+        {#if collapsedHistory}
+          <div class="sep"></div>
+        {:else}
+          <Splitter
+            direction="horizontal"
+            onresize={(d) => (history = clamp(history + d / middleEl.clientHeight, 0.15, 0.85))}
+            ondone={save}
+          />
+        {/if}
+        <FileList />
+      {/if}
+    </div>
+    <Splitter onresize={(d) => (middle = clamp(middle + d, 360, window.innerWidth - left - 300))} ondone={save} />
+    <DiffPane />
+  </main>
+</div>
 
 {#if store.showSettings}<SettingsDialog />{/if}
 {#if store.view.historyTarget}
@@ -307,18 +309,20 @@
 {#if initError}<div class="error init">{initError}</div>{/if}
 
 <style>
+  /* The title strip (macOS, Windows) above the panes. */
+  .window {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
   .app {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
-    height: 100vh;
+    flex: 1;
+    min-height: 0;
     width: 100vw;
     overflow: hidden;
-  }
-  /* macOS: a line between the title bar and the header bars, like the
-     splitters between panes. */
-  .app.mac {
-    box-sizing: border-box;
-    border-top: 1px solid var(--divider);
   }
   .middle {
     display: grid;

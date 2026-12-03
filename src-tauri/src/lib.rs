@@ -597,6 +597,19 @@ async fn open_default(path: String) -> Result<(), String> {
     blocking(move || terminal::open_default(&manage::expand_home(&path))).await
 }
 
+/// macOS: a double-click on the title strip's empty space. Does what the
+/// system's "Double-click a window's title bar to" setting says.
+#[tauri::command]
+fn title_bar_double_click(window: tauri::Window) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return titlebar::double_click(&window);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
+        Err("Only used on macOS".into())
+    }
+}
+
 #[tauri::command]
 fn editor_presets() -> Vec<editor::Preset> {
     editor::presets()
@@ -755,8 +768,6 @@ pub fn run() {
             git::set_binary_override(state.config.lock().unwrap().git_path.clone());
             app.manage(state);
             menu::install(app)?;
-            #[cfg(target_os = "macos")]
-            titlebar::install();
             restart_root_watch(app.handle());
             Ok(())
         })
@@ -835,6 +846,7 @@ pub fn run() {
             open_terminal,
             open_default,
             editor_presets,
+            title_bar_double_click,
             open_editor,
         ])
         .run(tauri::generate_context!())

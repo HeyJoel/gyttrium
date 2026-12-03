@@ -59,8 +59,12 @@ export function applyBarColor(color: string) {
   document.documentElement.dataset.bar = color;
 }
 
-/** Scale the whole webview (like browser zoom). */
+/**
+ * Scale the whole webview (like browser zoom). `--ui-scale` lets the title
+ * strip undo it, so it stays level with the window controls.
+ */
 export function applyZoom(scale: number) {
+  document.documentElement.style.setProperty("--ui-scale", String(scale));
   getCurrentWebview()
     .setZoom(scale)
     .catch(() => {});

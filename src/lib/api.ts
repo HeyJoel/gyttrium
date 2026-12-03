@@ -146,6 +146,8 @@ export const api = {
   editorPresets: () => invoke<AppPreset[]>("editor_presets"),
   openEditor: (path: string, preset: string, custom: string) => invoke<void>("open_editor", { path, preset, custom }),
   openDefault: (path: string) => invoke<void>("open_default", { path }),
+  /** macOS: do the system's title bar double-click action (zoom, minimise or nothing). */
+  titleBarDoubleClick: () => invoke<void>("title_bar_double_click"),
 
   // --- git program ---
   gitInfo: () => invoke<GitInfo>("git_info"),
