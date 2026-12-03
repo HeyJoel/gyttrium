@@ -4,12 +4,12 @@
   /* Pane header bars: tweak these to change every header at once. */
   /* Neutral graphite: set apart by brightness, since every hue already
      means something (blue = selection, green/amber/red = file status). */
-  --bg-bar: #eceef1;
+  --bg-bar: #e5e8ec;
   /* Seams between panes and under header bars. */
   --divider: #d6d9de;
   /* Behind the tabs: a shade darker than the header bars, which the active
      tab joins (like a browser's tab strip). Follows the header colour. */
-  --bg-frame: color-mix(in srgb, var(--bg-bar), #000 7%);
+  --bg-frame: color-mix(in srgb, var(--bg-bar), #000 10%);
   /* Popups (menus, dialogs, tooltips) sit one step above everything. */
   --bg-raised: #ffffff;
   --border-raised: #d3d7dd;
@@ -48,9 +48,9 @@
     /* Surfaces, darkest to lightest: content → panes → header bars → popups. */
     --bg: #1e1f22;
     --bg-pane: #232529;
-    --bg-bar: #2b2d31;
+    --bg-bar: #313338;
     --bg-raised: #2d2f34;
-    --bg-frame: color-mix(in srgb, var(--bg-bar), #000 30%);
+    --bg-frame: color-mix(in srgb, var(--bg-bar), #000 48%);
     --divider: #141518;
     --bg-hover: #2c2e33;
     --bg-sel: #233a5b;

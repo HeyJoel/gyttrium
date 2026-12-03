@@ -224,12 +224,13 @@
     font-size: 12.5px;
   }
   .tab:hover {
-    background: color-mix(in srgb, var(--bg-bar) 50%, transparent);
+    background: color-mix(in srgb, var(--bg-bar) 70%, transparent);
     color: var(--fg);
   }
   .tab.active {
     background: var(--bg-bar);
     color: var(--fg);
+    font-weight: 500;
   }
   /* Pinned: as wide as their label needs (up to a limit), no close button. */
   .tab.pinned {
