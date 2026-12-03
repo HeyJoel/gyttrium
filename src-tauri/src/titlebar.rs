@@ -49,10 +49,40 @@ fn handle_double_click(ev: &NSEvent, mtm: MainThreadMarker) -> bool {
         }
     }
     let setting = NSUserDefaults::standardUserDefaults().stringForKey(ns_string!("AppleActionOnDoubleClick"));
-    match crate::sysenv::double_click_action(&setting.map(|s| s.to_string()).unwrap_or_default()).as_str() {
-        "minimize" => win.performMiniaturize(None),
-        "none" => {}
-        _ => win.performZoom(None),
+    match double_click_action(&setting.map(|s| s.to_string()).unwrap_or_default()) {
+        Action::Minimize => win.performMiniaturize(None),
+        Action::None => {}
+        Action::Zoom => win.performZoom(None),
     }
     true
+}
+
+#[derive(Debug, PartialEq)]
+enum Action {
+    Zoom,
+    Minimize,
+    None,
+}
+
+/// macOS's "Double-click a window's title bar to" setting.
+fn double_click_action(setting: &str) -> Action {
+    match setting.trim() {
+        "Minimize" => Action::Minimize,
+        "None" | "No Action" => Action::None,
+        // "Maximize", "Fill" (newer macOS) and unset all zoom.
+        _ => Action::Zoom,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_double_click_setting() {
+        assert_eq!(double_click_action("Minimize\n"), Action::Minimize);
+        assert_eq!(double_click_action("None"), Action::None);
+        assert_eq!(double_click_action("Maximize"), Action::Zoom);
+        assert_eq!(double_click_action(""), Action::Zoom);
+    }
 }

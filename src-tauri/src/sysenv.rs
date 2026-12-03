@@ -77,51 +77,6 @@ pub fn which(bin: &str) -> Option<PathBuf> {
         .find_map(|dir| exts.iter().map(|e| dir.join(format!("{bin}{e}"))).find(|p| p.is_file()))
 }
 
-/// What double-clicking a window's title bar should do, from macOS's
-/// "Double-click a window's title bar to" setting: "zoom", "minimize" or
-/// "none". Zoom (the macOS default) everywhere else.
-pub fn title_bar_double_click() -> String {
-    if !cfg!(target_os = "macos") {
-        return "zoom".into();
-    }
-    let out = Command::new("defaults").args(["read", "-g", "AppleActionOnDoubleClick"]).stderr(Stdio::null()).output();
-    // An unset value (a non-zero exit) means the default, zoom.
-    let value = out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-    double_click_action(value.as_deref().unwrap_or(""))
-}
-
-/// The longest gap between two clicks that makes a double-click, in
-/// milliseconds: macOS's "Double-click speed" setting (half a second unless
-/// changed), and the usual half second elsewhere.
-pub fn double_click_interval() -> u32 {
-    if !cfg!(target_os = "macos") {
-        return 500;
-    }
-    let out = Command::new("defaults")
-        .args(["read", "-g", "com.apple.mouse.doubleClickThreshold"])
-        .stderr(Stdio::null())
-        .output();
-    let value = out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-    interval_ms(value.as_deref().unwrap_or(""))
-}
-
-fn interval_ms(setting: &str) -> u32 {
-    match setting.trim().parse::<f64>() {
-        Ok(secs) if secs > 0.0 && secs <= 5.0 => (secs * 1000.0).round() as u32,
-        _ => 500,
-    }
-}
-
-pub fn double_click_action(setting: &str) -> String {
-    match setting.trim() {
-        "Minimize" => "minimize",
-        "None" | "No Action" => "none",
-        // "Maximize", "Fill" (newer macOS) and unset all zoom.
-        _ => "zoom",
-    }
-    .into()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,22 +86,6 @@ mod tests {
         let out = "Welcome!\n@@\nHOME=/u\nPATH=/opt/homebrew/bin:/usr/bin\nX=1\n@@\nbye";
         assert_eq!(parse_env_path(out, "@@").as_deref(), Some("/opt/homebrew/bin:/usr/bin"));
         assert_eq!(parse_env_path("no markers", "@@"), None);
-    }
-
-    #[test]
-    fn reads_double_click_setting() {
-        assert_eq!(double_click_action("Minimize\n"), "minimize");
-        assert_eq!(double_click_action("None"), "none");
-        assert_eq!(double_click_action("Maximize"), "zoom");
-        assert_eq!(double_click_action(""), "zoom");
-    }
-
-    #[test]
-    fn reads_double_click_speed() {
-        assert_eq!(interval_ms("0.25\n"), 250);
-        assert_eq!(interval_ms("1"), 1000);
-        assert_eq!(interval_ms(""), 500);
-        assert_eq!(interval_ms("junk"), 500);
     }
 
     #[cfg(unix)]

@@ -136,28 +136,12 @@
     store.showToast(what === "Copied" ? `Copied ${text.length > 60 ? "…" + text.slice(-57) : text}` : what);
   }
 
-  // macOS: the title bar is coloured like the header row below it, so the two
-  // read as one bar. Let empty space in the top header row act like the title
-  // bar too: drag it to move the window, double-click it to zoom (or whatever
-  // the system's title bar setting says).
-  //
-  // Clicks are counted here rather than with the event's `detail`: starting a
-  // window drag hands the mouse to macOS until the button is released, so the
-  // webview can miss the first click's release and report the second click as
-  // a new single one. So the drag starts only once the mouse moves, and, as
-  // in a real title bar, the zoom happens when the second click is released.
-  //
-  // A real click often moves a pixel or two while the button is down. Past
-  // DRAG_START that asks macOS for a drag, which it ignores once the button is
-  // up (macOS 27 logs "Window move completed without beginning"), so such a
-  // click must still count towards a double-click. Presses are compared in
-  // screen coordinates: after a real drag the window has moved with the
-  // pointer, so the next press is far from the last one on screen.
+  // macOS: dragging an empty part of a top header bar moves the window, as
+  // the title bar does. The drag starts only once the pointer moves, so a
+  // plain click in a header still reaches the page. (Double-clicks are
+  // handled natively, in the title bar only: see src-tauri/src/titlebar.rs.)
   const DRAG_START = 5;
-  const CLICK_SLOP = 6;
-  let press: { x: number; y: number; second: boolean } | null = null;
-  let lastPress = { x: 0, y: 0, at: -Infinity };
-  let clickInterval = 500;
+  let press: { x: number; y: number } | null = null;
 
   function onHeaderMouseDown(e: MouseEvent) {
     if (!mac || e.button !== 0) return;
@@ -166,11 +150,7 @@
     const head = t.closest(".toolbar");
     // Only the headers along the top edge, not ones further down a pane.
     if (!head || head.getBoundingClientRect().top > 2) return;
-    const near = Math.abs(e.screenX - lastPress.x) <= CLICK_SLOP && Math.abs(e.screenY - lastPress.y) <= CLICK_SLOP;
-    const second = near && e.timeStamp - lastPress.at <= clickInterval;
-    press = { x: e.clientX, y: e.clientY, second };
-    // A third click starts counting again, as macOS does.
-    lastPress = second ? { x: 0, y: 0, at: -Infinity } : { x: e.screenX, y: e.screenY, at: e.timeStamp };
+    press = { x: e.clientX, y: e.clientY };
   }
 
   function onHeaderMouseMove(e: MouseEvent) {
@@ -180,21 +160,12 @@
       return;
     }
     if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) < DRAG_START) return;
-    // Moving cancels a double-click's zoom, as in a real title bar.
     press = null;
     getCurrentWindow().startDragging();
   }
 
-  function onHeaderMouseUp(e: MouseEvent) {
-    const p = press;
+  function onHeaderMouseUp() {
     press = null;
-    if (!p?.second || e.button !== 0) return;
-    const win = getCurrentWindow();
-    // Read each time, so a change to the system setting applies straight away.
-    api
-      .titleBarDoubleClick()
-      .catch(() => "zoom" as const)
-      .then((a) => (a === "zoom" ? win.toggleMaximize() : a === "minimize" ? win.minimize() : null));
   }
 
   // Cmd/Ctrl + scroll (and trackpad pinch, which arrives as ctrl+wheel):
@@ -229,11 +200,6 @@
     window.addEventListener("mousedown", onHeaderMouseDown);
     window.addEventListener("mousemove", onHeaderMouseMove);
     window.addEventListener("mouseup", onHeaderMouseUp);
-    if (mac)
-      api.doubleClickInterval().then(
-        (ms) => (clickInterval = ms),
-        () => {},
-      );
     darkMedia.addEventListener("change", syncTitleBar);
     const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
     // Capture phase so Monaco can't swallow it first; non-passive to block page zoom.
