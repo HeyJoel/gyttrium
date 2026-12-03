@@ -306,6 +306,27 @@ export class Store {
     return this.repos.find((r) => r.path === path)?.name ?? path.split(/[\\/]/).pop() ?? path;
   }
 
+  /**
+   * The first three letters of each repo's name, or more where two repos
+   * would otherwise look the same ("gyt", "web-a"/"web-b").
+   */
+  private shortNames = $derived.by(() => {
+    const names = [...new Set(this.repos.map((r) => r.name))];
+    const out = new Map<string, string>();
+    for (const n of names) {
+      const lower = n.toLowerCase();
+      let len = Math.min(3, n.length);
+      while (len < n.length && names.some((o) => o !== n && o.toLowerCase().startsWith(lower.slice(0, len)))) len++;
+      out.set(n, n.slice(0, len));
+    }
+    return out;
+  });
+
+  shortRepoName(path: string) {
+    const name = this.repoName(path);
+    return this.shortNames.get(name) ?? name.slice(0, 3);
+  }
+
   /** Close a tab; the one used before it takes its place. */
   closeTab(v: View = this.view) {
     const index = this.views.indexOf(v);

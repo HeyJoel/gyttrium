@@ -45,18 +45,22 @@ export type ReviewBackup = Pick<Layout, "sidebarDocked" | "historyCollapsed">;
 
 export const DEFAULT_LAYOUT: Layout = { sidebarDocked: true, historyCollapsed: false, middle: "history" };
 
-/** How a tab is labelled: the repo's name; the repo and branch; or the user's own name. */
-export type TitleStyle = "repo" | "branch" | "custom";
+/**
+ * How a tab is labelled: the repo's name; the repo and branch; the repo
+ * shortened (see Store.shortRepoName) and the branch; or the user's own name.
+ */
+export type TitleStyle = "repo" | "branch" | "compact" | "custom";
 
 /** The title styles a tab can follow, as offered in Settings and the tab menu. */
 export const TITLE_STYLES: { id: Exclude<TitleStyle, "custom">; label: string }[] = [
   { id: "branch", label: "Repository and branch" },
+  { id: "compact", label: "Short repository and branch" },
   { id: "repo", label: "Repository" },
 ];
 
 /** A saved title style, or null if it isn't one (any more). */
 export function titleStyle(s: unknown): TitleStyle | null {
-  return s === "repo" || s === "branch" || s === "custom" ? s : null;
+  return s === "repo" || s === "branch" || s === "compact" || s === "custom" ? s : null;
 }
 
 /** What's saved of a view, so a tab can be restored after a restart (or reopened). */
@@ -189,7 +193,7 @@ export class View {
     if (style === "custom") return this.customTitle.trim();
     const repo = this.selectedRepo;
     if (!repo) return "New tab";
-    const name = this.app.repoName(repo);
+    const name = style === "compact" ? this.app.shortRepoName(repo) : this.app.repoName(repo);
     return this.viewName && style !== "repo" ? `${name} · ${this.viewName}` : name;
   }
 
