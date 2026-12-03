@@ -5,7 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { api } from "#lib/api.ts";
   import { initHome } from "#lib/paths.ts";
-  import { keys, mac, windows, reviewTip } from "#lib/shortcuts.ts";
+  import { keys, mac, mod, windows, reviewTip } from "#lib/shortcuts.ts";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import SettingsDialog from "#lib/components/SettingsDialog.svelte";
   import FileBrowser from "#lib/components/FileBrowser.svelte";
@@ -19,6 +19,8 @@
   import Splitter from "#lib/components/Splitter.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import TitleBar from "#lib/components/TitleBar.svelte";
+  import TabStrip from "#lib/components/TabStrip.svelte";
+  import type { View } from "#lib/view.svelte.ts";
   import { commandFor } from "#lib/appMenu.ts";
 
   function loadSizes() {
@@ -33,7 +35,7 @@
   let middle = $state<number>(initial.middle);
   /** Fraction of the middle column given to the history list. */
   let history = $state<number>(initial.history);
-  let middleEl: HTMLDivElement;
+  let middleEl = $state<HTMLDivElement>();
   let initError = $state<string | null>(null);
 
   const save = () => {
@@ -91,7 +93,26 @@
         store.setDiffFontSize(DEFAULT_PREFS.diffFontSize, true);
         break;
       case "quit":
+      case "close_window":
         getCurrentWindow().close();
+        break;
+      case "new_tab":
+        if (store.prefs.tabs) store.newTab();
+        else store.requestTabs();
+        break;
+      case "close_tab":
+        // Without tabs (or with none open), ⌘W closes the window as usual.
+        if (store.prefs.tabs && store.views.length) store.closeTab();
+        else getCurrentWindow().close();
+        break;
+      case "reopen_tab":
+        store.reopenClosedTab();
+        break;
+      case "next_tab":
+        store.stepTab(1);
+        break;
+      case "prev_tab":
+        store.stepTab(-1);
         break;
     }
   }
@@ -105,6 +126,49 @@
     e.stopPropagation();
     onMenu(id);
   }
+
+  // --- tabs: keys the menu can't express ---------------------------------
+  // Ctrl+Tab steps back through the tabs in the order they were last used
+  // while Ctrl is held, showing where it'll land; letting go of Ctrl
+  // switches. ⌘1…⌘9 (Ctrl elsewhere) pick a tab by position.
+  let switcher = $state.raw<{ list: View[]; index: number } | null>(null);
+  const dialogOpen = () => !!store.confirm || !!document.querySelector("[role='dialog']");
+
+  function onTabKey(e: KeyboardEvent) {
+    if (!store.prefs.tabs) return;
+    if (e.key === "Tab" && e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      const n = store.mru.length;
+      if (n < 2 || dialogOpen()) return;
+      const step = e.shiftKey ? -1 : 1;
+      const from = switcher ?? { list: store.mru, index: 0 };
+      switcher = { list: from.list, index: (from.index + step + n) % n };
+      return;
+    }
+    const cmd = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+    if (cmd && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key) && !dialogOpen()) {
+      e.preventDefault();
+      e.stopPropagation();
+      store.activateNumber(+e.key);
+    }
+  }
+
+  function finishSwitch() {
+    const s = switcher;
+    switcher = null;
+    if (s) store.activate(s.list[s.index]);
+  }
+  const onTabKeyUp = (e: KeyboardEvent) => e.key === "Control" && finishSwitch();
+
+  // The OS window title (Dock, Mission Control, taskbar, Linux's title bar)
+  // names what the window shows.
+  $effect(() => {
+    const t = store.view.tabTitle;
+    getCurrentWindow()
+      .setTitle(store.view.selectedRepo ? `${t} – Gyttrium` : "Gyttrium")
+      .catch(() => {});
+  });
 
   // The window's background colour shows while it resizes, before the page
   // redraws, so keep it in step with the header bars and the title strip.
@@ -157,15 +221,16 @@
 
   // macOS: dragging an empty part of a top header bar moves the window, as
   // the title bar does. The drag starts only once the pointer moves, so a
-  // plain click in a header still reaches the page. (Double-clicks are
-  // handled natively, in the title bar only: see src-tauri/src/titlebar.rs.)
+  // plain click in a header still reaches the page. (Double-clicks on the
+  // title strip: see TitleBar.svelte.)
   const DRAG_START = 5;
   let press: { x: number; y: number } | null = null;
 
   function onHeaderMouseDown(e: MouseEvent) {
     if (!mac || e.button !== 0) return;
     const t = e.target as HTMLElement;
-    if (t.closest("button, input, select, textarea, a, label, [role='button'], [role='dialog'], .seg")) return;
+    if (t.closest("button, input, select, textarea, a, label, [role='button'], [role='tab'], [role='dialog'], .seg"))
+      return;
     const head = t.closest(".toolbar");
     // Only the title strip and the headers just under it, not ones further
     // down a pane.
@@ -219,6 +284,9 @@
       !import.meta.env.DEV && store.prefs.checkUpdates ? setTimeout(() => store.checkForUpdates(false), 5000) : 0;
     document.addEventListener("copy", onCopy);
     if (windows) window.addEventListener("keydown", onMenuKey, { capture: true });
+    window.addEventListener("keydown", onTabKey, { capture: true });
+    window.addEventListener("keyup", onTabKeyUp, { capture: true });
+    window.addEventListener("blur", finishSwitch);
     window.addEventListener("mousedown", onHeaderMouseDown);
     window.addEventListener("mousemove", onHeaderMouseMove);
     window.addEventListener("mouseup", onHeaderMouseUp);
@@ -245,6 +313,9 @@
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("copy", onCopy);
       window.removeEventListener("keydown", onMenuKey, { capture: true });
+      window.removeEventListener("keydown", onTabKey, { capture: true });
+      window.removeEventListener("keyup", onTabKeyUp, { capture: true });
+      window.removeEventListener("blur", finishSwitch);
       window.removeEventListener("mousedown", onHeaderMouseDown);
       window.removeEventListener("mousemove", onHeaderMouseMove);
       window.removeEventListener("mouseup", onHeaderMouseUp);
@@ -259,55 +330,83 @@
 </script>
 
 <div class="window">
-  {#if mac || windows}<TitleBar onmenu={onMenu} />{/if}
-  <main class="app" style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)">
-    {#if docked}
-      <Sidebar />
-      <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
-    {:else}
-      <button
-        class="rail"
-        title={`Show the sidebar (${keys.sidebar})\n${reviewTip}`}
-        onclick={() => store.view.toggleSidebar()}
-      >
-        <Icon name="sidebar" />
-        {#if wt}
-          {@const repoName = store.repos.find((r) => r.path === store.view.selectedRepo)?.name}
-          <span class="rail-label">{repoName ? `${repoName}: ` : ""}{wt.branch ?? wt.head?.slice(0, 7)}</span>
-        {/if}
-      </button>
-      <div class="sep"></div>
-    {/if}
-    <div
-      class="middle"
-      bind:this={middleEl}
-      style="grid-template-rows: {browsing
-        ? 'minmax(0, 1fr)'
-        : collapsedHistory
-          ? `auto ${SEP}px minmax(0, 1fr)`
-          : `minmax(0, ${history}fr) ${SEP}px minmax(0, ${1 - history}fr)`}"
-    >
-      {#if browsing}
-        <!-- Browsing shows the branch's current files: no changed-files list. -->
-        <FileBrowser />
-      {:else}
-        <CommitList />
-        {#if collapsedHistory}
-          <div class="sep"></div>
-        {:else}
-          <Splitter
-            direction="horizontal"
-            onresize={(d) => (history = clamp(history + d / middleEl.clientHeight, 0.15, 0.85))}
-            ondone={save}
-          />
-        {/if}
-        <FileList />
-      {/if}
+  {#if mac || windows}
+    <TitleBar onmenu={onMenu} />
+  {:else if store.prefs.tabs}
+    <!-- Linux keeps its native title bar: the tabs get a bar of their own. -->
+    <header class="toolbar tabbar"><TabStrip /></header>
+  {/if}
+  {#if store.prefs.tabs && !store.views.length}
+    <div class="no-tabs">
+      <button onclick={() => store.newTab()}><Icon name="plus" /> New tab</button>
+      <span class="hint">{mod}T</span>
     </div>
-    <Splitter onresize={(d) => (middle = clamp(middle + d, 360, window.innerWidth - left - 300))} ondone={save} />
-    <DiffPane />
-  </main>
+  {:else}
+    <!-- Each tab gets fresh components (scroll positions, local state). -->
+    {#key store.view}
+      <main
+        class="app"
+        style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)"
+      >
+        {#if docked}
+          <Sidebar />
+          <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
+        {:else}
+          <button
+            class="rail"
+            title={`Show the sidebar (${keys.sidebar})\n${reviewTip}`}
+            onclick={() => store.view.toggleSidebar()}
+          >
+            <Icon name="sidebar" />
+            {#if wt}
+              {@const repoName = store.repos.find((r) => r.path === store.view.selectedRepo)?.name}
+              <span class="rail-label">{repoName ? `${repoName}: ` : ""}{wt.branch ?? wt.head?.slice(0, 7)}</span>
+            {/if}
+          </button>
+          <div class="sep"></div>
+        {/if}
+        <div
+          class="middle"
+          bind:this={middleEl}
+          style="grid-template-rows: {browsing
+            ? 'minmax(0, 1fr)'
+            : collapsedHistory
+              ? `auto ${SEP}px minmax(0, 1fr)`
+              : `minmax(0, ${history}fr) ${SEP}px minmax(0, ${1 - history}fr)`}"
+        >
+          {#if browsing}
+            <!-- Browsing shows the branch's current files: no changed-files list. -->
+            <FileBrowser />
+          {:else}
+            <CommitList />
+            {#if collapsedHistory}
+              <div class="sep"></div>
+            {:else}
+              <Splitter
+                direction="horizontal"
+                onresize={(d) => (history = clamp(history + d / middleEl!.clientHeight, 0.15, 0.85))}
+                ondone={save}
+              />
+            {/if}
+            <FileList />
+          {/if}
+        </div>
+        <Splitter onresize={(d) => (middle = clamp(middle + d, 360, window.innerWidth - left - 300))} ondone={save} />
+        <DiffPane />
+      </main>
+    {/key}
+  {/if}
 </div>
+
+{#if switcher}
+  <div class="switcher" role="listbox" aria-label="Tabs">
+    {#each switcher.list as v, i (v.id)}
+      <div class="switch-item" class:on={i === switcher.index} role="option" aria-selected={i === switcher.index}>
+        {v.tabTitle}
+      </div>
+    {/each}
+  </div>
+{/if}
 
 {#if store.showSettings}<SettingsDialog />{/if}
 {#if store.view.historyTarget}
@@ -331,6 +430,56 @@
     flex-direction: column;
     height: 100vh;
     overflow: hidden;
+  }
+  /* Linux: the tabs' own bar, under the native title bar. */
+  .tabbar {
+    padding: 0;
+    background: var(--bg-frame);
+    border-bottom: none;
+    box-shadow: inset 0 -1px var(--divider);
+  }
+  /* Tabs on, none open. */
+  .no-tabs {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--bg);
+  }
+  .no-tabs button {
+    gap: 6px;
+    padding: 6px 14px;
+  }
+  .no-tabs .hint {
+    color: var(--fg-dim);
+    font-size: 12px;
+  }
+  /* Ctrl+Tab: the tabs in most-recently-used order. */
+  .switcher {
+    position: fixed;
+    top: 30%;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 300;
+    min-width: 280px;
+    max-width: 480px;
+    padding: 5px;
+    border: 1px solid var(--border-raised);
+    border-radius: 9px;
+    background: var(--bg-raised);
+    box-shadow: var(--shadow-pop);
+  }
+  .switch-item {
+    padding: 6px 10px;
+    border-radius: 5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .switch-item.on {
+    background: var(--bg-sel);
   }
   .app {
     display: grid;

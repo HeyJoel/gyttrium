@@ -52,6 +52,7 @@ Svelte 5 frontend renders it.
 | --- | --- |
 | `routes/+page.svelte` | The main layout (sidebar · history · diff, with splitters), global keys, menu events, and the `fs-change` listeners. |
 | `lib/components/TitleBar.svelte` | The window's title strip on macOS and Windows (see "Title bar" below). |
+| `lib/components/TabStrip.svelte` | The tabs and the + button: in the title strip on macOS and Windows, in a bar of their own on Linux. |
 | `lib/store.svelte.ts` | The `Store` class, exported as `store`: app-wide state (`$state` / `$derived`) and actions. That's the repo list and worktrees, prefs, dialogs and toasts, network operations and live updates. Its sections are marked with `// --- name ---` comments. |
 | `lib/view.svelte.ts` | The `View` class, reached as `store.view`: what the window shows. That's the selected repo, worktree or branch, its history, selection, changed files and diff, and the pane layout. It reaches app-wide state through `app`. |
 | `lib/api.ts` | Typed `invoke` wrappers, one per backend command. |
@@ -149,6 +150,30 @@ The app targets Windows, macOS and Linux equally.
   Show the right symbol (see `lib/shortcuts.ts`).
 - Anything OS-specific needs a branch for each OS (`cfg!(target_os = ...)` /
   `cfg!(windows)`), or a clear error elsewhere.
+
+### Tabs
+
+Tabs are optional (Settings › Appearance, `prefs.tabs`).
+
+- **Where tabs live:** each tab is a `View`. `store.views` holds them in strip
+  order and `store.view` is the one on screen. Without tabs there's always
+  exactly one view. With tabs there may be none; then `store.view` is an
+  empty view that isn't listed, and the window shows a "New tab" button.
+- **Saving:** tabs are saved under `gw.tabs` as `TabSnapshot`s (repo,
+  worktree or explored branch, layout, sidebar section). Call
+  `store.saveTabs()` whenever a view changes what it shows.
+- **Loading:** a restored tab loads its history the first time it's shown.
+  After that, `View.show()` catches it up on changes made while it was in the
+  background. Only the active tab's repo is watched (`ensureWatch`).
+- **Shared state:** anything app-wide, such as commit drafts and running
+  fetches, lives on `Store`, so it survives switching and closing tabs.
+  Actions that change a repo, such as a rename, update the other tabs too, or
+  leave it to `show()`.
+- **Keys:**
+  - New, Close, Reopen and Next/Previous Tab are menu items (`menu.rs`, and
+    `lib/appMenu.ts` on Windows).
+  - Ctrl+Tab (most recently used order, with a switcher while Ctrl is held)
+    and ⌘1…9 are handled in `routes/+page.svelte`.
 
 ### Title bar
 

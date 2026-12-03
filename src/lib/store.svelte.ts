@@ -6,7 +6,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { compileGlobs, DEFAULT_TEST_PATTERNS } from "./globs";
 import { errMsg, loadJson, saveJson } from "./helpers";
 import { DEFAULT_WORKTREE_PATTERN } from "./worktreePath";
-import { View, usable } from "./view.svelte";
+import { DEFAULT_LAYOUT, View, usable, type Layout, type TabSnapshot } from "./view.svelte";
 import type { AppPreset, RepoInfo, WatchedRoot, Worktree } from "./types";
 
 export { shortSha, type HistoryRow } from "./view.svelte";
@@ -42,6 +42,8 @@ export const DEFAULT_PREFS = {
   /** Branches section: hide branches with no commits for branchStaleMonths. */
   branchHideStale: true,
   branchStaleMonths: 3,
+  /** Tabs: each holds its own view of a repo (see Store.views). Off: one view. */
+  tabs: false,
 };
 
 export type Theme = "system" | "light" | "dark";
@@ -140,11 +142,167 @@ export interface Confirm {
  * selection, history, files and diff) is the `view`.
  */
 export class Store {
-  /** The view on screen. */
-  view: View;
-
   constructor() {
+    this.loadTabs();
+  }
+
+  // --- tabs -----------------------------------------------------------------
+  /**
+   * The open views, in tab order. Without tabs there's always exactly one.
+   * With tabs there may be none, and then `view` is an empty one that isn't
+   * listed (the window shows a "New tab" button instead).
+   */
+  views = $state.raw<View[]>([]);
+  /** The view on screen. */
+  view = $state.raw<View>(null as unknown as View);
+  /** Open views, most recently used first: the order Ctrl+Tab steps through. */
+  mru = $state.raw<View[]>([]);
+  /** Recently closed tabs, newest last, for "Reopen Closed Tab". */
+  private closed: { snap: TabSnapshot; index: number }[] = [];
+
+  private loadTabs() {
+    const saved = loadJson<{ tabs: TabSnapshot[]; active: string | null; mru: string[] }>("gw.tabs", {
+      tabs: [],
+      active: null,
+      mru: [],
+    });
+    let snaps = saved.tabs;
+    if (localStorage.getItem("gw.tabs") === null) snaps = [this.legacySnapshot()];
+    // Without tabs, only the tab that was active stays.
+    if (!this.prefs.tabs) snaps = [snaps.find((t) => t.id === saved.active) ?? snaps[0]].filter((t) => !!t);
+    const views = snaps.map((t) => new View(this, t));
+    if (!this.prefs.tabs && !views.length) views.push(new View(this));
+    this.views = views;
+    this.view = views.find((v) => v.id === saved.active) ?? views[0] ?? new View(this);
+    const byId = new Map(views.map((v) => [v.id, v]));
+    const order = saved.mru.flatMap((id) => byId.get(id) ?? []);
+    this.mru = [...new Set([this.view, ...order, ...views])].filter((v) => views.includes(v));
+  }
+
+  /** The one view saved before tabs existed (gw.last, gw.layout, gw.beforeReview). */
+  private legacySnapshot(): TabSnapshot {
+    const last = loadJson<{ repo?: string; worktree?: string }>("gw.last", {});
+    return {
+      id: crypto.randomUUID(),
+      repo: last.repo ?? null,
+      worktree: last.worktree ?? null,
+      ref: null,
+      layout: loadJson<Layout>("gw.layout", { ...DEFAULT_LAYOUT }),
+      beforeReview: loadJson("gw.beforeReview", { sidebarDocked: true, historyCollapsed: false }),
+      sidebarPanel: "worktrees",
+    };
+  }
+
+  /** Save the open tabs (called whenever one changes what it shows). */
+  saveTabs() {
+    saveJson("gw.tabs", {
+      tabs: this.views.map((v) => v.snapshot()),
+      active: this.views.includes(this.view) ? this.view.id : null,
+      mru: this.mru.map((v) => v.id),
+    });
+  }
+
+  /** Show this view (switch tab). */
+  async activate(v: View) {
+    if (v === this.view) return;
+    this.view = v;
+    if (this.views.includes(v)) this.mru = [v, ...this.mru.filter((x) => x !== v)];
+    this.saveTabs();
+    this.ensureWatch();
+    await v.show();
+  }
+
+  /** Open an empty tab after the others and switch to it. */
+  newTab() {
+    const v = new View(this);
+    this.views = [...this.views, v];
+    return this.activate(v);
+  }
+
+  /** Close a tab; the one used before it takes its place. */
+  closeTab(v: View = this.view) {
+    const index = this.views.indexOf(v);
+    if (!this.prefs.tabs || index < 0) return;
+    this.closed.push({ snap: v.snapshot(), index });
+    if (this.closed.length > 20) this.closed.shift();
+    this.views = this.views.filter((x) => x !== v);
+    this.mru = this.mru.filter((x) => x !== v);
+    if (v !== this.view) return this.saveTabs();
+    const next = this.mru[0];
+    if (next) return this.activate(next);
     this.view = new View(this);
+    this.saveTabs();
+  }
+
+  /** Bring back the last closed tab, where it was. */
+  reopenClosedTab() {
+    const last = this.closed.pop();
+    if (!last || !this.prefs.tabs) return;
+    const v = new View(this, last.snap);
+    const views = [...this.views];
+    views.splice(Math.min(last.index, views.length), 0, v);
+    this.views = views;
+    return this.activate(v);
+  }
+
+  /** Switch to the tab `delta` places along the strip (wrapping round). */
+  stepTab(delta: number) {
+    const n = this.views.length;
+    if (n < 2) return;
+    const i = this.views.indexOf(this.view);
+    return this.activate(this.views[(((i + delta) % n) + n) % n]);
+  }
+
+  /** ⌘1…⌘8 pick a tab by position; ⌘9 the last one, as in browsers. */
+  activateNumber(n: number) {
+    const v = n === 9 ? this.views[this.views.length - 1] : this.views[n - 1];
+    if (v) return this.activate(v);
+  }
+
+  /** Ask before turning tabs on from a shortcut (it changes the window). */
+  requestTabs() {
+    this.confirm = {
+      title: "Turn on tabs?",
+      message:
+        "Each tab shows its own repo, worktree or branch. This window becomes the first tab, and a new one opens " +
+        "beside it. You can turn tabs off in Settings.",
+      items: [],
+      confirmLabel: "Turn on tabs",
+      safe: true,
+      run: async () => {
+        this.confirm = null;
+        this.setTabs(true);
+        await this.newTab();
+      },
+    };
+  }
+
+  /** Settings: turning tabs off closes all but the active tab, so ask first if there are others. */
+  requestTabsOff() {
+    const others = this.views.filter((v) => v !== this.view).length;
+    if (!others) return this.setTabs(false);
+    this.confirm = {
+      title: "Turn off tabs?",
+      message: `Only the tab you're on stays open. The other ${others === 1 ? "tab closes" : `${others} tabs close`}.`,
+      items: [],
+      confirmLabel: others === 1 ? "Close 1 tab" : `Close ${others} tabs`,
+      run: async () => {
+        this.confirm = null;
+        this.setTabs(false);
+      },
+    };
+  }
+
+  setTabs(on: boolean) {
+    this.setPref("tabs", on);
+    if (!on) {
+      // Keep the active tab; with none open, start an empty view.
+      if (!this.views.includes(this.view)) this.view = new View(this);
+      this.views = [this.view];
+      this.mru = [this.view];
+      this.closed = [];
+    }
+    this.saveTabs();
   }
 
   // --- repos & worktrees ----------------------------------------------------
@@ -363,14 +521,11 @@ export class Store {
       .editorPresets()
       .then((p) => (this.editorPresets = p))
       .catch(() => {});
-    const last = loadJson<{ repo?: string; worktree?: string }>("gw.last", {});
     await Promise.all(this.repos.map((r) => this.refreshWorktrees(r.path)));
-    const repo = this.repos.find((r) => r.path === last.repo) ?? this.repos[0];
-    if (repo) {
-      const wts = this.worktrees[repo.path] ?? [];
-      const wt = wts.find((w) => w.path === last.worktree) ?? wts[0];
-      if (wt) await this.view.selectWorktree(repo.path, wt.path);
-    }
+    const v = this.view;
+    await v.show();
+    // Without tabs, the window always shows a repo if there is one.
+    if (!this.prefs.tabs && !v.selectedRepo && this.repos[0]) await v.selectRepo(this.repos[0].path);
   }
 
   /** Re-read the repo list (e.g. a watched folder gained or lost a repo). */
@@ -576,8 +731,8 @@ export class Store {
   /** Rename a local branch, keeping any view of it pointed at the new name. */
   async renameBranch(repo: string, old: string, newName: string, unsetUpstream: boolean) {
     await api.renameBranch(repo, old, newName, unsetUpstream);
+    for (const t of this.views) t.branchRenamed(repo, old, newName);
     const v = this.view;
-    v.branchRenamed(repo, old, newName);
     await this.refreshWorktrees(repo, false);
     if (repo === v.selectedRepo) {
       v.loadBranches();

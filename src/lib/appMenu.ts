@@ -24,7 +24,12 @@ export interface AppCommand {
 }
 
 export const APP_MENU: AppCommand[] = [
-  { id: "settings", label: "Settings…", shortcut: { key: "," } },
+  { id: "new_tab", label: "New Tab", shortcut: { key: "t" } },
+  { id: "reopen_tab", label: "Reopen Closed Tab", shortcut: { key: "t", shift: true } },
+  { id: "close_tab", label: "Close Tab", shortcut: { key: "w" } },
+  { id: "prev_tab", label: "Show Previous Tab", shortcut: { key: "pageup" } },
+  { id: "next_tab", label: "Show Next Tab", shortcut: { key: "pagedown" } },
+  { id: "settings", label: "Settings…", shortcut: { key: "," }, separator: true },
   { id: "check_updates", label: "Check for Updates…" },
   { id: "refresh", label: "Refresh", shortcut: { key: "r" }, separator: true },
   { id: "reload", label: "Reload Interface", shortcut: { key: "r", shift: true } },
@@ -41,7 +46,8 @@ export const APP_MENU: AppCommand[] = [
 
 /** "Ctrl+Shift+R" */
 export function shortcutLabel(s: Shortcut) {
-  const key = s.key === "enter" ? "Enter" : s.key.length === 1 ? s.key.toUpperCase() : s.key;
+  const names: Record<string, string> = { enter: "Enter", pageup: "PgUp", pagedown: "PgDn" };
+  const key = names[s.key] ?? s.key.toUpperCase();
   return `Ctrl+${s.shift ? "Shift+" : ""}${s.alt ? "Alt+" : ""}${key}`;
 }
 

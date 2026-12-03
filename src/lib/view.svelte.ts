@@ -1,6 +1,6 @@
 import { api } from "./api";
 import { buildFileRows, buildGroupedRows, type FileRow } from "./filetree";
-import { errMsg, loadJson, saveJson } from "./helpers";
+import { errMsg, saveJson } from "./helpers";
 import type { Store } from "./store.svelte";
 import {
   EMPTY_TREE,
@@ -36,6 +36,25 @@ export interface Layout {
   sidebarDocked: boolean;
   historyCollapsed: boolean;
   middle: "history" | "files";
+}
+
+export type SidebarPanel = "repos" | "worktrees" | "branches";
+
+/** Where review mode goes back to. */
+export type ReviewBackup = Pick<Layout, "sidebarDocked" | "historyCollapsed">;
+
+export const DEFAULT_LAYOUT: Layout = { sidebarDocked: true, historyCollapsed: false, middle: "history" };
+
+/** What's saved of a view, so a tab can be restored after a restart (or reopened). */
+export interface TabSnapshot {
+  id: string;
+  repo: string | null;
+  worktree: string | null;
+  /** A branch explored without a worktree. */
+  ref: string | null;
+  layout: Layout;
+  beforeReview: ReviewBackup;
+  sidebarPanel: SidebarPanel;
 }
 
 export function shortSha(sha: string) {
@@ -88,16 +107,91 @@ class CommitPager {
  */
 export class View {
   private app: Store;
+  /** Identifies the tab (stable across restarts). */
+  readonly id: string;
+  /**
+   * Whether the history has been loaded. A restored tab only knows what it
+   * shows; it loads when first switched to (see show()).
+   */
+  private loaded = false;
 
-  constructor(app: Store) {
+  /** A new, empty view, or one restored from a snapshot (loaded when shown). */
+  constructor(app: Store, snap?: TabSnapshot) {
     this.app = app;
+    this.id = snap?.id ?? crypto.randomUUID();
+    if (snap) {
+      this.selectedRepo = snap.repo;
+      this.selectedWorktree = snap.worktree;
+      this.viewRef = snap.ref;
+      this.layout = { ...DEFAULT_LAYOUT, ...snap.layout };
+      this.beforeReview = { ...this.beforeReview, ...snap.beforeReview };
+      this.sidebarPanel = snap.sidebarPanel ?? "worktrees";
+    } else {
+      // Nothing to load: start on the repo list.
+      this.loaded = true;
+      this.sidebarPanel = "repos";
+    }
+  }
+
+  snapshot(): TabSnapshot {
+    return {
+      id: this.id,
+      repo: this.selectedRepo,
+      worktree: this.selectedWorktree,
+      ref: this.viewRef,
+      layout: { ...this.layout },
+      beforeReview: { ...this.beforeReview },
+      sidebarPanel: this.sidebarPanel,
+    };
+  }
+
+  /** The tab's label: the repo and the worktree's branch (or the explored branch). */
+  get tabTitle(): string {
+    const repo = this.selectedRepo;
+    if (!repo) return "New tab";
+    const name = this.app.repos.find((r) => r.path === repo)?.name ?? repo.split(/[\\/]/).pop() ?? repo;
+    return this.viewName ? `${name} · ${this.viewName}` : name;
+  }
+
+  /**
+   * The view has come on screen (it's the active tab now). Load it the first
+   * time; after that, catch up on changes made while another tab was shown,
+   * since only the active tab's repo is watched.
+   */
+  async show() {
+    const repo = this.selectedRepo;
+    if (repo && !this.app.repos.some((r) => r.path === repo)) {
+      // The repo was removed from the list meanwhile.
+      this.clearSelection();
+      this.sidebarPanel = "repos";
+      return;
+    }
+    if (!this.loaded) return this.open();
+    if (!repo) return;
+    await this.app.refreshWorktrees(repo, false);
+    // Its worktree was removed meanwhile: go to the repo's main one.
+    if (!this.viewRef && !this.currentWorktree) return this.selectRepo(repo);
+    await this.refresh();
+  }
+
+  /** Load what a restored view shows. */
+  private async open() {
+    this.loaded = true;
+    const { selectedRepo: repo, selectedWorktree: wt, viewRef: ref } = this;
+    // Clear it first, so select*() don't take it as already shown.
+    this.selectedRepo = this.selectedWorktree = this.viewRef = null;
+    if (!repo) return;
+    const wts = this.app.worktrees[repo] ?? [];
+    if (ref) await this.selectBranch(repo, ref);
+    else if (wt && wts.some((w) => w.path === wt)) await this.selectWorktree(repo, wt);
+    else await this.selectRepo(repo);
   }
 
   // --- navigation -----------------------------------------------------------
   selectedRepo = $state<string | null>(null);
   selectedWorktree = $state<string | null>(null);
   /** Which sidebar accordion section is open. */
-  sidebarPanel = $state<"repos" | "worktrees" | "branches">("worktrees");
+  sidebarPanel = $state<SidebarPanel>("worktrees");
 
   // --- history --------------------------------------------------------------
   branchInfo = $state<BranchInfo | null>(null);
@@ -154,22 +248,12 @@ export class View {
   private pairToken = 0;
 
   // --- layout ---------------------------------------------------------------
-  layout = $state(
-    loadJson<Layout>("gw.layout", {
-      sidebarDocked: true,
-      historyCollapsed: false,
-      middle: "history",
-    }),
-  );
+  layout = $state<Layout>({ ...DEFAULT_LAYOUT });
   /** The layout to go back to when review mode is turned off. */
-  private beforeReview = loadJson<Pick<Layout, "sidebarDocked" | "historyCollapsed">>("gw.beforeReview", {
-    sidebarDocked: true,
-    historyCollapsed: false,
-  });
+  private beforeReview: ReviewBackup = { sidebarDocked: true, historyCollapsed: false };
 
   private saveLayout() {
-    saveJson("gw.layout", this.layout);
-    saveJson("gw.beforeReview", this.beforeReview);
+    this.app.saveTabs();
   }
 
   /** Switch the middle-top pane between commit history and the file browser. */
@@ -624,7 +708,9 @@ export class View {
     else {
       this.selectedRepo = repo;
       this.selectedWorktree = null;
+      this.viewRef = null;
       this.clearHistory();
+      this.app.saveTabs();
     }
   }
 
@@ -640,7 +726,7 @@ export class View {
     this.dirtyMap = {};
     this.commitChecked = {};
     this.commitAmend = false;
-    saveJson("gw.last", { repo, worktree });
+    this.app.saveTabs();
     if (this.layout.middle === "files") this.loadDirty();
     this.app.ensureWatch();
     this.loadRebase();
@@ -665,6 +751,7 @@ export class View {
     this.baseExpanded = false;
     this.previewPath = null;
     this.commitChecked = {};
+    this.app.saveTabs();
     this.app.ensureWatch();
     await this.reloadLog();
   }
@@ -673,7 +760,9 @@ export class View {
   clearSelection() {
     this.selectedRepo = null;
     this.selectedWorktree = null;
+    this.viewRef = null;
     this.clearHistory();
+    this.app.saveTabs();
   }
 
   /** Change what this worktree is compared against (null = auto-detect). */

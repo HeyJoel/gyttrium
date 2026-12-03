@@ -11,6 +11,8 @@
   import { APP_MENU, shortcutLabel } from "#lib/appMenu.ts";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
+  import TabStrip from "./TabStrip.svelte";
+  import { store } from "#lib/store.svelte.ts";
 
   /** Runs an app menu command (Windows' menu button). */
   let { onmenu }: { onmenu: (id: string) => void } = $props();
@@ -53,11 +55,12 @@
   });
 
   // macOS: the page's header drag (routes/+page.svelte) moves the window;
-  // a double-click on empty space does the system's title bar action.
-  // Windows: data-tauri-drag-region drags (with Aero Snap) and maximises on
-  // double-click.
+  // a double-click on empty space (an element marked data-strip, not a tab
+  // or button) does the system's title bar action. Windows: the same
+  // elements are data-tauri-drag-region, which drags (with Aero Snap) and
+  // maximises on double-click.
   function onDblClick(e: MouseEvent) {
-    if (mac && e.target === e.currentTarget) api.titleBarDoubleClick().catch(() => {});
+    if (mac && (e.target as HTMLElement).hasAttribute("data-strip")) api.titleBarDoubleClick().catch(() => {});
   }
 </script>
 
@@ -67,13 +70,19 @@
   class:mac
   class:windows
   class:fullscreen
+  class:tabbed={store.prefs.tabs}
+  data-strip
   data-tauri-drag-region={windows ? "" : undefined}
   ondblclick={onDblClick}
 >
   {#if windows}
     <button class="app-menu" title="Menu" onclick={openMenu}><Icon name="menu" /></button>
   {/if}
-  <span class="title">Gyttrium</span>
+  {#if store.prefs.tabs}
+    <TabStrip />
+  {:else}
+    <span class="title">Gyttrium</span>
+  {/if}
   {#if windows}
     <div class="controls">
       <button title="Minimise" onclick={() => win.minimize()}>{GLYPH.minimize}</button>
@@ -101,6 +110,13 @@
   /* Room for the traffic lights (see trafficLightPosition). */
   .titlebar.mac {
     padding-left: 78px;
+  }
+  /* With tabs: the darker frame behind them. The seam is a shadow, so the
+     active tab can cover it. */
+  .titlebar.tabbed {
+    background: var(--bg-frame);
+    border-bottom: none;
+    box-shadow: inset 0 -1px var(--divider);
   }
   .titlebar.mac.fullscreen {
     padding-left: var(--bar-pad);

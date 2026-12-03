@@ -266,6 +266,26 @@
             </button>
           {/each}
         </div>
+
+        <div class="label" style="margin-top: 18px">Tabs</div>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={p.tabs}
+            onchange={(e) => {
+              const on = e.currentTarget.checked;
+              // Turning off may ask first; the box follows the setting, not the click.
+              e.currentTarget.checked = p.tabs;
+              if (on) store.setTabs(true);
+              else store.requestTabsOff();
+            }}
+          />
+          Open repos in tabs
+        </label>
+        <p class="hint">
+          Each tab shows its own repo, worktree or branch, with its own sidebar and layout. Turning tabs off keeps the
+          tab you're on and closes the others.
+        </p>
       {:else if category === "files"}
         <h2>Files</h2>
         <div class="label">Test files</div>
