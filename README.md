@@ -20,6 +20,12 @@ see what's changed in each one at a glance. Runs on Windows, macOS and Linux.
   - Edit commit messages, combine commits and reset.
   - Create, push and delete tags.
   - Rebase onto another branch. Conflicts are resolved in your editor.
+- **Tabs, if you want them.** Turn them on in Settings, or right-click a
+  repository, worktree or branch and choose Open in New Tab. Each tab keeps
+  its own repository, selection, layout and scroll positions. Tabs can be
+  pinned, renamed, reordered by dragging, and given an icon: the
+  repository's own, or its initials on a colour. Ctrl+Tab switches to the
+  tab you used last.
 - **Live updates** as files change on disk, so you can keep it open alongside
   your editor or a coding agent.
 
@@ -90,10 +96,12 @@ To build a standalone app instead:
 
 ## Settings
 
-Open Settings with Ctrl+, (⌘, on macOS), or from the menu: File › Preferences
-on Windows and Linux, Gyttrium › Settings on macOS. There you can choose:
+Open Settings with Ctrl+, (⌘, on macOS), or from the menu: Gyttrium › Settings
+on macOS, File › Preferences on Linux, and on Windows the menu button at the
+top left of the window. There you can choose:
 
 - the text sizes and theme
+- whether to use tabs, and how new tabs are titled and marked
 - which files count as tests (they're grouped separately in the file list)
 - where new worktrees are created
 - which git, editor (VS Code, Cursor, Zed, Sublime Text or a custom command)
