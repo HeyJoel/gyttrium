@@ -76,13 +76,6 @@
     </button>
     <span class="sep"></span>
     <button
-      class:on={store.diffOptions.ignoreWhitespace}
-      title="Ignore leading/trailing whitespace"
-      onclick={() => store.setDiffOption("ignoreWhitespace", !store.diffOptions.ignoreWhitespace)}
-    >
-      <Codicon name="whitespace" />
-    </button>
-    <button
       class:on={store.diffOptions.hideUnchanged}
       title="Collapse unchanged regions"
       onclick={() => store.setDiffOption("hideUnchanged", !store.diffOptions.hideUnchanged)}
@@ -98,6 +91,13 @@
       onclick={() => wrapPath && store.toggleWrap(wrapPath)}
     >
       <Codicon name="wordWrap" />
+    </button>
+    <button
+      class:on={store.diffOptions.ignoreWhitespace}
+      title="Ignore leading/trailing whitespace"
+      onclick={() => store.setDiffOption("ignoreWhitespace", !store.diffOptions.ignoreWhitespace)}
+    >
+      <Codicon name="whitespace" />
     </button>
     <!-- One control: clicking anywhere switches between the two layouts. -->
     <button
