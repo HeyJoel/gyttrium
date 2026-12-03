@@ -170,10 +170,10 @@ fn fsmonitor_running(cwd: &Path) -> bool {
     use std::time::{Duration, Instant};
     static SEEN: OnceLock<Mutex<HashMap<PathBuf, (bool, Instant)>>> = OnceLock::new();
     let seen = SEEN.get_or_init(Default::default);
-    if let Some(&(running, at)) = seen.lock().unwrap().get(cwd) {
-        if at.elapsed() < Duration::from_secs(10) {
-            return running;
-        }
+    if let Some(&(running, at)) = seen.lock().unwrap().get(cwd)
+        && at.elapsed() < Duration::from_secs(10)
+    {
+        return running;
     }
     // Asking doesn't start one. Old gits without the daemon fail: not running.
     let running = command()
@@ -704,6 +704,11 @@ pub struct BranchInfo {
     pub candidates: Vec<String>,
 }
 
+/// Whether a full ref name (`refs/heads/main`, `refs/tags/v1`) exists.
+pub fn ref_exists(dir: &Path, full_ref: &str) -> bool {
+    run(dir, &["show-ref", "--verify", "-q", full_ref]).is_ok()
+}
+
 fn rev_exists(worktree: &Path, rev: &str) -> bool {
     run(worktree, &["rev-parse", "--verify", "-q", &format!("{rev}^{{commit}}")]).is_ok()
 }
@@ -789,10 +794,10 @@ impl RefMap {
     /// master → main).
     fn default_branch(&self) -> Option<String> {
         let exists = |b: &str| self.has(b) || self.has(&format!("origin/{b}"));
-        if let Some(name) = self.origin_head.as_deref().and_then(|h| h.strip_prefix("origin/")) {
-            if exists(name) {
-                return Some(name.to_string());
-            }
+        if let Some(name) = self.origin_head.as_deref().and_then(|h| h.strip_prefix("origin/"))
+            && exists(name)
+        {
+            return Some(name.to_string());
         }
         DEFAULT_NAMES.into_iter().find(|b| exists(b)).map(String::from)
     }
@@ -1312,6 +1317,7 @@ pub fn image_side(bytes: Option<Vec<u8>>, file: &str) -> ImageSide {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{git, init_repo, scratch_dir};
 
     #[test]
     fn versions() {
@@ -1412,13 +1418,10 @@ mod tests {
     /// commit, disk, folder, missing and empty-tree reads is asked for.
     #[test]
     fn reads_blobs_in_one_batch() {
-        let repo = std::env::temp_dir().join(format!("gyttrium-blobs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&repo);
+        let repo = scratch_dir("blobs");
         std::fs::create_dir_all(repo.join("dir")).unwrap();
-        let g = |args: &[&str]| run_str(&repo, args).unwrap();
-        g(&["init", "-q", "-b", "main"]);
-        g(&["config", "user.email", "t@t"]);
-        g(&["config", "user.name", "T"]);
+        init_repo(&repo);
+        let g = |args: &[&str]| git(&repo, args);
         std::fs::write(repo.join("a.txt"), "one\n").unwrap();
         std::fs::write(repo.join("img.bin"), b"\0\x01\x02").unwrap();
         std::fs::write(repo.join("dir/x.txt"), "x\n").unwrap();
@@ -1448,13 +1451,9 @@ mod tests {
     /// merge, a rename, a linked worktree and uncommitted changes.
     #[test]
     fn refs_fingerprint_tracks_ref_moves() {
-        let root = std::env::temp_dir().join(format!("gyttrium-refs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let g = |args: &[&str]| run_str(&root, args).unwrap();
-        g(&["init", "-q", "-b", "main"]);
-        g(&["config", "user.email", "t@t"]);
-        g(&["config", "user.name", "T"]);
+        let root = scratch_dir("refs");
+        init_repo(&root);
+        let g = |args: &[&str]| git(&root, args);
         g(&["commit", "-q", "--allow-empty", "-m", "one"]);
         let one = g(&["rev-parse", "HEAD"]).trim().to_string();
         g(&["update-ref", "refs/remotes/origin/main", &one]);
@@ -1496,13 +1495,9 @@ mod tests {
     /// files in the worktree.
     #[test]
     fn changes_from_one_diff() {
-        let repo = std::env::temp_dir().join(format!("gyttrium-changes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&repo);
-        std::fs::create_dir_all(&repo).unwrap();
-        let g = |args: &[&str]| run_str(&repo, args).unwrap();
-        g(&["init", "-q", "-b", "main"]);
-        g(&["config", "user.email", "t@t"]);
-        g(&["config", "user.name", "T"]);
+        let repo = scratch_dir("changes");
+        init_repo(&repo);
+        let g = |args: &[&str]| git(&repo, args);
 
         // An unborn HEAD: everything on disk is new, nothing fails.
         std::fs::write(repo.join("a.txt"), "one\n").unwrap();
@@ -1531,29 +1526,24 @@ mod tests {
 
     #[test]
     fn plumbing_against_real_repo() {
-        let root = std::env::temp_dir().join(format!("gyttrium-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = scratch_dir("test");
         let repo = root.join("repo");
-        std::fs::create_dir_all(&repo).unwrap();
-        let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
-        g(&repo, &["init", "-q", "-b", "main"]);
-        g(&repo, &["config", "user.email", "t@t"]);
-        g(&repo, &["config", "user.name", "T"]);
+        init_repo(&repo);
         std::fs::write(repo.join("a.txt"), "one\n").unwrap();
-        g(&repo, &["add", "-A"]);
-        g(&repo, &["commit", "-qm", "first"]);
-        g(&repo, &["checkout", "-qb", "side"]);
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-qm", "first"]);
+        git(&repo, &["checkout", "-qb", "side"]);
         std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
-        g(&repo, &["commit", "-qam", "side change"]);
-        g(&repo, &["checkout", "-q", "main"]);
+        git(&repo, &["commit", "-qam", "side change"]);
+        git(&repo, &["checkout", "-q", "main"]);
         std::fs::write(repo.join("b.txt"), "b\n").unwrap();
-        g(&repo, &["add", "-A"]);
-        g(&repo, &["commit", "-qm", "main change"]);
-        g(&repo, &["merge", "-q", "--no-ff", "side", "-m", "merge"]);
-        g(&repo, &["mv", "b.txt", "c.txt"]);
-        g(&repo, &["commit", "-qm", "rename"]);
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-qm", "main change"]);
+        git(&repo, &["merge", "-q", "--no-ff", "side", "-m", "merge"]);
+        git(&repo, &["mv", "b.txt", "c.txt"]);
+        git(&repo, &["commit", "-qm", "rename"]);
         let wt = root.join("wt");
-        g(&repo, &["worktree", "add", "-q", "-b", "feat", wt.to_str().unwrap()]);
+        git(&repo, &["worktree", "add", "-q", "-b", "feat", wt.to_str().unwrap()]);
         std::fs::write(wt.join("a.txt"), "changed\n").unwrap();
         std::fs::write(wt.join("new.txt"), "x\n").unwrap();
 
@@ -1635,7 +1625,7 @@ mod tests {
         assert!(main_ref.is_default && !main_ref.merged);
 
         // A stale origin/HEAD (pointing at a deleted branch) is ignored.
-        g(&repo, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"]);
+        git(&repo, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"]);
         assert_eq!(branch_info(&wt, Some("feat"), None).base.as_deref(), Some("main"));
 
         let d = commit_details(&repo, &commits[0].sha).unwrap();
@@ -1648,13 +1638,9 @@ mod tests {
     /// from one `rev-list --left-right` per candidate.
     #[test]
     fn chooses_base_branch() {
-        let repo = std::env::temp_dir().join(format!("gyttrium-base-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&repo);
-        std::fs::create_dir_all(&repo).unwrap();
-        let g = |args: &[&str]| run_str(&repo, args).unwrap();
-        g(&["init", "-q", "-b", "main"]);
-        g(&["config", "user.email", "t@t"]);
-        g(&["config", "user.name", "T"]);
+        let repo = scratch_dir("base");
+        init_repo(&repo);
+        let g = |args: &[&str]| git(&repo, args);
         g(&["commit", "-q", "--allow-empty", "-m", "first"]);
         g(&["commit", "-q", "--allow-empty", "-m", "second"]);
         let second = g(&["rev-parse", "HEAD"]).trim().to_string();
@@ -1713,15 +1699,11 @@ mod tests {
     /// submodule still shows, from the diff.
     #[test]
     fn changes_with_a_submodule() {
-        let root = std::env::temp_dir().join(format!("gyttrium-submodule-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = scratch_dir("submodule");
         let (sub, repo) = (root.join("sub"), root.join("repo"));
         for dir in [&sub, &repo] {
-            std::fs::create_dir_all(dir).unwrap();
-            let g = |args: &[&str]| run_str(dir, args).unwrap();
-            g(&["init", "-q", "-b", "main"]);
-            g(&["config", "user.email", "t@t"]);
-            g(&["config", "user.name", "T"]);
+            init_repo(dir);
+            let g = |args: &[&str]| git(dir, args);
             std::fs::write(dir.join("f.txt"), "one\n").unwrap();
             g(&["add", "-A"]);
             g(&["commit", "-qm", "first"]);

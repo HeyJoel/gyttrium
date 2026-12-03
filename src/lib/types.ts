@@ -139,6 +139,93 @@ export interface HistoryEntry {
   files: PathChange[];
 }
 
+export interface BlameCommit {
+  sha: string;
+  author: string;
+  email: string;
+  time: number;
+  summary: string;
+  /** Uncommitted lines (git reports them as an all-zero commit). */
+  uncommitted: boolean;
+}
+
+export interface Blame {
+  /** The file's text as blamed. */
+  text: string;
+  /** For each line, an index into `commits`. */
+  lines: number[];
+  commits: BlameCommit[];
+}
+
+export interface ImageSide {
+  /** A data: URL the page can show directly. */
+  dataUrl: string | null;
+  size: number;
+  tooLarge: boolean;
+}
+
+export interface ImagePair {
+  original: ImageSide;
+  modified: ImageSide;
+}
+
+export interface WorktreeStatus {
+  /** Uncommitted changes (staged, unstaged and untracked). */
+  count: number;
+  /** Unix seconds of the most recent sign of work; 0 if unknown. */
+  lastActivity: number;
+}
+
+/** What removing a worktree would affect, for the confirmation dialog. */
+export interface RemoveInfo {
+  branch: string | null;
+  /** Uncommitted + untracked files that removing would throw away. */
+  dirty: number;
+  locked: boolean;
+  lockReason: string | null;
+  /** Whether the branch is fully merged into HEAD of the main worktree. */
+  merged: boolean;
+}
+
+export interface PushInfo {
+  remote: string;
+  remoteBranch: string;
+  /** False if the branch has no upstream yet (push will set it). */
+  hasUpstream: boolean;
+  /** Commits to push, and commits on the remote branch we don't have. */
+  ahead: number;
+  behind: number;
+  /** Tags on the commits being pushed, which the push can include. */
+  tags: string[];
+}
+
+export interface TagPushInfo {
+  remote: string;
+  /** Some branch on the remote already has the tagged commit. */
+  onRemote: boolean;
+  /** The checked-out branch, if it has the tagged commit. */
+  branch: string | null;
+}
+
+export interface ResetInfo {
+  /** Commits the reset would take off the branch. */
+  commits: number;
+  /** Remote branches that already have some of those commits. */
+  pushedTo: string[];
+}
+
+/** A repository found by scanning a folder. */
+export interface FoundRepo {
+  path: string;
+  name: string;
+}
+
+/** A terminal or editor the app knows how to open. */
+export interface AppPreset {
+  id: string;
+  label: string;
+}
+
 /** What the file list / diff pane is currently comparing. */
 export interface Comparison {
   base: string;

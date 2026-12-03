@@ -3,14 +3,15 @@
   import { store } from "#lib/store.svelte.ts";
   import type { Worktree } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
-  import { tildify } from "#lib/paths.ts";
-  import { keys, reviewTip } from "#lib/shortcuts.ts";
+  import { baseName, tildify } from "#lib/paths.ts";
+  import { keys, mac, reviewTip, windows } from "#lib/shortcuts.ts";
   import { compactDate } from "#lib/historyFormat.ts";
   import { untrack } from "svelte";
   import type { BranchRef, RepoInfo } from "#lib/types.ts";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "#lib/clipboard.ts";
   import { api } from "#lib/api.ts";
+  import { matchesTerms, searchTerms } from "#lib/search.ts";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import ScanDialog from "./manage/ScanDialog.svelte";
   import CloneDialog from "./manage/CloneDialog.svelte";
@@ -46,8 +47,8 @@
   let filtering = $derived(branchFilter.trim().length > 0);
 
   let branchGroups = $derived.by(() => {
-    const terms = branchFilter.toLowerCase().split(/\s+/).filter(Boolean);
-    const match = (n: string) => terms.every((t) => n.toLowerCase().includes(t));
+    const terms = searchTerms(branchFilter);
+    const match = (n: string) => matchesTerms(n.toLowerCase(), terms);
     const all = store.branchRefs;
     const remotes = [...new Set(all.filter((b) => b.remote).map((b) => b.name.split("/")[0]))];
     const groups = [
@@ -81,10 +82,8 @@
   });
   // Tags: a closed group after the branches, newest first.
   let tagGroup = $derived.by(() => {
-    const terms = branchFilter.toLowerCase().split(/\s+/).filter(Boolean);
-    const matches = filtering
-      ? store.tags.filter((t) => terms.every((x) => t.name.toLowerCase().includes(x)))
-      : store.tags;
+    const terms = searchTerms(branchFilter);
+    const matches = filtering ? store.tags.filter((t) => matchesTerms(t.name.toLowerCase(), terms)) : store.tags;
     const open = filtering ? matches.length > 0 : !!groupOpen.Tags;
     const limit = filtering ? FILTER_CAP : (groupLimit.Tags ?? PAGE);
     const items = open ? matches.slice(0, limit) : [];
@@ -183,12 +182,7 @@
     };
   }
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const isMac = /Mac/.test(navigator.platform);
-  const revealLabel = isMac
-    ? "Reveal in Finder"
-    : /Win/.test(navigator.platform)
-      ? "Show in Explorer"
-      : "Show in file manager";
+  const revealLabel = mac ? "Reveal in Finder" : windows ? "Show in Explorer" : "Show in file manager";
 
   function addMenu(e: MouseEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -301,11 +295,8 @@
   let parkedOpen = $state(false);
   let dragFrom = $state<"active" | "parked" | null>(null);
   let dropOver = $state<"main" | "parked" | null>(null);
-  const matchesWt = (w: Worktree) => {
-    const terms = wtFilter.toLowerCase().split(/\s+/).filter(Boolean);
-    const hay = `${w.branch ?? ""} ${folderName(w.path)} ${w.path}`.toLowerCase();
-    return terms.every((t) => hay.includes(t));
-  };
+  const matchesWt = (w: Worktree) =>
+    matchesTerms(`${w.branch ?? ""} ${baseName(w.path)} ${w.path}`.toLowerCase(), searchTerms(wtFilter));
   let activeWts = $derived(wts.filter((w) => !store.parked[w.path] && matchesWt(w)));
   let parkedWts = $derived(wts.filter((w) => store.parked[w.path] && matchesWt(w)));
   function dropWorktree(e: DragEvent, park: boolean) {
@@ -340,10 +331,6 @@
     } catch (e) {
       error = String(e);
     }
-  }
-
-  function folderName(p: string) {
-    return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
   }
 
   /**
@@ -482,7 +469,7 @@
     <span class="wt-text">
       <span class="branch" class:detached={wt.detached}>{label(wt)}</span>
       <span class="folder">
-        {folderLabels.get(wt.path) ?? folderName(wt.path)}{#if wt.isMain && wts.length > 1}<span
+        {folderLabels.get(wt.path) ?? baseName(wt.path)}{#if wt.isMain && wts.length > 1}<span
             class="main-mark"
             role="img"
             aria-label="Main worktree"

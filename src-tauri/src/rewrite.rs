@@ -205,17 +205,14 @@ pub fn remotes_containing(wt: &Path, sha: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::{log, run_str};
+    use crate::git::log;
+    use crate::testutil::{git, init_repo, scratch_dir};
 
     #[test]
     fn reword_and_squash_keep_tree_and_worktree() {
-        let root = std::env::temp_dir().join(format!("gyttrium-rewrite-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let g = |args: &[&str]| run_str(&root, args).unwrap();
-        g(&["init", "-q", "-b", "main"]);
-        g(&["config", "user.email", "t@t"]);
-        g(&["config", "user.name", "T"]);
+        let root = scratch_dir("rewrite");
+        init_repo(&root);
+        let g = |args: &[&str]| git(&root, args);
         for (i, name) in ["a", "b", "c", "d"].iter().enumerate() {
             std::fs::write(root.join(name), format!("{i}\n")).unwrap();
             g(&["add", "-A"]);

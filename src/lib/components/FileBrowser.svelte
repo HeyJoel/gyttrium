@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api } from "#lib/api.ts";
+  import { matchesTerms, searchTerms } from "#lib/search.ts";
+  import { scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
   import { store } from "#lib/store.svelte.ts";
   import { fileMenuItems } from "#lib/fileMenu.ts";
   import type { DirEntry } from "#lib/types.ts";
@@ -66,8 +68,7 @@
   let scrollTop = $state(0);
   let listHeight = $state(300);
   let visibleRows = $derived.by(() => {
-    const first = Math.max(0, Math.floor(scrollTop / ROW) - 12);
-    const last = Math.min(rows.length, Math.ceil((scrollTop + listHeight) / ROW) + 12);
+    const { first, last } = visibleRange(scrollTop, listHeight, ROW, rows.length);
     return rows.slice(first, last).map((r, k) => ({ r, i: first + k }));
   });
 
@@ -115,18 +116,9 @@
   let allLower = $derived(allFiles ? allFiles.map((p) => p.toLowerCase()) : []);
   let matches = $derived.by(() => {
     if (!filtering || !allFiles) return [] as string[];
-    const terms = filter.toLowerCase().split(/\s+/).filter(Boolean);
+    const terms = searchTerms(filter);
     const out: string[] = [];
-    for (let i = 0; i < allLower.length; i++) {
-      const lower = allLower[i];
-      let ok = true;
-      for (const t of terms)
-        if (!lower.includes(t)) {
-          ok = false;
-          break;
-        }
-      if (ok) out.push(allFiles[i]);
-    }
+    for (let i = 0; i < allLower.length; i++) if (matchesTerms(allLower[i], terms)) out.push(allFiles[i]);
     return out;
   });
 
@@ -243,9 +235,7 @@
       requestAnimationFrame(() => {
         const k = rows.findIndex((x) => x.entry.path === cursor);
         if (k < 0 || !list) return;
-        const top = k * ROW;
-        if (top < list.scrollTop) list.scrollTop = top;
-        else if (top + ROW > list.scrollTop + list.clientHeight) list.scrollTop = top + ROW - list.clientHeight;
+        scrollRowIntoView(list, k, ROW);
       });
     };
     if (ev.key === "ArrowDown") go(i + 1);

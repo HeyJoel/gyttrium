@@ -172,6 +172,32 @@ pub fn open(path: &Path, preset: &str, custom: &str) -> Result<(), String> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// Opening files and folders in other apps
+// ---------------------------------------------------------------------------
+
+/// Open a file with the OS's default app for its type (Launch Services,
+/// ShellExecute or xdg-open, via the opener plugin, which handles quoting
+/// and special characters properly).
+pub fn open_default(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err(format!("{} doesn't exist", path.display()));
+    }
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
+}
+
+pub(crate) fn spawn_detached(argv: &[String], cwd: &Path) -> Result<(), String> {
+    let (bin, rest) = argv.split_first().ok_or("empty command")?;
+    let mut cmd = Command::new(bin);
+    cmd.args(rest).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| format!("couldn't start {bin}: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,30 +251,4 @@ mod tests {
         assert!(preset_command("nope", "/x").is_err());
         assert!(presets().iter().any(|p| p.id == "iterm"));
     }
-}
-
-// ---------------------------------------------------------------------------
-// Opening files and folders in other apps
-// ---------------------------------------------------------------------------
-
-/// Open a file with the OS's default app for its type (Launch Services,
-/// ShellExecute or xdg-open, via the opener plugin, which handles quoting
-/// and special characters properly).
-pub fn open_default(path: &Path) -> Result<(), String> {
-    if !path.exists() {
-        return Err(format!("{} doesn't exist", path.display()));
-    }
-    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
-}
-
-pub(crate) fn spawn_detached(argv: &[String], cwd: &Path) -> Result<(), String> {
-    let (bin, rest) = argv.split_first().ok_or("empty command")?;
-    let mut cmd = Command::new(bin);
-    cmd.args(rest).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    cmd.spawn().map(|_| ()).map_err(|e| format!("couldn't start {bin}: {e}"))
 }

@@ -1,4 +1,4 @@
-import { tildify } from "./paths";
+import { baseName, tildify } from "./paths";
 
 export const DEFAULT_WORKTREE_PATTERN = "{parent}/{repo}.worktrees/{branch}";
 
@@ -18,7 +18,7 @@ export function branchSlug(branch: string) {
  */
 export function worktreeFolder(pattern: string, repoPath: string, branch: string) {
   const sep = repoPath.includes("\\") ? "\\" : "/";
-  const repo = repoPath.split(/[\\/]/).filter(Boolean).pop() ?? "repo";
+  const repo = baseName(repoPath) || "repo";
   const parent = repoPath.replace(/[\\/][^\\/]+[\\/]?$/, "");
   const out = (pattern.trim() || DEFAULT_WORKTREE_PATTERN)
     .replaceAll("{repoPath}", repoPath)

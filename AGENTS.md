@@ -37,13 +37,14 @@ Svelte 5 frontend renders it.
 | `git.rs` | `command()` / `run` / `run_with` / `run_str`: the only way to call git. Log, commit details, changed files, file contents, branches, worktree list and status. Git binary selection and version check. |
 | `files.rs` | File browser listing, dirty paths, path history, blame, revert, commit. |
 | `rewrite.rs` | History rewriting: reword, squash and reset. Uses `commit-tree` plus a checked `update-ref`, never an interactive rebase. |
-| `manage.rs` | Repo and worktree management: scan folders, clone, add/remove worktrees, fetch/pull/push (with streaming output), rename/switch branch, rebase, tags. |
+| `manage/` | Everything that changes repos, worktrees and refs, one file per topic: `repos.rs` (scan folders, clone), `worktrees.rs`, `branches.rs`, `tags.rs`, `remote.rs` (fetch/pull/push) and `rebase.rs`. `mod.rs` holds what they share: running a long git command with streaming output, and checking new ref names. |
 | `watcher.rs` | File watching (`notify`). Emits debounced `fs-change` events per worktree, classified as git-dir vs working-file changes. |
 | `roots.rs` | Watches "watched folders" for repos appearing or disappearing (`repos-changed`). |
 | `menu.rs` | The native menu. Items emit a `menu` event the frontend handles. |
 | `terminal.rs`, `editor.rs` | "Open in terminal / editor": presets per OS, plus custom `{path}` command templates. |
 | `sysenv.rs` | Imports the login shell's PATH at startup (GUI apps don't get it), and `which()`. |
 | `titlebar.rs` | macOS only: zooms (or minimises) on a double-click in the title bar's empty space, which macOS 27 ignores for transparent title bars. |
+| `testutil.rs` | Test-only helpers: a scratch folder per test, and a new repo with a test identity. |
 
 ### Frontend (`src`)
 
@@ -53,6 +54,7 @@ Svelte 5 frontend renders it.
 | `lib/store.svelte.ts` | One `Store` class holding all app state (`$state` / `$derived`) and actions; exported as `store`. Its sections are marked with `// --- name ---` comments. |
 | `lib/api.ts` | Typed `invoke` wrappers, one per backend command. |
 | `lib/types.ts` | Shared types; these mirror the Rust structs, which serialise as camelCase. |
+| `lib/search.ts`, `lib/virtualList.ts`, `lib/paths.ts`, `lib/shortcuts.ts` | Small shared helpers: filter-box matching, the visible slice of a virtualised list, path display, and the OS (`mac`, `windows`) with its shortcut labels. |
 | `lib/components/` | UI components. `manage/` holds the dialogs (built on `manage/Modal.svelte`). |
 | `lib/monaco.ts`, `lib/monaco-entry.ts` | Monaco loading. It's a slim build: only the editor contributions and languages imported in `monaco-entry.ts` are included. |
 | `app.css` | Theme tokens (`--bg`, `--bg-pane`, `--bg-bar`, `--fg`, `--accent`, `--add`, `--del`, `--mod` …) and global control styles. |
@@ -76,9 +78,10 @@ Svelte 5 frontend renders it.
   pathspecs.
 - Commands that touch git or the disk are `async` and run through
   `blocking(...)` in `lib.rs`, so the UI thread never waits on git.
-- Add a test in the module's `#[cfg(test)]` block for new git behaviour. The
-  existing tests show how to build a temp repo (and a bare "origin" for
-  network operations).
+- Add a test in the module's `#[cfg(test)]` block (at the end of the file)
+  for new git behaviour. Build temp repos with `testutil.rs`
+  (`scratch_dir`, `init_repo`, `git`); the existing tests show how, including
+  a bare "origin" for network operations.
 - Return errors as `String`s meant for people to read; they're shown in toasts
   and dialogs.
 

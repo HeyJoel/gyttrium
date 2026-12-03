@@ -1,8 +1,15 @@
+/** Which OS the app runs on, for labels and gestures that differ. */
 export const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+export const windows = typeof navigator !== "undefined" && /Win/.test(navigator.platform);
+
+/** Modifier keys as shown in shortcut labels: `⌘R` on macOS, `Ctrl+R` elsewhere. */
+export const mod = mac ? "⌘" : "Ctrl+";
+export const shift = mac ? "⇧" : "Shift+";
+export const alt = mac ? "⌥" : "Alt+";
 
 /** Platform-appropriate shortcut labels for tooltips. */
 export const keys = {
-  sidebar: mac ? "⌘B" : "Ctrl+B",
+  sidebar: `${mod}B`,
   review: mac ? "⇧⌘↩" : "Ctrl+Shift+Enter",
 };
 

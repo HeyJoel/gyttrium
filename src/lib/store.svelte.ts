@@ -10,7 +10,9 @@ import {
   EMPTY_TREE,
   SINCE,
   WORKTREE,
+  type AppPreset,
   type BranchInfo,
+  type BranchRef,
   type Commit,
   type CommitDetails,
   type Comparison,
@@ -167,6 +169,9 @@ export function shortSha(sha: string) {
 
 const isSelectable = (r: HistoryRow) => r.kind === "commit" || r.kind === "worktree";
 
+/** A worktree git can work in: not a bare repo, and its folder still exists. */
+const usable = (w: Worktree) => !w.bare && !w.prunable;
+
 /** A paged list of commits for one rev range, optionally only those matching a search. */
 class CommitPager {
   commits = $state.raw<Commit[]>([]);
@@ -311,10 +316,14 @@ class Store {
     }),
   );
 
+  private saveLayout() {
+    saveJson("gw.layout", this.layout);
+  }
+
   /** Switch the middle-top pane between commit history and the file browser. */
   setMiddleMode(mode: "history" | "files") {
     this.layout.middle = mode;
-    saveJson("gw.layout", this.layout);
+    this.saveLayout();
     if (mode === "files") this.loadDirty();
     // Back to history: swap a browser preview for the selection's diff again.
     else if (this.previewPath) {
@@ -538,7 +547,7 @@ class Store {
 
   toggleSidebar() {
     this.layout.sidebarDocked = !this.layout.sidebarDocked;
-    saveJson("gw.layout", this.layout);
+    this.saveLayout();
   }
 
   /**
@@ -567,13 +576,13 @@ class Store {
       this.layout.sidebarDocked = prev.sidebarDocked;
       this.layout.historyCollapsed = prev.historyCollapsed;
     }
-    saveJson("gw.layout", this.layout);
+    this.saveLayout();
     this.showToast(entering ? "Review mode on" : "Review mode off");
   }
 
   toggleHistoryCollapsed() {
     this.layout.historyCollapsed = !this.layout.historyCollapsed;
-    saveJson("gw.layout", this.layout);
+    this.saveLayout();
   }
 
   toast = $state<string | null>(null);
@@ -604,6 +613,12 @@ class Store {
     return this.worktrees[this.selectedRepo]?.find((w) => w.path === this.selectedWorktree) ?? null;
   }
 
+  /** A repo's main worktree (its original checkout), else its first one. */
+  private mainWorktree(repo: string | null): Worktree | undefined {
+    const wts = this.worktrees[repo ?? ""] ?? [];
+    return wts.find((w) => w.isMain) ?? wts[0];
+  }
+
   /** True when this worktree's branch is compared against a base branch. */
   hasBase = $derived(!!this.branchInfo?.mergeBase && !this.branchInfo.onBase);
 
@@ -629,10 +644,10 @@ class Store {
   dirtyCount = $derived(this.selectedWorktree && !this.viewRef ? (this.dirty[this.selectedWorktree] ?? 0) : 0);
 
   /** Branches of the selected repo (for the Branches sidebar section). */
-  branchRefs = $state.raw<import("./types").BranchRef[]>([]);
+  branchRefs = $state.raw<BranchRef[]>([]);
   async loadBranches() {
     const repo = this.selectedRepo;
-    const main = this.worktrees[repo ?? ""]?.find((w) => w.isMain) ?? this.worktrees[repo ?? ""]?.[0];
+    const main = this.mainWorktree(repo);
     if (!repo || !main) return;
     const [refs, tags] = await Promise.all([
       api.listBranchRefs(main.path).catch(() => []),
@@ -745,7 +760,7 @@ class Store {
     // A branch already checked out somewhere: just open that worktree.
     const checkedOut = wts.find((w) => w.branch === ref);
     if (checkedOut) return this.selectWorktree(repo, checkedOut.path);
-    const main = wts.find((w) => w.isMain) ?? wts[0];
+    const main = this.mainWorktree(repo);
     if (!main) return;
     this.selectedRepo = repo;
     this.selectedWorktree = main.path;
@@ -819,7 +834,7 @@ class Store {
     if (age < this.prefs.recentDays * 86400) return "recent";
     return null;
   }
-  terminalPresets = $state<{ id: string; label: string }[]>([]);
+  terminalPresets = $state<AppPreset[]>([]);
 
   /** Short name of the configured terminal, for menu labels. */
   get terminalName() {
@@ -832,7 +847,7 @@ class Store {
     await api.openDefault(path).catch((e) => this.showToast(`Couldn't open: ${errMsg(e)}`, 5000));
   }
 
-  editorPresets = $state<{ id: string; label: string }[]>([]);
+  editorPresets = $state<AppPreset[]>([]);
 
   /** Name of the configured editor, for menu labels. */
   get editorName() {
@@ -888,13 +903,19 @@ class Store {
       this.showToast(`${label} failed: ${errMsg(e)}`, 8000);
     } finally {
       delete this.busy[key];
-      // The watcher picks up ref changes too; this makes it immediate.
-      if (repo === this.selectedRepo) {
-        this.pending.set("", { git: true, files: false });
-        await this.flush();
-        this.loadBranches();
-      } else this.refreshWorktrees(repo);
+      if (repo === this.selectedRepo) await this.afterRefsMoved();
+      else this.refreshWorktrees(repo);
     }
+  }
+
+  /**
+   * A fetch, pull or push changed the selected repo's refs: refresh now. The
+   * watcher would pick the change up too; this makes it immediate.
+   */
+  private async afterRefsMoved() {
+    this.pending.set("", { git: true, files: false });
+    await this.flush();
+    this.loadBranches();
   }
 
   fetchRepo(repo: string) {
@@ -910,7 +931,7 @@ class Store {
   pullBranch(repo: string, branch: string) {
     const wt = this.worktrees[repo]?.find((w) => w.branch === branch);
     if (wt) return this.pullWorktree(repo, wt.path, branch);
-    const main = this.worktrees[repo]?.find((w) => w.isMain) ?? this.worktrees[repo]?.[0];
+    const main = this.mainWorktree(repo);
     return this.network(
       `pull:${repo}#${branch}`,
       `Pulling ${branch}`,
@@ -934,11 +955,7 @@ class Store {
       return await api.pushBranch(repo, branch, forceWithLease, noVerify, tags, key);
     } finally {
       delete this.busy[key];
-      if (repo === this.selectedRepo) {
-        this.pending.set("", { git: true, files: false });
-        await this.flush();
-        this.loadBranches();
-      }
+      if (repo === this.selectedRepo) await this.afterRefsMoved();
     }
   }
 
@@ -1122,7 +1139,7 @@ class Store {
       await this.selectWorktree(repo, wt?.path ?? select);
     } else if (this.selectedRepo === repo && !this.worktrees[repo]?.some((w) => w.path === this.selectedWorktree)) {
       // The selected worktree went away: fall back to the main one.
-      const main = this.worktrees[repo]?.find((w) => w.isMain) ?? this.worktrees[repo]?.[0];
+      const main = this.mainWorktree(repo);
       if (main) await this.selectWorktree(repo, main.path);
     }
   }
@@ -1150,10 +1167,7 @@ class Store {
       this.worktrees[repo] = wts;
       delete this.worktreeErrors[repo];
       if (badges) {
-        for (const wt of wts) {
-          if (wt.bare || wt.prunable) continue;
-          this.recount(wt.path);
-        }
+        for (const wt of wts.filter(usable)) this.recount(wt.path);
       }
       if (repo === this.selectedRepo) this.ensureWatch();
     } catch (e) {
@@ -1211,7 +1225,7 @@ class Store {
     const repo = this.selectedRepo;
     if (!repo) return;
     const paths = (this.worktrees[repo] ?? [])
-      .filter((w) => !w.bare && !w.prunable)
+      .filter(usable)
       .map((w) => w.path)
       .sort();
     const key = [repo, ...paths].join("\n");
@@ -1271,10 +1285,18 @@ class Store {
     // Resolving conflicts in an editor changes files: keep the banner current.
     if (this.rebase) this.loadRebase();
     this.afterFilesChanged(this.layout.middle !== "files");
-    if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
-      if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault(true);
-      else await this.loadChanges(true);
-    }
+    await this.reloadWorkingView(dirty);
+  }
+
+  /**
+   * If the selection includes the working tree ("Uncommitted changes" or
+   * "All changes since base"), re-list its files. With nothing left
+   * uncommitted, the Uncommitted entry is gone, so select the default row.
+   */
+  private async reloadWorkingView(dirty: number) {
+    if (!this.selection.includes(WORKTREE) && !this.selection.includes(SINCE)) return;
+    if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault(true);
+    else await this.loadChanges(true);
   }
 
   /** Keep the file browser and any previewed file in step with the disk. */
@@ -1384,10 +1406,7 @@ class Store {
     }
     if (info) this.branchInfo = info;
     this.afterFilesChanged();
-    if (this.selection.includes(WORKTREE) || this.selection.includes(SINCE)) {
-      if (dirty === 0 && this.selection.includes(WORKTREE)) this.selectDefault(true);
-      else await this.loadChanges(true);
-    }
+    await this.reloadWorkingView(dirty);
   }
 
   /**
@@ -1427,7 +1446,7 @@ class Store {
     this.lastOtherRecount = now;
     for (const [repo, wts] of Object.entries(this.worktrees)) {
       if (repo === this.selectedRepo) continue;
-      for (const wt of wts) if (!wt.bare && !wt.prunable) this.recount(wt.path);
+      for (const wt of wts.filter(usable)) this.recount(wt.path);
     }
   }
 
@@ -1537,8 +1556,8 @@ class Store {
   }
 
   async loadMore() {
-    const current = () => token === this.logToken;
     const token = this.logToken;
+    const current = () => token === this.logToken;
     try {
       if (this.branch?.hasMore) await this.branch.more(current);
       else if (this.hasBase && this.showBase) await this.baseHistory?.more(current);
@@ -1890,8 +1909,7 @@ class Store {
     const i = this.selectedFile ? files.findIndex((f) => f.path === this.selectedFile!.path) : -1;
     const next = files[Math.max(0, Math.min(files.length - 1, i + delta))];
     if (!next) return;
-    if (extend) this.clickFile(next, { shiftKey: true, metaKey: false, ctrlKey: false });
-    else this.clickFile(next, { shiftKey: false, metaKey: false, ctrlKey: false });
+    this.clickFile(next, { shiftKey: extend, metaKey: false, ctrlKey: false });
   }
 
   /** Paths a checkbox click on `path` should apply to (the whole selection if it's in it). */

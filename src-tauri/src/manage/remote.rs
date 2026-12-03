@@ -1,0 +1,379 @@
+//! Talking to remotes: fetch, pull and push.
+
+use super::tags::check_tag_name;
+use super::{ChildSlot, run_streaming, summarize};
+use crate::git::{run, run_str};
+use serde::Serialize;
+use std::path::Path;
+use std::process::Stdio;
+
+/// Run a network-touching git command, capturing stderr (where git reports).
+fn run_net(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut cmd = crate::git::command_in(dir);
+    cmd.args(args).stdin(Stdio::null());
+    let out = cmd.output().map_err(|e| format!("failed to run git: {e}"))?;
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    if out.status.success() { Ok(text) } else { Err(summarize(&text, "git failed")) }
+}
+
+// ---------------------------------------------------------------------------
+// Fetch / pull
+// ---------------------------------------------------------------------------
+
+/// Turn `git fetch` output into "Up to date" / "3 branches updated, 1 removed".
+fn fetch_summary(out: &str) -> String {
+    let updated = out.lines().filter(|l| l.contains(" -> ") && !l.contains("[deleted]")).count();
+    let deleted = out.lines().filter(|l| l.contains("[deleted]")).count();
+    match (updated, deleted) {
+        (0, 0) => "up to date".into(),
+        (u, 0) => format!("{u} branch{} updated", if u == 1 { "" } else { "es" }),
+        (0, d) => format!("{d} deleted branch{} removed", if d == 1 { "" } else { "es" }),
+        (u, d) => format!("{u} updated, {d} removed"),
+    }
+}
+
+/// `git fetch --all --prune`.
+pub fn fetch_all(repo: &Path) -> Result<String, String> {
+    run_net(repo, &["fetch", "--all", "--prune"]).map(|o| fetch_summary(&o))
+}
+
+/// Turn `git pull` / ref-update output into "up to date" / "fast-forwarded a → b".
+fn pull_summary(out: &str) -> String {
+    if out.contains("Already up to date") || out.contains("up to date") && !out.contains("..") {
+        return "already up to date".into();
+    }
+    out.lines()
+        .find_map(|l| {
+            let l = l.trim();
+            let range =
+                l.strip_prefix("Updating ").or_else(|| l.split_whitespace().next().filter(|w| w.contains("..")))?;
+            let (a, b) = range.split_once("..")?;
+            let b = b.trim_matches('.');
+            Some(format!("fast-forwarded {} → {}", &a[..a.len().min(7)], &b[..b.len().min(7)]))
+        })
+        .unwrap_or_else(|| "updated".into())
+}
+
+/// Fast-forward-only pull in a worktree.
+pub fn pull_worktree(worktree: &Path) -> Result<String, String> {
+    let out = run_net(worktree, &["pull", "--ff-only"]).map_err(|e| {
+        if e.contains("Not possible to fast-forward") || e.contains("diverging") {
+            "This branch and its upstream have diverged, so it can't be fast-forwarded. Merge or rebase it in a terminal.".into()
+        } else {
+            e
+        }
+    })?;
+    Ok(pull_summary(&out))
+}
+
+/// Fast-forward a local branch that isn't checked out to its upstream:
+/// `git fetch <remote> <merge>:refs/heads/<branch>` (refuses non-fast-forward).
+pub fn update_branch(repo: &Path, branch: &str) -> Result<String, String> {
+    if branch.starts_with('-') {
+        return Err("invalid branch".into());
+    }
+    let config = |key: &str| {
+        run_str(repo, &["config", &format!("branch.{branch}.{key}")])
+            .map(|s| s.trim().to_string())
+            .map_err(|_| format!("{branch} has no upstream branch to pull from"))
+    };
+    let (remote, merge) = (config("remote")?, config("merge")?);
+    let spec = format!("{merge}:refs/heads/{branch}");
+    run_net(repo, &["fetch", &remote, &spec]).map(|o| pull_summary(&o)).map_err(|e| {
+        if e.contains("non-fast-forward") || e.contains("rejected") {
+            format!("{branch} has diverged from its upstream, so it can't be fast-forwarded")
+        } else {
+            e
+        }
+    })
+}
+
+/// Fetch a single remote branch, e.g. `origin/feature/x`.
+pub fn fetch_remote_branch(repo: &Path, remote_branch: &str) -> Result<String, String> {
+    let (remote, branch) = remote_branch.split_once('/').ok_or("not a remote branch")?;
+    if remote.starts_with('-') || branch.starts_with('-') {
+        return Err("invalid branch".into());
+    }
+    run_net(repo, &["fetch", remote, &format!("refs/heads/{branch}:refs/remotes/{remote}/{branch}")])
+        .map(|o| fetch_summary(&o))
+}
+
+// ---------------------------------------------------------------------------
+// Push
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushInfo {
+    pub remote: String,
+    pub remote_branch: String,
+    /// False if the branch has no upstream yet (push will set it).
+    pub has_upstream: bool,
+    /// Commits to push, and commits on the remote branch we don't have.
+    pub ahead: usize,
+    pub behind: usize,
+    /// Tags on the commits being pushed (commits no branch on the remote
+    /// has yet), which the push can include.
+    pub tags: Vec<String>,
+}
+
+fn count_range(repo: &Path, range: &str) -> usize {
+    run_str(repo, &["rev-list", "--count", range, "--"]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)
+}
+
+/// Where `branch` would be pushed to, and how it compares with what's there.
+pub fn push_info(repo: &Path, branch: &str) -> Result<PushInfo, String> {
+    if branch.starts_with('-') {
+        return Err("invalid branch".into());
+    }
+    let cfg = |k: &str| run_str(repo, &["config", &format!("branch.{branch}.{k}")]).ok().map(|s| s.trim().to_string());
+    let (remote, merge) = (cfg("remote"), cfg("merge"));
+    let has_upstream = remote.is_some() && merge.is_some();
+    let remote = remote.unwrap_or_else(|| {
+        // No upstream yet: origin if it exists, else the first remote.
+        let remotes = run_str(repo, &["remote"]).unwrap_or_default();
+        if remotes.lines().any(|r| r == "origin") {
+            "origin".into()
+        } else {
+            remotes.lines().next().unwrap_or("origin").to_string()
+        }
+    });
+    let remote_branch = merge.as_deref().and_then(|m| m.strip_prefix("refs/heads/")).unwrap_or(branch).to_string();
+    let tracking = format!("refs/remotes/{remote}/{remote_branch}");
+    let exists = run(repo, &["rev-parse", "--verify", "-q", &tracking]).is_ok();
+    let (ahead, behind) = if exists {
+        (count_range(repo, &format!("{tracking}..{branch}")), count_range(repo, &format!("{branch}..{tracking}")))
+    } else {
+        (count_range(repo, branch), 0)
+    };
+    let tags = tags_on_unpushed(repo, branch, &remote);
+    Ok(PushInfo { remote, remote_branch, has_upstream, ahead, behind, tags })
+}
+
+/// Tags pointing at commits on `branch` that no branch on `remote` has yet.
+fn tags_on_unpushed(repo: &Path, branch: &str, remote: &str) -> Vec<String> {
+    let Ok(list) = run_str(repo, &["rev-list", branch, "--not", &format!("--remotes={remote}"), "--"]) else {
+        return Vec::new();
+    };
+    let unpushed: std::collections::HashSet<&str> = list.lines().collect();
+    if unpushed.is_empty() {
+        return Vec::new();
+    }
+    // %(*objectname) is the commit an annotated tag points at (empty for
+    // lightweight tags, whose objectname is already the commit).
+    let refs = run_str(repo, &["for-each-ref", "refs/tags", "--format=%(objectname) %(*objectname) %(refname:short)"])
+        .unwrap_or_default();
+    refs.lines()
+        .filter_map(|l| {
+            let mut it = l.splitn(3, ' ');
+            let (obj, peeled, name) = (it.next()?, it.next()?, it.next()?);
+            let commit = if peeled.is_empty() { obj } else { peeled };
+            unpushed.contains(commit).then(|| name.to_string())
+        })
+        .collect()
+}
+
+/// Push a local branch to its upstream (setting one if missing), along with
+/// `tags`, streaming git's and the hooks' output line by line. Returns a
+/// short summary such as "pushed to origin/main".
+pub fn push_streaming(
+    repo: &Path,
+    branch: &str,
+    force_with_lease: bool,
+    no_verify: bool,
+    tags: &[String],
+    slot: ChildSlot,
+    on_line: impl Fn(&str) + Send + Sync + 'static,
+) -> Result<String, String> {
+    let info = push_info(repo, branch)?;
+    for t in tags {
+        check_tag_name(repo, t)?;
+    }
+    let spec = format!("refs/heads/{branch}:refs/heads/{}", info.remote_branch);
+    let tag_specs: Vec<String> = tags.iter().map(|t| format!("refs/tags/{t}")).collect();
+    let mut args = vec!["push", "--progress"];
+    if force_with_lease {
+        args.push("--force-with-lease");
+    }
+    if no_verify {
+        args.push("--no-verify");
+    }
+    if !info.has_upstream {
+        args.push("--set-upstream");
+    }
+    args.extend([info.remote.as_str(), spec.as_str()]);
+    args.extend(tag_specs.iter().map(String::as_str));
+    let out = run_streaming(repo, &args, slot, on_line).map_err(|e| {
+        if e.contains("[rejected]") || e.contains("non-fast-forward") || e.contains("fetch first") {
+            "The remote has commits you don't have. Pull first, or push with --force-with-lease to overwrite them."
+                .into()
+        } else if e.contains("stale info") {
+            "Someone else pushed since your last fetch, so --force-with-lease refused. Fetch and check before forcing."
+                .into()
+        } else {
+            e
+        }
+    })?;
+    Ok(push_summary(&out, &info, tags))
+}
+
+/// Turn `git push` output into "created origin/x" / "pushed to origin/x with tag v1".
+fn push_summary(out: &str, info: &PushInfo, tags: &[String]) -> String {
+    if out.contains("Everything up-to-date") {
+        return "already up to date".into();
+    }
+    let Some(line) = out
+        .lines()
+        .find(|l| l.contains(&format!("-> {}", info.remote_branch)))
+        .or_else(|| out.lines().find(|l| l.contains("->")))
+    else {
+        return "pushed".into();
+    };
+    let line = line.trim();
+    let verb = if line.starts_with('+') || line.contains("(forced update)") {
+        "force-pushed to"
+    } else if line.contains("[new branch]") {
+        "created"
+    } else {
+        "pushed to"
+    };
+    let with_tags = match tags.len() {
+        0 => String::new(),
+        1 => format!(" with tag {}", tags[0]),
+        n => format!(" with {n} tags"),
+    };
+    format!("{verb} {}/{}{with_tags}", info.remote, info.remote_branch)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{git, init_repo, scratch_dir};
+    use std::sync::{Arc, Mutex};
+
+    /// A push without tags or live output.
+    fn push(repo: &Path, branch: &str, force_with_lease: bool, no_verify: bool) -> Result<String, String> {
+        push_streaming(repo, branch, force_with_lease, no_verify, &[], Default::default(), |_| {})
+    }
+
+    /// Tags on unpushed commits: listed by push_info, flagged by
+    /// tag_push_info, and pushed along with the branch when asked.
+    #[test]
+    fn tags_on_unpushed_commits() {
+        use crate::manage::tags::tag_push_info;
+        let root = scratch_dir("ptags");
+        let origin = root.join("origin.git");
+        git(&root, &["init", "-q", "--bare", origin.to_str().unwrap()]);
+        let repo = root.join("repo");
+        init_repo(&repo);
+        let g = |args: &[&str]| git(&repo, args);
+        g(&["remote", "add", "origin", origin.to_str().unwrap()]);
+        g(&["commit", "-q", "--allow-empty", "-m", "one"]);
+        g(&["tag", "v0.1.0"]);
+        g(&["push", "-q", "-u", "origin", "main", "refs/tags/v0.1.0"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "two"]);
+        g(&["tag", "v0.2.0"]); // lightweight
+        g(&["tag", "-a", "v0.2.0-notes", "-m", "notes"]); // annotated
+
+        // Only tags on the commit origin doesn't have yet.
+        let mut tags = push_info(&repo, "main").unwrap().tags;
+        tags.sort();
+        assert_eq!(tags, ["v0.2.0", "v0.2.0-notes"]);
+
+        let info = tag_push_info(&repo, "v0.2.0").unwrap();
+        assert!(!info.on_remote);
+        assert_eq!(info.branch.as_deref(), Some("main"));
+        assert!(tag_push_info(&repo, "v0.1.0").unwrap().on_remote);
+
+        let out = push_streaming(&repo, "main", false, false, &tags, Default::default(), |_| {}).unwrap();
+        assert_eq!(out, "pushed to origin/main with 2 tags");
+        let remote_tags = g(&["ls-remote", "--tags", "origin"]);
+        assert!(remote_tags.contains("refs/tags/v0.2.0\n") && remote_tags.contains("refs/tags/v0.2.0-notes"));
+        assert!(push_info(&repo, "main").unwrap().tags.is_empty());
+        assert!(tag_push_info(&repo, "v0.2.0").unwrap().on_remote);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fetch_pull_and_update() {
+        let root = scratch_dir("net");
+        // An "upstream" repo, and a clone of it.
+        let up = root.join("up");
+        init_repo(&up);
+        std::fs::write(up.join("f"), "1\n").unwrap();
+        git(&up, &["add", "-A"]);
+        git(&up, &["commit", "-qm", "one"]);
+        git(&up, &["branch", "other"]);
+        let clone = root.join("clone");
+        git(&root, &["clone", "-q", up.to_str().unwrap(), clone.to_str().unwrap()]);
+        git(&clone, &["branch", "--track", "other", "origin/other"]);
+
+        // New upstream commits on both branches.
+        std::fs::write(up.join("f"), "2\n").unwrap();
+        git(&up, &["commit", "-qam", "two"]);
+        git(&up, &["checkout", "-q", "other"]);
+        std::fs::write(up.join("g"), "x\n").unwrap();
+        git(&up, &["add", "-A"]);
+        git(&up, &["commit", "-qm", "other two"]);
+        git(&up, &["checkout", "-q", "main"]);
+
+        assert_eq!(fetch_all(&clone).unwrap(), "2 branches updated");
+        assert_eq!(git(&clone, &["log", "-1", "--format=%s", "origin/main"]).trim(), "two");
+        assert!(pull_worktree(&clone).unwrap().starts_with("fast-forwarded"));
+        assert_eq!(pull_worktree(&clone).unwrap(), "already up to date");
+        assert_eq!(git(&clone, &["log", "-1", "--format=%s", "HEAD"]).trim(), "two");
+        // A local branch that isn't checked out fast-forwards in place.
+        assert!(update_branch(&clone, "other").unwrap().starts_with("fast-forwarded"));
+        assert_eq!(git(&clone, &["log", "-1", "--format=%s", "other"]).trim(), "other two");
+        assert!(update_branch(&clone, "main-nope").is_err());
+        fetch_remote_branch(&clone, "origin/main").unwrap();
+
+        // Push: a new branch gets an upstream; a diverged branch is rejected
+        // unless forced with lease. (The upstream "up" has main checked out,
+        // so push a different branch.)
+        git(&clone, &["checkout", "-q", "-b", "topic"]);
+        std::fs::write(clone.join("t"), "t\n").unwrap();
+        git(&clone, &["add", "-A"]);
+        git(&clone, &["commit", "-qm", "topic one"]);
+        let pi = push_info(&clone, "topic").unwrap();
+        assert!(!pi.has_upstream && pi.remote == "origin" && pi.ahead >= 1);
+        assert!(push(&clone, "topic", false, false).unwrap().starts_with("created origin/topic"));
+        assert!(push_info(&clone, "topic").unwrap().has_upstream);
+        assert_eq!(push(&clone, "topic", false, false).unwrap(), "already up to date");
+        git(&clone, &["commit", "-q", "--amend", "-m", "topic one (rewritten)"]);
+        assert!(push(&clone, "topic", false, false).unwrap_err().contains("--force-with-lease"));
+        assert!(push(&clone, "topic", true, true).unwrap().starts_with("force-pushed"));
+
+        // Hook output streams through as it happens; --no-verify skips hooks.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let hook = clone.join(".git/hooks/pre-push");
+            std::fs::write(&hook, "#!/bin/sh\necho 'hook: checking'\nsleep 0.3\necho 'hook: all good' >&2\n").unwrap();
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::fs::write(clone.join("t"), "t2\n").unwrap();
+            git(&clone, &["commit", "-qam", "topic two"]);
+            let seen = Arc::new(Mutex::new(Vec::<(std::time::Instant, String)>::new()));
+            let s2 = seen.clone();
+            push_streaming(&clone, "topic", false, false, &[], Default::default(), move |l| {
+                s2.lock().unwrap().push((std::time::Instant::now(), l.to_string()))
+            })
+            .unwrap();
+            let lines = seen.lock().unwrap();
+            let first = lines.iter().position(|(_, l)| l == "hook: checking").expect("hook stdout streamed");
+            let second = lines.iter().position(|(_, l)| l == "hook: all good").expect("hook stderr streamed");
+            assert!(lines[second].0.duration_since(lines[first].0).as_millis() >= 250, "lines arrive as printed");
+            std::fs::write(clone.join("t"), "t3\n").unwrap();
+            git(&clone, &["commit", "-qam", "topic three"]);
+            let seen2 = Arc::new(Mutex::new(Vec::<String>::new()));
+            let s3 = seen2.clone();
+            push_streaming(&clone, "topic", false, true, &[], Default::default(), move |l| {
+                s3.lock().unwrap().push(l.into())
+            })
+            .unwrap();
+            assert!(!seen2.lock().unwrap().iter().any(|l| l.starts_with("hook:")), "--no-verify skips the hook");
+        }
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

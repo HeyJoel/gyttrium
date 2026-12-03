@@ -1,12 +1,12 @@
 <script lang="ts">
   import { store } from "#lib/store.svelte.ts";
+  import { mod } from "#lib/shortcuts.ts";
 
   let error = $state<string | null>(null);
   let wt = $derived(store.selectedWorktree!);
   let message = $derived(store.commitDrafts[wt] ?? "");
   let checked = $derived(store.changes.filter((f) => store.commitChecked[f.path]).length);
   let canCommit = $derived(!!message.trim() && (checked > 0 || store.commitAmend) && !store.committing);
-  const mod = /Mac/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
   async function go() {
     if (!canCommit) return;

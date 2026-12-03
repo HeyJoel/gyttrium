@@ -1,0 +1,191 @@
+//! Repository management: everything that changes repos, worktrees and refs
+//! (the read-only views live in `git.rs` and `files.rs`). One file per topic:
+//!
+//! - `repos`: scanning folders for repositories, and cloning
+//! - `worktrees`: adding and removing worktrees
+//! - `branches`: creating, renaming, switching and deleting branches
+//! - `tags`: creating, pushing and deleting tags
+//! - `remote`: fetch, pull and push
+//! - `rebase`: a non-interactive rebase, with conflicts resolved outside the app
+//!
+//! This file holds what they share: running a long git command with live
+//! output, and checking new ref names.
+
+pub mod branches;
+pub mod rebase;
+pub mod remote;
+pub mod repos;
+pub mod tags;
+pub mod worktrees;
+
+use crate::git::run_str;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::sync::{Arc, Mutex};
+
+/// Expand a leading `~` to the home folder (paths typed into dialogs).
+pub fn expand_home(p: &str) -> PathBuf {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    match (p.strip_prefix('~'), home) {
+        (Some(rest), Some(h)) if rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\') => {
+            PathBuf::from(h).join(rest.trim_start_matches(['/', '\\']))
+        }
+        _ => PathBuf::from(p),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Long-running git commands (clone, push, rebase)
+// ---------------------------------------------------------------------------
+
+/// Holds the running git process of a long command (clone, push, rebase),
+/// so the UI can cancel it by killing the process.
+pub type ChildSlot = Arc<Mutex<Option<Child>>>;
+
+/// Read `pipe` to the end, calling `on_line` with each non-blank line. Git
+/// redraws progress lines in place with `\r`, so that ends a line too.
+fn for_each_line(mut pipe: impl Read, mut on_line: impl FnMut(String)) {
+    let mut buf = [0u8; 4096];
+    let mut line = String::new();
+    loop {
+        let n = match pipe.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => n,
+        };
+        for ch in String::from_utf8_lossy(&buf[..n]).chars() {
+            if ch == '\r' || ch == '\n' {
+                if !line.trim().is_empty() {
+                    on_line(std::mem::take(&mut line));
+                }
+                line.clear();
+            } else {
+                line.push(ch);
+            }
+        }
+    }
+    if !line.trim().is_empty() {
+        on_line(line);
+    }
+}
+
+/// A short, human summary of git's (stderr) output for a failed command.
+fn summarize(out: &str, fallback: &str) -> String {
+    let lines: Vec<&str> = out.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    if lines.is_empty() { fallback.to_string() } else { crate::git::explain_error(lines.join("\n")) }
+}
+
+/// Run a long git command, calling `on_line` with every line it prints on
+/// stdout or stderr as it arrives (hook output included). `slot` holds the
+/// child so it can be cancelled. Returns all output, or an error summary.
+fn run_streaming(
+    dir: &Path,
+    args: &[&str],
+    slot: ChildSlot,
+    on_line: impl Fn(&str) + Send + Sync + 'static,
+) -> Result<String, String> {
+    use std::sync::mpsc;
+    let mut cmd = crate::git::command_in(dir);
+    cmd.args(args)
+        // Never open an editor (rebase continue, merges): we're not a terminal.
+        .env("GIT_EDITOR", "true")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| format!("failed to run git: {e}"))?;
+    // One reader thread per pipe, both sending lines here as they arrive.
+    let (tx, rx) = mpsc::channel::<String>();
+    let spawn_reader = |pipe: Box<dyn Read + Send>, tx: mpsc::Sender<String>| {
+        std::thread::spawn(move || {
+            for_each_line(pipe, |line| {
+                let _ = tx.send(line);
+            })
+        })
+    };
+    let out_reader = spawn_reader(Box::new(child.stdout.take().ok_or("no stdout")?), tx.clone());
+    let err_reader = spawn_reader(Box::new(child.stderr.take().ok_or("no stderr")?), tx);
+    *slot.lock().unwrap() = Some(child);
+
+    let mut all = String::new();
+    for line in rx {
+        on_line(line.trim_end());
+        all.push_str(line.trim_end());
+        all.push('\n');
+    }
+    let _ = out_reader.join();
+    let _ = err_reader.join();
+    let status = slot.lock().unwrap().take().map(|mut c| c.wait());
+    match status {
+        Some(Ok(s)) if s.success() => Ok(all),
+        None => Err("cancelled".into()),
+        _ => Err(summarize(&all, "git failed")),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Checking new ref names
+// ---------------------------------------------------------------------------
+
+/// Refuse a new tag or branch name that differs only in capitals from an
+/// existing one (`V1.0` beside `v1.0`). Git keeps each ref as a file, and
+/// Windows and macOS file systems ignore case, so once both names reach a
+/// remote, fetching on those systems fails. Branches are compared with
+/// remote branches too (`Feature` against `origin/feature`). `except` is a
+/// full ref name to leave out, e.g. the branch being renamed.
+fn check_case_clash(repo: &Path, kind: &str, name: &str, except: Option<&str>) -> Result<(), String> {
+    let patterns: &[&str] = if kind == "tag" { &["refs/tags"] } else { &["refs/heads", "refs/remotes"] };
+    let mut args = vec!["for-each-ref", "--format=%(refname)"];
+    args.extend(patterns);
+    let refs = run_str(repo, &args)?;
+    let lower = name.to_lowercase();
+    let clash = refs.lines().filter(|r| Some(*r) != except).find_map(|r| {
+        let short = if let Some(t) = r.strip_prefix("refs/tags/") {
+            t
+        } else if let Some(b) = r.strip_prefix("refs/heads/") {
+            b
+        } else {
+            r.strip_prefix("refs/remotes/")?.split_once('/')?.1
+        };
+        (short != name && short != "HEAD" && short.to_lowercase() == lower).then(|| short.to_string())
+    });
+    match clash {
+        Some(other) => Err(format!(
+            "“{name}” differs from the existing {kind} “{other}” only in capitals. Windows and macOS can't store both, so fetching would fail there; pick another name."
+        )),
+        None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{git, init_repo, scratch_dir};
+
+    /// New tags and branches can't differ from existing ones only in
+    /// capitals, which would break fetching on Windows and macOS.
+    #[test]
+    fn refuses_names_differing_only_in_case() {
+        let root = scratch_dir("case");
+        let repo = root.join("repo");
+        init_repo(&repo);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        let head = git(&repo, &["rev-parse", "HEAD"]).trim().to_string();
+        git(&repo, &["branch", "feature"]);
+        git(&repo, &["tag", "v1.0"]);
+        git(&repo, &["update-ref", "refs/remotes/origin/shared", &head]);
+
+        let err = tags::create_tag(&repo, "V1.0", &head, "").unwrap_err();
+        assert!(err.contains("only in capitals") && err.contains("v1.0"), "{err}");
+        tags::create_tag(&repo, "v1.1", &head, "").unwrap();
+        assert!(branches::switch_branch(&repo, None, Some("Feature")).unwrap_err().contains("only in capitals"));
+        let wt = root.join("wt").to_string_lossy().into_owned();
+        // A remote branch counts too: pushing would put both on the remote.
+        let err = worktrees::add_worktree(&repo, &wt, Some("Shared"), None).unwrap_err();
+        assert!(err.contains("only in capitals") && err.contains("“shared”"), "{err}");
+        // Renaming a branch is only checked against the others.
+        assert!(check_case_clash(&repo, "branch", "Feature", Some("refs/heads/feature")).is_ok());
+        git(&repo, &["branch", "shared", "origin/shared"]);
+        assert!(check_case_clash(&repo, "branch", "Shared", Some("refs/heads/shared")).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

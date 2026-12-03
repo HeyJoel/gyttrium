@@ -6,6 +6,8 @@
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { fileMenuItems, multiFileMenuItems } from "#lib/fileMenu.ts";
   import { WORKTREE } from "#lib/types.ts";
+  import { mac } from "#lib/shortcuts.ts";
+  import { scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
 
   import CommitBox from "./CommitBox.svelte";
 
@@ -13,13 +15,11 @@
 
   // --- virtualised rows ---
   const ROW = 22;
-  const OVERSCAN = 12;
   let scrollTop = $state(0);
   let listHeight = $state(300);
   let allRows = $derived(store.fileRows);
   let visibleRows = $derived.by(() => {
-    const first = Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN);
-    const last = Math.min(allRows.length, Math.ceil((scrollTop + listHeight) / ROW) + OVERSCAN);
+    const { first, last } = visibleRange(scrollTop, listHeight, ROW, allRows.length);
     return allRows.slice(first, last).map((row, k) => ({ row, i: first + k }));
   });
   let selSet = $derived(new Set(store.fileSel));
@@ -27,10 +27,7 @@
   function ensureVisible(path: string | undefined) {
     if (!path || !list) return;
     const i = allRows.findIndex((r) => r.kind === "file" && r.file.path === path);
-    if (i < 0) return;
-    const top = i * ROW;
-    if (top < list.scrollTop) list.scrollTop = top;
-    else if (top + ROW > list.scrollTop + list.clientHeight) list.scrollTop = top + ROW - list.clientHeight;
+    if (i >= 0) scrollRowIntoView(list, i, ROW);
   }
   let committing = $derived(store.isUncommittedView && store.changes.length > 0);
 
@@ -54,10 +51,9 @@
   let allState = $derived(checkState(store.visibleFiles.map((f) => f.path)));
   // Revert only makes sense when the list includes uncommitted changes.
   let canRevert = $derived(store.comparison?.target === WORKTREE);
-  const isMac = /Mac/.test(navigator.platform);
   function openMenu(e: MouseEvent, path: string, isDir: boolean) {
     e.preventDefault();
-    if (isMac && e.ctrlKey) return; // Ctrl-click is multi-select on macOS
+    if (mac && e.ctrlKey) return; // Ctrl-click is multi-select on macOS
     const multi = !isDir && store.fileSel.length > 1 && store.fileSel.includes(path);
     const items = multi ? multiFileMenuItems(store.fileSel, canRevert) : fileMenuItems({ path, isDir, canRevert });
     menu = { x: e.clientX, y: e.clientY, items };

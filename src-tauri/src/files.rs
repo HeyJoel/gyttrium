@@ -377,16 +377,14 @@ pub fn commit(worktree: &Path, message: &str, paths: &[String], amend: bool) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{git, init_repo, scratch_dir};
 
     #[test]
     fn history_browse_and_revert() {
-        let root = std::env::temp_dir().join(format!("gyttrium-files-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = scratch_dir("files");
         std::fs::create_dir_all(root.join("src/sub")).unwrap();
-        let g = |args: &[&str]| run_str(&root, args).unwrap();
-        g(&["init", "-q", "-b", "main"]);
-        g(&["config", "user.email", "t@t"]);
-        g(&["config", "user.name", "T"]);
+        init_repo(&root);
+        let g = |args: &[&str]| git(&root, args);
         std::fs::write(root.join(".gitignore"), "out/\n").unwrap();
         std::fs::write(root.join("src/a.cs"), "one\n").unwrap();
         std::fs::write(root.join("src/sub/b.cs"), "b\n").unwrap();

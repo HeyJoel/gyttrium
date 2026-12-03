@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
+  import { baseName } from "#lib/paths.ts";
+  import { matchesTerms, searchTerms } from "#lib/search.ts";
   import { store } from "#lib/store.svelte.ts";
   import type { BranchRef, Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
@@ -34,7 +36,7 @@
     ),
   );
   let choices = $derived.by(() => {
-    const terms = filter.toLowerCase().split(/\s+/).filter(Boolean);
+    const terms = searchTerms(filter);
     return refs
       .filter(
         (b) =>
@@ -42,7 +44,7 @@
           !elsewhere.has(b.name) &&
           !(b.remote && elsewhere.has(b.name.replace(/^[^/]+\//, ""))),
       )
-      .filter((b) => terms.every((t) => b.name.toLowerCase().includes(t)))
+      .filter((b) => matchesTerms(b.name.toLowerCase(), terms))
       .slice(0, 300);
   });
   let dirty = $derived(store.dirty[worktree.path] ?? 0);
@@ -69,7 +71,7 @@
 
 <Modal title="Switch branch" width={500} {busy} {onclose}>
   <p class="note">
-    Worktree <span class="mono">{worktree.path.split(/[\\/]/).pop()}</span> is on
+    Worktree <span class="mono">{baseName(worktree.path)}</span> is on
     <span class="mono">{worktree.branch ?? "a detached HEAD"}</span>.
   </p>
   <div class="seg-choice">

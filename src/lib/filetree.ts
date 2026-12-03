@@ -1,4 +1,5 @@
 import type { FileChange } from "./types";
+import { matchesTerms, searchTerms } from "./search";
 
 export type Section = "main" | "tests";
 
@@ -25,12 +26,10 @@ interface Dir {
   count: number;
 }
 
-/** Case-insensitive match where every space-separated term must appear in the path. */
-export function matchesFilter(file: FileChange, filter: string): boolean {
-  const terms = filter.toLowerCase().split(/\s+/).filter(Boolean);
+/** Whether a file's path (or, for a rename, its old path) matches the filter's terms. */
+function fileMatches(file: FileChange, terms: string[]): boolean {
   if (!terms.length) return true;
-  const hay = (file.path + (file.oldPath ? "\n" + file.oldPath : "")).toLowerCase();
-  return terms.every((t) => hay.includes(t));
+  return matchesTerms((file.path + (file.oldPath ? "\n" + file.oldPath : "")).toLowerCase(), terms);
 }
 
 function baseName(path: string) {
@@ -53,7 +52,8 @@ export function buildFileRows(
 ): FileRow[] {
   const section = opts.section ?? "main";
   const prefix = section === "main" ? "" : section + ":";
-  const matching = files.filter((f) => matchesFilter(f, opts.filter));
+  const terms = searchTerms(opts.filter);
+  const matching = files.filter((f) => fileMatches(f, terms));
 
   if (!opts.tree) {
     return [...matching]

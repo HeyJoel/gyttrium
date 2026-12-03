@@ -43,10 +43,10 @@ fn handle_double_click(ev: &NSEvent, mtm: MainThreadMarker) -> bool {
         return false;
     }
     let frame_view = win.contentView().and_then(|v| unsafe { v.superview() });
-    if let Some(hit) = frame_view.and_then(|v| v.hitTest(at)) {
-        if hit.isKindOfClass(NSControl::class()) {
-            return false;
-        }
+    if let Some(hit) = frame_view.and_then(|v| v.hitTest(at))
+        && hit.isKindOfClass(NSControl::class())
+    {
+        return false;
     }
     let setting = NSUserDefaults::standardUserDefaults().stringForKey(ns_string!("AppleActionOnDoubleClick"));
     match double_click_action(&setting.map(|s| s.to_string()).unwrap_or_default()) {

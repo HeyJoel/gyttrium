@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { api } from "#lib/api.ts";
+  import type { Blame } from "#lib/types.ts";
   import { store } from "#lib/store.svelte.ts";
   import { compactDate, fullDate } from "#lib/historyFormat.ts";
   import { loadMonaco, languageFor } from "#lib/monaco.ts";
@@ -9,7 +10,6 @@
 
   let { path }: { path: string } = $props();
 
-  type Blame = Awaited<ReturnType<typeof api.blameFile>>;
   let blame = $state.raw<Blame | null>(null);
   let error = $state<string | null>(null);
   let currentLine = $state(1);

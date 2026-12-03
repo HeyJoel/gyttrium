@@ -3,7 +3,7 @@
   import { api } from "#lib/api.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
-  import { tildify } from "#lib/paths.ts";
+  import { baseName, tildify } from "#lib/paths.ts";
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -53,7 +53,7 @@
         // Unticked repos are remembered as hidden so they stay out of the list.
         const hidden = found.filter((f) => !picked[f.path] && !known.has(f.path)).map((f) => f.path);
         await store.watchFolder(root, depth, hidden);
-        store.showToast(`Watching ${root.split(/[\\/]/).pop()}`);
+        store.showToast(`Watching ${baseName(root)}`);
       } else {
         await store.addRepos(selected.map((f) => f.path));
       }

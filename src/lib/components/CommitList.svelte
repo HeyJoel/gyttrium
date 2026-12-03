@@ -9,7 +9,8 @@
   import ModeToggle from "./ModeToggle.svelte";
   import FilterBar from "./FilterBar.svelte";
   import RebaseBanner from "./RebaseBanner.svelte";
-  import { reviewTip } from "#lib/shortcuts.ts";
+  import { mac, reviewTip } from "#lib/shortcuts.ts";
+  import { scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
   import CommitTooltip from "./CommitTooltip.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "#lib/clipboard.ts";
@@ -20,12 +21,11 @@
   import PushButton from "./PushButton.svelte";
 
   // --- right-click menu --------------------------------------------------------
-  const isMac = /Mac/.test(navigator.platform);
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   function openMenu(e: MouseEvent, c: Commit) {
     e.preventDefault();
     // On macOS Ctrl-click also fires contextmenu; that gesture is multi-select.
-    if (isMac && e.ctrlKey) return;
+    if (mac && e.ctrlKey) return;
     hoverEnd();
     // Right-clicking outside the selection selects that commit first.
     if (!store.selection.includes(c.sha)) store.selectRow(c.sha);
@@ -164,16 +164,14 @@
   function hoverMove(e: MouseEvent) {
     mouse = { x: e.clientX, y: e.clientY };
   }
-  const OVERSCAN = 10;
-
   let viewport = $state<HTMLDivElement | null>(null);
   let scrollTop = $state(0);
   let height = $state(400);
 
   let rows = $derived(store.rows);
-  let first = $derived(Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN));
-  let last = $derived(Math.min(rows.length, Math.ceil((scrollTop + height) / ROW_H) + OVERSCAN));
-  let visible = $derived(rows.slice(first, last));
+  let range = $derived(visibleRange(scrollTop, height, ROW_H, rows.length, 10));
+  let first = $derived(range.first);
+  let visible = $derived(rows.slice(range.first, range.last));
   let selected = $derived(new Set(store.selection));
   let wt = $derived(store.currentWorktree);
   let info = $derived(store.branchInfo);
@@ -215,9 +213,7 @@
       viewport.scrollTop = 0;
       return;
     }
-    const top = i * ROW_H;
-    if (top < viewport.scrollTop) viewport.scrollTop = top;
-    else if (top + ROW_H > viewport.scrollTop + height) viewport.scrollTop = top + ROW_H - height;
+    scrollRowIntoView(viewport, i, ROW_H);
   }
 
   // --- search ----------------------------------------------------------------

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
+  import { baseName } from "#lib/paths.ts";
   import { store } from "#lib/store.svelte.ts";
   import type { BranchRef, Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
@@ -34,7 +35,7 @@
 
   let local = $derived(refs.filter((r) => !r.remote).map((r) => r.name));
   let remote = $derived(refs.filter((r) => r.remote).map((r) => r.name));
-  let folder = $derived(worktree.path.split(/[\\/]/).filter(Boolean).pop() ?? worktree.path);
+  let folder = $derived(baseName(worktree.path));
   let current = $derived(worktree.branch ?? `detached at ${worktree.head?.slice(0, 7) ?? "?"}`);
   let dirty = $derived(store.dirty[worktree.path] ?? 0);
   let ready = $derived(!busy && name.trim() !== "");

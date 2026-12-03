@@ -2,13 +2,13 @@
   import { onDestroy, tick } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import { api } from "#lib/api.ts";
+  import type { PushInfo } from "#lib/types.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
 
   let { repo, branch, onclose }: { repo: string; branch: string; onclose: () => void } = $props();
 
-  type Info = Awaited<ReturnType<typeof api.pushInfo>>;
-  let info = $state<Info | null>(null);
+  let info = $state<PushInfo | null>(null);
   let forceWithLease = $state(false);
   let noVerify = $state(false);
   let pushTags = $state(true);

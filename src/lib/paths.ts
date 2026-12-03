@@ -22,3 +22,8 @@ export function tildify(p: string | null | undefined): string {
   }
   return p;
 }
+
+/** The last part of an absolute path (`/dev/repo` → `repo`), split on either separator. */
+export function baseName(p: string): string {
+  return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+}

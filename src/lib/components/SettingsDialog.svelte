@@ -3,16 +3,13 @@
   import { compileGlobs, globToRegex } from "#lib/globs.ts";
   import { DEFAULT_WORKTREE_PATTERN, worktreeFolder } from "#lib/worktreePath.ts";
   import { tildify } from "#lib/paths.ts";
+  import { alt, mac, mod, shift, windows } from "#lib/shortcuts.ts";
   import Icon from "./Icon.svelte";
   import { api } from "#lib/api.ts";
   import type { GitInfo } from "#lib/types.ts";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import { getVersion } from "@tauri-apps/api/app";
 
-  const mac = /Mac/.test(navigator.platform);
-  const mod = mac ? "⌘" : "Ctrl+";
-  const alt = mac ? "⌥" : "Alt+";
-  const shift = mac ? "⇧" : "Shift+";
   let p = $derived(store.prefs);
 
   type Category = "appearance" | "files" | "worktrees" | "apps" | "keyboard" | "updates";
@@ -107,19 +104,11 @@
 
   // --- editor ---
   let editorCmd = $state(store.prefs.editorCustom);
-  const editorExample = mac
-    ? "open -a Nova {path}"
-    : /Win/.test(navigator.platform)
-      ? 'notepad++.exe "{path}"'
-      : "idea {path}";
+  const editorExample = mac ? "open -a Nova {path}" : windows ? 'notepad++.exe "{path}"' : "idea {path}";
 
   // --- terminal ---
   let customCmd = $state(store.prefs.terminalCustom);
-  const customExample = mac
-    ? "open -a iTerm {path}"
-    : /Win/.test(navigator.platform)
-      ? 'wt.exe -d "{path}"'
-      : "kitty --directory {path}";
+  const customExample = mac ? "open -a iTerm {path}" : windows ? 'wt.exe -d "{path}"' : "kitty --directory {path}";
 
   const SHORTCUTS: { group: string; items: [string, string][] }[] = [
     {

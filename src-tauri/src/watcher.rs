@@ -247,10 +247,12 @@ pub fn start<R: Runtime>(
                     }
                     for path in &event.paths {
                         // Linux: start watching directories as they're created.
-                        if cfg!(target_os = "linux") && matches!(event.kind, EventKind::Create(_)) && path.is_dir() {
-                            if let Some((Target::Tree(_), Kind::Files)) = layout.classify(path) {
-                                let _ = watch_tree(&mut watcher_for_thread.lock().unwrap(), path, true);
-                            }
+                        if cfg!(target_os = "linux")
+                            && matches!(event.kind, EventKind::Create(_))
+                            && path.is_dir()
+                            && let Some((Target::Tree(_), Kind::Files)) = layout.classify(path)
+                        {
+                            let _ = watch_tree(&mut watcher_for_thread.lock().unwrap(), path, true);
                         }
                         let Some((target, kind)) = layout.classify(path) else { continue };
                         let id = match target {
@@ -289,23 +291,19 @@ pub fn start<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{git, init_repo, scratch_dir};
 
     #[test]
     fn classifies_paths() {
-        let root = canonical(&std::env::temp_dir()).join(format!("gyttrium-watch-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = scratch_dir("watch");
         let repo = root.join("repo");
-        std::fs::create_dir_all(&repo).unwrap();
-        let g = |dir: &Path, args: &[&str]| run_str(dir, args).unwrap();
-        g(&repo, &["init", "-q", "-b", "main"]);
-        g(&repo, &["config", "user.email", "t@t"]);
-        g(&repo, &["config", "user.name", "T"]);
+        init_repo(&repo);
         std::fs::write(repo.join(".gitignore"), "dist/\n*.log\n").unwrap();
-        g(&repo, &["add", "-A"]);
-        g(&repo, &["commit", "-qm", "init"]);
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-qm", "init"]);
         // A worktree nested inside the main checkout, as Claude Code does.
         let nested = repo.join(".claude/worktrees/feat");
-        g(&repo, &["worktree", "add", "-q", "-b", "feat", nested.to_str().unwrap()]);
+        git(&repo, &["worktree", "add", "-q", "-b", "feat", nested.to_str().unwrap()]);
 
         let ids = vec![repo.to_string_lossy().into_owned(), nested.to_string_lossy().into_owned()];
         let l = Layout::build(&repo, &ids).unwrap();

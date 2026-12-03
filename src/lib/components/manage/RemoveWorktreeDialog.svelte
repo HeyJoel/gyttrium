@@ -1,14 +1,13 @@
 <script lang="ts">
   import { api } from "#lib/api.ts";
   import { store } from "#lib/store.svelte.ts";
-  import type { Worktree } from "#lib/types.ts";
+  import type { RemoveInfo, Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
   import { tildify } from "#lib/paths.ts";
 
   let { repo, worktree, onclose }: { repo: string; worktree: Worktree; onclose: () => void } = $props();
 
-  type Info = Awaited<ReturnType<typeof api.worktreeRemoveInfo>>;
-  let info = $state<Info | null>(null);
+  let info = $state<RemoveInfo | null>(null);
   let discard = $state(false);
   let overrideLock = $state(false);
   let branchAction = $state<"none" | "safe" | "force">("none");

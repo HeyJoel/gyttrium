@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api } from "#lib/api.ts";
   import { store, shortSha } from "#lib/store.svelte.ts";
-  import type { Commit } from "#lib/types.ts";
+  import type { Commit, ResetInfo } from "#lib/types.ts";
   import { isSubmitKey } from "#lib/dialogKeys.ts";
 
   let { commit, onclose }: { commit: Commit; onclose: () => void } = $props();
@@ -11,7 +11,7 @@
   let confirmHard = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
-  let info = $state<{ commits: number; pushedTo: string[] } | null>(null);
+  let info = $state<ResetInfo | null>(null);
 
   const wt = store.selectedWorktree!;
   const branch = store.currentWorktree?.branch ?? "HEAD (detached)";

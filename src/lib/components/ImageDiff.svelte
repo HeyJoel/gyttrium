@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api } from "#lib/api.ts";
+  import type { ImagePair } from "#lib/types.ts";
 
   let {
     worktree,
@@ -9,8 +10,7 @@
     oldPath,
   }: { worktree: string; base: string; target: string; path: string; oldPath: string | null } = $props();
 
-  type Pair = Awaited<ReturnType<typeof api.getImagePair>>;
-  let pair = $state.raw<Pair | null>(null);
+  let pair = $state.raw<ImagePair | null>(null);
   let error = $state<string | null>(null);
   let mode = $state<"side" | "overlay">("side");
   let fade = $state(50);

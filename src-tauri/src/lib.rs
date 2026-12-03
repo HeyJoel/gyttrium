@@ -7,6 +7,8 @@ mod rewrite;
 mod roots;
 mod sysenv;
 mod terminal;
+#[cfg(test)]
+mod testutil;
 #[cfg(target_os = "macos")]
 mod titlebar;
 mod watcher;
@@ -54,9 +56,10 @@ struct AppState {
     /// Watcher for the watched root folders.
     roots_watch: Mutex<Option<roots::RootWatch>>,
     /// The clone in progress, if any (for cancelling).
-    clone: manage::CloneSlot,
-    /// The push in progress, if any (for cancelling).
-    push: manage::CloneSlot,
+    clone: manage::ChildSlot,
+    /// The push or rebase in progress, if any (for cancelling). The UI runs
+    /// only one of them at a time, so they share a slot.
+    push: manage::ChildSlot,
 }
 
 impl AppState {
@@ -105,6 +108,15 @@ fn repo_info(path: &str) -> RepoInfo {
     }
 }
 
+/// A callback that sends each line of a long command's output to the UI as
+/// `event` { key, line }; `key` tells the UI which operation it belongs to.
+fn progress_emitter(app: &AppHandle, event: &'static str, key: String) -> impl Fn(&str) + Send + Sync + 'static {
+    let app = app.clone();
+    move |line| {
+        let _ = app.emit(event, serde_json::json!({ "key": key, "line": line }));
+    }
+}
+
 /// Run blocking git work off the main thread so the UI stays responsive.
 async fn blocking<T, F>(f: F) -> Result<T, String>
 where
@@ -129,7 +141,7 @@ async fn list_repos(app: AppHandle) -> Result<Vec<RepoInfo>, String> {
     blocking(move || {
         let mut out: Vec<RepoInfo> = manual.iter().map(|r| repo_info(r)).collect();
         for root in &roots {
-            for found in manage::scan_repos(&manage::expand_home(&root.path), root.depth) {
+            for found in manage::repos::scan_repos(&manage::expand_home(&root.path), root.depth) {
                 if hidden.contains(&found.path) || out.iter().any(|r| r.path == found.path) {
                     continue;
                 }
@@ -217,17 +229,6 @@ fn remove_repo(path: String, from_root: bool, state: State<'_, AppState>) -> Res
 }
 
 #[tauri::command]
-fn reorder_repos(paths: Vec<String>, state: State<'_, AppState>) -> Result<(), String> {
-    let mut cfg = state.config.lock().unwrap();
-    // Only accept a permutation of what we already have.
-    if paths.len() == cfg.repos.len() && paths.iter().all(|p| cfg.repos.contains(p)) {
-        cfg.repos = paths;
-        state.save(&cfg)?;
-    }
-    Ok(())
-}
-
-#[tauri::command]
 async fn list_worktrees(repo: String) -> Result<Vec<git::Worktree>, String> {
     blocking(move || git::list_worktrees(Path::new(&repo))).await
 }
@@ -262,11 +263,6 @@ fn set_parked(path: String, parked: bool, state: State<'_, AppState>) -> Result<
         cfg.parked.push(path);
     }
     state.save(&cfg)
-}
-
-#[tauri::command]
-async fn status_count(worktree: String) -> Result<usize, String> {
-    blocking(move || git::status_count(Path::new(&worktree))).await
 }
 
 #[tauri::command]
@@ -454,13 +450,13 @@ async fn commit_paths(worktree: String, message: String, paths: Vec<String>, ame
 }
 
 #[tauri::command]
-async fn scan_repos(root: String, depth: usize) -> Result<Vec<manage::FoundRepo>, String> {
-    blocking(move || Ok(manage::scan_repos(&manage::expand_home(&root), depth.min(3)))).await
+async fn scan_repos(root: String, depth: usize) -> Result<Vec<manage::repos::FoundRepo>, String> {
+    blocking(move || Ok(manage::repos::scan_repos(&manage::expand_home(&root), depth.min(3)))).await
 }
 
 #[tauri::command]
 fn repo_name_from_url(url: String) -> String {
-    manage::repo_name_from_url(&url)
+    manage::repos::repo_name_from_url(&url)
 }
 
 /// Clone `url` into `dest`, emitting `clone-progress` lines; returns the path.
@@ -469,7 +465,7 @@ async fn clone_repo(app: AppHandle, url: String, dest: String) -> Result<String,
     let slot = app.state::<AppState>().clone.clone();
     let emitter = app.clone();
     blocking(move || {
-        manage::clone(&url, &manage::expand_home(&dest), slot, |line| {
+        manage::repos::clone(&url, &manage::expand_home(&dest), slot, |line| {
             let _ = emitter.emit("clone-progress", line.to_string());
         })
         .map(|p| p.to_string_lossy().into_owned())
@@ -493,54 +489,49 @@ async fn add_worktree(
 ) -> Result<String, String> {
     blocking(move || {
         let path = manage::expand_home(&path).to_string_lossy().into_owned();
-        manage::add_worktree(Path::new(&repo), &path, new_branch.as_deref(), start.as_deref())
+        manage::worktrees::add_worktree(Path::new(&repo), &path, new_branch.as_deref(), start.as_deref())
     })
     .await
 }
 
 #[tauri::command]
-async fn worktree_remove_info(repo: String, path: String) -> Result<manage::RemoveInfo, String> {
-    blocking(move || manage::remove_info(Path::new(&repo), &path)).await
+async fn worktree_remove_info(repo: String, path: String) -> Result<manage::worktrees::RemoveInfo, String> {
+    blocking(move || manage::worktrees::remove_info(Path::new(&repo), &path)).await
 }
 
 #[tauri::command]
 async fn remove_worktree(repo: String, path: String, force: bool, delete_branch: String) -> Result<(), String> {
-    blocking(move || manage::remove_worktree(Path::new(&repo), &path, force, &delete_branch)).await
+    blocking(move || manage::worktrees::remove_worktree(Path::new(&repo), &path, force, &delete_branch)).await
 }
 
 #[tauri::command]
 async fn unlock_worktree(repo: String, path: String) -> Result<(), String> {
-    blocking(move || manage::unlock_worktree(Path::new(&repo), &path)).await
-}
-
-#[tauri::command]
-async fn prune_worktrees(repo: String) -> Result<(), String> {
-    blocking(move || manage::prune_worktrees(Path::new(&repo))).await
+    blocking(move || manage::worktrees::unlock_worktree(Path::new(&repo), &path)).await
 }
 
 #[tauri::command]
 async fn fetch_repo(repo: String) -> Result<String, String> {
-    blocking(move || manage::fetch_all(Path::new(&repo))).await
+    blocking(move || manage::remote::fetch_all(Path::new(&repo))).await
 }
 
 #[tauri::command]
 async fn pull_worktree(worktree: String) -> Result<String, String> {
-    blocking(move || manage::pull_worktree(Path::new(&worktree))).await
+    blocking(move || manage::remote::pull_worktree(Path::new(&worktree))).await
 }
 
 #[tauri::command]
 async fn update_branch(repo: String, branch: String) -> Result<String, String> {
-    blocking(move || manage::update_branch(Path::new(&repo), &branch)).await
+    blocking(move || manage::remote::update_branch(Path::new(&repo), &branch)).await
 }
 
 #[tauri::command]
 async fn fetch_remote_branch(repo: String, branch: String) -> Result<String, String> {
-    blocking(move || manage::fetch_remote_branch(Path::new(&repo), &branch)).await
+    blocking(move || manage::remote::fetch_remote_branch(Path::new(&repo), &branch)).await
 }
 
 #[tauri::command]
-async fn push_info(repo: String, branch: String) -> Result<manage::PushInfo, String> {
-    blocking(move || manage::push_info(Path::new(&repo), &branch)).await
+async fn push_info(repo: String, branch: String) -> Result<manage::remote::PushInfo, String> {
+    blocking(move || manage::remote::push_info(Path::new(&repo), &branch)).await
 }
 
 /// Push, emitting `push-progress` { key, line } for each line of output.
@@ -555,11 +546,9 @@ async fn push_branch(
     key: String,
 ) -> Result<String, String> {
     let slot = app.state::<AppState>().push.clone();
-    let emitter = app.clone();
+    let on_line = progress_emitter(&app, "push-progress", key);
     blocking(move || {
-        manage::push_streaming(Path::new(&repo), &branch, force_with_lease, no_verify, &tags, slot, move |line| {
-            let _ = emitter.emit("push-progress", serde_json::json!({ "key": key, "line": line }));
-        })
+        manage::remote::push_streaming(Path::new(&repo), &branch, force_with_lease, no_verify, &tags, slot, on_line)
     })
     .await
 }
@@ -573,34 +562,34 @@ fn cancel_push(state: State<'_, AppState>) {
 
 #[tauri::command]
 async fn rename_branch(repo: String, old: String, new: String, unset_upstream: bool) -> Result<(), String> {
-    blocking(move || manage::rename_branch(Path::new(&repo), &old, &new, unset_upstream)).await
+    blocking(move || manage::branches::rename_branch(Path::new(&repo), &old, &new, unset_upstream)).await
 }
 
 #[tauri::command]
 async fn create_branch(worktree: String, name: String, start: Option<String>, switch: bool) -> Result<(), String> {
-    blocking(move || manage::create_branch(Path::new(&worktree), &name, start.as_deref(), switch)).await
+    blocking(move || manage::branches::create_branch(Path::new(&worktree), &name, start.as_deref(), switch)).await
 }
 
 #[tauri::command]
 async fn delete_branch(repo: String, name: String, remote_too: bool) -> Result<(), String> {
-    blocking(move || manage::delete_branch(Path::new(&repo), &name, remote_too)).await
+    blocking(move || manage::branches::delete_branch(Path::new(&repo), &name, remote_too)).await
 }
 
 #[tauri::command]
 async fn delete_remote_branch(repo: String, branch: String) -> Result<(), String> {
-    blocking(move || manage::delete_remote_branch(Path::new(&repo), &branch)).await
+    blocking(move || manage::branches::delete_remote_branch(Path::new(&repo), &branch)).await
 }
 
 /// A clone URL on the clipboard, if that's all it holds (for the Clone dialog).
 #[tauri::command]
 fn clipboard_git_url(app: AppHandle) -> Option<String> {
     use tauri_plugin_clipboard_manager::ClipboardExt;
-    app.clipboard().read_text().ok().and_then(|t| manage::git_url_in(&t))
+    app.clipboard().read_text().ok().and_then(|t| manage::repos::git_url_in(&t))
 }
 
 #[tauri::command]
 async fn switch_branch(worktree: String, branch: Option<String>, create: Option<String>) -> Result<(), String> {
-    blocking(move || manage::switch_branch(Path::new(&worktree), branch.as_deref(), create.as_deref())).await
+    blocking(move || manage::branches::switch_branch(Path::new(&worktree), branch.as_deref(), create.as_deref())).await
 }
 
 #[tauri::command]
@@ -652,39 +641,39 @@ async fn set_git_path(state: State<'_, AppState>, path: String) -> Result<git::G
 }
 
 #[tauri::command]
-async fn list_tags(repo: String) -> Result<Vec<manage::Tag>, String> {
-    blocking(move || manage::list_tags(Path::new(&repo))).await
+async fn list_tags(repo: String) -> Result<Vec<manage::tags::Tag>, String> {
+    blocking(move || manage::tags::list_tags(Path::new(&repo))).await
 }
 
 #[tauri::command]
 async fn create_tag(repo: String, name: String, sha: String, message: String) -> Result<(), String> {
-    blocking(move || manage::create_tag(Path::new(&repo), &name, &sha, &message)).await
+    blocking(move || manage::tags::create_tag(Path::new(&repo), &name, &sha, &message)).await
 }
 
 /// The remote tags go to (origin, else the first), or None without one.
 #[tauri::command]
 async fn tag_remote(repo: String) -> Result<Option<String>, String> {
-    blocking(move || Ok(manage::tag_remote(Path::new(&repo)).ok())).await
+    blocking(move || Ok(manage::tags::tag_remote(Path::new(&repo)).ok())).await
 }
 
 #[tauri::command]
-async fn tag_push_info(worktree: String, name: String) -> Result<manage::TagPushInfo, String> {
-    blocking(move || manage::tag_push_info(Path::new(&worktree), &name)).await
+async fn tag_push_info(worktree: String, name: String) -> Result<manage::tags::TagPushInfo, String> {
+    blocking(move || manage::tags::tag_push_info(Path::new(&worktree), &name)).await
 }
 
 #[tauri::command]
 async fn push_tag(repo: String, name: String) -> Result<String, String> {
-    blocking(move || manage::push_tag(Path::new(&repo), &name)).await
+    blocking(move || manage::tags::push_tag(Path::new(&repo), &name)).await
 }
 
 #[tauri::command]
 async fn delete_tag(repo: String, name: String, remote_too: bool) -> Result<(), String> {
-    blocking(move || manage::delete_tag(Path::new(&repo), &name, remote_too)).await
+    blocking(move || manage::tags::delete_tag(Path::new(&repo), &name, remote_too)).await
 }
 
 #[tauri::command]
-async fn rebase_state(worktree: String) -> Result<Option<manage::RebaseState>, String> {
-    blocking(move || Ok(manage::rebase_state(Path::new(&worktree)))).await
+async fn rebase_state(worktree: String) -> Result<Option<manage::rebase::RebaseState>, String> {
+    blocking(move || Ok(manage::rebase::rebase_state(Path::new(&worktree)))).await
 }
 
 /// Start a rebase, emitting `rebase-progress` { key, line } as it runs.
@@ -697,35 +686,25 @@ async fn rebase_start(
     key: String,
 ) -> Result<String, String> {
     let slot = app.state::<AppState>().push.clone();
-    let emitter = app.clone();
-    blocking(move || {
-        manage::rebase_start(Path::new(&worktree), &onto, autostash, slot, move |line| {
-            let _ = emitter.emit("rebase-progress", serde_json::json!({ "key": key, "line": line }));
-        })
-    })
-    .await
+    let on_line = progress_emitter(&app, "rebase-progress", key);
+    blocking(move || manage::rebase::rebase_start(Path::new(&worktree), &onto, autostash, slot, on_line)).await
 }
 
 #[tauri::command]
 async fn rebase_continue(app: AppHandle, worktree: String, key: String) -> Result<String, String> {
     let slot = app.state::<AppState>().push.clone();
-    let emitter = app.clone();
-    blocking(move || {
-        manage::rebase_continue(Path::new(&worktree), slot, move |line| {
-            let _ = emitter.emit("rebase-progress", serde_json::json!({ "key": key, "line": line }));
-        })
-    })
-    .await
+    let on_line = progress_emitter(&app, "rebase-progress", key);
+    blocking(move || manage::rebase::rebase_continue(Path::new(&worktree), slot, on_line)).await
 }
 
 #[tauri::command]
 async fn rebase_skip(worktree: String) -> Result<String, String> {
-    blocking(move || manage::rebase_skip(Path::new(&worktree))).await
+    blocking(move || manage::rebase::rebase_skip(Path::new(&worktree))).await
 }
 
 #[tauri::command]
 async fn rebase_abort(worktree: String) -> Result<(), String> {
-    blocking(move || manage::rebase_abort(Path::new(&worktree))).await
+    blocking(move || manage::rebase::rebase_abort(Path::new(&worktree))).await
 }
 
 #[tauri::command]
@@ -785,13 +764,11 @@ pub fn run() {
             list_repos,
             add_repo,
             remove_repo,
-            reorder_repos,
             add_root,
             remove_root,
             refresh_root_watch,
             list_roots,
             list_worktrees,
-            status_count,
             worktree_status,
             list_parked,
             set_parked,
@@ -827,7 +804,6 @@ pub fn run() {
             worktree_remove_info,
             remove_worktree,
             unlock_worktree,
-            prune_worktrees,
             terminal_presets,
             fetch_repo,
             pull_worktree,
