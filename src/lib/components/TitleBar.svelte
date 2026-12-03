@@ -224,7 +224,7 @@
     background: var(--bg-hover);
   }
   .titlebar .controls button.close:hover {
-    background: #c42b1c;
-    color: #fff;
+    background: var(--close-hover);
+    color: var(--close-hover-fg);
   }
 </style>

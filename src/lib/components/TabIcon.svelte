@@ -35,11 +35,10 @@
 {:else if repo && detected === null}
   <span class="tab-icon letters">{initials(store.repoName(repo))}</span>
 {:else if view.icon !== "none" && view.icon !== "detect"}
-  <!-- Yellow is too light for white letters. -->
   <span
     class="tab-icon letters colored"
     style:--c={`var(--tab-${view.icon})`}
-    style:color={view.icon === "yellow" ? "#1f2328" : "#fff"}
+    style:color={view.icon === "yellow" ? "var(--tab-letters-on-yellow)" : "var(--tab-letters)"}
   >
     {view.selectedRepo ? initials(store.repoName(view.selectedRepo)) : ""}
   </span>

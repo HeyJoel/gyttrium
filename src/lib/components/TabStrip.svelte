@@ -299,7 +299,7 @@
   }
   .tab.dragging {
     z-index: 2;
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+    box-shadow: var(--shadow-drag);
   }
   /* A thin divider between neighbouring tabs, hidden next to the active
      or hovered ones (they have a background of their own). */
@@ -393,7 +393,7 @@
   .swatch {
     width: 16px;
     height: 16px;
-    border: 1px solid color-mix(in srgb, var(--c), #000 15%);
+    border: 1px solid color-mix(in srgb, var(--c), var(--shade) 15%);
     border-radius: 4px;
     background: var(--c);
   }

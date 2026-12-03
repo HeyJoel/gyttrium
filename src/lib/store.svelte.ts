@@ -376,9 +376,10 @@ export class Store {
     const last = this.closed.pop();
     if (!last || !this.prefs.tabs) return;
     const v = new View(this, last.snap);
-    const views = [...this.views];
-    views.splice(Math.min(last.index, views.length), 0, v);
-    this.views = views;
+    // Back where it was, but on the right side of the pinned tabs.
+    const pinned = this.views.filter((x) => x.pinned).length;
+    const index = Math.min(last.index, this.views.length);
+    this.insertTab(v, v.pinned ? Math.min(index, pinned) : Math.max(index, pinned));
     return this.activate(v);
   }
 

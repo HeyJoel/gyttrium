@@ -158,7 +158,8 @@
   function finishSwitch() {
     const s = switcher;
     switcher = null;
-    if (s) store.activate(s.list[s.index]);
+    // A tab may have closed while the switcher was open.
+    if (s && store.views.includes(s.list[s.index])) store.activate(s.list[s.index]);
   }
   const onTabKeyUp = (e: KeyboardEvent) => e.key === "Control" && finishSwitch();
 

@@ -19,6 +19,16 @@
   --tab-blue: #0090ff;
   --tab-purple: #8e4ec6;
   --tab-pink: #e93d82;
+  /* Letters on a tab icon's colour; yellow is too light for white ones. */
+  --tab-letters: #ffffff;
+  --tab-letters-on-yellow: #1f2328;
+  /* Darkens a colour by mixing it in (tab icon swatches). */
+  --shade: #000000;
+  /* A tab being dragged lifts off the strip. */
+  --shadow-drag: 0 2px 8px rgb(0 0 0 / 0.18);
+  /* The Windows close button on hover, as Windows draws it. */
+  --close-hover: #c42b1c;
+  --close-hover-fg: #ffffff;
   /* Popups (menus, dialogs, tooltips) sit one step above everything. */
   --bg-raised: #ffffff;
   --border-raised: #d3d7dd;

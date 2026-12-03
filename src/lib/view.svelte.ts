@@ -307,9 +307,14 @@ export class View {
       // Put the file list and diff back (on the same file), while refresh()
       // catches up; if that reloads the history, its load replaces this one.
       if (this.selection.length) this.loadChanges(true);
+      // A file previewed from the browser: loadChanges keeps it, but its
+      // contents were freed.
+      if (this.previewPath) this.previewFile(this.previewPath);
     }
     if (!repo) return;
     await this.app.refreshWorktrees(repo, false);
+    // A branch that couldn't be shown before (see selectBranch): try again.
+    if (this.viewRef && !this.selectedWorktree) return this.selectBranch(repo, this.viewRef);
     // Its worktree was removed meanwhile: go to the repo's main one.
     if (!this.viewRef && !this.currentWorktree) return this.selectRepo(repo);
     await this.refresh();
@@ -885,7 +890,16 @@ export class View {
     const checkedOut = wts.find((w) => w.branch === ref);
     if (checkedOut) return this.selectWorktree(repo, checkedOut.path);
     const main = this.app.mainWorktree(repo);
-    if (!main) return;
+    if (!main) {
+      // No worktree to read it through (the repo couldn't be listed). Keep the
+      // repo and branch, so the tab isn't saved empty; show() tries again.
+      this.selectedRepo = repo;
+      this.selectedWorktree = null;
+      this.viewRef = ref;
+      this.clearHistory();
+      this.app.saveTabs();
+      return;
+    }
     this.selectedRepo = repo;
     this.selectedWorktree = main.path;
     this.viewRef = ref;
@@ -1397,6 +1411,8 @@ export class View {
       if (cmp.target === WORKTREE) this.applyCommitDefaults();
       // Keep the file that's selected now, not the one selected when the
       // reload started: the user may have clicked another one while it ran.
+      // A file previewed from the browser stays on screen.
+      if (keepFile && this.previewPath) return;
       const current = keepFile ? this.selectedFile : null;
       const keep = current && files.find((f) => f.path === current.path);
       this.selectFile(keep || this.visibleFiles[0] || files[0] || null, !!keep);

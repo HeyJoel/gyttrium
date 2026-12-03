@@ -54,10 +54,12 @@ export function shortcutLabel(s: Shortcut) {
 /** The command a key press is the shortcut for, if any. */
 export function commandFor(e: KeyboardEvent): string | null {
   if (!e.ctrlKey || e.metaKey) return null;
-  // Shift+= types "+", so accept it for "=".
-  const key = e.key === "+" ? "=" : e.key.toLowerCase();
+  // Shift+= types "+", so accept it for "=" (Shift is then part of typing it).
+  const plus = e.key === "+";
+  const key = plus ? "=" : e.key.toLowerCase();
+  const shift = plus ? false : e.shiftKey;
   const hit = APP_MENU.find(
-    (c) => c.shortcut && c.shortcut.key === key && !!c.shortcut.shift === e.shiftKey && !!c.shortcut.alt === e.altKey,
+    (c) => c.shortcut && c.shortcut.key === key && !!c.shortcut.shift === shift && !!c.shortcut.alt === e.altKey,
   );
   return hit?.id ?? null;
 }
