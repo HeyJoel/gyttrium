@@ -169,6 +169,10 @@ Tabs are optional (Settings › Appearance, `prefs.tabs`).
   fetches, lives on `Store`, so it survives switching and closing tabs.
   Actions that change a repo, such as a rename, update the other tabs too, or
   leave it to `show()`.
+- **A tab's own look:** pinned, title style and custom name live on `View`
+  and are saved in its snapshot. Change them through the `store` actions
+  (`setPinned`, `setTitleStyle`, `renameTab`, `moveTab`), which keep pinned
+  tabs first and save.
 - **Keys:**
   - New, Close, Reopen and Next/Previous Tab are menu items (`menu.rs`, and
     `lib/appMenu.ts` on Windows).

@@ -6,7 +6,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { compileGlobs, DEFAULT_TEST_PATTERNS } from "./globs";
 import { errMsg, loadJson, saveJson } from "./helpers";
 import { DEFAULT_WORKTREE_PATTERN } from "./worktreePath";
-import { DEFAULT_LAYOUT, View, usable, type Layout, type TabSnapshot } from "./view.svelte";
+import { DEFAULT_LAYOUT, View, usable, type Layout, type TabSnapshot, type TitleStyle } from "./view.svelte";
 import type { AppPreset, RepoInfo, WatchedRoot, Worktree } from "./types";
 
 export { shortSha, type HistoryRow } from "./view.svelte";
@@ -44,6 +44,8 @@ export const DEFAULT_PREFS = {
   branchStaleMonths: 3,
   /** Tabs: each holds its own view of a repo (see Store.views). Off: one view. */
   tabs: false,
+  /** How tabs are labelled unless a tab says otherwise (see TitleStyle). */
+  tabTitle: "branch" as TitleStyle,
 };
 
 export type Theme = "system" | "light" | "dark";
@@ -212,11 +214,88 @@ export class Store {
     await v.show();
   }
 
-  /** Open an empty tab after the others and switch to it. */
+  /** Where a new tab opened next to `after` goes: after it, but never among the pinned tabs. */
+  private slotAfter(after: View | undefined) {
+    const firstFree = this.views.filter((v) => v.pinned).length;
+    return after ? Math.max(this.views.indexOf(after) + 1, firstFree) : this.views.length;
+  }
+
+  private insertTab(v: View, index: number) {
+    const views = [...this.views];
+    views.splice(index, 0, v);
+    this.views = views;
+  }
+
+  /** Open an empty tab at the end and switch to it. */
   newTab() {
     const v = new View(this);
-    this.views = [...this.views, v];
+    this.insertTab(v, this.views.length);
     return this.activate(v);
+  }
+
+  /**
+   * Open a repo, worktree or branch in a new tab next to the current one.
+   * Without tabs, ask to turn them on first: this window becomes the first tab.
+   */
+  openInNewTab(target: { repo: string; worktree?: string; ref?: string }) {
+    const open = async () => {
+      const v = new View(this);
+      this.insertTab(v, this.slotAfter(this.views.includes(this.view) ? this.view : undefined));
+      await this.activate(v);
+      await v.open(target);
+    };
+    if (this.prefs.tabs) return open();
+    this.requestTabs(open);
+  }
+
+  /** A copy of a tab (what it shows, its layout and look), opened after it. */
+  duplicateTab(v: View) {
+    const copy = new View(this, { ...v.snapshot(), id: crypto.randomUUID(), pinned: false });
+    this.insertTab(copy, this.slotAfter(v));
+    return this.activate(copy);
+  }
+
+  /** Move a tab to `index`, keeping pinned tabs before the others. */
+  moveTab(v: View, index: number) {
+    const rest = this.views.filter((x) => x !== v);
+    const pinned = rest.filter((x) => x.pinned).length;
+    const at = v.pinned ? Math.min(index, pinned) : Math.max(index, pinned);
+    const clamped = Math.max(0, Math.min(at, rest.length));
+    if (this.views[clamped] === v) return;
+    rest.splice(clamped, 0, v);
+    this.views = rest;
+    this.saveTabs();
+  }
+
+  /** Pin (to the end of the pinned tabs) or unpin (to the start of the others). */
+  setPinned(v: View, pinned: boolean) {
+    v.pinned = pinned;
+    this.moveTab(v, this.views.filter((x) => x.pinned && x !== v).length);
+    this.saveTabs();
+  }
+
+  /** null: follow the default in Settings. */
+  setTitleStyle(v: View, style: TitleStyle | null) {
+    v.titleStyle = style;
+    this.saveTabs();
+  }
+
+  /** Give a tab its own name; an empty one goes back to the default title. */
+  renameTab(v: View, name: string) {
+    v.customTitle = name.trim();
+    v.titleStyle = v.customTitle ? "custom" : null;
+    this.saveTabs();
+  }
+
+  /** Close every tab but `keep` (pinned ones stay). */
+  closeOtherTabs(keep: View) {
+    if (keep !== this.view) this.activate(keep);
+    for (const v of this.views.filter((x) => x !== keep && !x.pinned)) this.closeTab(v);
+  }
+
+  // --- repo names, for tab titles ------------------------------------------
+  repoName(path: string) {
+    return this.repos.find((r) => r.path === path)?.name ?? path.split(/[\\/]/).pop() ?? path;
   }
 
   /** Close a tab; the one used before it takes its place. */
@@ -259,20 +338,20 @@ export class Store {
     if (v) return this.activate(v);
   }
 
-  /** Ask before turning tabs on from a shortcut (it changes the window). */
-  requestTabs() {
+  /** Ask before turning tabs on from a shortcut (it changes the window); then run `then` (default: a new tab). */
+  requestTabs(then: () => Promise<unknown> = () => this.newTab()) {
     this.confirm = {
       title: "Turn on tabs?",
       message:
-        "Each tab shows its own repo, worktree or branch. This window becomes the first tab, and a new one opens " +
-        "beside it. You can turn tabs off in Settings.",
+        "Each tab shows its own repository, worktree or branch. This window becomes the first tab, and a new one opens " +
+        "beside it. You can turn tabs off in Settings › Appearance.",
       items: [],
       confirmLabel: "Turn on tabs",
       safe: true,
       run: async () => {
         this.confirm = null;
         this.setTabs(true);
-        await this.newTab();
+        await then();
       },
     };
   }

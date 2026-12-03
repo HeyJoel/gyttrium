@@ -3,24 +3,121 @@
   // and Windows (TitleBar.svelte), and in a bar of its own on Linux. Its
   // container draws the seam along the bottom (an inset shadow), which the
   // active tab covers so it joins the header bars below.
+  //
+  // Tabs are dragged to reorder (pinned ones stay first), double-clicked to
+  // rename, middle-clicked to close, and right-clicked for the rest.
+  import { tick } from "svelte";
   import { store } from "#lib/store.svelte.ts";
   import { mac, mod, windows } from "#lib/shortcuts.ts";
   import { tildify } from "#lib/paths.ts";
-  import type { View } from "#lib/view.svelte.ts";
+  import { TITLE_STYLES, type View } from "#lib/view.svelte.ts";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
 
   const closeKey = mac ? "⌘W" : "Ctrl+W";
 
   function tooltip(v: View) {
-    if (!v.selectedRepo) return "New tab";
+    if (!v.selectedRepo) return v.tabTitle;
     const where = v.viewRef ? `${v.viewRef} (branch)` : tildify(v.selectedWorktree ?? v.selectedRepo);
-    return `${v.tabTitle}\n${where}`;
+    return `${v.fullTitle}\n${where}`;
   }
+
+  // --- dragging to reorder ---------------------------------------------------
+  // The dragged tab follows the pointer (a transform); the others move aside
+  // as it passes their middle, by reordering store.views as it goes.
+  let strip: HTMLDivElement;
+  let drag = $state.raw<{ v: View; startX: number; grab: number; moved: boolean; dx: number } | null>(null);
+  const DRAG_START = 4;
 
   function onmousedown(e: MouseEvent, v: View) {
     // Middle-click closes (and mustn't start Windows' autoscroll).
     if (e.button === 1) e.preventDefault();
-    else if (e.button === 0 && !(e.target as HTMLElement).closest(".close")) store.activate(v);
+    if (e.button !== 0 || (e.target as HTMLElement).closest(".close, input")) return;
+    store.activate(v);
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    drag = { v, startX: e.clientX, grab: e.clientX - r.left, moved: false, dx: 0 };
+    window.addEventListener("mousemove", onmousemove);
+    window.addEventListener("mouseup", onmouseup, { once: true });
+  }
+
+  async function onmousemove(e: MouseEvent) {
+    const d = drag;
+    if (!d || (!d.moved && Math.abs(e.clientX - d.startX) < DRAG_START)) return;
+    const el = strip.querySelector<HTMLElement>(`[data-tab="${d.v.id}"]`);
+    if (!el) return;
+    // Where the tab's left edge is being dragged to, and which slot that is:
+    // after every other tab whose middle it has passed.
+    const left = e.clientX - d.grab;
+    const middle = left + el.offsetWidth / 2;
+    const others = [...strip.querySelectorAll<HTMLElement>(".tab")].filter((t) => t !== el);
+    const index = others.filter((t) => {
+      const r = t.getBoundingClientRect();
+      return r.left + r.width / 2 < middle;
+    }).length;
+    store.moveTab(d.v, index);
+    await tick();
+    if (drag?.v !== d.v) return;
+    const slot = strip.getBoundingClientRect().left + el.offsetLeft - strip.scrollLeft;
+    drag = { ...d, moved: true, dx: left - slot };
+  }
+
+  function onmouseup() {
+    window.removeEventListener("mousemove", onmousemove);
+    drag = null;
+  }
+
+  // --- renaming ----------------------------------------------------------------
+  let renaming = $state<string | null>(null);
+  let draft = $state("");
+
+  function startRename(v: View) {
+    renaming = v.id;
+    draft = v.tabTitle;
+  }
+
+  function finishRename(v: View, save: boolean) {
+    if (renaming !== v.id) return;
+    renaming = null;
+    // Unchanged: leave the tab following its title style.
+    if (save && draft.trim() !== v.tabTitle) store.renameTab(v, draft);
+  }
+
+  function focusSelect(el: HTMLInputElement) {
+    el.focus();
+    el.select();
+  }
+
+  // --- the tab menu ------------------------------------------------------------
+  let menu = $state.raw<{ x: number; y: number; v: View } | null>(null);
+
+  function menuItems(v: View): MenuItem[] {
+    const style = v.titleStyle;
+    const defaultLabel = TITLE_STYLES.find((t) => t.id === store.prefs.tabTitle)?.label ?? TITLE_STYLES[0].label;
+    return [
+      { label: "Duplicate Tab", action: () => store.duplicateTab(v) },
+      { label: v.pinned ? "Unpin Tab" : "Pin Tab", separator: true, action: () => store.setPinned(v, !v.pinned) },
+      { label: "Rename Tab…", action: () => startRename(v) },
+      {
+        label: `Title: Default (${defaultLabel})`,
+        separator: true,
+        checked: style === null,
+        action: () => store.setTitleStyle(v, null),
+      },
+      ...TITLE_STYLES.map((t) => ({
+        label: `Title: ${t.label}`,
+        checked: style === t.id,
+        action: () => store.setTitleStyle(v, t.id),
+      })),
+      ...(style === "custom"
+        ? [{ label: `Title: “${v.customTitle}”`, checked: true, action: () => startRename(v) }]
+        : []),
+      { label: "Close Tab", hint: closeKey, separator: true, action: () => store.closeTab(v) },
+      {
+        label: "Close Other Tabs",
+        disabled: !store.views.some((x) => x !== v && !x.pinned),
+        action: () => store.closeOtherTabs(v),
+      },
+    ];
   }
 
   // A wheel over the tabs scrolls them sideways when they overflow.
@@ -30,7 +127,6 @@
   }
 
   // Keep the active tab in sight when it changes.
-  let strip: HTMLDivElement;
   $effect(() => {
     const id = store.view.id;
     strip?.querySelector<HTMLElement>(`[data-tab="${id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -50,25 +146,58 @@
     <div
       class="tab"
       class:active
+      class:pinned={v.pinned}
+      class:dragging={drag?.v === v && drag.moved}
+      style:transform={drag?.v === v && drag.moved ? `translateX(${drag.dx}px)` : undefined}
       role="tab"
       tabindex="-1"
       aria-selected={active}
       data-tab={v.id}
-      title={tooltip(v)}
+      title={renaming === v.id ? undefined : tooltip(v)}
       onmousedown={(e) => onmousedown(e, v)}
       onauxclick={(e) => e.button === 1 && store.closeTab(v)}
+      ondblclick={(e) => !(e.target as HTMLElement).closest(".close, input") && startRename(v)}
+      oncontextmenu={(e) => {
+        e.preventDefault();
+        menu = { x: e.clientX, y: e.clientY, v };
+      }}
     >
-      <span class="label">{v.tabTitle}</span>
-      <button class="close" title={`Close tab (${closeKey})`} onclick={() => store.closeTab(v)}>
-        <Icon name="close" />
-      </button>
+      {#if v.pinned}<Icon name="pin" size={12} />{/if}
+      {#if renaming === v.id}
+        <input
+          class="rename"
+          bind:value={draft}
+          use:focusSelect
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          onkeydown={(e) => {
+            if (e.key === "Enter") finishRename(v, true);
+            else if (e.key === "Escape") finishRename(v, false);
+          }}
+          onblur={() => finishRename(v, true)}
+        />
+      {:else}
+        <span class="label">{v.tabTitle}</span>
+      {/if}
+      {#if !v.pinned}
+        <button class="close" title={`Close tab (${closeKey})`} onclick={() => store.closeTab(v)}>
+          <Icon name="close" />
+        </button>
+      {/if}
     </div>
   {/each}
   <button class="new" title={`New tab (${mod}T)`} onclick={() => store.newTab()}><Icon name="plus" /></button>
 </div>
 
+{#if menu}
+  {@const v = menu.v}
+  <ContextMenu x={menu.x} y={menu.y} items={menuItems(v)} onclose={() => (menu = null)} />
+{/if}
+
 <style>
   .tabs {
+    position: relative;
     display: flex;
     align-items: flex-end;
     align-self: stretch;
@@ -102,8 +231,24 @@
     background: var(--bg-bar);
     color: var(--fg);
   }
-  /* A thin divider between neighbouring tabs, hidden next to the active or
-     hovered one (they have a background of their own). */
+  /* Pinned: as wide as their label needs (up to a limit), no close button. */
+  .tab.pinned {
+    flex: none;
+    min-width: 0;
+    max-width: 140px;
+    padding: 0 10px;
+    gap: 5px;
+  }
+  .tab.pinned :global(svg) {
+    flex: none;
+    opacity: 0.7;
+  }
+  .tab.dragging {
+    z-index: 2;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+  }
+  /* A thin divider between neighbouring tabs, hidden next to the active
+     or hovered ones (they have a background of their own). */
   .tab + .tab::before {
     content: "";
     position: absolute;
@@ -116,7 +261,9 @@
   .tab.active::before,
   .tab.active + .tab::before,
   .tab:hover::before,
-  .tab:hover + .tab::before {
+  .tab:hover + .tab::before,
+  .tab.dragging::before,
+  .tab.dragging + .tab::before {
     display: none;
   }
   .label {
@@ -125,6 +272,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .rename {
+    flex: 1;
+    min-width: 0;
+    height: 22px;
+    padding: 0 5px;
+    font: inherit;
   }
   .tab .close {
     width: 20px;

@@ -45,9 +45,27 @@ export type ReviewBackup = Pick<Layout, "sidebarDocked" | "historyCollapsed">;
 
 export const DEFAULT_LAYOUT: Layout = { sidebarDocked: true, historyCollapsed: false, middle: "history" };
 
+/** How a tab is labelled: the repo's name; the repo and branch; or the user's own name. */
+export type TitleStyle = "repo" | "branch" | "custom";
+
+/** The title styles a tab can follow, as offered in Settings and the tab menu. */
+export const TITLE_STYLES: { id: Exclude<TitleStyle, "custom">; label: string }[] = [
+  { id: "branch", label: "Repository and branch" },
+  { id: "repo", label: "Repository" },
+];
+
+/** A saved title style, or null if it isn't one (any more). */
+export function titleStyle(s: unknown): TitleStyle | null {
+  return s === "repo" || s === "branch" || s === "custom" ? s : null;
+}
+
 /** What's saved of a view, so a tab can be restored after a restart (or reopened). */
 export interface TabSnapshot {
   id: string;
+  pinned?: boolean;
+  /** null: the default from Settings. */
+  titleStyle?: TitleStyle | null;
+  customTitle?: string;
   repo: string | null;
   worktree: string | null;
   /** A branch explored without a worktree. */
@@ -120,6 +138,9 @@ export class View {
     this.app = app;
     this.id = snap?.id ?? crypto.randomUUID();
     if (snap) {
+      this.pinned = !!snap.pinned;
+      this.titleStyle = titleStyle(snap.titleStyle);
+      this.customTitle = snap.customTitle ?? "";
       this.selectedRepo = snap.repo;
       this.selectedWorktree = snap.worktree;
       this.viewRef = snap.ref;
@@ -136,6 +157,9 @@ export class View {
   snapshot(): TabSnapshot {
     return {
       id: this.id,
+      pinned: this.pinned,
+      titleStyle: this.titleStyle,
+      customTitle: this.customTitle,
       repo: this.selectedRepo,
       worktree: this.selectedWorktree,
       ref: this.viewRef,
@@ -145,12 +169,44 @@ export class View {
     };
   }
 
-  /** The tab's label: the repo and the worktree's branch (or the explored branch). */
+  // --- the tab ----------------------------------------------------------------
+  /** Pinned tabs sit together at the start of the strip, drawn compact. */
+  pinned = $state(false);
+  /** How the tab is labelled; null follows Settings (prefs.tabTitle). */
+  titleStyle = $state<TitleStyle | null>(null);
+  /** The label when the style is "custom". */
+  customTitle = $state("");
+
+  /** The style in force: the tab's own, else the default. */
+  get effectiveTitleStyle(): TitleStyle {
+    const style = this.titleStyle ?? titleStyle(this.app.prefs.tabTitle) ?? "branch";
+    return style === "custom" && !this.customTitle.trim() ? "branch" : style;
+  }
+
+  /** The tab's label (see TitleStyle). */
   get tabTitle(): string {
+    const style = this.effectiveTitleStyle;
+    if (style === "custom") return this.customTitle.trim();
     const repo = this.selectedRepo;
     if (!repo) return "New tab";
-    const name = this.app.repos.find((r) => r.path === repo)?.name ?? repo.split(/[\\/]/).pop() ?? repo;
+    const name = this.app.repoName(repo);
+    return this.viewName && style !== "repo" ? `${name} · ${this.viewName}` : name;
+  }
+
+  /** What the tab shows, in full (for tooltips and the window title). */
+  get fullTitle(): string {
+    const repo = this.selectedRepo;
+    if (!repo) return "New tab";
+    const name = this.app.repoName(repo);
     return this.viewName ? `${name} · ${this.viewName}` : name;
+  }
+
+  /** Show a repo, worktree or branch (for "Open in New Tab"). */
+  async open(target: { repo: string; worktree?: string; ref?: string }) {
+    this.loaded = true;
+    if (target.ref) await this.selectBranch(target.repo, target.ref);
+    else if (target.worktree) await this.selectWorktree(target.repo, target.worktree);
+    else await this.selectRepo(target.repo);
   }
 
   /**
@@ -166,7 +222,7 @@ export class View {
       this.sidebarPanel = "repos";
       return;
     }
-    if (!this.loaded) return this.open();
+    if (!this.loaded) return this.restore();
     if (!repo) return;
     await this.app.refreshWorktrees(repo, false);
     // Its worktree was removed meanwhile: go to the repo's main one.
@@ -175,7 +231,7 @@ export class View {
   }
 
   /** Load what a restored view shows. */
-  private async open() {
+  private async restore() {
     this.loaded = true;
     const { selectedRepo: repo, selectedWorktree: wt, viewRef: ref } = this;
     // Clear it first, so select*() don't take it as already shown.

@@ -137,6 +137,7 @@
     const repo = store.view.selectedRepo!;
     const items: MenuItem[] = [
       { label: hasWorktree ? "Open its worktree" : "View history", action: () => store.view.selectBranch(repo, name) },
+      { label: "Open in New Tab", action: () => openBranchInTab(repo, name) },
       ...(remote
         ? [{ label: "Fetch", action: () => store.fetchRemoteBranch(repo, name) }]
         : [
@@ -170,6 +171,12 @@
     items.push(deleteItem);
     menu = { x: e.clientX, y: e.clientY, items };
   }
+  /** A branch checked out in a worktree opens that worktree; others are explored. */
+  function openBranchInTab(repo: string, name: string) {
+    const wt = store.worktrees[repo]?.find((w) => w.branch === name);
+    store.openInNewTab(wt ? { repo, worktree: wt.path } : { repo, ref: name });
+  }
+
   function tagMenu(e: MouseEvent, name: string) {
     e.preventDefault();
     const repo = store.view.selectedRepo!;
@@ -178,7 +185,8 @@
       y: e.clientY,
       items: [
         { label: "View history", action: () => store.view.selectBranch(repo, name) },
-        { label: "Push tag", action: () => store.view.pushTag(name) },
+        { label: "Open in New Tab", action: () => store.openInNewTab({ repo, ref: name }) },
+        { label: "Push tag", separator: true, action: () => store.view.pushTag(name) },
         { label: "Copy tag name", separator: true, action: () => copyText(name, "Copied tag name") },
         { label: "Delete tag…", separator: true, action: () => store.view.requestDeleteTag(name) },
       ],
@@ -204,7 +212,10 @@
   function repoMenu(e: MouseEvent, path: string, inList = true) {
     e.preventDefault();
     // Push lives on worktrees and branches, not the repo.
-    const items: MenuItem[] = [{ label: "Fetch", action: () => store.fetchRepo(path) }];
+    const items: MenuItem[] = [
+      { label: "Open in New Tab", action: () => store.openInNewTab({ repo: path }) },
+      { label: "Fetch", separator: true, action: () => store.fetchRepo(path) },
+    ];
     items.push(
       { label: "Copy path", separator: true, action: () => copyText(path, "Copied path") },
       { label: revealLabel, action: () => revealItemInDir(path).catch(() => {}) },
@@ -215,9 +226,15 @@
 
   function worktreeMenu(e: MouseEvent, repoPath: string, wt: Worktree) {
     e.preventDefault();
-    const items: MenuItem[] = [
-      { label: "New worktree…", action: () => (dialog = { kind: "newWorktree", repo: repoPath }) },
-    ];
+    const items: MenuItem[] = [];
+    if (!wt.prunable && !wt.bare) {
+      items.push({ label: "Open in New Tab", action: () => store.openInNewTab({ repo: repoPath, worktree: wt.path }) });
+    }
+    items.push({
+      label: "New worktree…",
+      separator: items.length > 0,
+      action: () => (dialog = { kind: "newWorktree", repo: repoPath }),
+    });
     if (wt.branch && !wt.prunable) {
       items.push({
         label: "Pull (fast-forward)",

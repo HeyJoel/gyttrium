@@ -6,6 +6,8 @@
     separator?: boolean;
     /** Shown greyed out (with `title` explaining why). */
     disabled?: boolean;
+    /** A choice that's in force, ticked (a set of these acts like radio buttons). */
+    checked?: boolean;
     title?: string;
     action: () => void;
   }
@@ -48,7 +50,9 @@
         onclose();
       }}
     >
-      <span>{item.label}</span>
+      <span>
+        {#if item.checked !== undefined}<span class="tick">{item.checked ? "✓" : ""}</span>{/if}{item.label}
+      </span>
       {#if item.hint}<span class="hint">{item.hint}</span>{/if}
     </button>
   {/each}
@@ -85,6 +89,10 @@
     height: 1px;
     margin: 4px 6px;
     background: var(--border);
+  }
+  .tick {
+    display: inline-block;
+    width: 16px;
   }
   .hint {
     font-family: var(--mono);

@@ -81,6 +81,22 @@
   {#if store.prefs.tabs}
     <TabStrip />
   {:else}
+    <!-- Tabs off: hovering here shows this window as a "ghost" tab, which
+         turns tabs on when clicked. It only becomes clickable after a short
+         hover, so dragging or double-clicking the title bar can't hit it. -->
+    <div class="ghost-zone" data-strip data-tauri-drag-region={windows ? "" : undefined}>
+      <button
+        class="ghost"
+        title="Show this window as a tab. This turns on tabs; you can turn them off in Settings › Appearance."
+        onclick={() => {
+          store.setTabs(true);
+          store.showToast("Tabs on. Turn them off in Settings › Appearance.", 3500);
+        }}
+      >
+        <Icon name="plus" size={12} />
+        <span class="ghost-label">Use tabs</span>
+      </button>
+    </div>
     <span class="title">Gyttrium</span>
   {/if}
   {#if windows}
@@ -131,6 +147,56 @@
     font-weight: 600;
     color: var(--fg-dim);
     pointer-events: none;
+    white-space: nowrap;
+  }
+  .ghost-zone {
+    display: flex;
+    align-items: flex-end;
+    align-self: stretch;
+    width: 240px;
+    padding: 0 6px;
+  }
+  /* Fades in and rises a little, like a tab sliding up into the strip;
+     hidden (and not clickable) until the pointer has rested a moment. */
+  .titlebar .ghost {
+    gap: 6px;
+    width: auto;
+    max-width: 100%;
+    height: 32px;
+    padding: 0 14px 0 10px;
+    justify-content: flex-start;
+    border: 1px dashed color-mix(in srgb, var(--fg-dim) 55%, transparent);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    background: color-mix(in srgb, var(--bg-pane) 40%, transparent);
+    color: var(--fg-dim);
+    font-size: 12.5px;
+    opacity: 0;
+    transform: translateY(6px);
+    visibility: hidden;
+    will-change: opacity, transform;
+    transition:
+      opacity 0.14s ease-in,
+      transform 0.14s ease-in,
+      visibility 0s 0.14s;
+  }
+  .ghost-zone:hover .ghost {
+    opacity: 0.9;
+    transform: none;
+    visibility: visible;
+    transition:
+      opacity 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) 0.12s,
+      transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) 0.12s,
+      visibility 0s 0.12s;
+  }
+  .titlebar .ghost:hover {
+    opacity: 1;
+    color: var(--fg);
+    background: color-mix(in srgb, var(--bg-pane) 70%, transparent);
+  }
+  .ghost-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   .app-menu {

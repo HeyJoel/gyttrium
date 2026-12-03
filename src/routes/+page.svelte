@@ -164,7 +164,7 @@
   // The OS window title (Dock, Mission Control, taskbar, Linux's title bar)
   // names what the window shows.
   $effect(() => {
-    const t = store.view.tabTitle;
+    const t = store.view.fullTitle;
     getCurrentWindow()
       .setTitle(store.view.selectedRepo ? `${t} – Gyttrium` : "Gyttrium")
       .catch(() => {});

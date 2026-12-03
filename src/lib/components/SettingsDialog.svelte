@@ -5,6 +5,7 @@
   import { tildify } from "#lib/paths.ts";
   import { alt, mac, mod, shift, windows } from "#lib/shortcuts.ts";
   import Icon from "./Icon.svelte";
+  import { TITLE_STYLES, titleStyle, type TitleStyle } from "#lib/view.svelte.ts";
   import { api } from "#lib/api.ts";
   import type { GitInfo } from "#lib/types.ts";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -280,12 +281,21 @@
               else store.requestTabsOff();
             }}
           />
-          Open repos in tabs
+          Open repositories in tabs
         </label>
-        <p class="hint">
-          Each tab shows its own repo, worktree or branch, with its own sidebar and layout. Turning tabs off keeps the
-          tab you're on and closes the others.
-        </p>
+        <p class="hint">Each tab shows its own repository, worktree or branch, with its own sidebar and layout.</p>
+        <div class="setting">
+          <div class="name">Tab title default</div>
+          <div class="control">
+            <select
+              value={titleStyle(p.tabTitle) ?? "branch"}
+              onchange={(e) => store.setPref("tabTitle", e.currentTarget.value as TitleStyle)}
+            >
+              {#each TITLE_STYLES as t}<option value={t.id}>{t.label}</option>{/each}
+            </select>
+          </div>
+        </div>
+        <p class="hint">Right-click a tab to give it its own title style or name.</p>
       {:else if category === "files"}
         <h2>Files</h2>
         <div class="label">Test files</div>
