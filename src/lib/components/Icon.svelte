@@ -15,6 +15,7 @@
     whitespace: "M3 11h10M3 11V9M13 11V9",
     fold: "M4 6l4-3 4 3M4 10l4 3 4-3",
     sidebar: "M2.5 3h11v10h-11zM6 3v10",
+    menu: "M3 4.5h10M3 8h10M3 11.5h10",
     clock: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 5v3l2 1.5",
     file: "M4 2h5l3 3v9H4zM9 2v3h3",
     flask: "M6 2h4M7 2v4.5L3.6 12.6A1 1 0 0 0 4.5 14h7a1 1 0 0 0 .9-1.4L9 6.5V2M5 10.5h6",

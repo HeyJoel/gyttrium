@@ -163,6 +163,10 @@ Linux keeps its native title bar.
 - **Windows:** `tauri.windows.conf.json` turns off decorations. `TitleBar`
   draws the minimise, maximise and close buttons. `data-tauri-drag-region`
   gives dragging, Aero Snap and double-click to maximise.
+  - With no title bar there's no menu bar either. `menu.rs` doesn't set a
+    native menu on Windows. Instead the strip has a menu button, and the page
+    handles the shortcuts.
+  - Both come from `lib/appMenu.ts`. Keep it in step with `menu.rs`.
 - **Every platform:** the strip uses CSS `zoom` to undo the interface size,
   so it stays level with the native window controls.
 - **Keep the platform configs in step:** JSON merge patch replaces arrays, so

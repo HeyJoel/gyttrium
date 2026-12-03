@@ -55,7 +55,12 @@ pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
         Menu::with_items(app, &[&file, &edit, &view])?
     };
 
+    // Windows has no native title bar (tauri.windows.conf.json), so no menu
+    // bar: the page draws this menu and handles its shortcuts (lib/appMenu.ts).
+    #[cfg(not(windows))]
     app.set_menu(menu)?;
+    #[cfg(windows)]
+    let _ = menu;
     app.on_menu_event(|app, event| {
         let _ = app.emit("menu", event.id().0.clone());
     });

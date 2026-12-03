@@ -8,8 +8,34 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { api } from "#lib/api.ts";
   import { mac, windows } from "#lib/shortcuts.ts";
+  import { APP_MENU, shortcutLabel } from "#lib/appMenu.ts";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import Icon from "./Icon.svelte";
+
+  /** Runs an app menu command (Windows' menu button). */
+  let { onmenu }: { onmenu: (id: string) => void } = $props();
 
   const win = getCurrentWindow();
+  /** Windows caption button glyphs (Segoe Fluent Icons / Segoe MDL2 Assets). */
+  const GLYPH = {
+    minimize: String.fromCodePoint(0xe921),
+    maximize: String.fromCodePoint(0xe922),
+    restore: String.fromCodePoint(0xe923),
+    close: String.fromCodePoint(0xe8bb),
+  };
+
+  // Windows: the app menu, as there's no menu bar (see lib/appMenu.ts).
+  let menu = $state<{ x: number; y: number } | null>(null);
+  const menuItems: MenuItem[] = APP_MENU.map((c) => ({
+    label: c.label,
+    hint: c.shortcut && shortcutLabel(c.shortcut),
+    separator: c.separator,
+    action: () => onmenu(c.id),
+  }));
+  function openMenu(e: MouseEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = { x: r.left, y: r.bottom };
+  }
   let maximized = $state(false);
   let fullscreen = $state(false);
 
@@ -44,17 +70,23 @@
   data-tauri-drag-region={windows ? "" : undefined}
   ondblclick={onDblClick}
 >
+  {#if windows}
+    <button class="app-menu" title="Menu" onclick={openMenu}><Icon name="menu" /></button>
+  {/if}
   <span class="title">Gyttrium</span>
   {#if windows}
     <div class="controls">
-      <button title="Minimise" onclick={() => win.minimize()}>&#xE921;</button>
+      <button title="Minimise" onclick={() => win.minimize()}>{GLYPH.minimize}</button>
       <button title={maximized ? "Restore" : "Maximise"} onclick={() => win.toggleMaximize()}>
-        {maximized ? "" : ""}
+        {maximized ? GLYPH.restore : GLYPH.maximize}
       </button>
-      <button class="close" title="Close" onclick={() => win.close()}>&#xE8BB;</button>
+      <button class="close" title="Close" onclick={() => win.close()}>{GLYPH.close}</button>
     </div>
   {/if}
 </header>
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menuItems} onclose={() => (menu = null)} />
+{/if}
 
 <style>
   .titlebar {
@@ -84,6 +116,9 @@
     color: var(--fg-dim);
     pointer-events: none;
     white-space: nowrap;
+  }
+  .app-menu {
+    margin-left: 6px;
   }
   .controls {
     display: flex;

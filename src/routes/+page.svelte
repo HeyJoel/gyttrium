@@ -19,6 +19,7 @@
   import Splitter from "#lib/components/Splitter.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import TitleBar from "#lib/components/TitleBar.svelte";
+  import { commandFor } from "#lib/appMenu.ts";
 
   function loadSizes() {
     try {
@@ -89,11 +90,24 @@
       case "diff_zoom_reset":
         store.setDiffFontSize(DEFAULT_PREFS.diffFontSize, true);
         break;
+      case "quit":
+        getCurrentWindow().close();
+        break;
     }
   }
 
-  // macOS: the title bar is transparent (tauri.conf.json), showing the
-  // window's background colour — keep that in step with the header bars.
+  // Windows has no native menu, so its shortcuts are handled here (capture
+  // phase, so the diff editor can't swallow them first).
+  function onMenuKey(e: KeyboardEvent) {
+    const id = commandFor(e);
+    if (!id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onMenu(id);
+  }
+
+  // The window's background colour shows while it resizes, before the page
+  // redraws, so keep it in step with the header bars and the title strip.
   const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
   function syncTitleBar() {
     const bar = getComputedStyle(document.documentElement).getPropertyValue("--bg-bar").trim();
@@ -204,6 +218,7 @@
     const updateTimer =
       !import.meta.env.DEV && store.prefs.checkUpdates ? setTimeout(() => store.checkForUpdates(false), 5000) : 0;
     document.addEventListener("copy", onCopy);
+    if (windows) window.addEventListener("keydown", onMenuKey, { capture: true });
     window.addEventListener("mousedown", onHeaderMouseDown);
     window.addEventListener("mousemove", onHeaderMouseMove);
     window.addEventListener("mouseup", onHeaderMouseUp);
@@ -229,6 +244,7 @@
       clearTimeout(updateTimer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("copy", onCopy);
+      window.removeEventListener("keydown", onMenuKey, { capture: true });
       window.removeEventListener("mousedown", onHeaderMouseDown);
       window.removeEventListener("mousemove", onHeaderMouseMove);
       window.removeEventListener("mouseup", onHeaderMouseUp);
@@ -243,7 +259,7 @@
 </script>
 
 <div class="window">
-  {#if mac || windows}<TitleBar />{/if}
+  {#if mac || windows}<TitleBar onmenu={onMenu} />{/if}
   <main class="app" style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)">
     {#if docked}
       <Sidebar />
