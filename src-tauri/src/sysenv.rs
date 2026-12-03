@@ -112,7 +112,7 @@ fn interval_ms(setting: &str) -> u32 {
     }
 }
 
-fn double_click_action(setting: &str) -> String {
+pub fn double_click_action(setting: &str) -> String {
     match setting.trim() {
         "Minimize" => "minimize",
         "None" | "No Action" => "none",

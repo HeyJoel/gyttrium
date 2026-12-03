@@ -43,6 +43,7 @@ Svelte 5 frontend renders it.
 | `menu.rs` | The native menu. Items emit a `menu` event the frontend handles. |
 | `terminal.rs`, `editor.rs` | "Open in terminal / editor": presets per OS, plus custom `{path}` command templates. |
 | `sysenv.rs` | Imports the login shell's PATH at startup (GUI apps don't get it), and `which()`. |
+| `titlebar.rs` | macOS only: zooms (or minimises) on a double-click in the title bar's empty space, which macOS 27 ignores for transparent title bars. |
 
 ### Frontend (`src`)
 

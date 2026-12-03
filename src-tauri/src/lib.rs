@@ -7,6 +7,8 @@ mod rewrite;
 mod roots;
 mod sysenv;
 mod terminal;
+#[cfg(target_os = "macos")]
+mod titlebar;
 mod watcher;
 
 use serde::{Deserialize, Serialize};
@@ -786,6 +788,8 @@ pub fn run() {
             git::set_binary_override(state.config.lock().unwrap().git_path.clone());
             app.manage(state);
             menu::install(app)?;
+            #[cfg(target_os = "macos")]
+            titlebar::install();
             restart_root_watch(app.handle());
             Ok(())
         })
