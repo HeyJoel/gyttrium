@@ -269,7 +269,11 @@
   });
 </script>
 
-<main class="app" style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)">
+<main
+  class="app"
+  class:mac
+  style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)"
+>
   {#if docked}
     <Sidebar />
     <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
@@ -339,6 +343,12 @@
     height: 100vh;
     width: 100vw;
     overflow: hidden;
+  }
+  /* macOS: a line between the title bar and the header bars, like the
+     splitters between panes. */
+  .app.mac {
+    box-sizing: border-box;
+    border-top: 1px solid var(--divider);
   }
   .middle {
     display: grid;
