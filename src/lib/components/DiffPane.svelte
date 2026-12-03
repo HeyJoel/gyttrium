@@ -75,15 +75,6 @@
       <Codicon name="arrowDown" />
     </button>
     <span class="sep"></span>
-    <!-- One control: clicking anywhere switches between the two layouts. -->
-    <button
-      class="seg"
-      title={store.diffOptions.sideBySide ? "Side by side — click for inline" : "Inline — click for side by side"}
-      onclick={() => store.setDiffOption("sideBySide", !store.diffOptions.sideBySide)}
-    >
-      <span class:on={store.diffOptions.sideBySide}><Codicon name="diffSideBySide" /></span>
-      <span class:on={!store.diffOptions.sideBySide}><Codicon name="diffSingle" /></span>
-    </button>
     <button
       class:on={store.diffOptions.ignoreWhitespace}
       title="Ignore leading/trailing whitespace"
@@ -107,6 +98,15 @@
       onclick={() => wrapPath && store.toggleWrap(wrapPath)}
     >
       <Codicon name="wordWrap" />
+    </button>
+    <!-- One control: clicking anywhere switches between the two layouts. -->
+    <button
+      class="seg"
+      title={store.diffOptions.sideBySide ? "Side by side — click for inline" : "Inline — click for side by side"}
+      onclick={() => store.setDiffOption("sideBySide", !store.diffOptions.sideBySide)}
+    >
+      <span class:on={store.diffOptions.sideBySide}><Codicon name="diffSideBySide" /></span>
+      <span class:on={!store.diffOptions.sideBySide}><Codicon name="diffSingle" /></span>
     </button>
   </div>
 
