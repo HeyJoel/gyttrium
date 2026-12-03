@@ -608,8 +608,6 @@ async fn open_default(path: String) -> Result<(), String> {
     blocking(move || terminal::open_default(&manage::expand_home(&path))).await
 }
 
-/// What a double-click on the title bar should do (the macOS setting).
-/// How quickly two clicks must follow each other to count as a double-click.
 #[tauri::command]
 fn editor_presets() -> Vec<editor::Preset> {
     editor::presets()
