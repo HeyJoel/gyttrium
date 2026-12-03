@@ -139,6 +139,12 @@ export interface Confirm {
 }
 
 /**
+ * How many tabs, counting the one on screen, keep everything loaded. Others
+ * free their file lists and diffs until shown again (View.sleep).
+ */
+const WARM_TABS = 3;
+
+/**
  * App-wide state: the repos and their worktrees, preferences, dialogs and
  * toasts, network operations and live updates. What the window shows (the
  * selection, history, files and diff) is the `view`.
@@ -209,6 +215,8 @@ export class Store {
     if (v === this.view) return;
     this.view = v;
     if (this.views.includes(v)) this.mru = [v, ...this.mru.filter((x) => x !== v)];
+    // Tabs not used recently let go of their file lists and diffs.
+    for (const x of this.mru.slice(WARM_TABS)) x.sleep();
     this.saveTabs();
     this.ensureWatch();
     await v.show();

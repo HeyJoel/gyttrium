@@ -17,6 +17,13 @@
   let ready = $state(false);
   let pendingReveal = false;
 
+  // Where this tab's diff was scrolled to: put back if it shows the same
+  // file and text again (each tab gets its own DiffView).
+  const view = store.view;
+  const placeKey = () => `${path}\n${original.length}\n${modified.length}`;
+  const savedPlace = view.scroll.diff;
+  let restoreTop = savedPlace && savedPlace.key === placeKey() ? savedPlace.top : null;
+
   onMount(async () => {
     monaco = await loadMonaco();
 
@@ -50,6 +57,11 @@
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           if (!editor || editor.getModel() !== target) return;
+          if (restoreTop !== null) {
+            editor.getModifiedEditor().setScrollTop(restoreTop);
+            restoreTop = null;
+            return;
+          }
           const first = editor.getLineChanges()?.[0];
           if (!first) return;
           // A pure deletion has no modified lines; its start is where it was.
@@ -61,6 +73,7 @@
   });
 
   onDestroy(() => {
+    if (editor && lastPath) view.scroll.diff = { key: placeKey(), top: editor.getModifiedEditor().getScrollTop() };
     const model = editor?.getModel();
     editor?.dispose();
     model?.original.dispose();
@@ -103,6 +116,8 @@
       setText(old.modified, modified);
       return;
     }
+    // A different file: the saved place was for another one.
+    if (lastPath) restoreTop = null;
     const lang = languageFor(monaco, path);
     const o = monaco.editor.createModel(original, lang);
     const m = monaco.editor.createModel(modified, lang);

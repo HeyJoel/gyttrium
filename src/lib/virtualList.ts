@@ -22,6 +22,49 @@ export function visibleRange(
   return { first, last };
 }
 
+/** A tab's saved scroll positions, by list (View.scroll). */
+export type SavedScroll = Record<string, { key: string; top: number }>;
+
+/**
+ * Svelte action: keep a scrolling list's position on its tab, and put it
+ * back when the tab is shown again (each tab gets new components).
+ *
+ * - `saved` and `name`: where to keep it (the view's `scroll`, and which list).
+ * - `key`: what the list shows (a worktree, a selection). A position saved
+ *   for something else isn't restored.
+ * - `rows`: the row count. The list may still be loading when it's created,
+ *   so the position is put back once there are enough rows for it, unless
+ *   the user has scrolled or the list has moved on to something else.
+ */
+export function keepScroll(node: HTMLElement, opts: { saved: SavedScroll; name: string; key: string; rows: number }) {
+  const startKey = opts.key;
+  const slot = opts.saved[opts.name];
+  let pending = slot && slot.key === startKey && slot.top > 0 ? slot.top : null;
+  const tryRestore = () => {
+    if (pending === null) return;
+    if (opts.key !== startKey) return void (pending = null);
+    node.scrollTop = pending;
+    if (Math.abs(node.scrollTop - pending) < 1) pending = null;
+  };
+  const save = () => {
+    if (pending === null) opts.saved[opts.name] = { key: opts.key, top: node.scrollTop };
+  };
+  const userScrolled = () => (pending = null);
+  node.addEventListener("scroll", save);
+  for (const e of ["wheel", "pointerdown", "keydown"]) node.addEventListener(e, userScrolled);
+  tryRestore();
+  return {
+    update(next: typeof opts) {
+      opts = next;
+      tryRestore();
+    },
+    destroy() {
+      node.removeEventListener("scroll", save);
+      for (const e of ["wheel", "pointerdown", "keydown"]) node.removeEventListener(e, userScrolled);
+    },
+  };
+}
+
 /** Scroll `el` the least amount that brings row `index` fully into view. */
 export function scrollRowIntoView(el: HTMLElement, index: number, rowHeight: number) {
   const top = index * rowHeight;

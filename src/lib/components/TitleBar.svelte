@@ -123,9 +123,11 @@
     user-select: none;
     -webkit-user-select: none;
   }
-  /* Room for the traffic lights (see trafficLightPosition). */
+  /* Room for the traffic lights (see trafficLightPosition): they span 13–75px,
+     so this plus the strip's own 6px puts the first tab 13px after them, the
+     same gap they have from the window's edge. */
   .titlebar.mac {
-    padding-left: 78px;
+    padding-left: 82px;
   }
   /* With tabs: the darker frame behind them. The seam is a shadow, so the
      active tab can cover it. */

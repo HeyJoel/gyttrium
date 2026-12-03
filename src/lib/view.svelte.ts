@@ -201,6 +201,42 @@ export class View {
     return this.viewName ? `${name} · ${this.viewName}` : name;
   }
 
+  /**
+   * Where the lists and the diff were scrolled to, so coming back to the tab
+   * puts them back (their components are rebuilt for each tab). Keyed by
+   * list; `key` says what the list showed, so a stale position isn't used.
+   * See keepScroll in virtualList.ts. Not reactive, and not saved.
+   */
+  readonly scroll: Record<string, { key: string; top: number }> = {};
+
+  /**
+   * In the background and not used recently, the view has dropped its file
+   * list and diff (see sleep()); show() loads them again.
+   */
+  private asleep = false;
+
+  /**
+   * Free what's costly to keep for a tab in the background: the changed
+   * files (a big commit can list tens of thousands), the diff's file
+   * contents and the cached lists. The history stays (it's small: about
+   * 200 bytes a commit), as do the selection, the open file and scroll
+   * positions, so the tab comes back where it was.
+   */
+  sleep() {
+    if (!this.loaded || this.asleep) return;
+    this.asleep = true;
+    // Outdate any load still running, so it doesn't fill the view back in.
+    this.changesToken++;
+    this.pairToken++;
+    this.changes = [];
+    this.details = null;
+    this.pair = null;
+    this.pairPath = null;
+    this.pairCmp = null;
+    this.loadingChanges = this.loadingPair = false;
+    this.worktreeChanges.clear();
+  }
+
   /** Show a repo, worktree or branch (for "Open in New Tab"). */
   async open(target: { repo: string; worktree?: string; ref?: string }) {
     this.loaded = true;
@@ -223,6 +259,12 @@ export class View {
       return;
     }
     if (!this.loaded) return this.restore();
+    if (this.asleep) {
+      this.asleep = false;
+      // Put the file list and diff back (on the same file), while refresh()
+      // catches up; if that reloads the history, its load replaces this one.
+      if (this.selection.length) this.loadChanges(true);
+    }
     if (!repo) return;
     await this.app.refreshWorktrees(repo, false);
     // Its worktree was removed meanwhile: go to the repo's main one.

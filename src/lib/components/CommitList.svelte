@@ -10,7 +10,7 @@
   import FilterBar from "./FilterBar.svelte";
   import RebaseBanner from "./RebaseBanner.svelte";
   import { mac, reviewTip } from "#lib/shortcuts.ts";
-  import { scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
+  import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
   import CommitTooltip from "./CommitTooltip.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "#lib/clipboard.ts";
@@ -177,9 +177,16 @@
   let wt = $derived(store.view.currentWorktree);
   let info = $derived(store.view.branchInfo);
 
-  // Reset scroll when switching worktree.
+  // This tab's view (each tab gets its own CommitList).
+  const view = store.view;
+
+  // Reset scroll when switching worktree (not when the list is first shown:
+  // keepScroll puts back where this tab was).
+  let shownWorktree = store.view.selectedWorktree;
   $effect(() => {
-    store.view.selectedWorktree;
+    const wt = store.view.selectedWorktree;
+    if (wt === shownWorktree) return;
+    shownWorktree = wt;
     if (viewport) viewport.scrollTop = 0;
   });
 
@@ -367,6 +374,7 @@
       bind:this={viewport}
       bind:clientHeight={height}
       onscroll={onScroll}
+      use:keepScroll={{ saved: view.scroll, name: "history", key: view.viewKey, rows: rows.length }}
       onkeydown={keydown}
       onmousemove={hoverMove}
       onmouseleave={hoverEnd}

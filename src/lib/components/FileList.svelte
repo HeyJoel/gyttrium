@@ -7,11 +7,14 @@
   import { fileMenuItems, multiFileMenuItems } from "#lib/fileMenu.ts";
   import { WORKTREE } from "#lib/types.ts";
   import { mac } from "#lib/shortcuts.ts";
-  import { scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
+  import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
 
   import CommitBox from "./CommitBox.svelte";
 
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  // This tab's view (each tab gets its own FileList).
+  const view = store.view;
 
   // --- virtualised rows ---
   const ROW = 22;
@@ -217,6 +220,12 @@
     bind:this={list}
     bind:clientHeight={listHeight}
     onscroll={() => (scrollTop = list.scrollTop)}
+    use:keepScroll={{
+      saved: view.scroll,
+      name: "files",
+      key: `${view.selectedWorktree}\n${view.selection.join()}`,
+      rows: allRows.length,
+    }}
     tabindex="0"
     role="listbox"
     onkeydown={keydown}

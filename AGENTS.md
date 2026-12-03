@@ -165,6 +165,14 @@ Tabs are optional (Settings › Appearance, `prefs.tabs`).
 - **Loading:** a restored tab loads its history the first time it's shown.
   After that, `View.show()` catches it up on changes made while it was in the
   background. Only the active tab's repo is watched (`ensureWatch`).
+- **Background tabs:** a tab off screen has no components, so it costs only
+  its data. Beyond the `WARM_TABS` most recently used, `View.sleep()` frees
+  the costly part (changed files, diff contents, cached lists) and `show()`
+  loads it again. The history, selection and open file are kept, so the tab
+  comes back where it was.
+- **Scroll positions:** each tab gets new components, so lists keep their
+  place on the view with the `keepScroll` action (`virtualList.ts`), and
+  `DiffView` keeps the diff's. A new scrolling list should do the same.
 - **Shared state:** anything app-wide, such as commit drafts and running
   fetches, lives on `Store`, so it survives switching and closing tabs.
   Actions that change a repo, such as a rename, update the other tabs too, or
