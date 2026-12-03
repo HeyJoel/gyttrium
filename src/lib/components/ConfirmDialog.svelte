@@ -47,7 +47,7 @@
     {/if}
     {#if error}<div class="error">{error}</div>{/if}
     <div class="actions">
-      <button onclick={() => (store.confirm = null)} disabled={busy}>Cancel</button>
+      <button onclick={() => (store.confirm = null)} disabled={busy}>{c.cancelLabel ?? "Cancel"}</button>
       <button class:danger={!c.safe} class:primary={c.safe} onclick={go} disabled={busy}>
         {busy ? "Working…" : c.confirmLabel}
       </button>

@@ -381,6 +381,8 @@ class Store {
     message: string;
     items: string[];
     confirmLabel: string;
+    /** Text of the dismiss button; "Cancel" by default. */
+    cancelLabel?: string;
     /** Show the main button in the normal colour rather than as destructive. */
     safe?: boolean;
     /** An optional checkbox (e.g. "also delete from the remote"). */
@@ -419,6 +421,7 @@ class Store {
       message: `You have ${u.currentVersion}. The update downloads and installs, then Gyttrium restarts.`,
       items: [],
       confirmLabel: "Install and restart",
+      cancelLabel: "Later",
       safe: true,
       run: async () => {
         this.updateBusy = true;
