@@ -2,7 +2,7 @@
   import { store } from "#lib/store.svelte.ts";
   import Icon from "./Icon.svelte";
 
-  let r = $derived(store.rebase!);
+  let r = $derived(store.view.rebase!);
   let unresolved = $derived(r.conflicts.filter((c) => !c.resolved).length);
   let busy = $state(false);
   let confirmAbort = $state(false);
@@ -28,7 +28,7 @@
     </span>
     <span class="spacer"></span>
     {#if confirmAbort}
-      <button class="danger" disabled={busy} onclick={() => run(() => store.rebaseAbort())}>Abort rebase</button>
+      <button class="danger" disabled={busy} onclick={() => run(() => store.view.rebaseAbort())}>Abort rebase</button>
       <button disabled={busy} onclick={() => (confirmAbort = false)}>Keep going</button>
     {:else}
       <button
@@ -38,7 +38,7 @@
       >
         Abort
       </button>
-      <button disabled={busy} onclick={() => run(() => store.rebaseSkip())} title="Drop this commit and carry on">
+      <button disabled={busy} onclick={() => run(() => store.view.rebaseSkip())} title="Drop this commit and carry on">
         Skip
       </button>
       <button
@@ -47,7 +47,7 @@
         title={unresolved
           ? "Resolve every file first (no conflict markers left)"
           : "Stage the resolved files and continue"}
-        onclick={() => run(() => store.rebaseContinue(`rebase:${store.selectedWorktree}`))}
+        onclick={() => run(() => store.view.rebaseContinue(`rebase:${store.view.selectedWorktree}`))}
       >
         {busy ? "Working…" : "Continue"}
       </button>
@@ -62,7 +62,7 @@
           <span class="label">{c.resolved ? "resolved" : "conflict"}</span>
           <button
             title="Resolve the conflict in {store.editorName}"
-            onclick={() => store.openEditor(store.absolutePath(c.path))}
+            onclick={() => store.openEditor(store.view.absolutePath(c.path))}
           >
             <Icon name="file" size={13} /> Open in {store.editorName}
           </button>

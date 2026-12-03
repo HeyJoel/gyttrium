@@ -7,11 +7,11 @@
   // for uncommitted changes, a dot (ring for a merge) for one commit, and two
   // joined dots for several.
   let mark = $derived.by((): { shape: "since" | "worktree" | "many" | "merge" | "dot" | "none"; color: string } => {
-    const sel = store.selection;
+    const sel = store.view.selection;
     if (sel.length === 1 && sel[0] === SINCE) return { shape: "since", color: "var(--accent)" };
     if (sel.length === 1 && sel[0] === WORKTREE) return { shape: "worktree", color: "var(--mod)" };
     const commits = sel.flatMap((id) => {
-      const r = store.rows.find((r) => r.id === id);
+      const r = store.view.rows.find((r) => r.id === id);
       return r?.kind === "commit" ? [r] : [];
     });
     // Older commits on the base branch are drawn faint in the list.
@@ -24,9 +24,9 @@
   });
   let title = $derived(
     {
-      since: `All changes since ${store.baseName}${store.dirtyCount ? ", including uncommitted ones" : ""}`,
+      since: `All changes since ${store.view.baseName}${store.view.dirtyCount ? ", including uncommitted ones" : ""}`,
       worktree: "Uncommitted changes",
-      many: `${store.selection.length} selected`,
+      many: `${store.view.selection.length} selected`,
       merge: "One merge commit",
       dot: "One commit",
       none: "Changes",

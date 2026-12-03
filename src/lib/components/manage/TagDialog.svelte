@@ -17,16 +17,16 @@
 
   onMount(async () => {
     requestAnimationFrame(() => input.focus());
-    await store.loadBranches(); // also loads tags, for the "already exists" check
+    await store.view.loadBranches(); // also loads tags, for the "already exists" check
     // Suggest the next patch version (v1.2.3 → v1.2.4), selected so typing replaces it.
-    const next = store.nextVersionTag();
-    if (next && !typed && !name && !store.tags.some((t) => t.name === next)) {
+    const next = store.view.nextVersionTag();
+    if (next && !typed && !name && !store.view.tags.some((t) => t.name === next)) {
       name = next;
       requestAnimationFrame(() => input.select());
     }
   });
 
-  let exists = $derived(store.tags.some((t) => t.name === name.trim()));
+  let exists = $derived(store.view.tags.some((t) => t.name === name.trim()));
 
   async function create() {
     const n = name.trim();
@@ -34,8 +34,8 @@
     busy = true;
     error = null;
     try {
-      await store.createTag(commit.sha, n, message);
-      if (pushAfter) store.pushTag(n);
+      await store.view.createTag(commit.sha, n, message);
+      if (pushAfter) store.view.pushTag(n);
       onclose();
     } catch (e) {
       error = String(e);

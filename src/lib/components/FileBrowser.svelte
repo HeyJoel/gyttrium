@@ -23,14 +23,14 @@
   let list: HTMLDivElement;
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
 
-  let wt = $derived(store.selectedWorktree);
+  let wt = $derived(store.view.selectedWorktree);
 
   async function load(dir: string) {
     const w = wt;
     if (!w) return;
     try {
       const entries = await api.listDir(w, dir);
-      if (w !== store.selectedWorktree) return;
+      if (w !== store.view.selectedWorktree) return;
       children = { ...children, [dir]: entries };
       error = null;
     } catch (e) {
@@ -48,7 +48,7 @@
   // load which files have uncommitted changes.
   $effect(() => {
     wt;
-    store.loadDirty();
+    store.view.loadDirty();
     children = {};
     expanded = {};
     cursor = null;
@@ -56,9 +56,9 @@
   });
 
   // Files changed on disk: re-read every folder currently on screen.
-  let lastTick = store.fsTick;
+  let lastTick = store.view.fsTick;
   $effect(() => {
-    const tick = store.fsTick;
+    const tick = store.view.fsTick;
     if (tick === lastTick) return;
     lastTick = tick;
     for (const dir of ["", ...Object.keys(expanded).filter((d) => expanded[d])]) load(dir);
@@ -88,7 +88,7 @@
 
   async function ensureAllFiles() {
     const w = wt;
-    const key = `${w}#${store.fsTick}`;
+    const key = `${w}#${store.view.fsTick}`;
     if (!w || (allKey === key && allFiles)) return;
     allKey = key;
     loadingAll = true;
@@ -103,7 +103,7 @@
   $effect(() => {
     if (!filtering) return;
     wt;
-    store.fsTick;
+    store.view.fsTick;
     untrack(() => ensureAllFiles());
   });
   $effect(() => {
@@ -167,7 +167,7 @@
   /** Folder → number of uncommitted files inside it (at any depth). */
   let dirtyCounts = $derived.by(() => {
     const counts = new Map<string, number>();
-    for (const p of Object.keys(store.dirtyMap)) {
+    for (const p of Object.keys(store.view.dirtyMap)) {
       const parts = p.split("/");
       for (let i = 1; i < parts.length; i++) {
         const d = parts.slice(0, i).join("/");
@@ -179,7 +179,7 @@
   let dirtyDirs = $derived(new Set(dirtyCounts.keys()));
 
   function statusClass(path: string) {
-    const s = store.dirtyMap[path];
+    const s = store.view.dirtyMap[path];
     if (!s) return "";
     if (s.includes("?") || s.includes("A")) return "add";
     if (s.includes("D")) return "del";
@@ -202,7 +202,7 @@
   function activate(e: DirEntry) {
     cursor = e.path;
     if (e.isDir) toggle(e);
-    else store.previewFile(e.path);
+    else store.view.previewFile(e.path);
   }
 
   function collapseAll() {
@@ -220,7 +220,7 @@
   function openMenu(ev: MouseEvent, e: DirEntry) {
     ev.preventDefault();
     cursor = e.path;
-    const dirty = e.isDir ? dirtyDirs.has(e.path) : !!store.dirtyMap[e.path];
+    const dirty = e.isDir ? dirtyDirs.has(e.path) : !!store.view.dirtyMap[e.path];
     menu = { x: ev.clientX, y: ev.clientY, items: fileMenuItems({ path: e.path, isDir: e.isDir, canRevert: dirty }) };
   }
 
@@ -231,7 +231,7 @@
       const r = rows[Math.max(0, Math.min(rows.length - 1, j))];
       if (!r) return;
       cursor = r.entry.path;
-      if (!r.entry.isDir) store.previewFile(r.entry.path);
+      if (!r.entry.isDir) store.view.previewFile(r.entry.path);
       requestAnimationFrame(() => {
         const k = rows.findIndex((x) => x.entry.path === cursor);
         if (k < 0 || !list) return;
@@ -251,7 +251,7 @@
         if (pi >= 0) go(pi);
       }
     } else if (ev.key === "Enter" && row) {
-      store.historyTarget = { path: row.entry.path, isDir: row.entry.isDir };
+      store.view.historyTarget = { path: row.entry.path, isDir: row.entry.isDir };
     } else return;
     ev.preventDefault();
   }
@@ -260,7 +260,7 @@
 <section class="browser">
   <div class="toolbar">
     <span class="lead" title="Files in this worktree"><Icon name="folder" /></span>
-    <span class="title">{store.viewName ?? "Files"}</span>
+    <span class="title">{store.view.viewName ?? "Files"}</span>
     <span class="spacer"></span>
     <!-- Same buttons as the History header, so the header doesn't change
          between views; only History's list can collapse. -->
@@ -316,20 +316,20 @@
       {#each visibleRows as { r, i } (r.entry.path)}
         {@const entry = r.entry}
         {@const depth = r.depth}
-        {@const dirty = entry.isDir ? dirtyDirs.has(entry.path) : !!store.dirtyMap[entry.path]}
+        {@const dirty = entry.isDir ? dirtyDirs.has(entry.path) : !!store.view.dirtyMap[entry.path]}
         <div
           class="row"
           style:top="{i * ROW}px"
           class:cursor={cursor === entry.path}
-          class:sel={!entry.isDir && store.previewPath === entry.path}
+          class:sel={!entry.isDir && store.view.previewPath === entry.path}
           style="padding-left:{8 + depth * INDENT}px"
           role="treeitem"
           tabindex="-1"
-          aria-selected={store.previewPath === entry.path}
+          aria-selected={store.view.previewPath === entry.path}
           aria-expanded={entry.isDir ? (filtering ? !filterCollapsed[entry.path] : !!expanded[entry.path]) : undefined}
           title={entry.path}
           onmousedown={(ev) => ev.button === 0 && activate(entry)}
-          ondblclick={() => !entry.isDir && (store.historyTarget = { path: entry.path, isDir: false })}
+          ondblclick={() => !entry.isDir && (store.view.historyTarget = { path: entry.path, isDir: false })}
           oncontextmenu={(ev) => openMenu(ev, entry)}
         >
           {#if entry.isDir}

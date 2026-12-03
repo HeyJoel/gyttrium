@@ -28,7 +28,7 @@
     if (mac && e.ctrlKey) return;
     hoverEnd();
     // Right-clicking outside the selection selects that commit first.
-    if (!store.selection.includes(c.sha)) store.selectRow(c.sha);
+    if (!store.view.selection.includes(c.sha)) store.view.selectRow(c.sha);
 
     const items: MenuItem[] = [
       { label: "Copy SHA", hint: shortSha(c.sha) + "…", action: () => copyText(c.sha, "Copied SHA") },
@@ -39,8 +39,8 @@
       },
       { label: "Copy subject line", action: () => copyText(c.subject, "Copied subject") },
     ];
-    const canEdit = store.isBranchCommit(c.sha) && !!store.currentWorktree?.branch;
-    const run = store.selectedRun;
+    const canEdit = store.view.isBranchCommit(c.sha) && !!store.view.currentWorktree?.branch;
+    const run = store.view.selectedRun;
     if (canEdit && run) {
       items.push({ label: `Combine ${run.length} commits…`, separator: true, action: () => openSquash(run) });
     }
@@ -50,10 +50,10 @@
     // Tags: create one here; push or delete the ones already on it.
     items.push({ label: "Create tag…", separator: true, action: () => (tagTarget = c) });
     for (const t of c.refs.filter((r) => r.kind === "tag")) {
-      items.push({ label: `Push tag ${t.name}`, action: () => store.pushTag(t.name) });
-      items.push({ label: `Delete tag ${t.name}…`, action: () => store.requestDeleteTag(t.name) });
+      items.push({ label: `Push tag ${t.name}`, action: () => store.view.pushTag(t.name) });
+      items.push({ label: `Delete tag ${t.name}…`, action: () => store.view.requestDeleteTag(t.name) });
     }
-    if (!store.viewRef && c.sha !== store.currentWorktree?.head) {
+    if (!store.view.viewRef && c.sha !== store.view.currentWorktree?.head) {
       items.push({ label: "Reset to this commit…", separator: true, action: () => (resetTarget = c) });
     }
     menu = { x: e.clientX, y: e.clientY, items };
@@ -73,13 +73,13 @@
   } | null>(null);
 
   async function pushedWarning(sha: string) {
-    const wt = store.selectedWorktree!;
+    const wt = store.view.selectedWorktree!;
     const remotes = await api.remotesContaining(wt, sha).catch(() => []);
     return remotes.length ? [`Already pushed to ${remotes.join(", ")} — you'll need to force-push after this.`] : [];
   }
 
   async function openReword(c: Commit) {
-    const wt = store.selectedWorktree!;
+    const wt = store.view.selectedWorktree!;
     const [d, warnings] = await Promise.all([api.getCommitDetails(wt, c.sha), pushedWarning(c.sha)]);
     dialog = {
       title: `Edit message · ${shortSha(c.sha)}`,
@@ -88,14 +88,14 @@
       note: "Rewrites this commit and the ones after it. Files and uncommitted changes aren't touched.",
       warnings,
       run: async (msg) => {
-        await store.rewordCommit(c.sha, msg);
+        await store.view.rewordCommit(c.sha, msg);
         dialog = null;
       },
     };
   }
 
   async function openSquash(run: Commit[]) {
-    const wt = store.selectedWorktree!;
+    const wt = store.view.selectedWorktree!;
     const newest = run[0];
     const oldest = run[run.length - 1];
     const [details, warnings] = await Promise.all([
@@ -110,7 +110,7 @@
       note: `${shortSha(oldest.sha)} … ${shortSha(newest.sha)} become one commit with the earliest commit's author. The resulting files are identical.`,
       warnings,
       run: async (msg) => {
-        await store.squashCommits(oldest.sha, newest.sha, msg);
+        await store.view.squashCommits(oldest.sha, newest.sha, msg);
         dialog = null;
       },
     };
@@ -141,7 +141,8 @@
   let extraCols = $derived((opts.author === "off" ? 0 : 1) + (opts.date === "off" ? 0 : 1) + (opts.sha ? 1 : 0));
 
   function authorText(c: Commit) {
-    if (opts.hideOwnAuthor && store.userEmail && c.email.toLowerCase() === store.userEmail.toLowerCase()) return "";
+    if (opts.hideOwnAuthor && store.view.userEmail && c.email.toLowerCase() === store.view.userEmail.toLowerCase())
+      return "";
     return formatAuthor(c.author, opts.author);
   }
 
@@ -168,24 +169,24 @@
   let scrollTop = $state(0);
   let height = $state(400);
 
-  let rows = $derived(store.rows);
+  let rows = $derived(store.view.rows);
   let range = $derived(visibleRange(scrollTop, height, ROW_H, rows.length, 10));
   let first = $derived(range.first);
   let visible = $derived(rows.slice(range.first, range.last));
-  let selected = $derived(new Set(store.selection));
-  let wt = $derived(store.currentWorktree);
-  let info = $derived(store.branchInfo);
+  let selected = $derived(new Set(store.view.selection));
+  let wt = $derived(store.view.currentWorktree);
+  let info = $derived(store.view.branchInfo);
 
   // Reset scroll when switching worktree.
   $effect(() => {
-    store.selectedWorktree;
+    store.view.selectedWorktree;
     if (viewport) viewport.scrollTop = 0;
   });
 
   function onScroll() {
     hoverEnd();
     scrollTop = viewport!.scrollTop;
-    if (scrollTop + height > rows.length * ROW_H - ROW_H * 100) store.loadMore();
+    if (scrollTop + height > rows.length * ROW_H - ROW_H * 100) store.view.loadMore();
   }
 
   // Select on mousedown (like native lists). This also catches Ctrl-click on
@@ -194,7 +195,7 @@
     if (e.button !== 0) return;
     e.preventDefault();
     viewport?.focus({ preventScroll: true });
-    store.clickRow(id, e);
+    store.view.clickRow(id, e);
   }
 
   function keydown(e: KeyboardEvent) {
@@ -202,12 +203,12 @@
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];
     if (step === undefined) return;
     e.preventDefault();
-    store.moveSelection(step, e.shiftKey);
+    store.view.moveSelection(step, e.shiftKey);
     scrollIntoView();
   }
 
   function scrollIntoView() {
-    const i = rows.findIndex((r) => r.id === store.cursor);
+    const i = rows.findIndex((r) => r.id === store.view.cursor);
     if (!viewport) return;
     if (i < 0) {
       viewport.scrollTop = 0;
@@ -218,13 +219,13 @@
 
   // --- search ----------------------------------------------------------------
   // The box updates at once; the search runs once typing pauses.
-  let filter = $state(store.historyFilter);
+  let filter = $state(store.view.historyFilter);
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   function search(now = false) {
     clearTimeout(searchTimer);
     const run = async () => {
-      const clearing = !filter.trim() && store.filteringHistory;
-      await store.setHistoryFilter(filter);
+      const clearing = !filter.trim() && store.view.filteringHistory;
+      await store.view.setHistoryFilter(filter);
       // Back to the full list: show where the selection sits in it.
       if (clearing) requestAnimationFrame(scrollIntoView);
     };
@@ -235,13 +236,13 @@
     filter;
     untrack(() => search());
   });
-  let matchCount = $derived(store.filteringHistory ? rows.filter((r) => r.kind === "commit").length : 0);
+  let matchCount = $derived(store.view.filteringHistory ? rows.filter((r) => r.kind === "commit").length : 0);
   let matchNote = $derived(
-    !store.filteringHistory
+    !store.view.filteringHistory
       ? null
-      : store.loadingLog && !matchCount
+      : store.view.loadingLog && !matchCount
         ? "Searching…"
-        : `${matchCount.toLocaleString()}${store.hasMore ? "+" : ""} commit${matchCount === 1 && !store.hasMore ? "" : "s"}`,
+        : `${matchCount.toLocaleString()}${store.view.hasMore ? "+" : ""} commit${matchCount === 1 && !store.view.hasMore ? "" : "s"}`,
   );
 
   function plural(n: number, word: string) {
@@ -249,7 +250,7 @@
   }
 </script>
 
-<section class="history" class:collapsed={store.layout.historyCollapsed}>
+<section class="history" class:collapsed={store.view.layout.historyCollapsed}>
   <!-- Pane header pattern (shared with Files and Diff): pane icon, bold title,
        dim extras … then the History/Files toggle followed by the pane's actions. -->
   <div class="toolbar">
@@ -257,30 +258,30 @@
     <!-- Ahead/behind lives in the tooltip to keep the header uncluttered. -->
     <span
       class="title"
-      title={store.hasBase && info
-        ? `${store.viewName}\n${info.ahead} commit${info.ahead === 1 ? "" : "s"} ahead of ${store.baseName}, ${info.behind} behind`
-        : (store.viewName ?? "")}
+      title={store.view.hasBase && info
+        ? `${store.view.viewName}\n${info.ahead} commit${info.ahead === 1 ? "" : "s"} ahead of ${store.view.baseName}, ${info.behind} behind`
+        : (store.view.viewName ?? "")}
     >
-      {store.viewName ?? "History"}
+      {store.view.viewName ?? "History"}
     </span>
-    {#if store.viewRef}<span class="explore" title="Viewing this branch without a worktree — read-only">
+    {#if store.view.viewRef}<span class="explore" title="Viewing this branch without a worktree — read-only">
         no worktree
       </span>{/if}
-    {#if store.layout.historyCollapsed && store.comparison}
-      <span class="collapsed-sel" title={store.comparison.label}>· {store.comparison.label}</span>
+    {#if store.view.layout.historyCollapsed && store.view.comparison}
+      <span class="collapsed-sel" title={store.view.comparison.label}>· {store.view.comparison.label}</span>
     {/if}
     <span class="spacer"></span>
     <PushButton />
     <button
       class="collapse"
-      title={`${store.layout.historyCollapsed ? "Show the commit list" : "Collapse the commit list to its header, giving the files and diff more room"}\n${reviewTip}`}
-      onclick={() => store.toggleHistoryCollapsed()}
+      title={`${store.view.layout.historyCollapsed ? "Show the commit list" : "Collapse the commit list to its header, giving the files and diff more room"}\n${reviewTip}`}
+      onclick={() => store.view.toggleHistoryCollapsed()}
     >
-      <Icon name={store.layout.historyCollapsed ? "down" : "up"} />
+      <Icon name={store.view.layout.historyCollapsed ? "down" : "up"} />
     </button>
   </div>
 
-  {#if !store.layout.historyCollapsed}
+  {#if !store.view.layout.historyCollapsed}
     <!-- Search, then the view controls (same place as in Files). -->
     <FilterBar
       bind:value={filter}
@@ -296,7 +297,7 @@
           viewport?.focus();
           const first = rows.find((r) => r.kind === "commit" || r.kind === "worktree");
           if (first) {
-            store.selectRow(first.id);
+            store.view.selectRow(first.id);
             scrollIntoView();
           }
         }
@@ -307,12 +308,12 @@
     </FilterBar>
   {/if}
 
-  {#if store.rebase}<RebaseBanner />{/if}
+  {#if store.view.rebase}<RebaseBanner />{/if}
 
-  {#if store.layout.historyCollapsed}
+  {#if store.view.layout.historyCollapsed}
     <!-- Collapsed: only the toolbar shows. -->
   {:else}
-    {#if store.hasBase}
+    {#if store.view.hasBase}
       {@const sel = selected.has(SINCE)}
       <div
         class="since"
@@ -332,20 +333,20 @@
             <line x1="7.1" y1="14.25" x2="14.9" y2="9.75" />
           </g>
         </svg>
-        <span class="since-label">All changes since <b>{store.baseName}</b></span>
+        <span class="since-label">All changes since <b>{store.view.baseName}</b></span>
         <span class="since-meta">
           <span
             class="pill commits"
-            title="{plural(info?.ahead ?? 0, 'commit')} on this branch since it forked from {store.baseName}"
+            title="{plural(info?.ahead ?? 0, 'commit')} on this branch since it forked from {store.view.baseName}"
           >
             {info?.ahead ?? 0}
           </span>
-          {#if store.dirtyCount}
+          {#if store.view.dirtyCount}
             <span
               class="pill uncommitted"
-              title="{plural(store.dirtyCount, 'file')} with uncommitted changes (included in this view)"
+              title="{plural(store.view.dirtyCount, 'file')} with uncommitted changes (included in this view)"
             >
-              {store.dirtyCount}
+              {store.view.dirtyCount}
             </span>
           {/if}
         </span>
@@ -373,13 +374,13 @@
       role="listbox"
       aria-multiselectable="true"
     >
-      {#if store.logError}
-        <div class="error">{store.logError}</div>
+      {#if store.view.logError}
+        <div class="error">{store.view.logError}</div>
       {:else if !wt}
         <div class="empty">Select a worktree on the left to see its history.</div>
-      {:else if !rows.length && !store.loadingLog}
+      {:else if !rows.length && !store.view.loadingLog}
         <div class="empty">
-          {store.filteringHistory ? `No commits match “${store.historyFilter.trim()}”.` : "No commits yet."}
+          {store.view.filteringHistory ? `No commits match “${store.view.historyFilter.trim()}”.` : "No commits yet."}
         </div>
       {/if}
 
@@ -392,29 +393,29 @@
               style="top:{top}px; height:{ROW_H}px"
               role="button"
               tabindex="-1"
-              class:searching={store.filteringHistory}
+              class:searching={store.view.filteringHistory}
               onmousedown={(e) => {
                 if (e.button === 0) {
                   e.preventDefault();
-                  store.toggleBaseExpanded();
+                  store.view.toggleBaseExpanded();
                 }
               }}
             >
-              {#if !store.filteringHistory}
-                <span class="chev" class:open={store.baseExpanded}><Icon name="chevron" size={12} /></span>
+              {#if !store.view.filteringHistory}
+                <span class="chev" class:open={store.view.baseExpanded}><Icon name="chevron" size={12} /></span>
               {/if}
-              <span>Earlier commits on <b>{store.baseName}</b></span>
+              <span>Earlier commits on <b>{store.view.baseName}</b></span>
               {#if info?.mergeBase}
                 <span class="fork">forked at {shortSha(info.mergeBase)}</span>
               {/if}
-              {#if (store.baseExpanded || store.filteringHistory) && store.baseHistory?.loading}
+              {#if (store.view.baseExpanded || store.view.filteringHistory) && store.view.baseHistory?.loading}
                 <span class="fork">loading…</span>
               {/if}
             </div>
           {:else if row.kind === "empty-branch"}
             <div class="row note" style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}">
               <span></span><span>
-                {store.filteringHistory ? "No matches on this branch" : "No commits on this branch yet"}
+                {store.view.filteringHistory ? "No matches on this branch" : "No commits on this branch yet"}
               </span>
             </div>
           {:else}
@@ -424,7 +425,7 @@
             <div
               class="row"
               class:sel={selected.has(row.id)}
-              class:cursor={store.cursor === row.id}
+              class:cursor={store.view.cursor === row.id}
               class:base={row.kind === "commit" && row.section === "base"}
               style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}"
               role="option"
@@ -444,7 +445,7 @@
                   {#if prev && (prev.kind === "worktree" || (prev.kind === "commit" && prev.section === row.section))}
                     <line x1="11" y1="0" x2="11" y2={ROW_H / 2} stroke={color} />
                   {/if}
-                  {#if (next?.kind === "commit" && next.section === row.section) || (!next && store.hasMore)}
+                  {#if (next?.kind === "commit" && next.section === row.section) || (!next && store.view.hasMore)}
                     <line x1="11" y1={ROW_H / 2} x2="11" y2={ROW_H} stroke={color} />
                   {/if}
                   {#if row.commit.parents.length > 1}
@@ -494,7 +495,7 @@
                   Uncommitted changes
                   <!-- The count already shows on the "since" row above; keep it
                      only where that row doesn't exist (e.g. on main itself). -->
-                  {#if !store.hasBase}<span class="count">{row.count}</span>{/if}
+                  {#if !store.view.hasBase}<span class="count">{row.count}</span>{/if}
                 </span>
                 {#each { length: extraCols } as _}<span></span>{/each}
               {/if}
@@ -502,7 +503,7 @@
           {/if}
         {/each}
       </div>
-      {#if store.loadingLog && !rows.length}
+      {#if store.view.loadingLog && !rows.length}
         <div class="empty">Loading…</div>
       {/if}
     </div>
@@ -532,8 +533,8 @@
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
 {/if}
 
-{#if tip && store.selectedWorktree && !menu}
-  <CommitTooltip commit={tip.commit} worktree={store.selectedWorktree} x={tip.x} y={tip.y} />
+{#if tip && store.view.selectedWorktree && !menu}
+  <CommitTooltip commit={tip.commit} worktree={store.view.selectedWorktree} x={tip.x} y={tip.y} />
 {/if}
 
 <style>

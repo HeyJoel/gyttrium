@@ -11,7 +11,7 @@
 
   const PAGE = 200;
   let { path, isDir }: { path: string; isDir: boolean } = $props();
-  const wt = store.selectedWorktree!;
+  const wt = store.view.selectedWorktree!;
 
   let entries = $state.raw<HistoryEntry[]>([]);
   let hasMore = $state(true);
@@ -38,7 +38,7 @@
     if (!hasMore || loading) return;
     loading = true;
     try {
-      const page = await api.pathHistory(wt, store.headRev, path, isDir, entries.length, PAGE);
+      const page = await api.pathHistory(wt, store.view.headRev, path, isDir, entries.length, PAGE);
       entries = [...entries, ...page];
       hasMore = page.length === PAGE;
       if (anchor == null && entries.length) select(0, false);
@@ -51,7 +51,7 @@
   more();
 
   function close() {
-    store.historyTarget = null;
+    store.view.historyTarget = null;
   }
 
   function select(i: number, extend: boolean) {

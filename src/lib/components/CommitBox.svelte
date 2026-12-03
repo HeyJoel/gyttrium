@@ -3,16 +3,16 @@
   import { mod } from "#lib/shortcuts.ts";
 
   let error = $state<string | null>(null);
-  let wt = $derived(store.selectedWorktree!);
+  let wt = $derived(store.view.selectedWorktree!);
   let message = $derived(store.commitDrafts[wt] ?? "");
-  let checked = $derived(store.changes.filter((f) => store.commitChecked[f.path]).length);
-  let canCommit = $derived(!!message.trim() && (checked > 0 || store.commitAmend) && !store.committing);
+  let checked = $derived(store.view.changes.filter((f) => store.view.commitChecked[f.path]).length);
+  let canCommit = $derived(!!message.trim() && (checked > 0 || store.view.commitAmend) && !store.view.committing);
 
   async function go() {
     if (!canCommit) return;
     error = null;
     try {
-      await store.commit();
+      await store.view.commit();
     } catch (e) {
       error = String(e);
     }
@@ -35,12 +35,16 @@
   {#if error}<div class="error">{error}</div>{/if}
   <div class="row">
     <label class="amend">
-      <input type="checkbox" checked={store.commitAmend} onchange={(e) => store.setAmend(e.currentTarget.checked)} />
+      <input
+        type="checkbox"
+        checked={store.view.commitAmend}
+        onchange={(e) => store.view.setAmend(e.currentTarget.checked)}
+      />
       Amend last commit
     </label>
-    <span class="count">{checked} of {store.changes.length} file{store.changes.length === 1 ? "" : "s"}</span>
+    <span class="count">{checked} of {store.view.changes.length} file{store.view.changes.length === 1 ? "" : "s"}</span>
     <button class="primary" disabled={!canCommit} onclick={go} title="Commit ({mod}↩)">
-      {store.committing ? "Committing…" : store.commitAmend ? "Amend" : "Commit"}
+      {store.view.committing ? "Committing…" : store.view.commitAmend ? "Amend" : "Commit"}
     </button>
   </div>
 </div>

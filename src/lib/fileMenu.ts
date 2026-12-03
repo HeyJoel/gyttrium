@@ -8,19 +8,19 @@ export function fileMenuItems(opts: { path: string; isDir: boolean; canRevert: b
   const name = path.split("/").pop() || path;
   const items: MenuItem[] = [];
   // Files open in whatever app the OS associates with them.
-  if (!isDir) items.push({ label: "Open", action: () => store.openFile(store.absolutePath(path)) });
+  if (!isDir) items.push({ label: "Open", action: () => store.openFile(store.view.absolutePath(path)) });
   items.push(
-    { label: "Show history…", separator: !isDir, action: () => (store.historyTarget = { path, isDir }) },
-    ...(isDir ? [] : [{ label: "Blame…", action: () => (store.blameTarget = path) }]),
+    { label: "Show history…", separator: !isDir, action: () => (store.view.historyTarget = { path, isDir }) },
+    ...(isDir ? [] : [{ label: "Blame…", action: () => (store.view.blameTarget = path) }]),
     { label: "Copy relative path", separator: true, action: () => copyText(path, "Copied path") },
     { label: isDir ? "Copy folder name" : "Copy file name", action: () => copyText(name, "Copied name") },
-    { label: "Copy full path", action: () => copyText(store.absolutePath(path), "Copied full path") },
+    { label: "Copy full path", action: () => copyText(store.view.absolutePath(path), "Copied full path") },
   );
   if (canRevert) {
     items.push({
       label: isDir ? "Revert changes in folder…" : "Revert changes…",
       separator: true,
-      action: () => store.requestRevert([path], isDir ? `${path}/` : path),
+      action: () => store.view.requestRevert([path], isDir ? `${path}/` : path),
     });
   }
   return items;
@@ -34,14 +34,14 @@ export function multiFileMenuItems(paths: string[], canRevert: boolean): MenuIte
     { label: `Copy ${paths.length} file names`, action: () => copyText(names.join("\n"), "Copied names") },
     {
       label: `Copy ${paths.length} full paths`,
-      action: () => copyText(paths.map((p) => store.absolutePath(p)).join("\n"), "Copied full paths"),
+      action: () => copyText(paths.map((p) => store.view.absolutePath(p)).join("\n"), "Copied full paths"),
     },
   ];
   if (canRevert) {
     items.push({
       label: `Revert ${paths.length} files…`,
       separator: true,
-      action: () => store.requestRevert(paths, `${paths.length} files`),
+      action: () => store.view.requestRevert(paths, `${paths.length} files`),
     });
   }
   return items;

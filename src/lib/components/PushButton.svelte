@@ -6,12 +6,12 @@
 
   // Pushes the selected worktree's branch (not a branch being viewed without one).
   let pushing = $state<{ repo: string; branch: string } | null>(null);
-  let pushBranch = $derived(store.viewRef ? null : (store.currentWorktree?.branch ?? null));
+  let pushBranch = $derived(store.view.viewRef ? null : (store.view.currentWorktree?.branch ?? null));
   // What would be pushed, read when the pointer reaches the button (it's a
   // quick local check) so the tooltip can say.
   let pushState = $state<{ branch: string; text: string } | null>(null);
   function loadPushState() {
-    const repo = store.selectedRepo;
+    const repo = store.view.selectedRepo;
     const branch = pushBranch;
     if (!repo || !branch) return;
     api
@@ -32,7 +32,7 @@
   let pushTitle = $derived(
     pushBranch
       ? `Push ${pushBranch}…` + (pushState?.branch === pushBranch ? `\n${pushState.text}` : "")
-      : store.viewRef
+      : store.view.viewRef
         ? "Push: open the branch's worktree to push it"
         : "Push: the worktree isn't on a branch (detached HEAD)",
   );
@@ -43,7 +43,8 @@
   title={pushTitle}
   disabled={!pushBranch}
   onmouseenter={loadPushState}
-  onclick={() => store.selectedRepo && pushBranch && (pushing = { repo: store.selectedRepo, branch: pushBranch })}
+  onclick={() =>
+    store.view.selectedRepo && pushBranch && (pushing = { repo: store.view.selectedRepo, branch: pushBranch })}
 >
   <Icon name="upload" />
 </button>

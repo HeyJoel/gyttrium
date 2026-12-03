@@ -44,9 +44,9 @@
   const RAIL = 34;
   /** Width of the seams between panes (keep in step with Splitter.svelte). */
   const SEP = 1;
-  let docked = $derived(store.layout.sidebarDocked);
-  let browsing = $derived(store.layout.middle === "files" && !store.viewRef);
-  let collapsedHistory = $derived(store.layout.historyCollapsed && !browsing);
+  let docked = $derived(store.view.layout.sidebarDocked);
+  let browsing = $derived(store.view.layout.middle === "files" && !store.view.viewRef);
+  let collapsedHistory = $derived(store.view.layout.historyCollapsed && !browsing);
 
   // Native menu items (see src-tauri/src/menu.rs) arrive as events.
   function onMenu(id: string) {
@@ -65,10 +65,10 @@
         location.reload();
         break;
       case "toggle_sidebar":
-        store.toggleSidebar();
+        store.view.toggleSidebar();
         break;
       case "review_mode":
-        store.toggleReviewMode();
+        store.view.toggleReviewMode();
         break;
       case "ui_zoom_in":
         store.setUiScale(p.uiScale + 0.1, true);
@@ -122,11 +122,15 @@
       text = tagged.dataset.copy;
       what = "Copied";
     } else if (ae.closest(".history .viewport")) {
-      const shas = store.selection.filter((id) => id !== "SINCE" && id !== "WORKTREE");
+      const shas = store.view.selection.filter((id) => id !== "SINCE" && id !== "WORKTREE");
       text = shas.join("\n");
       what = shas.length > 1 ? `Copied ${shas.length} SHAs` : "Copied SHA";
     } else if (ae.closest(".files .list")) {
-      const paths = store.fileSel.length ? store.fileSel : store.selectedFile ? [store.selectedFile.path] : [];
+      const paths = store.view.fileSel.length
+        ? store.view.fileSel
+        : store.view.selectedFile
+          ? [store.view.selectedFile.path]
+          : [];
       text = paths.join("\n");
       what = paths.length > 1 ? `Copied ${paths.length} paths` : "Copied path";
     }
@@ -184,7 +188,7 @@
     if (overDiff) store.setDiffFontSize(store.prefs.diffFontSize + dir * 0.5, true);
     else store.setUiScale(store.prefs.uiScale + dir * 0.05, true);
   }
-  let wt = $derived(store.currentWorktree);
+  let wt = $derived(store.view.currentWorktree);
 
   onMount(() => {
     initHome()
@@ -247,11 +251,11 @@
     <button
       class="rail"
       title={`Show the sidebar (${keys.sidebar})\n${reviewTip}`}
-      onclick={() => store.toggleSidebar()}
+      onclick={() => store.view.toggleSidebar()}
     >
       <Icon name="sidebar" />
       {#if wt}
-        {@const repoName = store.repos.find((r) => r.path === store.selectedRepo)?.name}
+        {@const repoName = store.repos.find((r) => r.path === store.view.selectedRepo)?.name}
         <span class="rail-label">{repoName ? `${repoName}: ` : ""}{wt.branch ?? wt.head?.slice(0, 7)}</span>
       {/if}
     </button>
@@ -288,14 +292,14 @@
 </main>
 
 {#if store.showSettings}<SettingsDialog />{/if}
-{#if store.historyTarget}
-  {#key store.historyTarget}
-    <HistoryModal path={store.historyTarget.path} isDir={store.historyTarget.isDir} />
+{#if store.view.historyTarget}
+  {#key store.view.historyTarget}
+    <HistoryModal path={store.view.historyTarget.path} isDir={store.view.historyTarget.isDir} />
   {/key}
 {/if}
 {#if store.confirm}<ConfirmDialog />{/if}
-{#if store.blameTarget}
-  {#key store.blameTarget}<BlameModal path={store.blameTarget} />{/key}
+{#if store.view.blameTarget}
+  {#key store.view.blameTarget}<BlameModal path={store.view.blameTarget} />{/key}
 {/if}
 
 {#if store.toast}<div class="toast" role="status">{store.toast}</div>{/if}

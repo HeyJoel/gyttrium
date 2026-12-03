@@ -74,7 +74,7 @@
         localStorage.setItem(LAST, parent);
       } catch {}
       await store.addRepo(path);
-      store.sidebarPanel = "worktrees";
+      store.view.sidebarPanel = "worktrees";
       store.showToast(`Cloned ${name}`);
       onclose();
     } catch (e) {

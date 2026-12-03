@@ -17,14 +17,14 @@
 
   // --- base branch (moved here from the header) ---
   const AUTO = "__auto__";
-  let info = $derived(store.branchInfo);
-  let baseChoice = $derived(store.viewKey ? (store.baseOverrides[store.viewKey] ?? "") : "");
+  let info = $derived(store.view.branchInfo);
+  let baseChoice = $derived(store.view.viewKey ? (store.baseOverrides[store.view.viewKey] ?? "") : "");
   // Branch names are only needed for the picker, so load them when opened.
   let names = $state<string[]>([]);
   $effect(() => {
-    if (!open || !store.selectedWorktree) return;
+    if (!open || !store.view.selectedWorktree) return;
     api
-      .listBranchNames(store.selectedWorktree)
+      .listBranchNames(store.view.selectedWorktree)
       .then((n) => (names = n))
       .catch(() => {});
   });
@@ -63,14 +63,14 @@
       aria-label="History display options"
       style="top:{pos.top}px; right:{pos.right}px; max-height:calc(100vh - {pos.top + 8}px)"
     >
-      {#if info && store.selectedWorktree}
+      {#if info && store.view.selectedWorktree}
         <div class="group">
           <div class="label">Compare against</div>
           <select
             value={baseChoice || AUTO}
             onchange={(e) => {
               const v = (e.currentTarget as HTMLSelectElement).value;
-              store.setBase(v === AUTO ? null : v);
+              store.view.setBase(v === AUTO ? null : v);
             }}
           >
             {#if !baseChoice}
@@ -80,7 +80,7 @@
             {/if}
             <option disabled>──────────</option>
             {#each names as c}
-              {#if c !== store.viewName && (baseChoice || c !== info.base)}<option value={c}>{c}</option>{/if}
+              {#if c !== store.view.viewName && (baseChoice || c !== info.base)}<option value={c}>{c}</option>{/if}
             {/each}
           </select>
           <div class="hint">The branch this one forked from. Saved per worktree.</div>

@@ -26,15 +26,15 @@
   let commitAt = $derived(blame ? blame.commits[blame.lines[currentLine - 1] ?? 0] : null);
 
   function close() {
-    store.blameTarget = null;
+    store.view.blameTarget = null;
   }
 
   onMount(async () => {
-    const wt = store.selectedWorktree;
+    const wt = store.view.selectedWorktree;
     if (!wt) return;
     try {
       // The working copy (with uncommitted lines), or the explored branch.
-      const b = await api.blameFile(wt, store.viewRef, path);
+      const b = await api.blameFile(wt, store.view.viewRef, path);
       blame = b;
       const monaco = await loadMonaco();
       const { diffFontSize, uiScale } = store.prefs;
@@ -105,8 +105,8 @@
   onDestroy(() => editor?.dispose());
 
   function showInHistory(sha: string) {
-    if (store.rows.some((r) => r.id === sha)) {
-      store.selectRow(sha);
+    if (store.view.rows.some((r) => r.id === sha)) {
+      store.view.selectRow(sha);
       close();
     } else {
       store.showToast("That commit isn't in the current history list");
@@ -122,7 +122,9 @@
       <Icon name="file" />
       <span class="title">Blame</span>
       <code class="path">{path}</code>
-      {#if store.viewRef}<span class="hint">at {store.viewRef}</span>{:else}<span class="hint">working copy</span>{/if}
+      {#if store.view.viewRef}<span class="hint">at {store.view.viewRef}</span>{:else}<span class="hint">
+          working copy
+        </span>{/if}
       <span class="spacer"></span>
       <span class="legend" title="Line age">
         <span class="sw blame-heat-0"></span>week

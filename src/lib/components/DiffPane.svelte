@@ -9,8 +9,8 @@
   // Mount Monaco lazily (first time there's text to show), then keep it alive.
   let mounted = $state(false);
 
-  let file = $derived(store.selectedFile);
-  let pair = $derived(store.pair);
+  let file = $derived(store.view.selectedFile);
+  let pair = $derived(store.view.pair);
 
   function problem(b: Blob): string | null {
     if (b.binary) return "binary";
@@ -23,10 +23,10 @@
   let isImage = $derived(!!file && IMAGE.test(file.path));
 
   let message = $derived.by(() => {
-    if (!file) return store.comparison ? "Select a file to view its diff." : "";
+    if (!file) return store.view.comparison ? "Select a file to view its diff." : "";
     if (isImage) return null;
-    if (store.pairError) return null;
-    if (!pair) return store.loadingPair ? "" : "";
+    if (store.view.pairError) return null;
+    if (!pair) return store.view.loadingPair ? "" : "";
     const p = problem(pair.original) ?? problem(pair.modified);
     if (p) {
       const size = Math.max(pair.original.size, pair.modified.size);
@@ -35,13 +35,13 @@
     return null;
   });
 
-  let showText = $derived(!!pair && !!file && !isImage && message === null && !store.pairError);
+  let showText = $derived(!!pair && !!file && !isImage && message === null && !store.view.pairError);
   $effect(() => {
     if (showText) mounted = true;
   });
 
   // The open file's path, which decides whether its diff wraps (prose or code).
-  let wrapPath = $derived(pair ? (store.pairPath ?? "") : "");
+  let wrapPath = $derived(pair ? (store.view.pairPath ?? "") : "");
 
   let original = $derived(pair?.original.text ?? "");
   let modified = $derived(pair?.modified.text ?? "");
@@ -64,7 +64,7 @@
       {#if file}
         {#if file.oldPath}<span class="old">{file.oldPath} →</span>{/if}
         {file.path}
-        {#if store.previewPath}<span class="old">· working copy vs HEAD</span>{/if}
+        {#if store.view.previewPath}<span class="old">· working copy vs HEAD</span>{/if}
       {:else}Diff{/if}
     </span>
     <span class="spacer"></span>
@@ -116,16 +116,16 @@
         <DiffView bind:this={view} {original} {modified} path={wrapPath} options={store.diffOptions} />
       </div>
     {/if}
-    {#if isImage && file && store.pairCmp && store.selectedWorktree}
+    {#if isImage && file && store.view.pairCmp && store.view.selectedWorktree}
       <ImageDiff
-        worktree={store.selectedWorktree}
-        base={store.pairCmp.base}
-        target={store.pairCmp.target}
+        worktree={store.view.selectedWorktree}
+        base={store.view.pairCmp.base}
+        target={store.view.pairCmp.target}
         path={file.path}
         oldPath={file.oldPath}
       />
-    {:else if store.pairError}
-      <div class="error">{store.pairError}</div>
+    {:else if store.view.pairError}
+      <div class="error">{store.view.pairError}</div>
     {:else if message}
       <div class="empty">{message}</div>
     {/if}

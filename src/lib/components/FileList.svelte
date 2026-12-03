@@ -17,30 +17,30 @@
   const ROW = 22;
   let scrollTop = $state(0);
   let listHeight = $state(300);
-  let allRows = $derived(store.fileRows);
+  let allRows = $derived(store.view.fileRows);
   let visibleRows = $derived.by(() => {
     const { first, last } = visibleRange(scrollTop, listHeight, ROW, allRows.length);
     return allRows.slice(first, last).map((row, k) => ({ row, i: first + k }));
   });
-  let selSet = $derived(new Set(store.fileSel));
+  let selSet = $derived(new Set(store.view.fileSel));
   /** Scroll so the row for `path` is visible (rows may not be in the DOM). */
   function ensureVisible(path: string | undefined) {
     if (!path || !list) return;
     const i = allRows.findIndex((r) => r.kind === "file" && r.file.path === path);
     if (i >= 0) scrollRowIntoView(list, i, ROW);
   }
-  let committing = $derived(store.isUncommittedView && store.changes.length > 0);
+  let committing = $derived(store.view.isUncommittedView && store.view.changes.length > 0);
 
   /** Files (repo paths) at or under a folder in the change list. */
   function filesUnder(dir: string, section: "main" | "tests") {
     const grouped = store.prefs.groupTests;
-    return store.changes
+    return store.view.changes
       .filter((f) => f.path.startsWith(dir + "/"))
       .filter((f) => !grouped || store.isTestPath(f.path) === (section === "tests"))
       .map((f) => f.path);
   }
   function checkState(paths: string[]) {
-    const n = paths.filter((p) => store.commitChecked[p]).length;
+    const n = paths.filter((p) => store.view.commitChecked[p]).length;
     return { all: n > 0 && n === paths.length, some: n > 0 && n < paths.length };
   }
   /** Svelte action: drive a checkbox's indeterminate (dash) state. */
@@ -48,14 +48,14 @@
     node.indeterminate = value;
     return { update: (v: boolean) => (node.indeterminate = v) };
   }
-  let allState = $derived(checkState(store.visibleFiles.map((f) => f.path)));
+  let allState = $derived(checkState(store.view.visibleFiles.map((f) => f.path)));
   // Revert only makes sense when the list includes uncommitted changes.
-  let canRevert = $derived(store.comparison?.target === WORKTREE);
+  let canRevert = $derived(store.view.comparison?.target === WORKTREE);
   function openMenu(e: MouseEvent, path: string, isDir: boolean) {
     e.preventDefault();
     if (mac && e.ctrlKey) return; // Ctrl-click is multi-select on macOS
-    const multi = !isDir && store.fileSel.length > 1 && store.fileSel.includes(path);
-    const items = multi ? multiFileMenuItems(store.fileSel, canRevert) : fileMenuItems({ path, isDir, canRevert });
+    const multi = !isDir && store.view.fileSel.length > 1 && store.view.fileSel.includes(path);
+    const items = multi ? multiFileMenuItems(store.view.fileSel, canRevert) : fileMenuItems({ path, isDir, canRevert });
     menu = { x: e.clientX, y: e.clientY, items };
   }
 
@@ -78,41 +78,41 @@
 
   function filterKey(e: KeyboardEvent) {
     if (e.key === "Escape") {
-      store.fileFilter = "";
+      store.view.fileFilter = "";
       filterInput.blur();
     } else if (e.key === "ArrowDown" || e.key === "Enter") {
       e.preventDefault();
       list?.focus();
-      if (!store.visibleFiles.some((f) => f.path === store.selectedFile?.path)) store.moveFile(0);
+      if (!store.view.visibleFiles.some((f) => f.path === store.view.selectedFile?.path)) store.view.moveFile(0);
     }
   }
 
   let totals = $derived.by(() => {
     let add = 0,
       del = 0;
-    for (const f of store.changes) {
+    for (const f of store.view.changes) {
       add += f.additions ?? 0;
       del += f.deletions ?? 0;
     }
     return { add, del };
   });
 
-  let subject = $derived(store.details?.message.split("\n")[0] ?? "");
-  let body = $derived(store.details?.message.split("\n").slice(1).join("\n").trim() ?? "");
+  let subject = $derived(store.view.details?.message.split("\n")[0] ?? "");
+  let body = $derived(store.view.details?.message.split("\n").slice(1).join("\n").trim() ?? "");
 
   const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
   function keydown(e: KeyboardEvent) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      store.moveFile(e.key === "ArrowDown" ? 1 : -1, e.shiftKey);
-      requestAnimationFrame(() => ensureVisible(store.selectedFile?.path));
-    } else if (e.key === " " && committing && store.selectedFile) {
+      store.view.moveFile(e.key === "ArrowDown" ? 1 : -1, e.shiftKey);
+      requestAnimationFrame(() => ensureVisible(store.view.selectedFile?.path));
+    } else if (e.key === " " && committing && store.view.selectedFile) {
       // Space toggles the checkboxes of the selected files (like TortoiseGit).
       e.preventDefault();
-      const targets = store.checkTargets(store.selectedFile.path);
-      const on = !targets.every((p) => store.commitChecked[p]);
-      store.setChecked(targets, on);
+      const targets = store.view.checkTargets(store.view.selectedFile.path);
+      const on = !targets.every((p) => store.view.commitChecked[p]);
+      store.view.setChecked(targets, on);
     }
   }
 
@@ -123,12 +123,12 @@
   <div class="toolbar">
     <SelectionMark />
     <span class="title">
-      {#if store.comparison}{store.comparison.label}{:else}Changes{/if}
+      {#if store.view.comparison}{store.view.comparison.label}{:else}Changes{/if}
     </span>
     <span class="spacer"></span>
-    {#if store.changes.length}
+    {#if store.view.changes.length}
       <span class="stats">
-        {store.changes.length} file{store.changes.length === 1 ? "" : "s"}
+        {store.view.changes.length} file{store.view.changes.length === 1 ? "" : "s"}
         <span class="add">+{totals.add}</span>
         <span class="del">−{totals.del}</span>
       </span>
@@ -144,8 +144,8 @@
         checked={allState.all}
         use:indeterminate={allState.some}
         onchange={(e) =>
-          store.setChecked(
-            store.visibleFiles.map((f) => f.path),
+          store.view.setChecked(
+            store.view.visibleFiles.map((f) => f.path),
             e.currentTarget.checked,
           )}
       />
@@ -156,20 +156,20 @@
         autocapitalize="off"
         autocorrect="off"
         bind:this={filterInput}
-        bind:value={store.fileFilter}
+        bind:value={store.view.fileFilter}
         onkeydown={filterKey}
         placeholder="Filter files"
         spellcheck="false"
         autocomplete="off"
       />
-      {#if store.fileFilter}
-        <button class="clear" title="Clear filter (Esc)" onclick={() => (store.fileFilter = "")}>
+      {#if store.view.fileFilter}
+        <button class="clear" title="Clear filter (Esc)" onclick={() => (store.view.fileFilter = "")}>
           <Icon name="close" size={11} />
         </button>
       {/if}
     </label>
-    {#if store.fileFilter && store.changes.length}
-      <span class="match">{store.visibleFiles.length}/{store.changes.length}</span>
+    {#if store.view.fileFilter && store.view.changes.length}
+      <span class="match">{store.view.visibleFiles.length}/{store.view.changes.length}</span>
     {/if}
     <button
       class="tool"
@@ -189,8 +189,8 @@
     </button>
   </div>
 
-  {#if store.details}
-    {@const d = store.details}
+  {#if store.view.details}
+    {@const d = store.view.details}
     <div class="details selectable">
       <div class="subject">{subject}</div>
       {#if body}
@@ -221,21 +221,21 @@
     role="listbox"
     onkeydown={keydown}
   >
-    {#if store.changesError}
-      <div class="error">{store.changesError}</div>
-    {:else if store.loadingChanges && !store.changes.length}
+    {#if store.view.changesError}
+      <div class="error">{store.view.changesError}</div>
+    {:else if store.view.loadingChanges && !store.view.changes.length}
       <div class="empty">Loading…</div>
-    {:else if store.comparison && !store.changes.length}
+    {:else if store.view.comparison && !store.view.changes.length}
       <div class="empty">No file changes.</div>
-    {:else if !store.comparison}
+    {:else if !store.view.comparison}
       <div class="empty">
         Select a commit to see its files.<br />
         <span class="hint">⇧-click for a range · ⌘/Ctrl-click to compare two</span>
       </div>
     {/if}
 
-    {#if store.fileFilter && store.changes.length && !store.visibleFiles.length}
-      <div class="empty">No files match “{store.fileFilter}”.</div>
+    {#if store.view.fileFilter && store.view.changes.length && !store.view.visibleFiles.length}
+      <div class="empty">No files match “{store.view.fileFilter}”.</div>
     {/if}
 
     <!-- Virtualised: only rows near the viewport are in the DOM, so a change
@@ -244,7 +244,7 @@
       {#each visibleRows as { row, i } (row.kind === "file" ? "f:" + row.file.path : row.key)}
         <div class="vrow" style="top:{i * ROW}px">
           {#if row.kind === "section"}
-            {@const testFiles = store.changes.filter((f) => store.isTestPath(f.path)).map((f) => f.path)}
+            {@const testFiles = store.view.changes.filter((f) => store.isTestPath(f.path)).map((f) => f.path)}
             {@const st = checkState(testFiles)}
             <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
             <div
@@ -254,7 +254,7 @@
               aria-selected="false"
               aria-expanded={row.open}
               title="Files matching your test patterns (Settings › Files)"
-              onclick={() => store.toggleDir(row.key)}
+              onclick={() => store.view.toggleDir(row.key)}
             >
               <span class="chev" class:open={row.open}><Icon name="chevron" size={11} /></span>
               {#if committing}
@@ -265,7 +265,7 @@
                   use:indeterminate={st.some}
                   onmousedown={(e) => e.stopPropagation()}
                   onclick={(e) => e.stopPropagation()}
-                  onchange={(e) => store.setChecked(testFiles, e.currentTarget.checked)}
+                  onchange={(e) => store.view.setChecked(testFiles, e.currentTarget.checked)}
                 />
               {/if}
               <Icon name="flask" size={13} />
@@ -282,7 +282,7 @@
               aria-selected="false"
               aria-expanded={row.open}
               title={row.path}
-              onclick={() => store.toggleDir(row.key)}
+              onclick={() => store.view.toggleDir(row.key)}
               oncontextmenu={(e) => openMenu(e, row.path, true)}
             >
               <span class="chev" class:open={row.open}><Icon name="chevron" size={11} /></span>
@@ -295,7 +295,7 @@
                   checked={st.all}
                   use:indeterminate={st.some}
                   onclick={(e) => e.stopPropagation()}
-                  onchange={(e) => store.setChecked(under, e.currentTarget.checked)}
+                  onchange={(e) => store.view.setChecked(under, e.currentTarget.checked)}
                 />
               {/if}
               <span class="folder-icon"><Icon name={row.open ? "folderOpen" : "folder"} size={14} /></span>
@@ -309,7 +309,7 @@
             <div
               class="file"
               class:sel={selSet.has(f.path)}
-              class:current={store.selectedFile?.path === f.path}
+              class:current={store.view.selectedFile?.path === f.path}
               style="padding-left:{8 + row.depth * INDENT + (store.fileView.tree ? 15 : 0)}px"
               role="option"
               tabindex="-1"
@@ -318,7 +318,7 @@
               onmousedown={(e) => {
                 if (e.button !== 0) return;
                 if (e.shiftKey) e.preventDefault();
-                store.clickFile(f, e);
+                store.view.clickFile(f, e);
               }}
               oncontextmenu={(e) => openMenu(e, f.path, false)}
             >
@@ -326,13 +326,13 @@
                 <input
                   class="check"
                   type="checkbox"
-                  checked={!!store.commitChecked[f.path]}
-                  title={store.checkTargets(f.path).length > 1
-                    ? `Applies to all ${store.checkTargets(f.path).length} selected files`
+                  checked={!!store.view.commitChecked[f.path]}
+                  title={store.view.checkTargets(f.path).length > 1
+                    ? `Applies to all ${store.view.checkTargets(f.path).length} selected files`
                     : undefined}
                   onmousedown={(e) => e.stopPropagation()}
                   onclick={(e) => e.stopPropagation()}
-                  onchange={(e) => store.setChecked(store.checkTargets(f.path), e.currentTarget.checked)}
+                  onchange={(e) => store.view.setChecked(store.view.checkTargets(f.path), e.currentTarget.checked)}
                 />
               {/if}
               <span class="status {info.cls}" title={info.label}>{f.status === "?" ? "U" : f.status}</span>

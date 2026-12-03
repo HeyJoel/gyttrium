@@ -64,8 +64,8 @@
         await api.fetchRepo(repo);
       }
       const r = await api.rebaseStart(worktree.path, onto, autostash, key);
-      if (worktree.path !== store.selectedWorktree) await store.selectWorktree(repo, worktree.path);
-      await store.afterRebase(r);
+      if (worktree.path !== store.view.selectedWorktree) await store.view.selectWorktree(repo, worktree.path);
+      await store.view.afterRebase(r);
       if (r === "stopped") store.showToast("Rebase stopped on conflicts — see the banner above the history");
       onclose();
     } catch (e) {

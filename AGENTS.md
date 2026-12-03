@@ -51,10 +51,11 @@ Svelte 5 frontend renders it.
 | Path | What's in it |
 | --- | --- |
 | `routes/+page.svelte` | The main layout (sidebar · history · diff, with splitters), global keys, menu events, and the `fs-change` listeners. |
-| `lib/store.svelte.ts` | One `Store` class holding all app state (`$state` / `$derived`) and actions; exported as `store`. Its sections are marked with `// --- name ---` comments. |
+| `lib/store.svelte.ts` | The `Store` class, exported as `store`: app-wide state (`$state` / `$derived`) and actions. That's the repo list and worktrees, prefs, dialogs and toasts, network operations and live updates. Its sections are marked with `// --- name ---` comments. |
+| `lib/view.svelte.ts` | The `View` class, reached as `store.view`: what the window shows. That's the selected repo, worktree or branch, its history, selection, changed files and diff, and the pane layout. It reaches app-wide state through `app`. |
 | `lib/api.ts` | Typed `invoke` wrappers, one per backend command. |
 | `lib/types.ts` | Shared types; these mirror the Rust structs, which serialise as camelCase. |
-| `lib/search.ts`, `lib/virtualList.ts`, `lib/paths.ts`, `lib/shortcuts.ts` | Small shared helpers: filter-box matching, the visible slice of a virtualised list, path display, and the OS (`mac`, `windows`) with its shortcut labels. |
+| `lib/helpers.ts`, `lib/search.ts`, `lib/virtualList.ts`, `lib/paths.ts`, `lib/shortcuts.ts` | Small shared helpers: saving JSON to localStorage and error messages, filter-box matching, the visible slice of a virtualised list, path display, and the OS (`mac`, `windows`) with its shortcut labels. |
 | `lib/components/` | UI components. `manage/` holds the dialogs (built on `manage/Modal.svelte`). |
 | `lib/monaco.ts`, `lib/monaco-entry.ts` | Monaco loading. It's a slim build: only the editor contributions and languages imported in `monaco-entry.ts` are included. |
 | `app.css` | Theme tokens (`--bg`, `--bg-pane`, `--bg-bar`, `--fg`, `--accent`, `--add`, `--del`, `--mod` …) and global control styles. |
@@ -102,6 +103,9 @@ Svelte 5 frontend renders it.
   they aren't deep-proxied.
 - Read state from, and send actions through, `store`. Components keep only
   local UI state.
+  - Put state about what the window shows (selection, history, diff, layout)
+    on `View` and read it as `store.view.x`. Put state shared by the whole app
+    on `Store`.
 - **Preferences:**
   - Add a field to `DEFAULT_PREFS` and change it with `store.setPref`.
   - Prefs are saved in localStorage under `gw.*` keys.
@@ -137,7 +141,7 @@ The app targets Windows, macOS and Linux equally.
 - **Paths:**
   - Absolute paths may use either separator, so split them with `/[\\/]/`.
   - Repo-relative paths from git always use `/`.
-  - Build absolute paths with `store.absolutePath`.
+  - Build absolute paths with `store.view.absolutePath`.
 - Find programs with `sysenv::which` and per-OS known locations. Don't
   hard-code one machine's paths.
 - Shortcuts use Cmd on macOS and Ctrl elsewhere (check `ctrlKey || metaKey`).

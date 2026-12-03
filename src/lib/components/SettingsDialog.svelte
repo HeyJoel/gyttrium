@@ -49,7 +49,7 @@
 
   // --- worktree folder pattern ---
   let wtPattern = $state(store.prefs.worktreePattern);
-  let exampleRepo = $derived(store.selectedRepo ?? "/Users/you/dev/MyRepo");
+  let exampleRepo = $derived(store.view.selectedRepo ?? "/Users/you/dev/MyRepo");
   let wtPreview = $derived(worktreeFolder(wtPattern, exampleRepo, "feature/my-change"));
   let wtValid = $derived(wtPattern.includes("{branch}"));
   function saveWtPattern() {
@@ -92,7 +92,7 @@
       git = await api.setGitPath(path.trim());
       gitDraft = path.trim();
       store.showToast(`Using git ${git.version ?? ""}`);
-      store.refresh();
+      store.view.refresh();
     } catch (e) {
       gitError = String(e);
     }
@@ -471,14 +471,14 @@
             <code>{editorExample}</code>
           </p>
         {/if}
-        {#if store.selectedWorktree}
+        {#if store.view.selectedWorktree}
           <div class="row-actions">
-            <span class="hint">Test with <code>{tildify(store.selectedWorktree)}</code></span>
+            <span class="hint">Test with <code>{tildify(store.view.selectedWorktree)}</code></span>
             <button
               class="primary"
               onclick={() => {
                 store.setPref("editorCustom", editorCmd);
-                store.openEditor(store.selectedWorktree!);
+                store.openEditor(store.view.selectedWorktree!);
               }}
             >
               Open editor
@@ -508,14 +508,14 @@
             words containing spaces. e.g. <code>{customExample}</code>
           </p>
         {/if}
-        {#if store.selectedWorktree}
+        {#if store.view.selectedWorktree}
           <div class="row-actions">
-            <span class="hint">Test with <code>{tildify(store.selectedWorktree)}</code></span>
+            <span class="hint">Test with <code>{tildify(store.view.selectedWorktree)}</code></span>
             <button
               class="primary"
               onclick={() => {
                 store.setPref("terminalCustom", customCmd);
-                store.openTerminal(store.selectedWorktree!);
+                store.openTerminal(store.view.selectedWorktree!);
               }}
             >
               Open terminal

@@ -49,7 +49,7 @@
   let branchGroups = $derived.by(() => {
     const terms = searchTerms(branchFilter);
     const match = (n: string) => matchesTerms(n.toLowerCase(), terms);
-    const all = store.branchRefs;
+    const all = store.view.branchRefs;
     const remotes = [...new Set(all.filter((b) => b.remote).map((b) => b.name.split("/")[0]))];
     const groups = [
       { label: "Local", strip: "", refs: all.filter((b) => !b.remote) },
@@ -83,12 +83,14 @@
   // Tags: a closed group after the branches, newest first.
   let tagGroup = $derived.by(() => {
     const terms = searchTerms(branchFilter);
-    const matches = filtering ? store.tags.filter((t) => matchesTerms(t.name.toLowerCase(), terms)) : store.tags;
+    const matches = filtering
+      ? store.view.tags.filter((t) => matchesTerms(t.name.toLowerCase(), terms))
+      : store.view.tags;
     const open = filtering ? matches.length > 0 : !!groupOpen.Tags;
     const limit = filtering ? FILTER_CAP : (groupLimit.Tags ?? PAGE);
     const items = open ? matches.slice(0, limit) : [];
     return {
-      total: store.tags.length,
+      total: store.view.tags.length,
       matches: matches.length,
       open,
       items,
@@ -104,7 +106,7 @@
   /** Why a branch is hidden by default (null = shown). Never hides the
    *  default branch, branches with a worktree or the one being viewed. */
   function hiddenReason(b: BranchRef): "merged" | "stale" | null {
-    if (b.isDefault || worktreeFor(b) || store.viewRef === b.name) return null;
+    if (b.isDefault || worktreeFor(b) || store.view.viewRef === b.name) return null;
     if (store.prefs.branchHideMerged && b.merged) return "merged";
     if (store.prefs.branchHideStale && b.time < staleBefore) return "stale";
     return null;
@@ -115,25 +117,26 @@
   }
   function worktreeFor(b: { name: string; remote: boolean }) {
     if (b.remote) return null;
-    return (store.worktrees[store.selectedRepo ?? ""] ?? []).find((w) => w.branch === b.name) ?? null;
+    return (store.worktrees[store.view.selectedRepo ?? ""] ?? []).find((w) => w.branch === b.name) ?? null;
   }
   // Load when the section opens or the repo changes (not on every
   // worktree-list update); git changes refresh it via the store.
   $effect(() => {
-    if (panel === "branches" && store.selectedRepo) untrack(() => store.loadBranches());
+    if (panel === "branches" && store.view.selectedRepo) untrack(() => store.view.loadBranches());
   });
 
   /** New branch, made in (and optionally switching) the selected worktree. */
   function newBranch(start: string | null = null) {
-    const worktree = store.currentWorktree;
-    if (store.selectedRepo && worktree) dialog = { kind: "newBranch", repo: store.selectedRepo, worktree, start };
+    const worktree = store.view.currentWorktree;
+    if (store.view.selectedRepo && worktree)
+      dialog = { kind: "newBranch", repo: store.view.selectedRepo, worktree, start };
   }
 
   function branchMenu(e: MouseEvent, name: string, hasWorktree: boolean, remote = false) {
     e.preventDefault();
-    const repo = store.selectedRepo!;
+    const repo = store.view.selectedRepo!;
     const items: MenuItem[] = [
-      { label: hasWorktree ? "Open its worktree" : "View history", action: () => store.selectBranch(repo, name) },
+      { label: hasWorktree ? "Open its worktree" : "View history", action: () => store.view.selectBranch(repo, name) },
       ...(remote
         ? [{ label: "Fetch", action: () => store.fetchRemoteBranch(repo, name) }]
         : [
@@ -143,11 +146,11 @@
           ]),
       { label: "Copy branch name", separator: true, action: () => copyText(name, "Copied branch name") },
     ];
-    if (store.currentWorktree) {
+    if (store.view.currentWorktree) {
       items.push({ label: "New branch from here…", separator: true, action: () => newBranch(name) });
     }
     const deleteItem: MenuItem = remote
-      ? { label: "Delete from remote…", separator: true, action: () => store.requestDeleteRemoteBranch(name) }
+      ? { label: "Delete from remote…", separator: true, action: () => store.view.requestDeleteRemoteBranch(name) }
       : {
           label: "Delete…",
           separator: true,
@@ -155,13 +158,13 @@
           title: hasWorktree
             ? "It's checked out in a worktree: switch that worktree to another branch first"
             : undefined,
-          action: () => store.requestDeleteBranch(name),
+          action: () => store.view.requestDeleteBranch(name),
         };
     if (!hasWorktree) {
       items.push({
         label: "New worktree from this branch…",
-        separator: !store.currentWorktree,
-        action: () => (dialog = { kind: "newWorktree", repo: store.selectedRepo!, branch: name }),
+        separator: !store.view.currentWorktree,
+        action: () => (dialog = { kind: "newWorktree", repo: store.view.selectedRepo!, branch: name }),
       });
     }
     items.push(deleteItem);
@@ -169,15 +172,15 @@
   }
   function tagMenu(e: MouseEvent, name: string) {
     e.preventDefault();
-    const repo = store.selectedRepo!;
+    const repo = store.view.selectedRepo!;
     menu = {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: "View history", action: () => store.selectBranch(repo, name) },
-        { label: "Push tag", action: () => store.pushTag(name) },
+        { label: "View history", action: () => store.view.selectBranch(repo, name) },
+        { label: "Push tag", action: () => store.view.pushTag(name) },
         { label: "Copy tag name", separator: true, action: () => copyText(name, "Copied tag name") },
-        { label: "Delete tag…", separator: true, action: () => store.requestDeleteTag(name) },
+        { label: "Delete tag…", separator: true, action: () => store.view.requestDeleteTag(name) },
       ],
     };
   }
@@ -283,10 +286,10 @@
     store.roots.map((root) => ({ root, repos: store.repos.filter((r) => r.root === root.path) })),
   );
 
-  let panel = $derived(store.selectedRepo ? store.sidebarPanel : "repos");
-  let repo = $derived(store.repos.find((r) => r.path === store.selectedRepo) ?? null);
+  let panel = $derived(store.view.selectedRepo ? store.view.sidebarPanel : "repos");
+  let repo = $derived(store.repos.find((r) => r.path === store.view.selectedRepo) ?? null);
   let showRepo = $derived(panel !== "repos" && !!repo);
-  let wts = $derived(store.selectedRepo ? (store.worktrees[store.selectedRepo] ?? []) : []);
+  let wts = $derived(store.view.selectedRepo ? (store.worktrees[store.view.selectedRepo] ?? []) : []);
   // With no linked worktrees, the main-worktree mark and the Parked group mean nothing, so they're
   // left out and the list reads as just the repository.
 
@@ -327,7 +330,7 @@
     if (typeof picked !== "string") return;
     try {
       await store.addRepo(picked);
-      store.sidebarPanel = "worktrees";
+      store.view.sidebarPanel = "worktrees";
     } catch (e) {
       error = String(e);
     }
@@ -389,14 +392,14 @@
   <div
     class="repo-row"
     data-copy={r.path}
-    class:selected={store.selectedRepo === r.path}
+    class:selected={store.view.selectedRepo === r.path}
     class:missing={!r.ok}
     role="button"
     tabindex="0"
     title={tildify(r.path)}
-    onclick={() => store.selectRepo(r.path)}
+    onclick={() => store.view.selectRepo(r.path)}
     oncontextmenu={(e) => repoMenu(e, r.path)}
-    onkeydown={(e) => e.key === "Enter" && store.selectRepo(r.path)}
+    onkeydown={(e) => e.key === "Enter" && store.view.selectRepo(r.path)}
     onmouseleave={() => confirmRemove === r.path && (confirmRemove = null)}
   >
     {#if tree}
@@ -435,7 +438,7 @@
 {/snippet}
 
 {#snippet worktreeRow(wt: Worktree)}
-  {@const selected = store.selectedWorktree === wt.path && !store.viewRef}
+  {@const selected = store.view.selectedWorktree === wt.path && !store.view.viewRef}
   {@const dirty = store.dirty[wt.path] ?? 0}
   {@const level = store.activityLevel(wt.path, now)}
   <div
@@ -457,9 +460,9 @@
       dragFrom = null;
       dropOver = null;
     }}
-    onclick={() => !wt.bare && store.selectWorktree(store.selectedRepo!, wt.path)}
-    onkeydown={(e) => e.key === "Enter" && store.selectWorktree(store.selectedRepo!, wt.path)}
-    oncontextmenu={(e) => worktreeMenu(e, store.selectedRepo!, wt)}
+    onclick={() => !wt.bare && store.view.selectWorktree(store.view.selectedRepo!, wt.path)}
+    onkeydown={(e) => e.key === "Enter" && store.view.selectWorktree(store.view.selectedRepo!, wt.path)}
+    oncontextmenu={(e) => worktreeMenu(e, store.view.selectedRepo!, wt)}
   >
     <!-- The activity dot doubles as the row's bullet: filled when active,
          dimmer when recent, a hollow ring when quiet. -->
@@ -494,7 +497,7 @@
     <button
       class="head-main"
       title={panel === "repos" ? "Repositories" : "Choose a different repository"}
-      onclick={() => (store.sidebarPanel = panel === "repos" && store.selectedRepo ? "worktrees" : "repos")}
+      onclick={() => (store.view.sidebarPanel = panel === "repos" && store.view.selectedRepo ? "worktrees" : "repos")}
       oncontextmenu={(e) => (showRepo ? repoMenu(e, repo!.path, false) : e.preventDefault())}
     >
       <span class="chev" class:open={panel === "repos"}><Icon name="chevron" size={11} /></span>
@@ -503,7 +506,7 @@
     {#if panel === "repos"}
       <button title="Add, clone or scan for repositories" onclick={addMenu}><Icon name="plus" /></button>
     {/if}
-    <button title={`Hide the sidebar (${keys.sidebar})\n${reviewTip}`} onclick={() => store.toggleSidebar()}>
+    <button title={`Hide the sidebar (${keys.sidebar})\n${reviewTip}`} onclick={() => store.view.toggleSidebar()}>
       <Icon name="sidebar" />
     </button>
   </div>
@@ -513,7 +516,7 @@
       <button
         class="repo-name"
         title={`${tildify(repo.path)}\nClick to choose a different repository`}
-        onclick={() => (store.sidebarPanel = "repos")}
+        onclick={() => (store.view.sidebarPanel = "repos")}
         oncontextmenu={(e) => repoMenu(e, repo.path, false)}
       >
         {repo.name}
@@ -575,19 +578,22 @@
   </div>
 
   <!-- ── Worktree section ─────────────────────────────────────────────── -->
-  {#if store.selectedRepo}
+  {#if store.view.selectedRepo}
     <div class="section-head toolbar" class:open={panel === "worktrees"}>
       <button
         class="head-main"
         title={panel === "worktrees" ? "Worktrees" : "Back to this repository's worktrees"}
-        onclick={() => (store.sidebarPanel = "worktrees")}
+        onclick={() => (store.view.sidebarPanel = "worktrees")}
       >
         <span class="chev" class:open={panel === "worktrees"}><Icon name="chevron" size={11} /></span>
         <span class="head-label">Worktrees</span>
         <span class="head-count">{wts.length || ""}</span>
       </button>
       {#if panel === "worktrees"}
-        <button title="New worktree…" onclick={() => (dialog = { kind: "newWorktree", repo: store.selectedRepo! })}>
+        <button
+          title="New worktree…"
+          onclick={() => (dialog = { kind: "newWorktree", repo: store.view.selectedRepo! })}
+        >
           <Icon name="plus" />
         </button>
       {/if}
@@ -623,8 +629,8 @@
         ondragleave={() => dropOver === "main" && (dropOver = null)}
         ondrop={(e) => dropWorktree(e, false)}
       >
-        {#if store.worktreeErrors[store.selectedRepo]}
-          <div class="wt-error">{store.worktreeErrors[store.selectedRepo]}</div>
+        {#if store.worktreeErrors[store.view.selectedRepo]}
+          <div class="wt-error">{store.worktreeErrors[store.view.selectedRepo]}</div>
         {/if}
         {#each activeWts as wt (wt.path)}{@render worktreeRow(wt)}{/each}
         {#if wtFilter && !activeWts.length && !parkedWts.length}
@@ -669,19 +675,19 @@
         class="head-main"
         title="Look at any branch's history without creating a worktree"
         onclick={() => {
-          store.sidebarPanel = "branches";
-          store.loadBranches();
+          store.view.sidebarPanel = "branches";
+          store.view.loadBranches();
         }}
       >
         <span class="chev" class:open={panel === "branches"}><Icon name="chevron" size={11} /></span>
         <span class="head-label">Branches</span>
-        {#if panel !== "branches" && store.viewRef}
-          <span class="current" title={store.viewRef}>{store.viewRef}</span>
+        {#if panel !== "branches" && store.view.viewRef}
+          <span class="current" title={store.view.viewRef}>{store.view.viewRef}</span>
         {:else}
-          <span class="head-count">{store.branchRefs.length || ""}</span>
+          <span class="head-count">{store.view.branchRefs.length || ""}</span>
         {/if}
       </button>
-      {#if panel === "branches" && store.currentWorktree}
+      {#if panel === "branches" && store.view.currentWorktree}
         <button title="New branch…" onclick={() => newBranch()}><Icon name="plus" /></button>
       {/if}
     </div>
@@ -718,7 +724,7 @@
               checked={store.prefs.branchHideMerged}
               onchange={(e) => store.setPref("branchHideMerged", e.currentTarget.checked)}
             />
-            Hide branches merged into {store.branchRefs.find((b) => b.isDefault)?.name ?? "main"}
+            Hide branches merged into {store.view.branchRefs.find((b) => b.isDefault)?.name ?? "main"}
           </label>
           <label class="bcheck">
             <input
@@ -752,13 +758,13 @@
                 class="wt branch-row"
                 data-copy={b.name}
                 class:dim={!!hiddenReason(b)}
-                class:selected={store.viewRef === b.name ||
-                  (!store.viewRef && wtFor && store.selectedWorktree === wtFor.path)}
+                class:selected={store.view.viewRef === b.name ||
+                  (!store.view.viewRef && wtFor && store.view.selectedWorktree === wtFor.path)}
                 role="button"
                 tabindex="0"
                 title="{b.name}\n{b.subject}\n{b.author} · {compactDate(b.time)}"
-                onclick={() => store.selectBranch(store.selectedRepo!, b.name)}
-                onkeydown={(e) => e.key === "Enter" && store.selectBranch(store.selectedRepo!, b.name)}
+                onclick={() => store.view.selectBranch(store.view.selectedRepo!, b.name)}
+                onkeydown={(e) => e.key === "Enter" && store.view.selectBranch(store.view.selectedRepo!, b.name)}
                 oncontextmenu={(e) => branchMenu(e, b.name, !!wtFor, b.remote)}
               >
                 <span class="wt-text">
@@ -790,15 +796,15 @@
             <div
               class="wt branch-row"
               data-copy={t.name}
-              class:selected={store.viewRef === t.name}
+              class:selected={store.view.viewRef === t.name}
               role="button"
               tabindex="0"
               title="{t.name}{t.annotated ? ' (annotated)' : ''}\n{t.subject}\n{compactDate(t.time)} · {t.sha.slice(
                 0,
                 8,
               )}"
-              onclick={() => store.selectBranch(store.selectedRepo!, t.name)}
-              onkeydown={(e) => e.key === "Enter" && store.selectBranch(store.selectedRepo!, t.name)}
+              onclick={() => store.view.selectBranch(store.view.selectedRepo!, t.name)}
+              onkeydown={(e) => e.key === "Enter" && store.view.selectBranch(store.view.selectedRepo!, t.name)}
               oncontextmenu={(e) => tagMenu(e, t.name)}
             >
               <span class="wt-text">
@@ -823,7 +829,7 @@
           <div class="group-empty">
             Showing the first {FILTER_CAP} of {totalMatches.toLocaleString()} matches — type more to narrow it down.
           </div>
-        {:else if filtering && !totalMatches && store.branchRefs.length}
+        {:else if filtering && !totalMatches && store.view.branchRefs.length}
           <div class="group-empty">No branches match “{branchFilter}”.</div>
         {/if}
       </div>

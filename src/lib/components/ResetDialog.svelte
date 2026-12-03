@@ -13,8 +13,8 @@
   let error = $state<string | null>(null);
   let info = $state<ResetInfo | null>(null);
 
-  const wt = store.selectedWorktree!;
-  const branch = store.currentWorktree?.branch ?? "HEAD (detached)";
+  const wt = store.view.selectedWorktree!;
+  const branch = store.view.currentWorktree?.branch ?? "HEAD (detached)";
   $effect(() => {
     api
       .resetInfo(wt, commit.sha)
@@ -49,7 +49,7 @@
     busy = true;
     error = null;
     try {
-      await store.resetTo(commit.sha, mode);
+      await store.view.resetTo(commit.sha, mode);
       onclose();
     } catch (e) {
       error = String(e);
