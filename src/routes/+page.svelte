@@ -19,6 +19,7 @@
   import Splitter from "#lib/components/Splitter.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import TitleBar from "#lib/components/TitleBar.svelte";
+  import TabIcon from "#lib/components/TabIcon.svelte";
   import TabStrip from "#lib/components/TabStrip.svelte";
   import type { View } from "#lib/view.svelte.ts";
   import { commandFor } from "#lib/appMenu.ts";
@@ -97,8 +98,8 @@
         getCurrentWindow().close();
         break;
       case "new_tab":
-        if (store.prefs.tabs) store.newTab();
-        else store.requestTabs();
+        store.turnOnTabs();
+        store.newTab();
         break;
       case "close_tab":
         // Without tabs (or with none open), ⌘W closes the window as usual.
@@ -402,7 +403,8 @@
   <div class="switcher" role="listbox" aria-label="Tabs">
     {#each switcher.list as v, i (v.id)}
       <div class="switch-item" class:on={i === switcher.index} role="option" aria-selected={i === switcher.index}>
-        {v.tabTitle}
+        <TabIcon view={v} />
+        <span class="switch-label">{v.tabTitle}</span>
       </div>
     {/each}
   </div>
@@ -472,8 +474,13 @@
     box-shadow: var(--shadow-pop);
   }
   .switch-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     padding: 6px 10px;
     border-radius: 5px;
+  }
+  .switch-label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

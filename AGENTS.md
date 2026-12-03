@@ -35,7 +35,7 @@ Svelte 5 frontend renders it.
 | --- | --- |
 | `lib.rs` | App state, the persisted config (`repos.json` in the app config dir), and every `#[tauri::command]` (thin wrappers that call into the modules below). Also the `generate_handler!` list. |
 | `git.rs` | `command()` / `run` / `run_with` / `run_str`: the only way to call git. Log, commit details, changed files, file contents, branches, worktree list and status. Git binary selection and version check. |
-| `files.rs` | File browser listing, dirty paths, path history, blame, revert, commit. |
+| `files.rs` | File browser listing, dirty paths, path history, blame, revert, commit, and finding a repo's icon. |
 | `rewrite.rs` | History rewriting: reword, squash and reset. Uses `commit-tree` plus a checked `update-ref`, never an interactive rebase. |
 | `manage/` | Everything that changes repos, worktrees and refs, one file per topic: `repos.rs` (scan folders, clone), `worktrees.rs`, `branches.rs`, `tags.rs`, `remote.rs` (fetch/pull/push) and `rebase.rs`. `mod.rs` holds what they share: running a long git command with streaming output, and checking new ref names. |
 | `watcher.rs` | File watching (`notify`). Emits debounced `fs-change` events per worktree, classified as git-dir vs working-file changes. |
@@ -177,10 +177,15 @@ Tabs are optional (Settings › Appearance, `prefs.tabs`).
   fetches, lives on `Store`, so it survives switching and closing tabs.
   Actions that change a repo, such as a rename, update the other tabs too, or
   leave it to `show()`.
-- **A tab's own look:** pinned, title style and custom name live on `View`
-  and are saved in its snapshot. Change them through the `store` actions
-  (`setPinned`, `setTitleStyle`, `renameTab`, `moveTab`), which keep pinned
-  tabs first and save.
+- **A tab's own look:** pinned, icon, title style and custom name live on
+  `View` and are saved in its snapshot. Change them through the `store`
+  actions (`setPinned`, `setTabIcon`, `setTitleStyle`, `renameTab`,
+  `moveTab`), which keep pinned tabs first and save.
+  - The icon (`TabIcon.svelte`) is none (the default), the repo's initials
+    on a colour, or "detect" (shown as "Repository icon"): the repo's own favicon, found by `files::repo_icon` and looked up once a session
+    (`store.loadRepoIcon`), or the repo's initials if it has none.
+    New tabs take the icon set in Settings (`prefs.tabIcon`,
+    `store.newTabIcon`), which may be a colour no other tab has.
 - **Keys:**
   - New, Close, Reopen and Next/Previous Tab are menu items (`menu.rs`, and
     `lib/appMenu.ts` on Windows).

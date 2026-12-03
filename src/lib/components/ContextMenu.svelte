@@ -14,7 +14,22 @@
 </script>
 
 <script lang="ts">
-  let { x, y, items, onclose }: { x: number; y: number; items: MenuItem[]; onclose: () => void } = $props();
+  import type { Snippet } from "svelte";
+
+  let {
+    x,
+    y,
+    items,
+    onclose,
+    footer,
+  }: {
+    x: number;
+    y: number;
+    items: MenuItem[];
+    onclose: () => void;
+    /** Extra content after the items, such as a row of colours. */
+    footer?: Snippet;
+  } = $props();
 
   let el: HTMLDivElement;
   let pos = $state({ left: 0, top: 0 });
@@ -56,6 +71,10 @@
       {#if item.hint}<span class="hint">{item.hint}</span>{/if}
     </button>
   {/each}
+  {#if footer}
+    <div class="sep"></div>
+    {@render footer()}
+  {/if}
 </div>
 
 <style>

@@ -46,27 +46,41 @@ export type ReviewBackup = Pick<Layout, "sidebarDocked" | "historyCollapsed">;
 export const DEFAULT_LAYOUT: Layout = { sidebarDocked: true, historyCollapsed: false, middle: "history" };
 
 /**
- * How a tab is labelled: the repo's name; the repo and branch; the repo
- * shortened (see Store.shortRepoName) and the branch; or the user's own name.
+ * How a tab is labelled: the repo's name; the repo and branch; the branch
+ * alone (the repo's name if there's no branch); or the user's own name.
  */
-export type TitleStyle = "repo" | "branch" | "compact" | "custom";
+export type TitleStyle = "repo" | "branch" | "branchOnly" | "custom";
 
 /** The title styles a tab can follow, as offered in Settings and the tab menu. */
 export const TITLE_STYLES: { id: Exclude<TitleStyle, "custom">; label: string }[] = [
   { id: "branch", label: "Repository and branch" },
-  { id: "compact", label: "Short repository and branch" },
+  { id: "branchOnly", label: "Branch" },
   { id: "repo", label: "Repository" },
 ];
 
+/** Colours a tab's icon can be (see app.css: --tab-red …). */
+export const TAB_COLORS = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"] as const;
+export type TabColor = (typeof TAB_COLORS)[number];
+/** A tab's icon: none, the repo's own if one is found ("detect"), or a colour. */
+export type TabIcon = "none" | "detect" | TabColor;
+
+/** The icon new tabs get (Settings › Appearance): a colour is picked for each. */
+export type TabIconDefault = "none" | "detect" | "color";
+
+function tabIcon(s: unknown): TabIcon {
+  return s === "detect" || TAB_COLORS.includes(s as TabColor) ? (s as TabIcon) : "none";
+}
+
 /** A saved title style, or null if it isn't one (any more). */
 export function titleStyle(s: unknown): TitleStyle | null {
-  return s === "repo" || s === "branch" || s === "compact" || s === "custom" ? s : null;
+  return s === "repo" || s === "branch" || s === "branchOnly" || s === "custom" ? s : null;
 }
 
 /** What's saved of a view, so a tab can be restored after a restart (or reopened). */
 export interface TabSnapshot {
   id: string;
   pinned?: boolean;
+  icon?: TabIcon;
   /** null: the default from Settings. */
   titleStyle?: TitleStyle | null;
   customTitle?: string;
@@ -143,6 +157,7 @@ export class View {
     this.id = snap?.id ?? crypto.randomUUID();
     if (snap) {
       this.pinned = !!snap.pinned;
+      this.icon = tabIcon(snap.icon);
       this.titleStyle = titleStyle(snap.titleStyle);
       this.customTitle = snap.customTitle ?? "";
       this.selectedRepo = snap.repo;
@@ -155,6 +170,7 @@ export class View {
       // Nothing to load: start on the repo list.
       this.loaded = true;
       this.sidebarPanel = "repos";
+      this.icon = app.newTabIcon();
     }
   }
 
@@ -162,6 +178,7 @@ export class View {
     return {
       id: this.id,
       pinned: this.pinned,
+      icon: this.icon,
       titleStyle: this.titleStyle,
       customTitle: this.customTitle,
       repo: this.selectedRepo,
@@ -176,6 +193,7 @@ export class View {
   // --- the tab ----------------------------------------------------------------
   /** Pinned tabs sit together at the start of the strip, drawn compact. */
   pinned = $state(false);
+  icon = $state<TabIcon>("none");
   /** How the tab is labelled; null follows Settings (prefs.tabTitle). */
   titleStyle = $state<TitleStyle | null>(null);
   /** The label when the style is "custom". */
@@ -193,7 +211,8 @@ export class View {
     if (style === "custom") return this.customTitle.trim();
     const repo = this.selectedRepo;
     if (!repo) return "New tab";
-    const name = style === "compact" ? this.app.shortRepoName(repo) : this.app.repoName(repo);
+    if (style === "branchOnly") return this.viewName ?? this.app.repoName(repo);
+    const name = this.app.repoName(repo);
     return this.viewName && style !== "repo" ? `${name} · ${this.viewName}` : name;
   }
 
@@ -244,8 +263,12 @@ export class View {
   /** Show a repo, worktree or branch (for "Open in New Tab"). */
   async open(target: { repo: string; worktree?: string; ref?: string }) {
     this.loaded = true;
-    if (target.ref) await this.selectBranch(target.repo, target.ref);
-    else if (target.worktree) await this.selectWorktree(target.repo, target.worktree);
+    // Open the sidebar on what's shown (a new view starts on the repo list).
+    this.sidebarPanel = target.ref ? "branches" : "worktrees";
+    if (target.ref) {
+      await this.selectBranch(target.repo, target.ref);
+      this.loadBranches();
+    } else if (target.worktree) await this.selectWorktree(target.repo, target.worktree);
     else await this.selectRepo(target.repo);
   }
 

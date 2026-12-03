@@ -10,6 +10,15 @@
   /* Behind the tabs: a shade darker than the header bars, which the active
      tab joins (like a browser's tab strip). Follows the header colour. */
   --bg-frame: color-mix(in srgb, var(--bg-bar), #000 10%);
+  /* Tab icon colours (right-click a tab › Icon). */
+  --tab-red: #e5484d;
+  --tab-orange: #f76b15;
+  --tab-yellow: #f5c518;
+  --tab-green: #30a46c;
+  --tab-teal: #12a594;
+  --tab-blue: #0090ff;
+  --tab-purple: #8e4ec6;
+  --tab-pink: #e93d82;
   /* Popups (menus, dialogs, tooltips) sit one step above everything. */
   --bg-raised: #ffffff;
   --border-raised: #d3d7dd;

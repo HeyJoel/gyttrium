@@ -6,7 +6,17 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { compileGlobs, DEFAULT_TEST_PATTERNS } from "./globs";
 import { errMsg, loadJson, saveJson } from "./helpers";
 import { DEFAULT_WORKTREE_PATTERN } from "./worktreePath";
-import { DEFAULT_LAYOUT, View, usable, type Layout, type TabSnapshot, type TitleStyle } from "./view.svelte";
+import {
+  DEFAULT_LAYOUT,
+  TAB_COLORS,
+  View,
+  usable,
+  type Layout,
+  type TabIcon,
+  type TabIconDefault,
+  type TabSnapshot,
+  type TitleStyle,
+} from "./view.svelte";
 import type { AppPreset, RepoInfo, WatchedRoot, Worktree } from "./types";
 
 export { shortSha, type HistoryRow } from "./view.svelte";
@@ -46,6 +56,8 @@ export const DEFAULT_PREFS = {
   tabs: false,
   /** How tabs are labelled unless a tab says otherwise (see TitleStyle). */
   tabTitle: "branch" as TitleStyle,
+  /** The icon new tabs get; "color" picks one no other tab has. */
+  tabIcon: "none" as TabIconDefault,
 };
 
 export type Theme = "system" | "light" | "dark";
@@ -243,7 +255,7 @@ export class Store {
 
   /**
    * Open a repo, worktree or branch in a new tab next to the current one.
-   * Without tabs, ask to turn them on first: this window becomes the first tab.
+   * Without tabs, this turns them on: this window becomes the first tab.
    */
   openInNewTab(target: { repo: string; worktree?: string; ref?: string }) {
     const open = async () => {
@@ -252,8 +264,8 @@ export class Store {
       await this.activate(v);
       await v.open(target);
     };
-    if (this.prefs.tabs) return open();
-    this.requestTabs(open);
+    this.turnOnTabs();
+    return open();
   }
 
   /** A copy of a tab (what it shows, its layout and look), opened after it. */
@@ -282,6 +294,30 @@ export class Store {
     this.saveTabs();
   }
 
+  /**
+   * The icon for a new tab, from Settings. A colour is chosen at random
+   * among those no open tab has (or, with all of them in use, those used
+   * least), so tabs stay told apart.
+   */
+  newTabIcon(): TabIcon {
+    const pref = this.prefs.tabIcon;
+    if (pref === "detect") return "detect";
+    if (pref !== "color") return "none";
+    const uses = new Map<TabIcon, number>(TAB_COLORS.map((c) => [c, 0]));
+    for (const v of this.views ?? []) {
+      const n = uses.get(v.icon);
+      if (n !== undefined) uses.set(v.icon, n + 1);
+    }
+    const least = Math.min(...uses.values());
+    const pool = TAB_COLORS.filter((c) => uses.get(c) === least);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  setTabIcon(v: View, icon: TabIcon) {
+    v.icon = icon;
+    this.saveTabs();
+  }
+
   /** null: follow the default in Settings. */
   setTitleStyle(v: View, style: TitleStyle | null) {
     v.titleStyle = style;
@@ -306,25 +342,18 @@ export class Store {
     return this.repos.find((r) => r.path === path)?.name ?? path.split(/[\\/]/).pop() ?? path;
   }
 
-  /**
-   * The first three letters of each repo's name, or more where two repos
-   * would otherwise look the same ("gyt", "web-a"/"web-b").
-   */
-  private shortNames = $derived.by(() => {
-    const names = [...new Set(this.repos.map((r) => r.name))];
-    const out = new Map<string, string>();
-    for (const n of names) {
-      const lower = n.toLowerCase();
-      let len = Math.min(3, n.length);
-      while (len < n.length && names.some((o) => o !== n && o.toLowerCase().startsWith(lower.slice(0, len)))) len++;
-      out.set(n, n.slice(0, len));
-    }
-    return out;
-  });
+  /** Each repo's own icon (Tauri's repo_icon), or null for none; absent until looked for. */
+  repoIcons = $state<Record<string, string | null>>({});
+  private iconLookups = new Set<string>();
 
-  shortRepoName(path: string) {
-    const name = this.repoName(path);
-    return this.shortNames.get(name) ?? name.slice(0, 3);
+  /** Look for a repo's icon, once a session. */
+  loadRepoIcon(path: string) {
+    if (this.iconLookups.has(path)) return;
+    this.iconLookups.add(path);
+    api
+      .repoIcon(path)
+      .then((url) => (this.repoIcons[path] = url))
+      .catch(() => (this.repoIcons[path] = null));
   }
 
   /** Close a tab; the one used before it takes its place. */
@@ -367,22 +396,14 @@ export class Store {
     if (v) return this.activate(v);
   }
 
-  /** Ask before turning tabs on from a shortcut (it changes the window); then run `then` (default: a new tab). */
-  requestTabs(then: () => Promise<unknown> = () => this.newTab()) {
-    this.confirm = {
-      title: "Turn on tabs?",
-      message:
-        "Each tab shows its own repository, worktree or branch. This window becomes the first tab, and a new one opens " +
-        "beside it. You can turn tabs off in Settings › Appearance.",
-      items: [],
-      confirmLabel: "Turn on tabs",
-      safe: true,
-      run: async () => {
-        this.confirm = null;
-        this.setTabs(true);
-        await then();
-      },
-    };
+  /**
+   * Turn tabs on from outside Settings (a new tab, the ghost tab): this
+   * window becomes the first tab. A toast says where to turn them off.
+   */
+  turnOnTabs() {
+    if (this.prefs.tabs) return;
+    this.setTabs(true);
+    this.showToast("Tabs on. Turn them off in Settings › Appearance.", 3500);
   }
 
   /** Settings: turning tabs off closes all but the active tab, so ask first if there are others. */

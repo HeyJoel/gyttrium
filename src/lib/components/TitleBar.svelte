@@ -88,10 +88,7 @@
       <button
         class="ghost"
         title="Show this window as a tab. This turns on tabs; you can turn them off in Settings › Appearance."
-        onclick={() => {
-          store.setTabs(true);
-          store.showToast("Tabs on. Turn them off in Settings › Appearance.", 3500);
-        }}
+        onclick={() => store.turnOnTabs()}
       >
         <Icon name="plus" size={12} />
         <span class="ghost-label">Use tabs</span>

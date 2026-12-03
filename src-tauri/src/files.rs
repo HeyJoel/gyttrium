@@ -72,6 +72,87 @@ pub fn all_files(worktree: &Path) -> Result<Vec<String>, String> {
     Ok(files)
 }
 
+/// Largest icon file `repo_icon` will use.
+const ICON_MAX_BYTES: u64 = 256 * 1024;
+
+/// Folders whose icons aren't the project's own: tests, other people's code,
+/// sample apps and (committed) build output.
+const ICON_SKIP_DIRS: &[&str] = &[
+    "test",
+    "tests",
+    "__tests__",
+    "fixtures",
+    "__fixtures__",
+    "e2e",
+    "vendor",
+    "third_party",
+    "node_modules",
+    "sample",
+    "samples",
+    "example",
+    "examples",
+    "demo",
+    "demos",
+    "dist",
+    "build",
+    "out",
+];
+
+/// How many folders deep an icon may be: a project's own isn't buried deeper.
+const ICON_MAX_DEPTH: usize = 4;
+
+/// The repo's own icon, guessed from its files, as a data URL: the
+/// `favicon.svg/png/ico` (or `apple-touch-icon.png`) nearest the root, among
+/// files git tracks or doesn't ignore (so not build output). `None` if there
+/// isn't one.
+pub fn repo_icon(worktree: &Path) -> Result<Option<String>, String> {
+    use base64::Engine;
+    let out = run(
+        worktree,
+        &[
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            ":(glob,icase)**/favicon.svg",
+            ":(glob,icase)**/favicon.png",
+            ":(glob,icase)**/favicon.ico",
+            ":(glob,icase)**/apple-touch-icon.png",
+        ],
+    )?;
+    let text = String::from_utf8_lossy(&out);
+    let mut found: Vec<&str> = text
+        .split('\0')
+        .filter(|p| !p.is_empty() && p.matches('/').count() <= ICON_MAX_DEPTH)
+        .filter(|p| !p.split('/').any(|seg| ICON_SKIP_DIRS.contains(&seg.to_ascii_lowercase().as_str())))
+        .collect();
+    // Nearest the root first; then SVG (sharpest), PNG, ICO, touch icon.
+    let rank = |p: &str| {
+        let name = p.rsplit('/').next().unwrap_or(p).to_ascii_lowercase();
+        let kind = ["favicon.svg", "favicon.png", "favicon.ico"].iter().position(|n| *n == name).unwrap_or(3);
+        (p.matches('/').count(), kind, p.to_string())
+    };
+    found.sort_by_key(|p| rank(p));
+    for rel in found {
+        let path = worktree.join(rel);
+        match std::fs::metadata(&path) {
+            Ok(m) if m.is_file() && m.len() > 0 && m.len() <= ICON_MAX_BYTES => {}
+            _ => continue,
+        }
+        let Ok(bytes) = std::fs::read(&path) else { continue };
+        let mime = match rel.rsplit('.').next().map(|e| e.to_ascii_lowercase()).as_deref() {
+            Some("svg") => "image/svg+xml",
+            Some("png") => "image/png",
+            _ => "image/x-icon",
+        };
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        return Ok(Some(format!("data:{mime};base64,{b64}")));
+    }
+    Ok(None)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DirtyPath {
@@ -378,6 +459,27 @@ pub fn commit(worktree: &Path, message: &str, paths: &[String], amend: bool) -> 
 mod tests {
     use super::*;
     use crate::testutil::{git, init_repo, scratch_dir};
+
+    #[test]
+    fn repo_icon_prefers_the_nearest_unignored_favicon() {
+        let root = scratch_dir("repo-icon");
+        init_repo(&root);
+        assert_eq!(repo_icon(&root).unwrap(), None);
+        for dir in ["web/public", "dist", "tests/fixtures", "app", "samples/site", "a/b/c/d/e"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        std::fs::write(root.join(".gitignore"), "dist/\n").unwrap();
+        std::fs::write(root.join("dist/favicon.svg"), "<svg/>").unwrap(); // ignored: build output
+        std::fs::write(root.join("tests/fixtures/favicon.png"), "png").unwrap(); // a test's, not the project's
+        std::fs::write(root.join("samples/site/favicon.svg"), "<svg/>").unwrap(); // a sample app's
+        std::fs::write(root.join("a/b/c/d/e/favicon.svg"), "<svg/>").unwrap(); // too deep
+        std::fs::write(root.join("web/public/favicon.ico"), "ico").unwrap();
+        std::fs::write(root.join("app/Favicon.PNG"), "png!").unwrap();
+        let icon = repo_icon(&root).unwrap().unwrap();
+        assert_eq!(icon, "data:image/png;base64,cG5nIQ=="); // app/ is nearer the root than web/public/
+        std::fs::remove_file(root.join("app/Favicon.PNG")).unwrap();
+        assert!(repo_icon(&root).unwrap().unwrap().starts_with("data:image/x-icon;base64,"));
+    }
 
     #[test]
     fn history_browse_and_revert() {

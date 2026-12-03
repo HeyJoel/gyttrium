@@ -93,7 +93,7 @@ To build a standalone app instead:
 Open Settings with Ctrl+, (⌘, on macOS), or from the menu: File › Preferences
 on Windows and Linux, Gyttrium › Settings on macOS. There you can choose:
 
-- the text sizes and header colour
+- the text sizes and theme
 - which files count as tests (they're grouped separately in the file list)
 - where new worktrees are created
 - which git, editor (VS Code, Cursor, Zed, Sublime Text or a custom command)

@@ -136,12 +136,11 @@
     e.preventDefault();
     const repo = store.view.selectedRepo!;
     const items: MenuItem[] = [
-      { label: hasWorktree ? "Open its worktree" : "View history", action: () => store.view.selectBranch(repo, name) },
       { label: "Open in New Tab", action: () => openBranchInTab(repo, name) },
       ...(remote
-        ? [{ label: "Fetch", action: () => store.fetchRemoteBranch(repo, name) }]
+        ? [{ label: "Fetch", separator: true, action: () => store.fetchRemoteBranch(repo, name) }]
         : [
-            { label: "Pull (fast-forward)", action: () => store.pullBranch(repo, name) },
+            { label: "Pull (fast-forward)", separator: true, action: () => store.pullBranch(repo, name) },
             { label: "Push…", action: () => (dialog = { kind: "push", repo, branch: name }) },
             { label: "Rename…", action: () => (dialog = { kind: "rename", repo, branch: name }) },
           ]),
@@ -184,7 +183,6 @@
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: "View history", action: () => store.view.selectBranch(repo, name) },
         { label: "Open in New Tab", action: () => store.openInNewTab({ repo, ref: name }) },
         { label: "Push tag", separator: true, action: () => store.view.pushTag(name) },
         { label: "Copy tag name", separator: true, action: () => copyText(name, "Copied tag name") },

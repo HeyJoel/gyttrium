@@ -5,7 +5,7 @@
   import { tildify } from "#lib/paths.ts";
   import { alt, mac, mod, shift, windows } from "#lib/shortcuts.ts";
   import Icon from "./Icon.svelte";
-  import { TITLE_STYLES, titleStyle, type TitleStyle } from "#lib/view.svelte.ts";
+  import { TITLE_STYLES, titleStyle, type TabIconDefault, type TitleStyle } from "#lib/view.svelte.ts";
   import { api } from "#lib/api.ts";
   import type { GitInfo } from "#lib/types.ts";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -254,7 +254,7 @@
           {/each}
         </div>
 
-        <div class="label">Header colour</div>
+        <div class="label">Theme</div>
         <div class="swatches">
           {#each [["purple", "Purple"], ["teal", "Teal"], ["blue", "Blue"], ["amber", "Amber"], ["graphite", "Graphite"]] as [id, name]}
             <button
@@ -295,7 +295,23 @@
             </select>
           </div>
         </div>
-        <p class="hint">Right-click a tab to give it its own title style or name.</p>
+        <div class="setting">
+          <div class="name">Tab icon default</div>
+          <div class="control">
+            <select
+              value={p.tabIcon}
+              onchange={(e) => store.setPref("tabIcon", e.currentTarget.value as TabIconDefault)}
+            >
+              <option value="none">None</option>
+              <option value="detect">Repository icon</option>
+              <option value="color">Random colour</option>
+            </select>
+          </div>
+        </div>
+        <p class="hint">
+          Repository icon uses an icon found in the repository, or its initials if it has none. Random colour gives each
+          new tab a colour no other tab has. Right-click a tab to give it its own icon, title style or name.
+        </p>
       {:else if category === "files"}
         <h2>Files</h2>
         <div class="label">Test files</div>

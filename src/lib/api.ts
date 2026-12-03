@@ -88,6 +88,8 @@ export const api = {
   // --- working files: browse, blame, revert, commit ---
   listDir: (worktree: string, dir: string) => invoke<DirEntry[]>("list_dir", { worktree, dir }),
   allFiles: (worktree: string) => invoke<string[]>("all_files", { worktree }),
+  /** The repo's own icon (a favicon found in it) as a data URL, or null. */
+  repoIcon: (repo: string) => invoke<string | null>("repo_icon", { repo }),
   dirtyPaths: (worktree: string) => invoke<DirtyPath[]>("dirty_paths", { worktree }),
   pathHistory: (worktree: string, rev: string, path: string, isDir: boolean, skip: number, limit: number) =>
     invoke<HistoryEntry[]>("path_history", { worktree, rev, path, isDir, skip, limit }),

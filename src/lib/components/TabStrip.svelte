@@ -10,9 +10,10 @@
   import { store } from "#lib/store.svelte.ts";
   import { mac, mod, windows } from "#lib/shortcuts.ts";
   import { tildify } from "#lib/paths.ts";
-  import { TITLE_STYLES, type View } from "#lib/view.svelte.ts";
+  import { TAB_COLORS, TITLE_STYLES, type View } from "#lib/view.svelte.ts";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
+  import TabIcon from "./TabIcon.svelte";
 
   const closeKey = mac ? "⌘W" : "Ctrl+W";
 
@@ -126,6 +127,11 @@
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
   }
 
+  // Look for the icons of the repos the tabs show.
+  $effect(() => {
+    for (const v of store.views) if (v.selectedRepo) store.loadRepoIcon(v.selectedRepo);
+  });
+
   // Keep the active tab in sight when it changes.
   $effect(() => {
     const id = store.view.id;
@@ -162,7 +168,7 @@
         menu = { x: e.clientX, y: e.clientY, v };
       }}
     >
-      {#if v.pinned}<Icon name="pin" size={12} />{/if}
+      <TabIcon view={v} />
       {#if renaming === v.id}
         <input
           class="rename"
@@ -180,7 +186,12 @@
       {:else}
         <span class="label">{v.tabTitle}</span>
       {/if}
-      {#if !v.pinned}
+      {#if v.pinned}
+        <!-- In the close button's place: pinned tabs unpin from here instead. -->
+        <button class="close unpin" title="Unpin tab" onclick={() => store.setPinned(v, false)}>
+          <Icon name="pin" size={12} />
+        </button>
+      {:else}
         <button class="close" title={`Close tab (${closeKey})`} onclick={() => store.closeTab(v)}>
           <Icon name="close" />
         </button>
@@ -192,7 +203,53 @@
 
 {#if menu}
   {@const v = menu.v}
-  <ContextMenu x={menu.x} y={menu.y} items={menuItems(v)} onclose={() => (menu = null)} />
+  <ContextMenu x={menu.x} y={menu.y} items={menuItems(v)} onclose={() => (menu = null)}>
+    {#snippet footer()}
+      <div class="icon-row" role="group" aria-label="Tab icon">
+        <span class="icon-label">Icon</span>
+        <button
+          class="choice"
+          class:on={v.icon === "none"}
+          title="No icon"
+          aria-label="No icon"
+          onclick={() => {
+            store.setTabIcon(v, "none");
+            menu = null;
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4">
+            <circle cx="7" cy="7" r="5.8" />
+            <line x1="2.9" y1="11.1" x2="11.1" y2="2.9" />
+          </svg>
+        </button>
+        <button
+          class="choice"
+          class:on={v.icon === "detect"}
+          title="Repository icon (or its initials if it has none)"
+          aria-label="Repository icon"
+          onclick={() => {
+            store.setTabIcon(v, "detect");
+            menu = null;
+          }}
+        >
+          <Icon name="repo" size={14} />
+        </button>
+        {#each TAB_COLORS as c}
+          <button
+            class="swatch"
+            class:on={v.icon === c}
+            style:--c={`var(--tab-${c})`}
+            title={c[0].toUpperCase() + c.slice(1)}
+            aria-label={c}
+            onclick={() => {
+              store.setTabIcon(v, c);
+              menu = null;
+            }}
+          ></button>
+        {/each}
+      </div>
+    {/snippet}
+  </ContextMenu>
 {/if}
 
 <style>
@@ -236,13 +293,9 @@
   .tab.pinned {
     flex: none;
     min-width: 0;
-    max-width: 140px;
-    padding: 0 10px;
+    max-width: 160px;
+    padding: 0 5px 0 12px;
     gap: 5px;
-  }
-  .tab.pinned :global(svg) {
-    flex: none;
-    opacity: 0.7;
   }
   .tab.dragging {
     z-index: 2;
@@ -299,6 +352,14 @@
   .tab.active .close {
     visibility: visible;
   }
+  /* A pinned tab's pin: the close button's twin, always shown. */
+  .tab .close.unpin {
+    visibility: visible;
+  }
+  .tab .close.unpin :global(svg) {
+    width: 12px;
+    height: 12px;
+  }
   .tab .close:hover {
     background: var(--bg-hover);
     color: var(--fg);
@@ -306,5 +367,38 @@
   .new {
     margin: 0 0 3px 4px;
     background: transparent;
+  }
+  /* The tab menu's icon row: none, the repository's icon, then the colours. */
+  .icon-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px 5px;
+  }
+  .icon-label {
+    margin-right: 2px;
+    color: var(--fg-dim);
+  }
+  .icon-row button {
+    min-width: 0;
+    padding: 0;
+  }
+  .icon-row .choice {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    background: transparent;
+    border: none;
+  }
+  .swatch {
+    width: 16px;
+    height: 16px;
+    border: 1px solid color-mix(in srgb, var(--c), #000 15%);
+    border-radius: 4px;
+    background: var(--c);
+  }
+  .icon-row .on {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 </style>
