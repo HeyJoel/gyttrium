@@ -76,6 +76,15 @@ export function titleStyle(s: unknown): TitleStyle | null {
   return s === "repo" || s === "branch" || s === "branchOnly" || s === "custom" ? s : null;
 }
 
+/** The file browser's state, kept on its tab (View.browserState). */
+export interface BrowserState {
+  worktree: string;
+  expanded: Record<string, boolean>;
+  cursor: string | null;
+  filter: string;
+  filterCollapsed: Record<string, boolean>;
+}
+
 /** What's saved of a view, so a tab can be restored after a restart (or reopened). */
 export interface TabSnapshot {
   id: string;
@@ -231,6 +240,13 @@ export class View {
    * See keepScroll in virtualList.ts. Not reactive, and not saved.
    */
   readonly scroll: Record<string, { key: string; top: number }> = {};
+
+  /**
+   * The file browser's open folders, selected row and filter, for the
+   * worktree it showed, so they're there again when the tab is shown (see
+   * FileBrowser). Not reactive, and not saved.
+   */
+  browserState: BrowserState | null = null;
 
   /**
    * In the background and not used recently, the view has dropped its file

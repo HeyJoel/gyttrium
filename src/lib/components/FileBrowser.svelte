@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { api } from "#lib/api.ts";
   import { matchesTerms, searchTerms } from "#lib/search.ts";
-  import { scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
+  import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
   import { store } from "#lib/store.svelte.ts";
   import { fileMenuItems } from "#lib/fileMenu.ts";
   import type { DirEntry } from "#lib/types.ts";
@@ -15,15 +15,33 @@
 
   const INDENT = 14;
 
+  // This tab's view (each tab gets its own FileBrowser). Coming back to the
+  // tab, its open folders, selected row and filter are put back if it still
+  // shows the same worktree; the scroll position too (keepScroll).
+  const view = store.view;
+  const saved = view.browserState?.worktree === view.selectedWorktree ? view.browserState : null;
+
   /** Directory listings, loaded lazily as folders are expanded. */
   let children = $state.raw<Record<string, DirEntry[]>>({});
-  let expanded = $state<Record<string, boolean>>({});
+  let expanded = $state<Record<string, boolean>>({ ...saved?.expanded });
   let error = $state<string | null>(null);
-  let cursor = $state<string | null>(null);
+  let cursor = $state<string | null>(saved?.cursor ?? null);
   let list: HTMLDivElement;
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
 
-  let wt = $derived(store.view.selectedWorktree);
+  let wt = $derived(view.selectedWorktree);
+
+  onDestroy(() => {
+    view.browserState = wt
+      ? {
+          worktree: wt,
+          expanded: $state.snapshot(expanded),
+          cursor,
+          filter,
+          filterCollapsed: $state.snapshot(filterCollapsed),
+        }
+      : null;
+  });
 
   async function load(dir: string) {
     const w = wt;
@@ -45,10 +63,17 @@
   }
 
   // New worktree (or the browser just opened): start from a fresh root and
-  // load which files have uncommitted changes.
+  // load which files have uncommitted changes. Opened with this tab's saved
+  // state: re-read the folders it had open instead.
+  let restoring = !!saved;
   $effect(() => {
     wt;
     store.view.loadDirty();
+    if (restoring) {
+      restoring = false;
+      for (const dir of ["", ...Object.keys(expanded).filter((d) => expanded[d])]) load(dir);
+      return;
+    }
     children = {};
     expanded = {};
     cursor = null;
@@ -78,13 +103,13 @@
   }
   // --- filter: search every file (from git's index), shown as a tree ---
   const FILTER_CAP = 5000;
-  let filter = $state("");
+  let filter = $state(saved?.filter ?? "");
   let filtering = $derived(filter.trim().length > 0);
   let allFiles = $state.raw<string[] | null>(null);
   let allKey = "";
   let loadingAll = $state(false);
   /** Folders collapsed while filtering (all start open). */
-  let filterCollapsed = $state<Record<string, boolean>>({});
+  let filterCollapsed = $state<Record<string, boolean>>({ ...saved?.filterCollapsed });
 
   async function ensureAllFiles() {
     const w = wt;
@@ -296,6 +321,7 @@
     bind:this={list}
     bind:clientHeight={listHeight}
     onscroll={() => (scrollTop = list.scrollTop)}
+    use:keepScroll={{ saved: view.scroll, name: "browser", key: `${wt}\n${filter}`, rows: rows.length }}
     tabindex="0"
     role="tree"
     data-copy={cursor ?? undefined}

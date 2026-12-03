@@ -40,11 +40,21 @@ export function keepScroll(node: HTMLElement, opts: { saved: SavedScroll; name: 
   const startKey = opts.key;
   const slot = opts.saved[opts.name];
   let pending = slot && slot.key === startKey && slot.top > 0 ? slot.top : null;
+  // The list's height can lag its rows by a frame, so keep trying each frame
+  // until the position fits, giving up a while after the rows last changed.
+  let frame = 0;
+  let giveUpAt = performance.now() + 3000;
   const tryRestore = () => {
     if (pending === null) return;
-    if (opts.key !== startKey) return void (pending = null);
+    if (opts.key !== startKey || performance.now() > giveUpAt) return void (pending = null);
     node.scrollTop = pending;
     if (Math.abs(node.scrollTop - pending) < 1) pending = null;
+    else if (!frame) {
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        tryRestore();
+      });
+    }
   };
   const save = () => {
     if (pending === null) opts.saved[opts.name] = { key: opts.key, top: node.scrollTop };
@@ -56,9 +66,11 @@ export function keepScroll(node: HTMLElement, opts: { saved: SavedScroll; name: 
   return {
     update(next: typeof opts) {
       opts = next;
+      giveUpAt = performance.now() + 3000;
       tryRestore();
     },
     destroy() {
+      cancelAnimationFrame(frame);
       node.removeEventListener("scroll", save);
       for (const e of ["wheel", "pointerdown", "keydown"]) node.removeEventListener(e, userScrolled);
     },

@@ -173,6 +173,8 @@ Tabs are optional (Settings › Appearance, `prefs.tabs`).
 - **Scroll positions:** each tab gets new components, so lists keep their
   place on the view with the `keepScroll` action (`virtualList.ts`), and
   `DiffView` keeps the diff's. A new scrolling list should do the same.
+  The file browser also keeps its open folders, selected row and filter on
+  the view (`View.browserState`), for as long as it shows the same worktree.
 - **Shared state:** anything app-wide, such as commit drafts and running
   fetches, lives on `Store`, so it survives switching and closing tabs.
   Actions that change a repo, such as a rename, update the other tabs too, or
