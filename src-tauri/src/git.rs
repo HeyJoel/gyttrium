@@ -1498,7 +1498,6 @@ mod tests {
         assert_eq!(f[2].additions, Some(0));
     }
 
-    /// Changed files come from one combined diff, plus `status` for untracked
     /// A repo with no commits yet has an empty history, not an error. A
     /// branch that doesn't exist is still an error (the app says it's gone).
     #[test]
@@ -1516,6 +1515,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&repo);
     }
 
+    /// Changed files come from one combined diff, plus `status` for untracked
     /// files in the worktree.
     #[test]
     fn changes_from_one_diff() {
