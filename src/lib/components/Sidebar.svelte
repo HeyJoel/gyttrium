@@ -193,22 +193,22 @@
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const revealLabel = mac ? "Reveal in Finder" : windows ? "Show in Explorer" : "Show in file manager";
 
+  const addItems = (): MenuItem[] => [
+    { label: "Add existing folder…", action: addRepo },
+    { label: "Clone repository…", action: () => (dialog = { kind: "clone" }) },
+    { label: "Add all repositories in a folder…", action: () => (dialog = { kind: "scan" }) },
+  ];
   function addMenu(e: MouseEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    menu = {
-      x: r.left,
-      y: r.bottom + 4,
-      items: [
-        { label: "Add existing folder…", action: addRepo },
-        { label: "Clone repository…", action: () => (dialog = { kind: "clone" }) },
-        { label: "Add all repositories in a folder…", action: () => (dialog = { kind: "scan" }) },
-      ],
-    };
+    menu = { x: r.left, y: r.bottom + 4, items: addItems() };
   }
 
   /** Repo actions; `inList` adds the list-only "Remove from list". */
   function repoMenu(e: MouseEvent, path: string, inList = true) {
     e.preventDefault();
+    menu = { x: e.clientX, y: e.clientY, items: repoItems(path, inList) };
+  }
+  function repoItems(path: string, inList: boolean): MenuItem[] {
     // Push lives on worktrees and branches, not the repo.
     const items: MenuItem[] = [
       { label: "Open in New Tab", action: () => store.openInNewTab({ repo: path }) },
@@ -219,6 +219,54 @@
       { label: revealLabel, action: () => revealItemInDir(path).catch(() => {}) },
     );
     if (inList) items.push({ label: "Remove from list", separator: true, action: () => store.removeRepo(path) });
+    return items;
+  }
+
+  // --- section header menus ---
+  function reposHeadMenu(e: MouseEvent) {
+    e.preventDefault();
+    const items = showRepo && repo ? repoItems(repo.path, false) : [];
+    const add = addItems();
+    if (items.length) add[0] = { ...add[0], separator: true };
+    menu = { x: e.clientX, y: e.clientY, items: [...items, ...add] };
+  }
+  function worktreesHeadMenu(e: MouseEvent) {
+    e.preventDefault();
+    const repoPath = store.view.selectedRepo;
+    if (!repoPath) return;
+    const items: MenuItem[] = [
+      { label: "New worktree…", action: () => (dialog = { kind: "newWorktree", repo: repoPath }) },
+      { label: "Fetch", separator: true, action: () => store.fetchRepo(repoPath) },
+      { label: "Reload worktrees", action: () => store.refreshWorktrees(repoPath) },
+    ];
+    if (wts.length > 1)
+      items.push({
+        label: parkedOpen ? "Hide parked worktrees" : "Show parked worktrees",
+        separator: true,
+        action: () => (parkedOpen = !parkedOpen),
+      });
+    menu = { x: e.clientX, y: e.clientY, items };
+  }
+  function branchesHeadMenu(e: MouseEvent) {
+    e.preventDefault();
+    const repoPath = store.view.selectedRepo;
+    if (!repoPath) return;
+    const groups = [...branchGroups.map((g) => g.label), "Tags"];
+    const items: MenuItem[] = [];
+    if (store.view.currentWorktree) items.push({ label: "New branch…", action: () => newBranch() });
+    items.push(
+      { label: "Fetch", separator: items.length > 0, action: () => store.fetchRepo(repoPath) },
+      { label: "Reload branches", action: () => store.view.loadBranches() },
+      {
+        label: "Expand all groups",
+        separator: true,
+        action: () => {
+          store.view.sidebarPanel = "branches";
+          for (const g of groups) groupOpen[g] = true;
+        },
+      },
+      { label: "Collapse all groups", action: () => groups.forEach((g) => (groupOpen[g] = false)) },
+    );
     menu = { x: e.clientX, y: e.clientY, items };
   }
 
@@ -513,7 +561,7 @@
       class="head-main"
       title={panel === "repos" ? "Repositories" : "Choose a different repository"}
       onclick={() => (store.view.sidebarPanel = panel === "repos" && store.view.selectedRepo ? "worktrees" : "repos")}
-      oncontextmenu={(e) => (showRepo ? repoMenu(e, repo!.path, false) : e.preventDefault())}
+      oncontextmenu={reposHeadMenu}
     >
       <span class="chev" class:open={panel === "repos"}><Icon name="chevron" size={11} /></span>
       <span class="head-label">Repositories</span>
@@ -599,10 +647,10 @@
         class="head-main"
         title={panel === "worktrees" ? "Worktrees" : "Back to this repository's worktrees"}
         onclick={() => (store.view.sidebarPanel = "worktrees")}
+        oncontextmenu={worktreesHeadMenu}
       >
         <span class="chev" class:open={panel === "worktrees"}><Icon name="chevron" size={11} /></span>
         <span class="head-label">Worktrees</span>
-        <span class="head-count">{wts.length || ""}</span>
       </button>
       {#if panel === "worktrees"}
         <button
@@ -693,13 +741,12 @@
           store.view.sidebarPanel = "branches";
           store.view.loadBranches();
         }}
+        oncontextmenu={branchesHeadMenu}
       >
         <span class="chev" class:open={panel === "branches"}><Icon name="chevron" size={11} /></span>
         <span class="head-label">Branches</span>
         {#if panel !== "branches" && store.view.viewRef}
           <span class="current" title={store.view.viewRef}>{store.view.viewRef}</span>
-        {:else}
-          <span class="head-count">{store.view.branchRefs.length || ""}</span>
         {/if}
       </button>
       {#if panel === "branches" && store.view.currentWorktree}
@@ -958,10 +1005,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     min-width: 0;
-  }
-  .head-count {
-    font-size: 11px;
-    color: var(--fg-faint);
   }
   .chev {
     display: inline-flex;
