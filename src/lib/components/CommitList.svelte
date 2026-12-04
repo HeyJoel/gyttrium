@@ -166,6 +166,11 @@
     mouse = { x: e.clientX, y: e.clientY };
   }
   let viewport = $state<HTMLDivElement | null>(null);
+  // The list can go away under the pointer (review mode collapses it), and
+  // then no mouseleave comes to close the tooltip.
+  $effect(() => {
+    if (!viewport) hoverEnd();
+  });
   let scrollTop = $state(0);
   let height = $state(400);
 
@@ -541,7 +546,9 @@
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
 {/if}
 
-{#if tip && store.view.selectedWorktree && !menu}
+<svelte:window onblur={hoverEnd} onkeydown={hoverEnd} />
+
+{#if tip && viewport && store.view.selectedWorktree && !menu}
   <CommitTooltip commit={tip.commit} worktree={store.view.selectedWorktree} x={tip.x} y={tip.y} />
 {/if}
 
