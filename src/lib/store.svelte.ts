@@ -632,8 +632,12 @@ export class Store {
 
   /** Switch to an update installed earlier (Settings › Updates). */
   async restartIntoUpdate() {
-    if (this.pendingInstall) await this.updating(() => this.pendingInstall!.install());
-    else await api.relaunchAfterUpdate();
+    try {
+      if (this.pendingInstall) await this.updating(() => this.pendingInstall!.install());
+      else await api.relaunchAfterUpdate();
+    } catch (e) {
+      this.showToast(`Couldn't restart into the update: ${errMsg(e)}`, 6000);
+    }
   }
 
   /**
