@@ -25,6 +25,8 @@
   import TabStrip from "#lib/components/TabStrip.svelte";
   import type { View } from "#lib/view.svelte.ts";
   import { commandFor } from "#lib/appMenu.ts";
+  import CrashScreen from "#lib/components/CrashScreen.svelte";
+  import { logError } from "#lib/crash.ts";
 
   function loadSizes() {
     try {
@@ -343,109 +345,116 @@
   });
 </script>
 
-<div class="window">
-  {#if mac || windows}
-    <TitleBar onmenu={onMenu} />
-  {:else if store.prefs.tabs}
-    <!-- Linux keeps its native title bar: the tabs get a bar of their own. -->
-    <header class="toolbar tabbar"><TabStrip /></header>
-  {/if}
-  {#if store.prefs.tabs && !store.views.length}
-    <div class="no-tabs">
-      <button onclick={() => store.newTab()}><Icon name="plus" /> New tab</button>
-      <span class="hint">{mod}T</span>
-    </div>
-  {:else}
-    <!-- Each tab gets fresh components (scroll positions, local state). -->
-    {#key store.view}
-      <main
-        class="app"
-        style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)"
-      >
-        {#if docked}
-          <Sidebar />
-          <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
-        {:else}
-          <button
-            class="rail"
-            title={`Show the sidebar (${keys.sidebar})\n${reviewTip}`}
-            onclick={() => store.view.toggleSidebar()}
-          >
-            <Icon name="sidebar" />
-            {#if wt}
-              {@const repoName = store.repos.find((r) => r.path === store.view.selectedRepo)?.name}
-              <span class="rail-label">{repoName ? `${repoName}: ` : ""}{wt.branch ?? wt.head?.slice(0, 7)}</span>
-            {/if}
-          </button>
-          <div class="sep"></div>
-        {/if}
-        <div
-          class="middle"
-          bind:this={middleEl}
-          style="grid-template-rows: {browsing
-            ? 'minmax(0, 1fr)'
-            : collapsedHistory
-              ? `auto ${SEP}px minmax(0, 1fr)`
-              : `minmax(0, ${history}fr) ${SEP}px minmax(0, ${1 - history}fr)`}"
+<!-- A component that throws shows the crash screen instead of a blank or broken window. -->
+<svelte:boundary onerror={(e) => logError(e)}>
+  <div class="window">
+    {#if mac || windows}
+      <TitleBar onmenu={onMenu} />
+    {:else if store.prefs.tabs}
+      <!-- Linux keeps its native title bar: the tabs get a bar of their own. -->
+      <header class="toolbar tabbar"><TabStrip /></header>
+    {/if}
+    {#if store.prefs.tabs && !store.views.length}
+      <div class="no-tabs">
+        <button onclick={() => store.newTab()}><Icon name="plus" /> New tab</button>
+        <span class="hint">{mod}T</span>
+      </div>
+    {:else}
+      <!-- Each tab gets fresh components (scroll positions, local state). -->
+      {#key store.view}
+        <main
+          class="app"
+          style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)"
         >
-          {#if browsing}
-            <!-- Browsing shows the branch's current files: no changed-files list. -->
-            <FileBrowser />
+          {#if docked}
+            <Sidebar />
+            <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
           {:else}
-            <CommitList />
-            {#if collapsedHistory}
-              <div class="sep"></div>
-            {:else}
-              <Splitter
-                direction="horizontal"
-                onresize={(d) => (history = clamp(history + d / middleEl!.clientHeight, 0.15, 0.85))}
-                ondone={save}
-              />
-            {/if}
-            <FileList />
+            <button
+              class="rail"
+              title={`Show the sidebar (${keys.sidebar})\n${reviewTip}`}
+              onclick={() => store.view.toggleSidebar()}
+            >
+              <Icon name="sidebar" />
+              {#if wt}
+                {@const repoName = store.repos.find((r) => r.path === store.view.selectedRepo)?.name}
+                <span class="rail-label">{repoName ? `${repoName}: ` : ""}{wt.branch ?? wt.head?.slice(0, 7)}</span>
+              {/if}
+            </button>
+            <div class="sep"></div>
           {/if}
+          <div
+            class="middle"
+            bind:this={middleEl}
+            style="grid-template-rows: {browsing
+              ? 'minmax(0, 1fr)'
+              : collapsedHistory
+                ? `auto ${SEP}px minmax(0, 1fr)`
+                : `minmax(0, ${history}fr) ${SEP}px minmax(0, ${1 - history}fr)`}"
+          >
+            {#if browsing}
+              <!-- Browsing shows the branch's current files: no changed-files list. -->
+              <FileBrowser />
+            {:else}
+              <CommitList />
+              {#if collapsedHistory}
+                <div class="sep"></div>
+              {:else}
+                <Splitter
+                  direction="horizontal"
+                  onresize={(d) => (history = clamp(history + d / middleEl!.clientHeight, 0.15, 0.85))}
+                  ondone={save}
+                />
+              {/if}
+              <FileList />
+            {/if}
+          </div>
+          <Splitter onresize={(d) => (middle = clamp(middle + d, 360, window.innerWidth - left - 300))} ondone={save} />
+          <DiffPane />
+        </main>
+      {/key}
+    {/if}
+  </div>
+
+  {#if switcher}
+    <div class="switcher" role="listbox" aria-label="Tabs">
+      {#each switcher.list as v, i (v.id)}
+        <div class="switch-item" class:on={i === switcher.index} role="option" aria-selected={i === switcher.index}>
+          <TabIcon view={v} />
+          <span class="switch-label">{v.tabTitle}</span>
         </div>
-        <Splitter onresize={(d) => (middle = clamp(middle + d, 360, window.innerWidth - left - 300))} ondone={save} />
-        <DiffPane />
-      </main>
+      {/each}
+    </div>
+  {/if}
+
+  {#if store.showSettings}<SettingsDialog />{/if}
+  {#if store.view.historyTarget}
+    {#key store.view.historyTarget}
+      <HistoryModal path={store.view.historyTarget.path} isDir={store.view.historyTarget.isDir} />
     {/key}
   {/if}
-</div>
-
-{#if switcher}
-  <div class="switcher" role="listbox" aria-label="Tabs">
-    {#each switcher.list as v, i (v.id)}
-      <div class="switch-item" class:on={i === switcher.index} role="option" aria-selected={i === switcher.index}>
-        <TabIcon view={v} />
-        <span class="switch-label">{v.tabTitle}</span>
-      </div>
-    {/each}
-  </div>
-{/if}
-
-{#if store.showSettings}<SettingsDialog />{/if}
-{#if store.view.historyTarget}
-  {#key store.view.historyTarget}
-    <HistoryModal path={store.view.historyTarget.path} isDir={store.view.historyTarget.isDir} />
+  {#if store.confirm}<ConfirmDialog />{/if}
+  {#if store.view.blameTarget}
+    {#key store.view.blameTarget}<BlameModal path={store.view.blameTarget} />{/key}
+  {/if}
+  <!-- Keyed on the view too: each belongs to its tab, even if another tab has the same file open. -->
+  {#key store.view}
+    {#if store.view.editTarget}
+      {#key store.view.editTarget}<EditFileModal path={store.view.editTarget} />{/key}
+    {/if}
+    {#if store.view.mdPreviewTarget}
+      {#key store.view.mdPreviewTarget}<MarkdownPreviewModal path={store.view.mdPreviewTarget} />{/key}
+    {/if}
   {/key}
-{/if}
-{#if store.confirm}<ConfirmDialog />{/if}
-{#if store.view.blameTarget}
-  {#key store.view.blameTarget}<BlameModal path={store.view.blameTarget} />{/key}
-{/if}
-<!-- Keyed on the view too: each belongs to its tab, even if another tab has the same file open. -->
-{#key store.view}
-  {#if store.view.editTarget}
-    {#key store.view.editTarget}<EditFileModal path={store.view.editTarget} />{/key}
-  {/if}
-  {#if store.view.mdPreviewTarget}
-    {#key store.view.mdPreviewTarget}<MarkdownPreviewModal path={store.view.mdPreviewTarget} />{/key}
-  {/if}
-{/key}
 
-{#if store.toast}<div class="toast" role="status">{store.toast}</div>{/if}
+  {#if store.toast}<div class="toast" role="status">{store.toast}</div>{/if}
 
-{#if initError}<div class="error init">{initError}</div>{/if}
+  {#if initError}<div class="error init">{initError}</div>{/if}
+
+  {#snippet failed(error: unknown, reset: () => void)}
+    <CrashScreen {error} {reset} />
+  {/snippet}
+</svelte:boundary>
 
 <style>
   /* The title strip (macOS, Windows) above the panes. */

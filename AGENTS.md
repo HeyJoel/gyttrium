@@ -59,6 +59,7 @@ Svelte 5 frontend renders it.
 | `lib/types.ts` | Shared types; these mirror the Rust structs, which serialise as camelCase. |
 | `lib/markdown.ts` | Markdown to HTML for the preview (`MarkdownView.svelte`). Everything goes through DOMPurify: a README may come from anyone, and script in the webview could call the app's commands. |
 | `lib/helpers.ts`, `lib/search.ts`, `lib/virtualList.ts`, `lib/paths.ts`, `lib/shortcuts.ts` | Small shared helpers: saving JSON to localStorage and error messages, filter-box matching, the visible slice of a virtualised list, path display, and the OS (`mac`, `windows`) with its shortcut labels. |
+| `lib/crash.ts`, `hooks.client.ts`, `routes/+error.svelte` | The crash screen (`CrashScreen.svelte`), shown when a component throws. `+page.svelte` wraps the window in a `<svelte:boundary>` so "Try again" can recover; the hook keeps the original error, which SvelteKit otherwise reduces to `{ status, message }`. |
 | `lib/components/` | UI components. `manage/` holds the dialogs (built on `manage/Modal.svelte`). |
 | `lib/monaco.ts`, `lib/monaco-entry.ts` | Monaco loading. It's a slim build: only the editor contributions and languages imported in `monaco-entry.ts` are included. |
 | `app.css` | Theme tokens (`--bg`, `--bg-pane`, `--bg-bar`, `--fg`, `--accent`, `--add`, `--del`, `--mod` …) and global control styles. |
