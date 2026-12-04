@@ -1,11 +1,12 @@
 import { api } from "./api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { setTheme } from "@tauri-apps/api/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
-import { relaunch } from "@tauri-apps/plugin-process";
 import { compileGlobs, DEFAULT_TEST_PATTERNS } from "./globs";
 import { errMsg, loadJson, saveJson } from "./helpers";
 import { DEFAULT_WORKTREE_PATTERN } from "./worktreePath";
+import { windows } from "./shortcuts";
 import {
   DEFAULT_LAYOUT,
   TAB_COLORS,
@@ -563,23 +564,86 @@ export class Store {
       return;
     }
     const u = update;
+    // Already installed (or, on Windows, waiting for the app to quit).
+    if (u.version === this.updateReady) {
+      if (manual) this.showToast(this.updateReadyText, 5000);
+      return;
+    }
     this.confirm = {
       title: `Gyttrium ${u.version} is available`,
-      message: `You have ${u.currentVersion}. The update downloads and installs, then Gyttrium restarts.`,
+      message: windows
+        ? `You have ${u.currentVersion}. Install it now and restart, or download it now and install it when you quit Gyttrium.`
+        : `You have ${u.currentVersion}. Install it now and restart, or install it now and get it the next time you open Gyttrium.`,
       items: [],
       confirmLabel: "Install and restart",
-      cancelLabel: "Later",
+      cancelLabel: "Not now",
       safe: true,
+      alt: { label: windows ? "Install when I quit" : "Restart later", run: () => this.installLater(u) },
       run: async () => {
-        this.updateBusy = true;
-        try {
-          await u.downloadAndInstall();
-        } finally {
-          this.updateBusy = false;
-        }
-        await relaunch();
+        await this.updating(() => u.downloadAndInstall());
+        await api.relaunchAfterUpdate();
       },
     };
+  }
+
+  /** The version of an update that's installed but not running yet (or, on Windows, downloaded). */
+  updateReady = $state<string | null>(null);
+  /** Windows: the downloaded update, installed when the app quits. */
+  private pendingInstall: Update | null = null;
+
+  get updateReadyText() {
+    return windows
+      ? `Gyttrium ${this.updateReady} will be installed when you quit.`
+      : `Gyttrium ${this.updateReady} is installed. You'll get it the next time you open Gyttrium.`;
+  }
+
+  private async updating(run: () => Promise<void>) {
+    this.updateBusy = true;
+    try {
+      await run();
+    } finally {
+      this.updateBusy = false;
+    }
+  }
+
+  /**
+   * Install without restarting. macOS and Linux replace the app on disk while
+   * this copy keeps running. Windows can't replace a running app, so the
+   * update is only downloaded now, and installed when the app quits.
+   */
+  private async installLater(u: Update) {
+    if (windows) {
+      await this.updating(() => u.download());
+      // Listening makes closing wait for the handler, so only while there's
+      // something to install.
+      if (!this.pendingInstall) getCurrentWindow().onCloseRequested(() => this.installOnQuit());
+      this.pendingInstall = u;
+    } else {
+      await this.updating(() => u.downloadAndInstall());
+    }
+    this.updateReady = u.version;
+    this.confirm = null;
+    this.showToast(this.updateReadyText, 6000);
+  }
+
+  /** Switch to an update installed earlier (Settings › Updates). */
+  async restartIntoUpdate() {
+    if (this.pendingInstall) await this.updating(() => this.pendingInstall!.install());
+    else await api.relaunchAfterUpdate();
+  }
+
+  /**
+   * Windows: the window is closing. With an update waiting, run its
+   * installer, which ends the app (and doesn't start it again). If that
+   * fails, the window just closes.
+   */
+  private async installOnQuit() {
+    const u = this.pendingInstall;
+    if (!u) return;
+    this.pendingInstall = null;
+    await u
+      .install({ restartAfterInstall: false })
+      .catch((e) => console.error(`Couldn't install the update: ${errMsg(e)}`));
   }
 
   // --- worktree organisation: parking + activity ---------------------------

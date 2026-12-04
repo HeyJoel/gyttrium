@@ -157,6 +157,8 @@ export const api = {
   openDefault: (path: string) => invoke<void>("open_default", { path }),
   /** macOS: do the system's title bar double-click action (zoom, minimise or nothing). */
   titleBarDoubleClick: () => invoke<void>("title_bar_double_click"),
+  /** Restart into a newly installed update (see `relaunch_after_update`). */
+  relaunchAfterUpdate: () => invoke<void>("relaunch_after_update"),
 
   // --- git program ---
   gitInfo: () => invoke<GitInfo>("git_info"),

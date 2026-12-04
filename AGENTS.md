@@ -286,6 +286,13 @@ It's listed only in `tauri.macos.conf.json`, so other platforms never see it.
   the latest GitHub release. Updates must be signed with the key whose public
   half is `plugins.updater.pubkey`; CI gets the private key from the
   `TAURI_SIGNING_PRIVATE_KEY` secret.
+- After installing, the app restarts through `relaunch_after_update`. On
+  macOS this waits for the old process to quit before opening the new one;
+  Tauri's own restart starts a second instance, which the Dock shows apart
+  from a pinned icon.
+- An update can also be installed for later: macOS and Linux replace the app
+  on disk while it runs, and Windows downloads it and runs the installer when
+  the window closes (`installLater` in the store).
 - Local builds leave `createUpdaterArtifacts` off, so they don't need the key.
   To test the updater locally, build with the key in the environment and
   `--config '{"bundle":{"createUpdaterArtifacts":true}}'`, then point a dev run

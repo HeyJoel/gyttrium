@@ -456,9 +456,16 @@
           />
           Check for updates when Gyttrium starts
         </label>
-        <button disabled={store.updateBusy} onclick={() => store.checkForUpdates(true)}>
-          {store.updateBusy ? "Checking…" : "Check now"}
-        </button>
+        {#if store.updateReady}
+          <p class="hint top">{store.updateReadyText}</p>
+          <button disabled={store.updateBusy} onclick={() => store.restartIntoUpdate()}>
+            {windows ? "Install and restart now" : "Restart now"}
+          </button>
+        {:else}
+          <button disabled={store.updateBusy} onclick={() => store.checkForUpdates(true)}>
+            {store.updateBusy ? "Checking…" : "Check now"}
+          </button>
+        {/if}
       {:else if category === "apps"}
         <h2>Apps</h2>
         <div class="label">Git</div>

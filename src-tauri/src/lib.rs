@@ -636,6 +636,45 @@ fn title_bar_double_click(window: tauri::Window) -> Result<(), String> {
     }
 }
 
+/// Restart into a newly installed update.
+///
+/// On macOS, Tauri's own restart runs `open -n` while this process is still
+/// running, which forces a second instance: the Dock gives it a tile of its own
+/// next to a pinned one. Instead a small shell waits for this process to quit
+/// and then opens the app the usual way, so it lands on the pinned tile.
+#[tauri::command]
+fn relaunch_after_update(app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    if let Some(bundle) = std::env::current_exe().ok().and_then(|exe| app_bundle(&exe)) {
+        use std::os::unix::process::CommandExt;
+        use std::process::Stdio;
+        // Gives up waiting after 10s and opens it anyway.
+        const SCRIPT: &str = r#"i=0; while kill -0 "$1" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; exec /usr/bin/open "$2""#;
+        let spawned = std::process::Command::new("/bin/sh")
+            .args(["-c", SCRIPT, "sh"])
+            .arg(std::process::id().to_string())
+            .arg(&bundle)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            // Its own process group, so it outlives this one.
+            .process_group(0)
+            .spawn();
+        if spawned.is_ok() {
+            app.exit(0);
+            return;
+        }
+    }
+    app.restart();
+}
+
+/// The `.app` bundle an executable runs from (`X.app/Contents/MacOS/x`).
+#[cfg(target_os = "macos")]
+fn app_bundle(exe: &Path) -> Option<PathBuf> {
+    let bundle = exe.parent()?.parent()?.parent()?;
+    (bundle.extension()? == "app").then(|| bundle.to_path_buf())
+}
+
 #[tauri::command]
 fn editor_presets() -> Vec<editor::Preset> {
     editor::presets()
@@ -786,7 +825,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             #[cfg(desktop)]
             app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
@@ -877,6 +915,7 @@ pub fn run() {
             open_default,
             editor_presets,
             title_bar_double_click,
+            relaunch_after_update,
             open_editor,
         ])
         .run(tauri::generate_context!())
