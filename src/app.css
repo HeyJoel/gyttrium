@@ -345,6 +345,9 @@ select:disabled {
 .toolbar {
   --border: color-mix(in srgb, var(--bg-bar) 80%, var(--fg) 20%);
   --border-control: color-mix(in srgb, var(--bg-bar) 65%, var(--fg) 35%);
+  /* Inputs here sit on a tint of the bar colour: this keeps placeholders at
+     4.5:1 or more on every bar colour, light and dark. */
+  --fg-placeholder: color-mix(in srgb, var(--bg-bar) 35%, var(--fg) 65%);
   --bg-hover: color-mix(in srgb, var(--bg-bar) 88%, var(--fg) 12%);
   --bg-input: color-mix(in srgb, var(--bg-bar) 70%, var(--bg) 30%);
   --bg-sel: color-mix(in srgb, var(--bg-bar) 62%, var(--accent) 38%);
@@ -355,6 +358,7 @@ select:disabled {
 .toolbar [role="dialog"] {
   --border: var(--border-base);
   --border-control: var(--border-control-base);
+  --fg-placeholder: var(--fg-placeholder-base);
   --bg-hover: var(--bg-hover-base);
   --bg-input: var(--bg-input-base);
   --bg-sel: var(--bg-sel-base);
@@ -362,6 +366,7 @@ select:disabled {
 :root {
   --border-base: var(--border);
   --border-control-base: var(--border-control);
+  --fg-placeholder-base: var(--fg-placeholder);
   --bg-hover-base: var(--bg-hover);
   --bg-input-base: var(--bg-input);
   --bg-sel-base: var(--bg-sel);
