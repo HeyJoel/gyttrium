@@ -236,13 +236,15 @@ pub fn init(dest: &Path, branch: &str, remote: &str) -> Result<InitResult, Strin
         }
         _ => {}
     }
-    let existed = dest.exists();
+    // The outermost folder this makes (dest or a missing parent of it), so a
+    // failure takes away everything made here and nothing that was there.
+    let first_made = dest.ancestors().take_while(|a| !a.exists()).last().map(Path::to_path_buf);
     std::fs::create_dir_all(dest).map_err(|e| format!("couldn't create {}: {e}", dest.display()))?;
     let made = valid_branch_name(dest, branch)
         .and_then(|_| run(dest, &["init", "-q", &format!("--initial-branch={branch}")]).map(|_| ()));
     if let Err(e) = made {
-        if !existed {
-            let _ = std::fs::remove_dir_all(dest);
+        if let Some(dir) = first_made {
+            let _ = std::fs::remove_dir_all(dir);
         }
         return Err(e);
     }
@@ -331,10 +333,14 @@ mod tests {
         assert!(init_target(&root.join("b")).inside.is_none());
 
         // Bad branch names and remotes are refused, leaving nothing behind.
-        let bad = root.join("bad");
+        // (Missing parents made on the way go too.)
+        let bad = root.join("bad/deeper");
         assert!(init(&bad, "no..dots", "").unwrap_err().contains("isn't a valid branch name"));
         assert!(init(&bad, "main", "--upload-pack=x").is_err());
-        assert!(!bad.exists());
+        assert!(!root.join("bad").exists());
+        // A folder that was already there stays, even when nothing came of it.
+        assert!(init(&existing.join("sub"), "no..dots", "").is_err());
+        assert!(existing.join("notes.txt").exists() && !existing.join("sub").exists());
         assert!(init(&existing.join("notes.txt"), "main", "").unwrap_err().contains("is a file"));
 
         let _ = std::fs::remove_dir_all(&root);

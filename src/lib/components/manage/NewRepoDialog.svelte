@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { api } from "#lib/api.ts";
+  import { errMsg } from "#lib/helpers.ts";
   import type { InitTarget } from "#lib/types.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
@@ -68,7 +69,7 @@
       else store.showToast(r.created ? `Created ${name}` : `${name} is already a repository, so it was added`);
       onclose();
     } catch (e) {
-      error = String(e);
+      error = errMsg(e);
     } finally {
       busy = false;
     }
