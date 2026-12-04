@@ -5,8 +5,8 @@ worktree-based workflow: keep several branches checked out side by side, and
 see what's changed in each one at a glance. Runs on Windows, macOS and Linux.
 
 - **Repositories and worktrees** in the sidebar, with uncommitted-change counts
-  and a recent-activity dot. Add repos one at a time, clone them, or watch a
-  folder such as `~/dev` and pick up every repo inside it.
+  and a recent-activity dot. Add repos one at a time, clone them, create new
+  ones, or watch a folder such as `~/dev` and pick up every repo inside it.
 - **Branch history.** Each worktree shows its own commits since it branched,
   with an "all changes since main" view. Select one commit, a range, or any
   two commits to compare them.

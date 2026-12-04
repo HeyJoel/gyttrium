@@ -405,7 +405,7 @@ pub fn revert_paths(worktree: &Path, paths: &[String]) -> Result<usize, String> 
         return Ok(0);
     }
 
-    let has_head = run(worktree, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok();
+    let has_head = crate::git::has_head(worktree);
     let mut tracked = Vec::new();
     let mut fresh = Vec::new();
     for d in &targets {
@@ -692,6 +692,22 @@ mod tests {
         assert!(commit(&root, "x", &[], false).is_err());
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The first commit in a new repo works like any other: only the chosen
+    /// files go in, and the rest stay untracked.
+    #[test]
+    fn first_commit_in_a_new_repo() {
+        let repo = scratch_dir("first-commit");
+        init_repo(&repo);
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::write(repo.join("src/a.txt"), "a\n").unwrap();
+        std::fs::write(repo.join("b.txt"), "b\n").unwrap();
+        commit(&repo, "First", &["src/a.txt".into()], false).unwrap();
+        assert_eq!(git(&repo, &["log", "--format=%s"]).trim(), "First");
+        assert_eq!(git(&repo, &["show", "--name-only", "--format=", "HEAD"]).trim(), "src/a.txt");
+        assert_eq!(git(&repo, &["status", "--porcelain"]).trim(), "?? b.txt");
+        let _ = std::fs::remove_dir_all(&repo);
     }
 
     #[test]

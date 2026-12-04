@@ -19,6 +19,9 @@ pub fn add_worktree(repo: &Path, path: &str, new_branch: Option<&str>, start: Op
     }
     if let Some(b) = new_branch {
         check_case_clash(repo, "branch", b, None)?;
+        if start.is_none() && !crate::git::has_head(repo) {
+            return Err(super::NO_COMMITS.into());
+        }
     }
     let mut args = vec!["worktree", "add"];
     let local_from_remote;

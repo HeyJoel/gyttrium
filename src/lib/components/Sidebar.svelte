@@ -15,6 +15,7 @@
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import ScanDialog from "./manage/ScanDialog.svelte";
   import CloneDialog from "./manage/CloneDialog.svelte";
+  import NewRepoDialog from "./manage/NewRepoDialog.svelte";
   import NewWorktreeDialog from "./manage/NewWorktreeDialog.svelte";
   import RemoveWorktreeDialog from "./manage/RemoveWorktreeDialog.svelte";
   import PushDialog from "./manage/PushDialog.svelte";
@@ -26,6 +27,7 @@
   type Dialog =
     | { kind: "scan" }
     | { kind: "clone" }
+    | { kind: "newRepo" }
     | { kind: "newWorktree"; repo: string; branch?: string }
     | { kind: "removeWorktree"; repo: string; worktree: Worktree }
     | { kind: "push"; repo: string; branch: string }
@@ -194,8 +196,9 @@
   const revealLabel = mac ? "Reveal in Finder" : windows ? "Show in Explorer" : "Show in file manager";
 
   const addItems = (): MenuItem[] => [
-    { label: "Add existing folder…", action: addRepo },
     { label: "Clone repository…", action: () => (dialog = { kind: "clone" }) },
+    { label: "New repository…", action: () => (dialog = { kind: "newRepo" }) },
+    { label: "Add existing folder…", action: addRepo },
     { label: "Add all repositories in a folder…", action: () => (dialog = { kind: "scan" }) },
   ];
   function addMenu(e: MouseEvent) {
@@ -567,7 +570,7 @@
       <span class="head-label">Repositories</span>
     </button>
     {#if panel === "repos"}
-      <button title="Add, clone or scan for repositories" onclick={addMenu}><Icon name="plus" /></button>
+      <button title="Add, clone, create or scan for repositories" onclick={addMenu}><Icon name="plus" /></button>
     {/if}
     <button title={`Hide the sidebar (${keys.sidebar})\n${reviewTip}`} onclick={() => store.view.toggleSidebar()}>
       <Icon name="sidebar" />
@@ -906,6 +909,8 @@
   <ScanDialog onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "clone"}
   <CloneDialog onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "newRepo"}
+  <NewRepoDialog onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "newWorktree"}
   <NewWorktreeDialog repo={dialog.repo} branch={dialog.branch ?? null} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "rename"}

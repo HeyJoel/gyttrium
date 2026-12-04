@@ -1,7 +1,8 @@
-//! Finding repositories: scanning folders for them, and cloning.
+//! Finding repositories: scanning folders for them, cloning, and creating
+//! new ones.
 
-use super::{ChildSlot, for_each_line};
-use crate::git::{canonical, resolve_repo_root};
+use super::{ChildSlot, branches::valid_branch_name, for_each_line};
+use crate::git::{canonical, resolve_repo_root, run, run_str};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -158,6 +159,100 @@ pub fn clone(url: &str, dest: &Path, slot: ChildSlot, mut progress: impl FnMut(&
     Err(if status.is_none() || last.is_empty() { "clone cancelled or failed".into() } else { last.to_string() })
 }
 
+// ---------------------------------------------------------------------------
+// Creating a new repository
+// ---------------------------------------------------------------------------
+
+/// The branch a new repository starts on: the user's `init.defaultBranch`,
+/// or `main` (git's own default is still `master` without that setting).
+pub fn default_branch() -> String {
+    run_str(&super::expand_home("~"), &["config", "--get", "init.defaultBranch"])
+        .map(|s| s.trim().to_string())
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "main".into())
+}
+
+/// What creating a repository at a folder would do, for the dialog to say.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitTarget {
+    /// "new" (no such folder yet), "empty", "files" (a folder with files in
+    /// it, made a repo in place), "repo" (already one: it's just added) or
+    /// "file" (not a folder).
+    pub kind: &'static str,
+    /// The repository the folder is inside, if any, which would end up with
+    /// a repository nested in it.
+    pub inside: Option<String>,
+}
+
+pub fn init_target(dest: &Path) -> InitTarget {
+    let kind = if dest.join(".git").exists() {
+        "repo"
+    } else if dest.is_file() {
+        "file"
+    } else if !dest.exists() {
+        "new"
+    } else if std::fs::read_dir(dest).map(|mut d| d.next().is_none()).unwrap_or(false) {
+        "empty"
+    } else {
+        "files"
+    };
+    let inside = match kind {
+        "repo" | "file" => None,
+        _ => dest
+            .ancestors()
+            .find(|a| a.is_dir())
+            .and_then(|a| run_str(a, &["rev-parse", "--show-toplevel"]).ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+    };
+    InitTarget { kind, inside }
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct InitResult {
+    pub path: String,
+    /// False when the folder was already a repository, which is left as it is.
+    pub created: bool,
+    /// Something that went wrong after the repository was made.
+    pub warning: Option<String>,
+}
+
+/// `git init` at `dest` (created if needed) on `branch`, with `remote` as
+/// `origin` unless it's empty. Files already in the folder are left
+/// uncommitted. A folder that's already a repository is returned as it is.
+pub fn init(dest: &Path, branch: &str, remote: &str) -> Result<InitResult, String> {
+    let remote = remote.trim();
+    if remote.starts_with('-') || remote.chars().any(char::is_whitespace) {
+        return Err(format!("“{remote}” isn't a remote URL"));
+    }
+    match init_target(dest).kind {
+        "file" => return Err(format!("{} is a file, not a folder", dest.display())),
+        "repo" => {
+            let path = resolve_repo_root(dest)?.to_string_lossy().into_owned();
+            return Ok(InitResult { path, created: false, warning: None });
+        }
+        _ => {}
+    }
+    let existed = dest.exists();
+    std::fs::create_dir_all(dest).map_err(|e| format!("couldn't create {}: {e}", dest.display()))?;
+    let made = valid_branch_name(dest, branch)
+        .and_then(|_| run(dest, &["init", "-q", &format!("--initial-branch={branch}")]).map(|_| ()));
+    if let Err(e) = made {
+        if !existed {
+            let _ = std::fs::remove_dir_all(dest);
+        }
+        return Err(e);
+    }
+    let warning = (!remote.is_empty())
+        .then(|| run(dest, &["remote", "add", "origin", remote]).err())
+        .flatten()
+        .map(|e| format!("Created the repository, but couldn't add the remote: {e}"));
+    Ok(InitResult { path: canonical(dest).to_string_lossy().into_owned(), created: true, warning })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,6 +292,50 @@ mod tests {
 
         assert_eq!(repo_name_from_url("git@github.com:team/My.Repo.git"), "My.Repo");
         assert_eq!(repo_name_from_url("https://host/x/y/"), "y");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A new repository starts on the chosen branch with no commits, in a new
+    /// or existing folder; one that's already a repository is left alone.
+    #[test]
+    fn creates_repos() {
+        let root = scratch_dir("init");
+        let branch = |d: &Path| git(d, &["symbolic-ref", "--short", "HEAD"]).trim().to_string();
+
+        // A new folder (and its parents), with a remote.
+        let fresh = root.join("a/fresh");
+        assert_eq!(init_target(&fresh).kind, "new");
+        let r = init(&fresh, "trunk", "git@example.com:me/fresh.git").unwrap();
+        assert!(r.created && r.warning.is_none());
+        assert_eq!(Path::new(&r.path), canonical(&fresh));
+        assert_eq!(branch(&fresh), "trunk");
+        assert_eq!(git(&fresh, &["remote", "get-url", "origin"]).trim(), "git@example.com:me/fresh.git");
+        assert!(!crate::git::has_head(&fresh));
+
+        // Again: it's a repo now, so it's only reported back.
+        assert_eq!(init_target(&fresh).kind, "repo");
+        assert!(!init(&fresh, "main", "").unwrap().created);
+
+        // A folder with files: made a repo in place, files left uncommitted.
+        let existing = root.join("existing");
+        std::fs::create_dir_all(&existing).unwrap();
+        std::fs::write(existing.join("notes.txt"), "hi\n").unwrap();
+        assert_eq!(init_target(&existing).kind, "files");
+        init(&existing, "main", "").unwrap();
+        assert_eq!(branch(&existing), "main");
+        assert_eq!(git(&existing, &["status", "--porcelain"]).trim(), "?? notes.txt");
+
+        // A folder inside a repo is flagged, since it would nest one in it.
+        assert_eq!(init_target(&fresh.join("sub")).inside.as_deref(), Some(canonical(&fresh).to_str().unwrap()));
+        assert!(init_target(&root.join("b")).inside.is_none());
+
+        // Bad branch names and remotes are refused, leaving nothing behind.
+        let bad = root.join("bad");
+        assert!(init(&bad, "no..dots", "").unwrap_err().contains("isn't a valid branch name"));
+        assert!(init(&bad, "main", "--upload-pack=x").is_err());
+        assert!(!bad.exists());
+        assert!(init(&existing.join("notes.txt"), "main", "").unwrap_err().contains("is a file"));
 
         let _ = std::fs::remove_dir_all(&root);
     }

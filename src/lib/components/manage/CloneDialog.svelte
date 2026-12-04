@@ -9,31 +9,13 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
-  const LAST = "gw.cloneParent";
   let url = $state("");
-  let parent = $state(localStorageGet(LAST) ?? defaultParent());
+  let parent = $state(store.newRepoParent());
   let name = $state("");
   let nameEdited = $state(false);
   let cloning = $state(false);
   let progress = $state("");
   let error = $state<string | null>(null);
-
-  function localStorageGet(k: string) {
-    try {
-      return localStorage.getItem(k);
-    } catch {
-      return null;
-    }
-  }
-  /** Default to the folder most existing repos live in (e.g. ~/dev). */
-  function defaultParent() {
-    const counts = new Map<string, number>();
-    for (const r of store.repos) {
-      const p = r.path.replace(/[\\/][^\\/]+$/, "");
-      counts.set(p, (counts.get(p) ?? 0) + 1);
-    }
-    return tildify([...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "");
-  }
 
   // Like TortoiseGit: start with the clone URL on the clipboard, if there is one.
   onMount(() => {
@@ -70,9 +52,7 @@
     const unlisten = await listen<string>("clone-progress", (e) => (progress = e.payload));
     try {
       const path = await api.cloneRepo(url, dest);
-      try {
-        localStorage.setItem(LAST, parent);
-      } catch {}
+      store.rememberRepoParent(parent);
       await store.addRepo(path);
       store.view.sidebarPanel = "worktrees";
       store.showToast(`Cloned ${name}`);

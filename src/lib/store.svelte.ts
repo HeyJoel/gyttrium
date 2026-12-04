@@ -7,6 +7,7 @@ import { compileGlobs, DEFAULT_TEST_PATTERNS } from "./globs";
 import { errMsg, loadJson, saveJson } from "./helpers";
 import { DEFAULT_WORKTREE_PATTERN } from "./worktreePath";
 import { windows } from "./shortcuts";
+import { tildify } from "./paths";
 import {
   DEFAULT_LAYOUT,
   TAB_COLORS,
@@ -19,6 +20,9 @@ import {
   type TitleStyle,
 } from "./view.svelte";
 import type { AppPreset, RepoInfo, WatchedRoot, Worktree } from "./types";
+
+/** localStorage key for the folder new and cloned repos last went in. */
+const REPO_PARENT = "gw.cloneParent";
 
 export { shortSha, type HistoryRow } from "./view.svelte";
 
@@ -749,6 +753,27 @@ export class Store {
   async unwatchFolder(path: string) {
     await api.removeRoot(path);
     await this.reloadRepos();
+  }
+
+  /** The folder Clone and New Repository offer to put a repo in: the last
+   * one used, else the one most repos live in (e.g. ~/dev). */
+  newRepoParent(): string {
+    try {
+      const last = localStorage.getItem(REPO_PARENT);
+      if (last) return last;
+    } catch {}
+    const counts = new Map<string, number>();
+    for (const r of this.repos) {
+      const p = r.path.replace(/[\\/][^\\/]+$/, "");
+      counts.set(p, (counts.get(p) ?? 0) + 1);
+    }
+    return tildify([...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "");
+  }
+
+  rememberRepoParent(parent: string) {
+    try {
+      localStorage.setItem(REPO_PARENT, parent);
+    } catch {}
   }
 
   async addRepo(path: string) {

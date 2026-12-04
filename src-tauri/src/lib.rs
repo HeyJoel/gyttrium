@@ -499,6 +499,24 @@ async fn clone_repo(app: AppHandle, url: String, dest: String) -> Result<String,
     .await
 }
 
+/// The branch a new repository starts on (`init.defaultBranch`, else main).
+#[tauri::command]
+async fn default_branch() -> Result<String, String> {
+    blocking(|| Ok(manage::repos::default_branch())).await
+}
+
+/// What creating a repository at `dest` would do (for the dialog's note).
+#[tauri::command]
+async fn init_target(dest: String) -> Result<manage::repos::InitTarget, String> {
+    blocking(move || Ok(manage::repos::init_target(&manage::expand_home(&dest)))).await
+}
+
+/// Make `dest` a new repository on `branch`, with `remote` as origin if given.
+#[tauri::command]
+async fn init_repo(dest: String, branch: String, remote: String) -> Result<manage::repos::InitResult, String> {
+    blocking(move || manage::repos::init(&manage::expand_home(&dest), &branch, &remote)).await
+}
+
 #[tauri::command]
 fn cancel_clone(state: State<'_, AppState>) {
     if let Some(child) = state.clone.lock().unwrap().as_mut() {
@@ -879,6 +897,9 @@ pub fn run() {
             repo_name_from_url,
             clone_repo,
             cancel_clone,
+            default_branch,
+            init_target,
+            init_repo,
             add_worktree,
             worktree_remove_info,
             remove_worktree,

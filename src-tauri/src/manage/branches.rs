@@ -5,7 +5,7 @@ use crate::git::{ref_exists, run, run_str};
 use std::path::Path;
 
 /// Check a new branch name with git's own rules.
-fn valid_branch_name(repo: &Path, name: &str) -> Result<(), String> {
+pub(super) fn valid_branch_name(repo: &Path, name: &str) -> Result<(), String> {
     if name.trim().is_empty() || name.starts_with('-') {
         return Err("enter a branch name".into());
     }
@@ -73,6 +73,9 @@ pub fn create_branch(worktree: &Path, name: &str, start: Option<&str>, switch: b
     if ref_exists(worktree, &format!("refs/heads/{name}")) {
         return Err(format!("a branch named “{name}” already exists"));
     }
+    if start.is_none() && !crate::git::has_head(worktree) {
+        return Err(super::NO_COMMITS.into());
+    }
     let start = start.unwrap_or("HEAD");
     if start.starts_with('-')
         || run(worktree, &["rev-parse", "--verify", "--quiet", &format!("{start}^{{commit}}")]).is_err()
@@ -127,6 +130,21 @@ pub fn delete_remote_branch(repo: &Path, remote_branch: &str) -> Result<(), Stri
 mod tests {
     use super::*;
     use crate::testutil::{git, init_repo, scratch_dir};
+
+    /// Before the first commit there's nothing to branch from; say so plainly.
+    #[test]
+    fn branching_needs_a_commit() {
+        let root = scratch_dir("nocommits");
+        let repo = root.join("repo");
+        init_repo(&repo);
+        assert_eq!(create_branch(&repo, "feat", None, false).unwrap_err(), super::super::NO_COMMITS);
+        let wt = root.join("wt").to_string_lossy().into_owned();
+        let err = super::super::worktrees::add_worktree(&repo, &wt, Some("feat"), None).unwrap_err();
+        assert_eq!(err, super::super::NO_COMMITS);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        create_branch(&repo, "feat", None, false).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn create_branch_at_a_start_point() {

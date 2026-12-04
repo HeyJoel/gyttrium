@@ -1,7 +1,7 @@
 //! Repository management: everything that changes repos, worktrees and refs
 //! (the read-only views live in `git.rs` and `files.rs`). One file per topic:
 //!
-//! - `repos`: scanning folders for repositories, and cloning
+//! - `repos`: scanning folders for repositories, cloning, and creating new ones
 //! - `worktrees`: adding and removing worktrees
 //! - `branches`: creating, renaming, switching and deleting branches
 //! - `tags`: creating, pushing and deleting tags
@@ -125,6 +125,10 @@ fn run_streaming(
 // ---------------------------------------------------------------------------
 // Checking new ref names
 // ---------------------------------------------------------------------------
+
+/// The error for making a branch or worktree from HEAD in a repo with no
+/// commits yet, where git's own ("not a valid object name") is baffling.
+const NO_COMMITS: &str = "There are no commits yet. Make a first commit, then try again.";
 
 /// Refuse a new tag or branch name that differs only in capitals from an
 /// existing one (`V1.0` beside `v1.0`). Git keeps each ref as a file, and

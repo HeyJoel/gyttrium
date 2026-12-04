@@ -1072,7 +1072,8 @@ pub struct FileChange {
     pub binary: bool,
 }
 
-fn has_head(worktree: &Path) -> bool {
+/// Whether HEAD points at a commit (it doesn't in a repo with no commits yet).
+pub fn has_head(worktree: &Path) -> bool {
     run(worktree, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok()
 }
 

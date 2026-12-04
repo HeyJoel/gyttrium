@@ -230,6 +230,23 @@ export interface FoundRepo {
   name: string;
 }
 
+/** What creating a repository at a folder would do. */
+export interface InitTarget {
+  /** new: no such folder yet; files: has files, made a repo in place;
+   * repo: already one, so it's only added; file: not a folder. */
+  kind: "new" | "empty" | "files" | "repo" | "file";
+  /** The repository the folder is inside, if any. */
+  inside: string | null;
+}
+
+export interface InitResult {
+  path: string;
+  /** False when the folder was already a repository. */
+  created: boolean;
+  /** Something that went wrong after the repository was made. */
+  warning: string | null;
+}
+
 /** A terminal or editor the app knows how to open. */
 export interface AppPreset {
   id: string;

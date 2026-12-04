@@ -16,6 +16,8 @@ import type {
   FileChange,
   FilePair,
   FoundRepo,
+  InitResult,
+  InitTarget,
   GitInfo,
   HistoryEntry,
   ImagePair,
@@ -44,6 +46,9 @@ export const api = {
   repoNameFromUrl: (url: string) => invoke<string>("repo_name_from_url", { url }),
   cloneRepo: (url: string, dest: string) => invoke<string>("clone_repo", { url, dest }),
   cancelClone: () => invoke<void>("cancel_clone"),
+  defaultBranch: () => invoke<string>("default_branch"),
+  initTarget: (dest: string) => invoke<InitTarget>("init_target", { dest }),
+  initRepo: (dest: string, branch: string, remote: string) => invoke<InitResult>("init_repo", { dest, branch, remote }),
   clipboardGitUrl: () => invoke<string | null>("clipboard_git_url"),
 
   // --- worktrees ---

@@ -37,7 +37,7 @@ Svelte 5 frontend renders it.
 | `git.rs` | `command()` / `run` / `run_with` / `run_str`: the only way to call git. Log, commit details, changed files, file contents, branches, worktree list and status. Git binary selection and version check. |
 | `files.rs` | File browser listing, dirty paths, path history, blame, revert, commit, and finding a repo's icon. |
 | `rewrite.rs` | History rewriting: reword, squash and reset. Uses `commit-tree` plus a checked `update-ref`, never an interactive rebase. |
-| `manage/` | Everything that changes repos, worktrees and refs, one file per topic: `repos.rs` (scan folders, clone), `worktrees.rs`, `branches.rs`, `tags.rs`, `remote.rs` (fetch/pull/push) and `rebase.rs`. `mod.rs` holds what they share: running a long git command with streaming output, and checking new ref names. |
+| `manage/` | Everything that changes repos, worktrees and refs, one file per topic: `repos.rs` (scan folders, clone, create), `worktrees.rs`, `branches.rs`, `tags.rs`, `remote.rs` (fetch/pull/push) and `rebase.rs`. `mod.rs` holds what they share: running a long git command with streaming output, and checking new ref names. |
 | `watcher.rs` | File watching (`notify`). Emits debounced `fs-change` events per worktree, classified as git-dir vs working-file changes. |
 | `roots.rs` | Watches "watched folders" for repos appearing or disappearing (`repos-changed`). |
 | `menu.rs` | The native menu. Items emit a `menu` event the frontend handles. |
