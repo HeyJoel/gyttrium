@@ -246,7 +246,11 @@
     ev.preventDefault();
     cursor = e.path;
     const dirty = e.isDir ? dirtyDirs.has(e.path) : !!store.view.dirtyMap[e.path];
-    menu = { x: ev.clientX, y: ev.clientY, items: fileMenuItems({ path: e.path, isDir: e.isDir, canRevert: dirty }) };
+    menu = {
+      x: ev.clientX,
+      y: ev.clientY,
+      items: fileMenuItems({ path: e.path, isDir: e.isDir, canRevert: dirty, onDisk: true }),
+    };
   }
 
   function keydown(ev: KeyboardEvent) {

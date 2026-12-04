@@ -6,11 +6,11 @@
   let optionOn = $state(store.confirm?.option?.get() ?? false);
   let error = $state<string | null>(null);
 
-  async function go() {
+  async function go(run = c.run) {
     busy = true;
     error = null;
     try {
-      await c.run();
+      await run();
     } catch (e) {
       error = String(e);
     } finally {
@@ -47,8 +47,12 @@
     {/if}
     {#if error}<div class="error">{error}</div>{/if}
     <div class="actions">
+      {#if c.alt}
+        {@const alt = c.alt}
+        <button class="alt" onclick={() => go(alt.run)} disabled={busy}>{alt.label}</button>
+      {/if}
       <button onclick={() => (store.confirm = null)} disabled={busy}>{c.cancelLabel ?? "Cancel"}</button>
-      <button class:danger={!c.safe} class:primary={c.safe} onclick={go} disabled={busy}>
+      <button class:danger={!c.safe} class:primary={c.safe} onclick={() => go()} disabled={busy}>
         {busy ? "Working…" : c.confirmLabel}
       </button>
     </div>
@@ -125,6 +129,9 @@
   .actions button {
     border-color: var(--border);
     padding: 4px 12px;
+  }
+  .alt {
+    margin-right: auto;
   }
   .danger {
     background: var(--del);

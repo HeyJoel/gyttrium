@@ -2,13 +2,20 @@ import { copyText } from "./clipboard";
 import type { MenuItem } from "./components/ContextMenu.svelte";
 import { store } from "./store.svelte";
 
-/** The standard right-click menu for a file or folder (repo-relative path). */
-export function fileMenuItems(opts: { path: string; isDir: boolean; canRevert: boolean }): MenuItem[] {
-  const { path, isDir, canRevert } = opts;
+/**
+ * The standard right-click menu for a file or folder (repo-relative path).
+ * `onDisk`: it's in the working copy, so it can be edited there.
+ */
+export function fileMenuItems(opts: { path: string; isDir: boolean; canRevert: boolean; onDisk: boolean }): MenuItem[] {
+  const { path, isDir, canRevert, onDisk } = opts;
   const name = path.split("/").pop() || path;
   const items: MenuItem[] = [];
+  if (onDisk && !isDir) items.push({ label: "Edit…", action: () => (store.view.editTarget = path) });
   // Files open in whatever app the OS associates with them.
   if (!isDir) items.push({ label: "Open", action: () => store.openFile(store.view.absolutePath(path)) });
+  if (onDisk) {
+    items.push({ label: `Open in ${store.editorName}`, action: () => store.openEditor(store.view.absolutePath(path)) });
+  }
   items.push(
     { label: "Show history…", separator: !isDir, action: () => (store.view.historyTarget = { path, isDir }) },
     ...(isDir ? [] : [{ label: "Blame…", action: () => (store.view.blameTarget = path) }]),

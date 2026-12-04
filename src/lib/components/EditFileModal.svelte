@@ -1,0 +1,342 @@
+<script lang="ts">
+  import { onDestroy, onMount } from "svelte";
+  import { api } from "#lib/api.ts";
+  import { store, isProse } from "#lib/store.svelte.ts";
+  import { loadMonaco, languageFor } from "#lib/monaco.ts";
+  import { errMsg } from "#lib/helpers.ts";
+  import { mod } from "#lib/shortcuts.ts";
+  import Icon from "./Icon.svelte";
+  import Codicon from "./Codicon.svelte";
+
+  // A quick editor for one working file: small tweaks before a commit.
+  let { path }: { path: string } = $props();
+
+  type Monaco = Awaited<ReturnType<typeof loadMonaco>>;
+  type Editor = ReturnType<Monaco["editor"]["create"]>;
+
+  // This tab's view: the editor belongs to it even if another tab is shown.
+  const view = store.view;
+  const wt = view.selectedWorktree;
+
+  let el: HTMLDivElement;
+  let editor: Editor | null = null;
+  let error = $state<string | null>(null);
+  let loaded = $state(false);
+  let saving = $state(false);
+  let dirty = $state(false);
+  /** Set when the file mixes line endings, which Monaco makes all the same. */
+  let eolNote = $state<string | null>(null);
+
+  // What's on disk, as of the last read or save.
+  let bom = false;
+  let version = "";
+  let savedAlt = 0;
+  /** The text as last read or saved, kept with a draft for its undo history. */
+  let textAtSave = "";
+  /**
+   * Set when the user closes the editor on purpose (saved, or edits
+   * discarded), so no draft is kept. Plain, not $state: teardown code sees
+   * state as it was before the change that closed the editor.
+   */
+  let noDraft = false;
+
+  const changedOnDisk = "The file has changed on disk since it was opened.";
+
+  /** Line endings as Monaco would write them, and whether they were mixed. */
+  function lineEndings(text: string) {
+    const crlf = (text.match(/\r\n/g) ?? []).length;
+    const lf = (text.match(/(?<!\r)\n/g) ?? []).length;
+    const cr = (text.match(/\r(?!\n)/g) ?? []).length;
+    const kinds = [crlf, lf, cr].filter((n) => n > 0).length;
+    // Monaco's own rule: CRLF if more than half the line breaks have a CR.
+    const eol = crlf + cr > (crlf + lf + cr) / 2 ? "CRLF" : "LF";
+    return kinds > 1 ? `This file mixes line endings; saving makes them all ${eol}.` : null;
+  }
+
+  onMount(async () => {
+    if (!wt) return;
+    try {
+      // Unsaved edits kept when the tab was switched away from come back.
+      const draft = view.editDraft?.path === path ? view.editDraft : null;
+      const file = draft ?? (await api.readTextFile(wt, path));
+      view.editDraft = null;
+      bom = file.bom;
+      version = file.version;
+      eolNote = lineEndings(file.text);
+      const monaco = await loadMonaco();
+      const { diffFontSize, uiScale } = store.prefs;
+      const ed = monaco.editor.create(el, {
+        value: draft ? draft.original : file.text,
+        language: languageFor(monaco, path),
+        automaticLayout: true,
+        minimap: { enabled: false },
+        scrollBeyondLastLine: false,
+        stickyScroll: { enabled: true },
+        wordWrap: store.wrapsLines(path) ? "on" : "off",
+        fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--mono"),
+        fontSize: diffFontSize / uiScale,
+        lineHeight: Math.round(diffFontSize * 1.5) / uiScale,
+        mouseWheelZoom: false, // handled app-wide (Cmd/Ctrl + scroll)
+        scrollbar: { alwaysConsumeMouseWheel: false },
+      });
+      const model = ed.getModel()!;
+      savedAlt = model.getAlternativeVersionId();
+      textAtSave = model.getValue();
+      // A draft goes in as an edit, so undo can take it back to the file.
+      if (draft) model.pushEditOperations([], [{ range: model.getFullModelRange(), text: draft.text }], () => null);
+      ed.onDidChangeModelContent(() => (dirty = model.getAlternativeVersionId() !== savedAlt));
+      dirty = model.getAlternativeVersionId() !== savedAlt;
+      ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => save());
+      // Monaco keeps Esc for itself, so close from here too, unless Esc has
+      // a job in the editor: closing find, or dropping extra cursors.
+      ed.addCommand(monaco.KeyCode.Escape, close, "!findWidgetVisible && !editorHasMultipleSelections");
+      if (draft) {
+        ed.setPosition(draft.position);
+        ed.revealPositionInCenter(draft.position);
+      }
+      ed.focus();
+      editor = ed;
+      loaded = true;
+    } catch (e) {
+      error = errMsg(e);
+    }
+  });
+
+  onDestroy(() => {
+    // Leaving with unsaved edits (another tab, or closing it): keep them on
+    // the view, so opening this file again picks up where it was.
+    const model = editor?.getModel();
+    if (editor && model && dirty && !noDraft) {
+      view.editDraft = {
+        path,
+        original: textAtSave,
+        text: model.getValue(),
+        bom,
+        version,
+        position: editor.getPosition() ?? { lineNumber: 1, column: 1 },
+      };
+    }
+    editor?.dispose();
+    model?.dispose();
+  });
+
+  $effect(() => {
+    if (!loaded || !editor) return;
+    const { diffFontSize, uiScale } = store.prefs;
+    editor.updateOptions({
+      wordWrap: store.wrapsLines(path) ? "on" : "off",
+      fontSize: diffFontSize / uiScale,
+      lineHeight: Math.round(diffFontSize * 1.5) / uiScale,
+    });
+  });
+
+  // The file changed on disk with no edits here (or this was its own save):
+  // show what's there now.
+  let lastTick = view.fsTick;
+  $effect(() => {
+    const tick = view.fsTick;
+    if (tick === lastTick || !loaded) return;
+    lastTick = tick;
+    if (!dirty && !saving) reload();
+  });
+
+  async function reload() {
+    if (!wt || !editor) return;
+    const model = editor.getModel()!;
+    try {
+      const file = await api.readTextFile(wt, path);
+      if (file.version === version || dirty || !editor) return;
+      bom = file.bom;
+      version = file.version;
+      eolNote = lineEndings(file.text);
+      // As an edit, so the cursor and scroll stay where they are.
+      model.pushEditOperations([], [{ range: model.getFullModelRange(), text: file.text }], () => null);
+      savedAlt = model.getAlternativeVersionId();
+      textAtSave = file.text;
+      dirty = false;
+    } catch {
+      /* gone or no longer text: saving will say so */
+    }
+  }
+
+  /** Save the text; with `then: "close"`, close the editor once it's saved. */
+  async function save(overwrite = false, then?: "close") {
+    if (!wt || !editor || saving) return;
+    const model = editor.getModel()!;
+    const text = model.getValue();
+    const alt = model.getAlternativeVersionId();
+    saving = true;
+    try {
+      version = await api.writeTextFile(wt, path, text, bom, overwrite ? null : version);
+      savedAlt = alt;
+      textAtSave = text;
+      dirty = model.getAlternativeVersionId() !== savedAlt;
+      eolNote = null;
+      store.showToast(`Saved ${path.split("/").pop()}`);
+      if (then === "close") finish();
+      await store.changed(wt, { git: false, files: true });
+    } catch (e) {
+      const msg = errMsg(e);
+      if (msg !== changedOnDisk) return store.showToast(`Couldn't save: ${msg}`, 5000);
+      blurEditor();
+      store.confirm = {
+        title: "File changed on disk",
+        message: "It was changed outside Gyttrium after you opened it. Save anyway, replacing it with your version?",
+        items: [path],
+        confirmLabel: "Overwrite",
+        run: async () => {
+          store.confirm = null;
+          saving = false;
+          await save(true, then);
+          editor?.focus();
+        },
+      };
+    } finally {
+      saving = false;
+    }
+  }
+
+  /** Move focus off Monaco, so keys go to a dialog shown over it. */
+  function blurEditor() {
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  /** Close the editor without keeping a draft. */
+  function finish() {
+    noDraft = true;
+    view.editTarget = null;
+  }
+
+  /** The close button and Esc: with unsaved edits, offer to save them first. */
+  function close() {
+    if (!dirty) return finish();
+    blurEditor();
+    store.confirm = {
+      title: "Save changes before closing?",
+      message: "Your edits to this file haven't been saved.",
+      items: [path],
+      confirmLabel: "Save and close",
+      safe: true,
+      alt: { label: "Don't save", run: async () => ((store.confirm = null), finish()) },
+      run: async () => {
+        store.confirm = null;
+        await save(false, "close");
+      },
+    };
+  }
+
+  function onkey(e: KeyboardEvent) {
+    // Esc in the editor itself is handled by its own command (see onMount).
+    if (e.key !== "Escape" || e.defaultPrevented || store.confirm) return;
+    close();
+  }
+</script>
+
+<svelte:window onkeydown={onkey} />
+
+<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
+  <div class="dialog" role="dialog" aria-modal="true" aria-label="Edit file">
+    <div class="head toolbar">
+      <Icon name="file" />
+      <span class="title">Edit</span>
+      <code class="path">{path}</code>
+      {#if dirty}<span class="hint" title="Unsaved changes">● edited</span>{/if}
+      <span class="spacer"></span>
+      {#if eolNote}<span class="warn" title={eolNote}>Mixed line endings</span>{/if}
+      <button
+        class:on={store.wrapsLines(path)}
+        title={isProse(path) ? "Wrap long lines (prose files: Markdown, text)" : "Wrap long lines (code files)"}
+        onclick={() => store.toggleWrap(path)}
+      >
+        <Codicon name="wordWrap" />
+      </button>
+      <button
+        title="Open in {store.editorName}"
+        onclick={() => wt && store.openEditor(view.absolutePath(path))}
+        disabled={!wt}
+      >
+        <Codicon name="linkExternal" />
+      </button>
+      <button class="save" onclick={() => save()} disabled={!loaded || saving || !dirty} title="Save ({mod}S)">
+        Save
+      </button>
+      <button title="Close (Esc)" onclick={close}><Icon name="close" /></button>
+    </div>
+    <div class="body">
+      {#if error}<div class="error">{error}</div>{/if}
+      <div class="editor" bind:this={el}></div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 350;
+    background: var(--backdrop);
+    display: grid;
+    place-items: center;
+    padding: 24px;
+  }
+  .dialog {
+    width: min(1200px, 94vw);
+    height: 88vh;
+    background: var(--bg);
+    border: 1px solid var(--border-raised);
+    border-radius: 10px;
+    box-shadow: var(--shadow-pop);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .path {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .hint {
+    color: var(--mod);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .warn {
+    font-size: 11.5px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--mod) 14%, transparent);
+    color: var(--mod);
+    white-space: nowrap;
+  }
+  .toolbar button.save {
+    width: auto;
+    padding: 0 12px;
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+  .toolbar button.save:disabled {
+    opacity: 0.45;
+  }
+  .body {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .error {
+    margin: 12px;
+  }
+  .editor {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+</style>

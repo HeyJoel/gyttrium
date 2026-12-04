@@ -157,6 +157,16 @@ export interface Blame {
   commits: BlameCommit[];
 }
 
+/** A working file's text, for a quick edit in the app. */
+export interface EditableFile {
+  /** The text, without a UTF-8 byte order mark. */
+  text: string;
+  /** Whether the file starts with a byte order mark (put back on save). */
+  bom: boolean;
+  /** Identifies the file's bytes, so a save can tell if it changed on disk. */
+  version: string;
+}
+
 export interface ImageSide {
   /** A data: URL the page can show directly. */
   dataUrl: string | null;

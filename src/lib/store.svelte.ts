@@ -147,6 +147,8 @@ export interface Confirm {
   safe?: boolean;
   /** An optional checkbox (e.g. "also delete from the remote"). */
   option?: { label: string; get: () => boolean; set: (v: boolean) => void };
+  /** A second action, shown at the left (e.g. "Don't save"). */
+  alt?: { label: string; run: () => Promise<void> };
   run: () => Promise<void>;
 }
 

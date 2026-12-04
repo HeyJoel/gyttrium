@@ -445,6 +445,22 @@ async fn blame_file(worktree: String, rev: Option<String>, path: String) -> Resu
 }
 
 #[tauri::command]
+async fn read_text_file(worktree: String, path: String) -> Result<files::EditableFile, String> {
+    blocking(move || files::read_text(Path::new(&worktree), &path)).await
+}
+
+#[tauri::command]
+async fn write_text_file(
+    worktree: String,
+    path: String,
+    text: String,
+    bom: bool,
+    expected: Option<String>,
+) -> Result<String, String> {
+    blocking(move || files::write_text(Path::new(&worktree), &path, &text, bom, expected.as_deref())).await
+}
+
+#[tauri::command]
 async fn revert_paths(worktree: String, paths: Vec<String>) -> Result<usize, String> {
     blocking(move || files::revert_paths(Path::new(&worktree), &paths)).await
 }
@@ -812,6 +828,8 @@ pub fn run() {
             path_history,
             revert_paths,
             blame_file,
+            read_text_file,
+            write_text_file,
             commit_paths,
             scan_repos,
             repo_name_from_url,

@@ -463,6 +463,21 @@ export class View {
   previewPath = $state<string | null>(null);
   /** Open the blame window for this (repo-relative) file. */
   blameTarget = $state<string | null>(null);
+  /** The working file open in the quick editor (repo-relative). */
+  editTarget = $state<string | null>(null);
+  /**
+   * Unsaved edits from the quick editor, kept when it closes without the
+   * user closing it (switching tabs), and picked up when it opens again.
+   */
+  editDraft: {
+    path: string;
+    /** The file's text when it was read or last saved. */
+    original: string;
+    text: string;
+    bom: boolean;
+    version: string;
+    position: { lineNumber: number; column: number };
+  } | null = null;
   /** Open the history modal for this path. */
   historyTarget = $state<{ path: string; isDir: boolean } | null>(null);
 

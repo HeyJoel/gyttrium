@@ -15,6 +15,7 @@
     compareChanges: 0xeafd,
     collapseAll: 0xeac5,
     wordWrap: 0xeb80,
+    linkExternal: 0xeb14,
   } as const;
 </script>
 

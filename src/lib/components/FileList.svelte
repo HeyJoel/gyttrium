@@ -58,7 +58,11 @@
     e.preventDefault();
     if (mac && e.ctrlKey) return; // Ctrl-click is multi-select on macOS
     const multi = !isDir && store.view.fileSel.length > 1 && store.view.fileSel.includes(path);
-    const items = multi ? multiFileMenuItems(store.view.fileSel, canRevert) : fileMenuItems({ path, isDir, canRevert });
+    // Uncommitted changes are on disk, except deletions.
+    const onDisk = canRevert && store.view.visibleFiles.find((f) => f.path === path)?.status !== "D";
+    const items = multi
+      ? multiFileMenuItems(store.view.fileSel, canRevert)
+      : fileMenuItems({ path, isDir, canRevert, onDisk });
     menu = { x: e.clientX, y: e.clientY, items };
   }
 

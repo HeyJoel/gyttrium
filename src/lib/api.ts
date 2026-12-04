@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppPreset,
   Blame,
+  EditableFile,
   BranchInfo,
   BranchRef,
   Commit,
@@ -95,6 +96,10 @@ export const api = {
     invoke<HistoryEntry[]>("path_history", { worktree, rev, path, isDir, skip, limit }),
   blameFile: (worktree: string, rev: string | null, path: string) =>
     invoke<Blame>("blame_file", { worktree, rev, path }),
+  readTextFile: (worktree: string, path: string) => invoke<EditableFile>("read_text_file", { worktree, path }),
+  /** Save a quick edit; `expected` is the version read (null overwrites). Returns the new version. */
+  writeTextFile: (worktree: string, path: string, text: string, bom: boolean, expected: string | null) =>
+    invoke<string>("write_text_file", { worktree, path, text, bom, expected }),
   revertPaths: (worktree: string, paths: string[]) => invoke<number>("revert_paths", { worktree, paths }),
   commitPaths: (worktree: string, message: string, paths: string[], amend: boolean) =>
     invoke<string>("commit_paths", { worktree, message, paths, amend }),

@@ -1,5 +1,5 @@
-//! Per-path operations: browsing the worktree, a path's history, and
-//! reverting uncommitted changes.
+//! Per-path operations: browsing the worktree, a path's history, quick edits,
+//! and reverting uncommitted changes.
 
 use crate::git::{Commit, parse_refs, run, run_str, run_with};
 use serde::Serialize;
@@ -455,6 +455,98 @@ pub fn commit(worktree: &Path, message: &str, paths: &[String], amend: bool) -> 
     Ok(run_str(worktree, &["rev-parse", "HEAD"])?.trim().to_string())
 }
 
+// ---------------------------------------------------------------------------
+// Quick edit
+// ---------------------------------------------------------------------------
+
+/// Larger files are left to a real editor.
+const EDIT_MAX_BYTES: usize = 5 * 1024 * 1024;
+
+/// A working file's text, for editing in the app.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct EditableFile {
+    /// The text, without a UTF-8 byte order mark.
+    pub text: String,
+    /// Whether the file starts with a byte order mark (put back on save).
+    pub bom: bool,
+    /// Identifies the file's bytes, so a save can tell if it changed on disk.
+    pub version: String,
+}
+
+fn content_version(bytes: &[u8]) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut h);
+    format!("{:x}-{}", h.finish(), bytes.len())
+}
+
+/// The full path of an existing regular file in the worktree. Symlinks are
+/// refused, since writing through one could change a file outside the repo.
+fn editable_path(worktree: &Path, path: &str) -> Result<std::path::PathBuf, String> {
+    check_rel(path)?;
+    let full = worktree.join(path);
+    let meta = std::fs::symlink_metadata(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!("{path} is a symbolic link; open it in an editor instead"));
+    }
+    if !meta.is_file() {
+        return Err(format!("{path} isn't a file"));
+    }
+    Ok(full)
+}
+
+/// Read a working file for editing: it must be UTF-8 text of a modest size.
+pub fn read_text(worktree: &Path, path: &str) -> Result<EditableFile, String> {
+    let full = editable_path(worktree, path)?;
+    let bytes = std::fs::read(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?;
+    if bytes.len() > EDIT_MAX_BYTES {
+        return Err(format!("{path} is too large to edit here; open it in an editor instead"));
+    }
+    if bytes[..bytes.len().min(8000)].contains(&0) {
+        return Err(format!("{path} is a binary file"));
+    }
+    let version = content_version(&bytes);
+    let (bom, body) = match bytes.strip_prefix(b"\xEF\xBB\xBF") {
+        Some(rest) => (true, rest.to_vec()),
+        None => (false, bytes),
+    };
+    let text = String::from_utf8(body)
+        .map_err(|_| format!("{path} isn't UTF-8 text; open it in an editor so its encoding is kept"))?;
+    Ok(EditableFile { text, bom, version })
+}
+
+/// Save edited text over a working file, unless it changed on disk since it
+/// was read (`expected`, from [`read_text`]; None overwrites regardless).
+/// The file is written in place, so its permissions stay as they were.
+/// Returns the new version.
+pub fn write_text(
+    worktree: &Path,
+    path: &str,
+    text: &str,
+    bom: bool,
+    expected: Option<&str>,
+) -> Result<String, String> {
+    let full = editable_path(worktree, path)?;
+    if let Some(expected) = expected {
+        let current = std::fs::read(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?;
+        if content_version(&current) != expected {
+            return Err(CHANGED_ON_DISK.to_string());
+        }
+    }
+    let mut bytes = Vec::with_capacity(text.len() + 3);
+    if bom {
+        bytes.extend_from_slice(b"\xEF\xBB\xBF");
+    }
+    bytes.extend_from_slice(text.as_bytes());
+    std::fs::write(&full, &bytes).map_err(|e| format!("Couldn't save {path}: {e}"))?;
+    Ok(content_version(&bytes))
+}
+
+/// The error [`write_text`] returns when the file changed since it was read;
+/// the app matches it to offer overwriting.
+pub const CHANGED_ON_DISK: &str = "The file has changed on disk since it was opened.";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -554,6 +646,57 @@ mod tests {
         commit(&root, "pick two (amended)", &[], true).unwrap();
         assert_eq!(g(&["log", "-1", "--format=%s"]).trim(), "pick two (amended)");
         assert!(commit(&root, "x", &[], false).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn quick_edit_reads_and_saves_text() {
+        let root = scratch_dir("quick-edit");
+        init_repo(&root);
+        std::fs::write(root.join("a.md"), "one\r\ntwo\r\n").unwrap();
+        std::fs::write(root.join("bom.txt"), b"\xEF\xBB\xBFhi\n").unwrap();
+        std::fs::write(root.join("bin.dat"), b"a\0b").unwrap();
+        std::fs::write(root.join("latin1.txt"), b"caf\xE9\n").unwrap();
+        std::fs::create_dir_all(root.join("dir")).unwrap();
+
+        // Text comes back as it is on disk, line endings included.
+        let f = read_text(&root, "a.md").unwrap();
+        assert_eq!((f.text.as_str(), f.bom), ("one\r\ntwo\r\n", false));
+        let v = write_text(&root, "a.md", "one\r\nTWO\r\n", false, Some(&f.version)).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("a.md")).unwrap(), "one\r\nTWO\r\n");
+        assert_eq!(v, read_text(&root, "a.md").unwrap().version);
+
+        // A save over a file that changed since it was read is refused,
+        // unless it's asked to overwrite.
+        std::fs::write(root.join("a.md"), "someone else\n").unwrap();
+        assert_eq!(write_text(&root, "a.md", "mine\n", false, Some(&v)).unwrap_err(), CHANGED_ON_DISK);
+        assert_eq!(std::fs::read_to_string(root.join("a.md")).unwrap(), "someone else\n");
+        write_text(&root, "a.md", "mine\n", false, None).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("a.md")).unwrap(), "mine\n");
+
+        // The byte order mark is hidden from the text and kept on save.
+        let b = read_text(&root, "bom.txt").unwrap();
+        assert_eq!((b.text.as_str(), b.bom), ("hi\n", true));
+        write_text(&root, "bom.txt", "hello\n", true, Some(&b.version)).unwrap();
+        assert_eq!(std::fs::read(root.join("bom.txt")).unwrap(), b"\xEF\xBB\xBFhello\n");
+
+        // Binary files, other encodings, folders, missing files and paths
+        // outside the repo aren't edited.
+        assert!(read_text(&root, "bin.dat").is_err());
+        assert!(read_text(&root, "latin1.txt").is_err());
+        assert!(read_text(&root, "dir").is_err());
+        assert!(read_text(&root, "missing.txt").is_err());
+        assert!(read_text(&root, "../x").is_err());
+        assert!(write_text(&root, "missing.txt", "x", false, None).is_err());
+        assert!(!root.join("missing.txt").exists(), "saving never creates files");
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("a.md"), root.join("link.md")).unwrap();
+            assert!(read_text(&root, "link.md").is_err());
+            assert!(write_text(&root, "link.md", "x", false, None).is_err());
+        }
 
         let _ = std::fs::remove_dir_all(&root);
     }

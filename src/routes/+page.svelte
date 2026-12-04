@@ -12,6 +12,7 @@
   import HistoryModal from "#lib/components/HistoryModal.svelte";
   import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
   import BlameModal from "#lib/components/BlameModal.svelte";
+  import EditFileModal from "#lib/components/EditFileModal.svelte";
   import Sidebar from "#lib/components/Sidebar.svelte";
   import CommitList from "#lib/components/CommitList.svelte";
   import FileList from "#lib/components/FileList.svelte";
@@ -420,6 +421,9 @@
 {#if store.confirm}<ConfirmDialog />{/if}
 {#if store.view.blameTarget}
   {#key store.view.blameTarget}<BlameModal path={store.view.blameTarget} />{/key}
+{/if}
+{#if store.view.editTarget}
+  {#key store.view.editTarget}<EditFileModal path={store.view.editTarget} />{/key}
 {/if}
 
 {#if store.toast}<div class="toast" role="status">{store.toast}</div>{/if}
