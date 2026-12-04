@@ -166,12 +166,12 @@
   function hoverMove(e: MouseEvent) {
     mouse = { x: e.clientX, y: e.clientY };
   }
+  let viewport = $state<HTMLDivElement | null>(null);
   // The list can go away under the pointer (review mode collapses it), and
   // then no mouseleave comes to close the tooltip.
   $effect(() => {
     if (!viewport) hoverEnd();
   });
-  let viewport = $state<HTMLDivElement | null>(null);
   let scrollTop = $state(0);
   let height = $state(400);
 

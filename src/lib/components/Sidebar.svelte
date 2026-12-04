@@ -268,7 +268,13 @@
           for (const g of groups) groupOpen[g] = true;
         },
       },
-      { label: "Collapse all groups", action: () => groups.forEach((g) => (groupOpen[g] = false)) },
+      {
+        label: "Collapse all groups",
+        action: () => {
+          store.view.sidebarPanel = "branches";
+          for (const g of groups) groupOpen[g] = false;
+        },
+      },
     );
     menu = { x: e.clientX, y: e.clientY, items };
   }

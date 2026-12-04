@@ -558,7 +558,8 @@ pub fn log_ordered(worktree: &Path, rev: &str, skip: usize, limit: usize, topo: 
 /// rather than read from the error, whose wording changes between versions
 /// and is the same as for a branch that doesn't exist.
 fn unborn(worktree: &Path, rev: &str) -> bool {
-    rev.split("..").any(|part| part == "HEAD") && !has_head(worktree)
+    // `a..HEAD` and `a...HEAD` both read HEAD.
+    rev.split("..").any(|part| part.trim_start_matches('.') == "HEAD") && !has_head(worktree)
 }
 
 /// One `LOG_FORMAT` record: the commit, and the message body if the format
@@ -1506,6 +1507,8 @@ mod tests {
         init_repo(&repo);
         assert!(log(&repo, "HEAD", 0, 50).unwrap().is_empty());
         assert!(search_log(&repo, "HEAD", "x", 0, 50, true).unwrap().is_empty());
+        assert!(log(&repo, "main..HEAD", 0, 50).unwrap().is_empty());
+        assert!(log(&repo, "main...HEAD", 0, 50).unwrap().is_empty());
         assert!(log(&repo, "no-such-branch", 0, 50).is_err());
         assert!(search_log(&repo, "no-such-branch", "x", 0, 50, true).is_err());
 
