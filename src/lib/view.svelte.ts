@@ -1054,9 +1054,21 @@ export class View {
     this.checkingGone = true;
     try {
       if (ref) {
-        await this.loadBranches();
+        // Read the lists here rather than through loadBranches, which treats a
+        // failed read as no branches: that would call a branch gone when git
+        // only failed to list them.
+        const main = this.app.mainWorktree(repo);
+        if (!main) return;
+        let refs: BranchRef[], tags: Tag[];
+        try {
+          [refs, tags] = await Promise.all([api.listBranchRefs(main.path), api.listTags(main.path)]);
+        } catch {
+          return;
+        }
         if (repo !== this.selectedRepo || ref !== this.viewRef) return;
-        if (!this.branchRefs.some((b) => b.name === ref) && !this.tags.some((t) => t.name === ref)) this.refGone = ref;
+        this.branchRefs = refs;
+        this.tags = tags;
+        if (!refs.some((b) => b.name === ref) && !tags.some((t) => t.name === ref)) this.refGone = ref;
       } else {
         await this.app.refreshWorktrees(repo, false);
         if (repo !== this.selectedRepo) return;

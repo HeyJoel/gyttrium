@@ -332,63 +332,70 @@
     data-copy={cursor ?? undefined}
     onkeydown={keydown}
   >
-    {#if filtering && loadingAll && !allFiles}
-      <div class="empty">Loading file list…</div>
-    {:else if filtering && allFiles && !matches.length}
-      <div class="empty">No files match “{filter}”.</div>
-    {/if}
+    <!-- Gone: only the notice, not the listing (or filter messages) from before. -->
     {#if store.view.gone}
       <GoneNotice />
-    {:else if !wt}
-      <div class="empty">Select a worktree on the left to browse its files.</div>
-    {:else if error}
-      <div class="error">{error}</div>
-    {/if}
-    <!-- Virtualised like the other lists: only nearby rows are in the DOM. -->
-    <div class="vbox" style="height:{rows.length * ROW}px">
-      {#each visibleRows as { r, i } (r.entry.path)}
-        {@const entry = r.entry}
-        {@const depth = r.depth}
-        {@const dirty = entry.isDir ? dirtyDirs.has(entry.path) : !!store.view.dirtyMap[entry.path]}
-        <div
-          class="row"
-          style:top="{i * ROW}px"
-          class:cursor={cursor === entry.path}
-          class:sel={!entry.isDir && store.view.previewPath === entry.path}
-          style="padding-left:{8 + depth * INDENT}px"
-          role="treeitem"
-          tabindex="-1"
-          aria-selected={store.view.previewPath === entry.path}
-          aria-expanded={entry.isDir ? (filtering ? !filterCollapsed[entry.path] : !!expanded[entry.path]) : undefined}
-          title={entry.path}
-          onmousedown={(ev) => ev.button === 0 && activate(entry)}
-          ondblclick={() => !entry.isDir && (store.view.historyTarget = { path: entry.path, isDir: false })}
-          oncontextmenu={(ev) => openMenu(ev, entry)}
-        >
-          {#if entry.isDir}
-            {@const open = filtering ? !filterCollapsed[entry.path] : !!expanded[entry.path]}
-            <span class="chev" class:open><Icon name="chevron" size={11} /></span>
-            <span class="icon dir"><Icon name={open ? "folderOpen" : "folder"} size={14} /></span>
-          {:else}
-            <span class="chev-space"></span>
-            <span class="icon"><Icon name="file" size={13} /></span>
-          {/if}
-          <span class="name {statusClass(entry.path)}" class:dirty-dir={entry.isDir && dirty}>{entry.name}</span>
-          {#if entry.isDir && dirty}
-            <span class="dcount" title="{dirtyCounts.get(entry.path)} uncommitted file(s) inside">
-              {dirtyCounts.get(entry.path)}
-            </span>
-          {:else if dirty}
-            <span class="dot {statusClass(entry.path)}"></span>
-          {/if}
-        </div>
-      {/each}
-    </div>
-    {#if filtering && matches.length > FILTER_CAP}
-      <div class="more-note">
-        Showing the first {FILTER_CAP.toLocaleString()} of {matches.length.toLocaleString()} matches — type more to narrow
-        it down.
+    {:else}
+      {#if filtering && loadingAll && !allFiles}
+        <div class="empty">Loading file list…</div>
+      {:else if filtering && allFiles && !matches.length}
+        <div class="empty">No files match “{filter}”.</div>
+      {/if}
+      {#if !wt}
+        <div class="empty">Select a worktree on the left to browse its files.</div>
+      {:else if error}
+        <div class="error">{error}</div>
+      {/if}
+      <!-- Virtualised like the other lists: only nearby rows are in the DOM. -->
+      <div class="vbox" style="height:{rows.length * ROW}px">
+        {#each visibleRows as { r, i } (r.entry.path)}
+          {@const entry = r.entry}
+          {@const depth = r.depth}
+          {@const dirty = entry.isDir ? dirtyDirs.has(entry.path) : !!store.view.dirtyMap[entry.path]}
+          <div
+            class="row"
+            style:top="{i * ROW}px"
+            class:cursor={cursor === entry.path}
+            class:sel={!entry.isDir && store.view.previewPath === entry.path}
+            style="padding-left:{8 + depth * INDENT}px"
+            role="treeitem"
+            tabindex="-1"
+            aria-selected={store.view.previewPath === entry.path}
+            aria-expanded={entry.isDir
+              ? filtering
+                ? !filterCollapsed[entry.path]
+                : !!expanded[entry.path]
+              : undefined}
+            title={entry.path}
+            onmousedown={(ev) => ev.button === 0 && activate(entry)}
+            ondblclick={() => !entry.isDir && (store.view.historyTarget = { path: entry.path, isDir: false })}
+            oncontextmenu={(ev) => openMenu(ev, entry)}
+          >
+            {#if entry.isDir}
+              {@const open = filtering ? !filterCollapsed[entry.path] : !!expanded[entry.path]}
+              <span class="chev" class:open><Icon name="chevron" size={11} /></span>
+              <span class="icon dir"><Icon name={open ? "folderOpen" : "folder"} size={14} /></span>
+            {:else}
+              <span class="chev-space"></span>
+              <span class="icon"><Icon name="file" size={13} /></span>
+            {/if}
+            <span class="name {statusClass(entry.path)}" class:dirty-dir={entry.isDir && dirty}>{entry.name}</span>
+            {#if entry.isDir && dirty}
+              <span class="dcount" title="{dirtyCounts.get(entry.path)} uncommitted file(s) inside">
+                {dirtyCounts.get(entry.path)}
+              </span>
+            {:else if dirty}
+              <span class="dot {statusClass(entry.path)}"></span>
+            {/if}
+          </div>
+        {/each}
       </div>
+      {#if filtering && matches.length > FILTER_CAP}
+        <div class="more-note">
+          Showing the first {FILTER_CAP.toLocaleString()} of {matches.length.toLocaleString()} matches — type more to narrow
+          it down.
+        </div>
+      {/if}
     {/if}
   </div>
 </section>
