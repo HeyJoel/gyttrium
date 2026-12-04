@@ -12,6 +12,7 @@
   import { mac, reviewTip } from "#lib/shortcuts.ts";
   import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
   import CommitTooltip from "./CommitTooltip.svelte";
+  import GoneNotice from "./GoneNotice.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "#lib/clipboard.ts";
   import { api } from "#lib/api.ts";
@@ -165,12 +166,12 @@
   function hoverMove(e: MouseEvent) {
     mouse = { x: e.clientX, y: e.clientY };
   }
-  let viewport = $state<HTMLDivElement | null>(null);
   // The list can go away under the pointer (review mode collapses it), and
   // then no mouseleave comes to close the tooltip.
   $effect(() => {
     if (!viewport) hoverEnd();
   });
+  let viewport = $state<HTMLDivElement | null>(null);
   let scrollTop = $state(0);
   let height = $state(400);
 
@@ -322,7 +323,10 @@
 
   {#if store.view.rebase}<RebaseBanner />{/if}
 
-  {#if store.view.layout.historyCollapsed}
+  {#if store.view.gone}
+    <!-- Shown even when collapsed (review mode), since nothing else says why the panes are empty. -->
+    <GoneNotice />
+  {:else if store.view.layout.historyCollapsed}
     <!-- Collapsed: only the toolbar shows. -->
   {:else}
     {#if store.view.hasBase}

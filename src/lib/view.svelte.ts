@@ -315,8 +315,8 @@ export class View {
     await this.app.refreshWorktrees(repo, false);
     // A branch that couldn't be shown before (see selectBranch): try again.
     if (this.viewRef && !this.selectedWorktree) return this.selectBranch(repo, this.viewRef);
-    // Its worktree was removed meanwhile: go to the repo's main one.
-    if (!this.viewRef && !this.currentWorktree) return this.selectRepo(repo);
+    // Its worktree was removed meanwhile: say so (see worktreeGone).
+    if (this.settleIfGone()) return;
     await this.refresh();
   }
 
@@ -869,7 +869,7 @@ export class View {
     // badges may be out of date: re-read them (waiting only the first time).
     if (!this.app.worktrees[repo]?.length) await this.app.refreshWorktrees(repo);
     else this.app.refreshWorktrees(repo);
-    const wts = (this.app.worktrees[repo] ?? []).filter((w) => !w.bare);
+    const wts = (this.app.worktrees[repo] ?? []).filter(usable);
     const last = this.app.lastWorktree[repo];
     const wt = wts.find((w) => w.path === last) ?? wts.find((w) => w.isMain) ?? wts[0];
     if (wt) await this.selectWorktree(repo, wt.path);
@@ -968,6 +968,7 @@ export class View {
       api.refsFingerprint(wtPath).catch(() => null),
     ]);
     if (this.selectedWorktree !== wtPath) return;
+    if (this.settleIfGone()) return;
     // A push, fetch or tag moves refs without moving HEAD: the history's
     // branch and tag labels need redrawing.
     const refsMoved = refs !== null && this.refsSeen.path === wtPath && refs !== this.refsSeen.key;
@@ -1001,10 +1002,75 @@ export class View {
     await this.reloadWorkingView(dirty);
   }
 
+  /**
+   * The selected worktree was removed behind the app's back (from a terminal,
+   * or by an agent tidying up after itself). The panes then say so, with a
+   * way to another worktree (`GoneNotice`), rather than showing git's errors
+   * about a missing folder. Moving on is left to the user: switching for them
+   * would be easy to miss. Not set while the repo's worktree list is unknown
+   * or unreadable.
+   */
+  worktreeGone = $derived.by(() => {
+    const repo = this.selectedRepo;
+    const path = this.selectedWorktree;
+    if (!repo || !path || this.viewRef || this.app.worktreeErrors[repo]) return false;
+    const wts = this.app.worktrees[repo];
+    if (!wts) return false;
+    const wt = wts.find((w) => w.path === path);
+    return !wt || wt.prunable;
+  });
+
+  /**
+   * A branch (or tag) opened from the sidebar that was deleted behind the
+   * app's back. Holds the name, so it no longer applies once another one is
+   * shown.
+   */
+  private refGone = $state<string | null>(null);
+
+  /** What has gone from under the view, for `GoneNotice`. */
+  gone = $derived<"worktree" | "branch" | null>(
+    this.worktreeGone ? "worktree" : this.viewRef && this.refGone === this.viewRef ? "branch" : null,
+  );
+
+  /** If what's shown has gone, clear what was loaded from it (and its errors). */
+  private settleIfGone(): boolean {
+    if (!this.gone) return false;
+    this.clearHistory();
+    this.changesError = null;
+    this.pairError = null;
+    this.loadingChanges = false;
+    return true;
+  }
+
+  /**
+   * A git command failed: if that's because the worktree or branch shown has
+   * gone, show that instead of the error.
+   */
+  private checkingGone = false;
+  private async checkGone() {
+    const repo = this.selectedRepo;
+    const ref = this.viewRef;
+    if (this.checkingGone || !repo || !this.selectedWorktree) return;
+    this.checkingGone = true;
+    try {
+      if (ref) {
+        await this.loadBranches();
+        if (repo !== this.selectedRepo || ref !== this.viewRef) return;
+        if (!this.branchRefs.some((b) => b.name === ref) && !this.tags.some((t) => t.name === ref)) this.refGone = ref;
+      } else {
+        await this.app.refreshWorktrees(repo, false);
+        if (repo !== this.selectedRepo) return;
+      }
+      this.settleIfGone();
+    } finally {
+      this.checkingGone = false;
+    }
+  }
+
   /** Working files changed: update the badge and any uncommitted view. */
   async refreshFiles() {
     const wt = this.selectedWorktree;
-    if (!wt) return;
+    if (!wt || this.worktreeGone) return;
     // In the file browser, one status listing gives both the badge count and
     // the per-file markers; otherwise a count is all that's needed.
     const dirty = this.layout.middle === "files" ? await this.loadDirty() : await this.app.recount(wt);
@@ -1137,10 +1203,16 @@ export class View {
       this.branch = branch;
       this.baseHistory = baseHistory;
       this.logError = null;
+      // A deleted branch that's back (made again with the same name).
+      this.refGone = null;
     } catch (e) {
       if (current()) {
         if (keepSelection) this.clearHistory();
-        this.logError = errMsg(e);
+        // Already known to be gone: keep saying so, not git's error.
+        if (!this.settleIfGone()) {
+          this.logError = errMsg(e);
+          this.checkGone();
+        }
       }
       return;
     }
@@ -1439,7 +1511,10 @@ export class View {
       const keep = current && files.find((f) => f.path === current.path);
       this.selectFile(keep || this.visibleFiles[0] || files[0] || null, !!keep);
     } catch (e) {
-      if (token === this.changesToken) this.changesError = errMsg(e);
+      if (token === this.changesToken) {
+        this.changesError = errMsg(e);
+        this.checkGone();
+      }
     } finally {
       if (token === this.changesToken) this.loadingChanges = false;
     }
@@ -1477,7 +1552,10 @@ export class View {
         this.pairPath = file.path;
       }
     } catch (e) {
-      if (token === this.pairToken) this.pairError = errMsg(e);
+      if (token === this.pairToken) {
+        this.pairError = errMsg(e);
+        this.checkGone();
+      }
     } finally {
       if (token === this.pairToken) this.loadingPair = false;
     }

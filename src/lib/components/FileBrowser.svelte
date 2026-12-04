@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoneNotice from "./GoneNotice.svelte";
   import { onDestroy, untrack } from "svelte";
   import { api } from "#lib/api.ts";
   import { matchesTerms, searchTerms } from "#lib/search.ts";
@@ -336,7 +337,9 @@
     {:else if filtering && allFiles && !matches.length}
       <div class="empty">No files match “{filter}”.</div>
     {/if}
-    {#if !wt}
+    {#if store.view.gone}
+      <GoneNotice />
+    {:else if !wt}
       <div class="empty">Select a worktree on the left to browse its files.</div>
     {:else if error}
       <div class="error">{error}</div>
