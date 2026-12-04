@@ -107,7 +107,7 @@
     flex: 1;
   }
   .top button {
-    border-color: var(--border);
+    border-color: var(--border-control);
     padding: 3px 10px;
     font-size: 12px;
   }
@@ -167,7 +167,7 @@
   .file button {
     padding: 1px 8px;
     font-size: 11.5px;
-    border-color: var(--border);
+    border-color: var(--border-control);
   }
   .hint {
     margin: 0;

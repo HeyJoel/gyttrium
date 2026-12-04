@@ -1018,7 +1018,7 @@
 
   .empty .primary {
     margin-top: 10px;
-    border-color: var(--border);
+    border-color: var(--border-control);
     background: var(--bg);
   }
 
@@ -1213,7 +1213,7 @@
     margin: 6px 8px 2px;
     padding: 0 8px;
     height: 26px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 6px;
     background: var(--bg-input);
     color: var(--fg-faint);

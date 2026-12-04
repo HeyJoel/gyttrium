@@ -171,7 +171,7 @@
     gap: 9px;
     align-items: flex-start;
     padding: 8px 10px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 7px;
     cursor: pointer;
   }
@@ -234,7 +234,7 @@
     font-size: 11px;
   }
   .actions button {
-    border-color: var(--border);
+    border-color: var(--border-control);
     padding: 4px 14px;
   }
   .primary {

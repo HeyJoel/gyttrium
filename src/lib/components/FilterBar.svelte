@@ -72,7 +72,7 @@
     gap: 5px;
     height: 24px;
     padding: 0 4px 0 7px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 6px;
     background: var(--bg-input);
     color: var(--fg-faint);

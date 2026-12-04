@@ -64,6 +64,8 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    /* Height of text inputs and buttons alike. */
+    --control-h: 28px;
   }
   .title {
     font-weight: 600;
@@ -94,12 +96,13 @@
   /* Inputs and selects share one box model (selects keep the global arrow). */
   .dialog :global(.field input[type="text"]),
   .dialog :global(.field select) {
+    height: var(--control-h);
     font: inherit;
     font-size: 12.5px;
     line-height: 1.3;
     color: var(--fg);
     background-color: var(--bg-input);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 6px;
     padding: 5px 8px;
     outline: none;
@@ -156,10 +159,14 @@
   .dialog :global(.error) {
     margin: 0;
   }
+  /* Buttons are as tall as the text inputs, so Browse… lines up with its
+     box and the dialog's buttons all match. */
   .dialog :global(.actions button),
   .dialog :global(.field button) {
-    border-color: var(--border);
-    padding: 4px 12px;
+    height: var(--control-h);
+    justify-content: center;
+    border-color: var(--border-control);
+    padding: 0 12px;
   }
   .dialog :global(button.primary) {
     background: var(--accent);
@@ -185,7 +192,7 @@
     align-items: center;
     gap: 6px;
     padding: 6px 9px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 6px;
     font-size: 12.5px;
     color: var(--fg);

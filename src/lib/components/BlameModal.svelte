@@ -260,7 +260,7 @@
     margin-top: 10px;
   }
   .actions button {
-    border-color: var(--border);
+    border-color: var(--border-control);
     padding: 3px 10px;
     font-size: 12px;
   }

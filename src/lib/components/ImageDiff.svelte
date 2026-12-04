@@ -106,7 +106,7 @@
   .seg {
     display: flex;
     gap: 0;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 6px;
     padding: 0;
     overflow: hidden;

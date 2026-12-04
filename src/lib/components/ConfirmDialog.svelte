@@ -127,7 +127,7 @@
     margin-top: 4px;
   }
   .actions button {
-    border-color: var(--border);
+    border-color: var(--border-control);
     padding: 4px 12px;
   }
   .alt {

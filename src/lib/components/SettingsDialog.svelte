@@ -686,7 +686,7 @@
     width: 24px;
     height: 24px;
     justify-content: center;
-    border-color: var(--border);
+    border-color: var(--border-control);
     font-size: 14px;
   }
   input[type="range"] {
@@ -722,6 +722,10 @@
     flex: 1;
     min-width: 0;
   }
+  .git-row button {
+    border-color: var(--border-control);
+    padding: 0 12px;
+  }
   .hint code,
   .patterns {
     font-family: var(--mono);
@@ -744,7 +748,7 @@
     padding: 8px 10px;
     color: var(--fg);
     background: var(--bg-input);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 6px;
     outline: none;
     user-select: text;
@@ -769,7 +773,7 @@
     padding: 3px 7px;
     color: var(--fg);
     background: var(--bg-input);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 5px;
     outline: none;
     user-select: text;
@@ -808,7 +812,7 @@
     padding: 6px 9px;
     color: var(--fg);
     background: var(--bg-input);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 6px;
     outline: none;
     user-select: text;
@@ -861,7 +865,7 @@
   .swatch {
     gap: 7px;
     padding: 5px 10px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 7px;
   }
   .swatch.on {
@@ -924,7 +928,7 @@
     padding: 3px 6px;
     color: var(--fg);
     background: var(--bg-input);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 5px;
   }
   .dot {

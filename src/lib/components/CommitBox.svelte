@@ -69,7 +69,7 @@
     padding: 6px 8px;
     color: var(--fg);
     background: var(--bg-input);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 6px;
     outline: none;
     user-select: text;
