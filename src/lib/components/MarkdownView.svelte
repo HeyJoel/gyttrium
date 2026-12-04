@@ -21,16 +21,26 @@
   let el: HTMLDivElement;
   let html = $derived(renderMarkdown(text));
 
-  // Images read from the worktree, by repo-relative path, for this view's life.
+  // Images read from the worktree, by repo-relative path, for this view's
+  // life: being read, and read (so a re-render shows them at once).
   const images = new Map<string, Promise<string | null>>();
+  const imageUrls = new Map<string, string | null>();
   function image(rel: string) {
     let p = images.get(rel);
     if (!p) {
       p = api.imageDataUrl(worktree, rel).catch(() => null);
+      p.then((url) => imageUrls.set(rel, url));
       images.set(rel, p);
     }
     return p;
   }
+
+  // Coloured code blocks, by language and source, so a re-render while
+  // typing only colours the blocks that changed.
+  const colored = new Map<string, string>();
+  const COLORED_MAX = 500;
+  /** Bumped by each render, so an older colouring run stops. */
+  let highlightRun = 0;
 
   // After each render: heading anchors, local images, and highlighted code.
   $effect(() => {
@@ -48,30 +58,40 @@
     for (const img of el.querySelectorAll<HTMLImageElement>("img[data-src]")) {
       const target = resolveRelative(path, img.dataset.src!);
       if (!target) continue;
-      image(target.path).then((url) => {
-        if (url && img.isConnected) img.src = url;
+      const show = (url: string | null) => {
+        if (url) img.src = url;
         else img.alt ||= target.path;
-      });
+      };
+      if (imageUrls.has(target.path)) show(imageUrls.get(target.path)!);
+      else image(target.path).then((url) => img.isConnected && show(url));
     }
     highlight(el);
   });
 
   /** Colour fenced code blocks with Monaco's highlighter. */
   async function highlight(root: HTMLElement) {
+    const run = ++highlightRun;
     const blocks = [...root.querySelectorAll<HTMLElement>("pre > code[class*='language-']")];
     if (!blocks.length) return;
     const monaco = await loadMonaco();
     const known = monaco.languages.getLanguages();
     for (const code of blocks) {
+      // A newer render has replaced these blocks: leave them to its run.
+      if (run !== highlightRun) return;
       const lang = /language-(\S+)/.exec(code.className)?.[1].toLowerCase();
       const id = known.find(
         (l) => l.id === lang || l.aliases?.some((a) => a.toLowerCase() === lang) || l.extensions?.includes(`.${lang}`),
       )?.id;
       if (!id) continue;
       const source = code.textContent ?? "";
-      const colored = await monaco.editor.colorize(source, id, {});
-      // The block may have been replaced by a newer render meanwhile.
-      if (code.isConnected && code.textContent === source) code.innerHTML = colored;
+      const key = `${id}\n${source}`;
+      let html = colored.get(key);
+      if (html === undefined) {
+        html = await monaco.editor.colorize(source, id, {});
+        if (colored.size >= COLORED_MAX) colored.clear();
+        colored.set(key, html);
+      }
+      if (code.isConnected && code.textContent === source) code.innerHTML = html;
     }
   }
 

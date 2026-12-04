@@ -48,6 +48,12 @@
   /** The text the preview shows: the editor's, a moment after typing stops. */
   let previewText = $state("");
   let previewTimer = 0;
+  /**
+   * Above this many characters the live preview is off: re-rendering the
+   * whole page after each pause in typing would make typing stutter.
+   */
+  const LIVE_PREVIEW_MAX = 1_000_000;
+  let tooBigToPreview = $state(false);
 
   const changedOnDisk = "The file has changed on disk since it was opened.";
 
@@ -93,11 +99,19 @@
       textAtSave = model.getValue();
       // A draft goes in as an edit, so undo can take it back to the file.
       if (draft) model.pushEditOperations([], [{ range: model.getFullModelRange(), text: draft.text }], () => null);
-      previewText = model.getValue();
+      tooBigToPreview = model.getValueLength() > LIVE_PREVIEW_MAX;
+      if (markdown && !tooBigToPreview) previewText = model.getValue();
       ed.onDidChangeModelContent(() => {
         dirty = model.getAlternativeVersionId() !== savedAlt;
+        // Only the Markdown preview uses the text, so don't copy it otherwise.
+        if (!markdown) return;
         clearTimeout(previewTimer);
-        previewTimer = window.setTimeout(() => (previewText = model.getValue()), 150);
+        const length = model.getValueLength();
+        tooBigToPreview = length > LIVE_PREVIEW_MAX;
+        if (tooBigToPreview) return;
+        // Bigger files cost more to render, so wait longer before doing it.
+        const delay = length > 100_000 ? 500 : 150;
+        previewTimer = window.setTimeout(() => (previewText = model.getValue()), delay);
       });
       dirty = model.getAlternativeVersionId() !== savedAlt;
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => save());
@@ -292,7 +306,15 @@
       {#if error}<div class="error">{error}</div>{/if}
       <div class="editor" bind:this={el}></div>
       {#if showPreview && loaded && wt}
-        <div class="preview"><MarkdownView text={previewText} {path} worktree={wt} /></div>
+        <div class="preview">
+          {#if tooBigToPreview}
+            <p class="note">
+              This file is too large to preview while editing. Save it, then choose Preview… from its right-click menu.
+            </p>
+          {:else}
+            <MarkdownView text={previewText} {path} worktree={wt} />
+          {/if}
+        </div>
       {/if}
     </div>
   </div>
@@ -374,6 +396,11 @@
   }
   .body.split .error {
     grid-column: 1 / -1;
+  }
+  .note {
+    margin: 20px 32px;
+    color: var(--fg-dim);
+    font-size: 13px;
   }
   .preview {
     min-height: 0;
