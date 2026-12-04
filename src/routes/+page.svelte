@@ -13,6 +13,7 @@
   import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
   import BlameModal from "#lib/components/BlameModal.svelte";
   import EditFileModal from "#lib/components/EditFileModal.svelte";
+  import MarkdownPreviewModal from "#lib/components/MarkdownPreviewModal.svelte";
   import Sidebar from "#lib/components/Sidebar.svelte";
   import CommitList from "#lib/components/CommitList.svelte";
   import FileList from "#lib/components/FileList.svelte";
@@ -424,6 +425,9 @@
 {/if}
 {#if store.view.editTarget}
   {#key store.view.editTarget}<EditFileModal path={store.view.editTarget} />{/key}
+{/if}
+{#if store.view.mdPreviewTarget}
+  {#key store.view.mdPreviewTarget}<MarkdownPreviewModal path={store.view.mdPreviewTarget} />{/key}
 {/if}
 
 {#if store.toast}<div class="toast" role="status">{store.toast}</div>{/if}

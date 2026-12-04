@@ -13,7 +13,8 @@ see what's changed in each one at a glance. Runs on Windows, macOS and Linux.
 - **Diffs** side by side or inline (the Monaco editor from VS Code), plus
   before/after views for images.
 - **Files.** Browse the worktree, view a file's or folder's history, see
-  blame, and revert or commit uncommitted changes.
+  blame, and revert or commit uncommitted changes. Make a quick edit to a
+  file before committing, and preview Markdown files.
 - **Everyday git management:**
   - Create, remove and park worktrees.
   - Fetch, pull, push, rename and switch branches.

@@ -463,6 +463,8 @@ export class View {
   previewPath = $state<string | null>(null);
   /** Open the blame window for this (repo-relative) file. */
   blameTarget = $state<string | null>(null);
+  /** The Markdown file shown in the preview window (repo-relative). */
+  mdPreviewTarget = $state<string | null>(null);
   /** The working file open in the quick editor (repo-relative). */
   editTarget = $state<string | null>(null);
   /**

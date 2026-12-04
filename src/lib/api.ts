@@ -100,6 +100,8 @@ export const api = {
   /** Save a quick edit; `expected` is the version read (null overwrites). Returns the new version. */
   writeTextFile: (worktree: string, path: string, text: string, bom: boolean, expected: string | null) =>
     invoke<string>("write_text_file", { worktree, path, text, bom, expected }),
+  /** An image in the worktree as a data URL (for Markdown previews). */
+  imageDataUrl: (worktree: string, path: string) => invoke<string>("image_data_url", { worktree, path }),
   revertPaths: (worktree: string, paths: string[]) => invoke<number>("revert_paths", { worktree, paths }),
   commitPaths: (worktree: string, message: string, paths: string[], amend: boolean) =>
     invoke<string>("commit_paths", { worktree, message, paths, amend }),

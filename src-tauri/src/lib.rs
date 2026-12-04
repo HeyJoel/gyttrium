@@ -461,6 +461,11 @@ async fn write_text_file(
 }
 
 #[tauri::command]
+async fn image_data_url(worktree: String, path: String) -> Result<String, String> {
+    blocking(move || files::image_data_url(Path::new(&worktree), &path)).await
+}
+
+#[tauri::command]
 async fn revert_paths(worktree: String, paths: Vec<String>) -> Result<usize, String> {
     blocking(move || files::revert_paths(Path::new(&worktree), &paths)).await
 }
@@ -830,6 +835,7 @@ pub fn run() {
             blame_file,
             read_text_file,
             write_text_file,
+            image_data_url,
             commit_paths,
             scan_repos,
             repo_name_from_url,

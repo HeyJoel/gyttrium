@@ -142,15 +142,46 @@ pub fn repo_icon(worktree: &Path) -> Result<Option<String>, String> {
             _ => continue,
         }
         let Ok(bytes) = std::fs::read(&path) else { continue };
-        let mime = match rel.rsplit('.').next().map(|e| e.to_ascii_lowercase()).as_deref() {
-            Some("svg") => "image/svg+xml",
-            Some("png") => "image/png",
-            _ => "image/x-icon",
-        };
+        let mime = image_mime(rel).unwrap_or("image/x-icon");
         let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
         return Ok(Some(format!("data:{mime};base64,{b64}")));
     }
     Ok(None)
+}
+
+/// The MIME type of an image file, from its extension; None if it isn't one.
+fn image_mime(path: &str) -> Option<&'static str> {
+    let ext = path.rsplit_once('.')?.1.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        _ => return None,
+    })
+}
+
+/// Larger images in a Markdown preview are left out.
+const PREVIEW_IMAGE_MAX_BYTES: u64 = 10 * 1024 * 1024;
+
+/// An image in the worktree as a data URL, for a Markdown preview (the page
+/// can't load files from disk itself). Only image files are read, and not
+/// through symlinks.
+pub fn image_data_url(worktree: &Path, path: &str) -> Result<String, String> {
+    use base64::Engine;
+    let mime = image_mime(path).ok_or_else(|| format!("{path} isn't an image"))?;
+    let full = editable_path(worktree, path)?;
+    let len = std::fs::metadata(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?.len();
+    if len > PREVIEW_IMAGE_MAX_BYTES {
+        return Err(format!("{path} is too large to preview"));
+    }
+    let bytes = std::fs::read(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Ok(format!("data:{mime};base64,{b64}"))
 }
 
 #[derive(Serialize)]
@@ -690,6 +721,12 @@ mod tests {
         assert!(read_text(&root, "../x").is_err());
         assert!(write_text(&root, "missing.txt", "x", false, None).is_err());
         assert!(!root.join("missing.txt").exists(), "saving never creates files");
+
+        // Images for a Markdown preview come back as data URLs; other files don't.
+        std::fs::write(root.join("pic.PNG"), "png!").unwrap();
+        assert_eq!(image_data_url(&root, "pic.PNG").unwrap(), "data:image/png;base64,cG5nIQ==");
+        assert!(image_data_url(&root, "a.md").is_err());
+        assert!(image_data_url(&root, "../pic.png").is_err());
 
         #[cfg(unix)]
         {

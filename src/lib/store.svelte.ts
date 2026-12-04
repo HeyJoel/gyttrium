@@ -23,6 +23,8 @@ export { shortSha, type HistoryRow } from "./view.svelte";
 
 export const DEFAULT_PREFS = {
   uiScale: 1,
+  /** Show a live preview beside the quick editor for Markdown files. */
+  editPreview: true,
   diffFontSize: 13,
   /** Show test files in their own section of the changed-files list. */
   groupTests: false,

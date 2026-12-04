@@ -57,6 +57,7 @@ Svelte 5 frontend renders it.
 | `lib/view.svelte.ts` | The `View` class, reached as `store.view`: what the window shows. That's the selected repo, worktree or branch, its history, selection, changed files and diff, and the pane layout. It reaches app-wide state through `app`. |
 | `lib/api.ts` | Typed `invoke` wrappers, one per backend command. |
 | `lib/types.ts` | Shared types; these mirror the Rust structs, which serialise as camelCase. |
+| `lib/markdown.ts` | Markdown to HTML for the preview (`MarkdownView.svelte`). Everything goes through DOMPurify: a README may come from anyone, and script in the webview could call the app's commands. |
 | `lib/helpers.ts`, `lib/search.ts`, `lib/virtualList.ts`, `lib/paths.ts`, `lib/shortcuts.ts` | Small shared helpers: saving JSON to localStorage and error messages, filter-box matching, the visible slice of a virtualised list, path display, and the OS (`mac`, `windows`) with its shortcut labels. |
 | `lib/components/` | UI components. `manage/` holds the dialogs (built on `manage/Modal.svelte`). |
 | `lib/monaco.ts`, `lib/monaco-entry.ts` | Monaco loading. It's a slim build: only the editor contributions and languages imported in `monaco-entry.ts` are included. |

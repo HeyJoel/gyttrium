@@ -16,6 +16,9 @@
     collapseAll: 0xeac5,
     wordWrap: 0xeb80,
     linkExternal: 0xeb14,
+    markdown: 0xeb1d,
+    edit: 0xea73,
+    openPreview: 0xeb28,
   } as const;
 </script>
 

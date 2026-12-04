@@ -1,0 +1,254 @@
+<script lang="ts">
+  import { openUrl } from "@tauri-apps/plugin-opener";
+  import { api } from "#lib/api.ts";
+  import { store } from "#lib/store.svelte.ts";
+  import { errMsg } from "#lib/helpers.ts";
+  import { loadMonaco } from "#lib/monaco.ts";
+  import { isMarkdown, renderMarkdown, resolveRelative, slug } from "#lib/markdown.ts";
+
+  // Rendered Markdown for one file in the working copy (repo-relative
+  // `path`, which relative links and images are resolved against).
+  let { text, path, worktree }: { text: string; path: string; worktree: string } = $props();
+
+  let el: HTMLDivElement;
+  let html = $derived(renderMarkdown(text));
+
+  // Images read from the worktree, by repo-relative path, for this view's life.
+  const images = new Map<string, Promise<string | null>>();
+  function image(rel: string) {
+    let p = images.get(rel);
+    if (!p) {
+      p = api.imageDataUrl(worktree, rel).catch(() => null);
+      images.set(rel, p);
+    }
+    return p;
+  }
+
+  // After each render: heading anchors, local images, and highlighted code.
+  $effect(() => {
+    html;
+    if (!el) return;
+    const seen = new Map<string, number>();
+    for (const h of el.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")) {
+      const s = slug(h.textContent ?? "");
+      const n = seen.get(s) ?? 0;
+      seen.set(s, n + 1);
+      h.dataset.anchor = n ? `${s}-${n}` : s;
+    }
+    // Relative images (renderMarkdown moves their src to data-src) are read
+    // from the repo.
+    for (const img of el.querySelectorAll<HTMLImageElement>("img[data-src]")) {
+      const target = resolveRelative(path, img.dataset.src!);
+      if (!target) continue;
+      image(target.path).then((url) => {
+        if (url && img.isConnected) img.src = url;
+        else img.alt ||= target.path;
+      });
+    }
+    highlight(el);
+  });
+
+  /** Colour fenced code blocks with Monaco's highlighter. */
+  async function highlight(root: HTMLElement) {
+    const blocks = [...root.querySelectorAll<HTMLElement>("pre > code[class*='language-']")];
+    if (!blocks.length) return;
+    const monaco = await loadMonaco();
+    const known = monaco.languages.getLanguages();
+    for (const code of blocks) {
+      const lang = /language-(\S+)/.exec(code.className)?.[1].toLowerCase();
+      const id = known.find(
+        (l) => l.id === lang || l.aliases?.some((a) => a.toLowerCase() === lang) || l.extensions?.includes(`.${lang}`),
+      )?.id;
+      if (!id) continue;
+      const source = code.textContent ?? "";
+      const colored = await monaco.editor.colorize(source, id, {});
+      // The block may have been replaced by a newer render meanwhile.
+      if (code.isConnected && code.textContent === source) code.innerHTML = colored;
+    }
+  }
+
+  async function onclick(e: MouseEvent) {
+    const a = (e.target as HTMLElement).closest("a");
+    if (!a) return;
+    // The page itself never navigates.
+    e.preventDefault();
+    const href = a.getAttribute("href") ?? "";
+    if (href.startsWith("#")) return scrollTo(decodeURIComponent(href.slice(1)));
+    if (/^(https?|mailto):/i.test(href)) {
+      await openUrl(href).catch((err) => store.showToast(`Couldn't open link: ${errMsg(err)}`, 5000));
+      return;
+    }
+    const target = resolveRelative(path, href);
+    if (!target) return;
+    if (target.path === path) return scrollTo(target.hash);
+    if (isMarkdown(target.path)) {
+      store.view.mdPreviewTarget = target.path;
+      return;
+    }
+    store.showToast(`Links to other files aren't followed here: ${target.path}`, 3500);
+  }
+
+  function scrollTo(anchor: string) {
+    const s = slug(anchor);
+    const h = [...el.querySelectorAll<HTMLElement>("[data-anchor]")].find((x) => x.dataset.anchor === s);
+    h?.scrollIntoView({ block: "start" });
+  }
+</script>
+
+<!-- Clicks are handled for the links inside; keys reach them as usual. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="markdown selectable" bind:this={el} {onclick}>{@html html}</div>
+
+<style>
+  .markdown {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 20px 32px 40px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--fg);
+    word-wrap: break-word;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .markdown :global(> :first-child) {
+    margin-top: 0;
+  }
+  .markdown :global(h1),
+  .markdown :global(h2),
+  .markdown :global(h3),
+  .markdown :global(h4),
+  .markdown :global(h5),
+  .markdown :global(h6) {
+    margin: 24px 0 12px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .markdown :global(h1) {
+    font-size: 2em;
+    padding-bottom: 0.3em;
+    border-bottom: 1px solid var(--border);
+  }
+  .markdown :global(h2) {
+    font-size: 1.5em;
+    padding-bottom: 0.3em;
+    border-bottom: 1px solid var(--border);
+  }
+  .markdown :global(h3) {
+    font-size: 1.25em;
+  }
+  .markdown :global(h4) {
+    font-size: 1em;
+  }
+  .markdown :global(h5),
+  .markdown :global(h6) {
+    font-size: 0.875em;
+  }
+  .markdown :global(h6) {
+    color: var(--fg-dim);
+  }
+  .markdown :global(p),
+  .markdown :global(blockquote),
+  .markdown :global(ul),
+  .markdown :global(ol),
+  .markdown :global(dl),
+  .markdown :global(table),
+  .markdown :global(pre),
+  .markdown :global(details) {
+    margin: 0 0 16px;
+  }
+  .markdown :global(a) {
+    color: var(--accent);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .markdown :global(a:hover) {
+    text-decoration: underline;
+  }
+  .markdown :global(ul),
+  .markdown :global(ol) {
+    padding-left: 2em;
+  }
+  .markdown :global(li + li) {
+    margin-top: 0.25em;
+  }
+  .markdown :global(li > ul),
+  .markdown :global(li > ol) {
+    margin: 0.25em 0 0;
+  }
+  .markdown :global(li:has(> input[type="checkbox"])) {
+    list-style: none;
+  }
+  .markdown :global(li > input[type="checkbox"]) {
+    margin: 0 0.4em 0 -1.4em;
+    vertical-align: middle;
+    accent-color: var(--accent);
+  }
+  .markdown :global(blockquote) {
+    padding: 0 1em;
+    color: var(--fg-dim);
+    border-left: 0.25em solid var(--border);
+  }
+  .markdown :global(code) {
+    font-family: var(--mono);
+    font-size: 85%;
+    padding: 0.2em 0.4em;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--fg) 8%, transparent);
+  }
+  .markdown :global(pre) {
+    padding: 14px 16px;
+    overflow: auto;
+    border-radius: 6px;
+    background: var(--bg-pane);
+    border: 1px solid var(--border);
+    line-height: 1.45;
+  }
+  .markdown :global(pre code) {
+    padding: 0;
+    background: none;
+    font-size: 12.5px;
+    white-space: pre;
+  }
+  .markdown :global(table) {
+    border-collapse: collapse;
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    overflow: auto;
+  }
+  .markdown :global(th),
+  .markdown :global(td) {
+    padding: 6px 13px;
+    border: 1px solid var(--border);
+  }
+  .markdown :global(th) {
+    font-weight: 600;
+  }
+  .markdown :global(tr:nth-child(2n)) {
+    background: var(--bg-pane);
+  }
+  .markdown :global(img) {
+    max-width: 100%;
+    box-sizing: content-box;
+  }
+  .markdown :global(hr) {
+    height: 0.25em;
+    margin: 24px 0;
+    padding: 0;
+    border: 0;
+    background: var(--border);
+  }
+  .markdown :global(kbd) {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 5px;
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--bg-pane);
+  }
+  .markdown :global(summary) {
+    cursor: pointer;
+  }
+</style>

@@ -7,6 +7,8 @@
   import { mod } from "#lib/shortcuts.ts";
   import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";
+  import MarkdownView from "./MarkdownView.svelte";
+  import { isMarkdown } from "#lib/markdown.ts";
 
   // A quick editor for one working file: small tweaks before a commit.
   let { path }: { path: string } = $props();
@@ -39,6 +41,13 @@
    * state as it was before the change that closed the editor.
    */
   let noDraft = false;
+
+  // Markdown files can show a live preview beside the text.
+  let markdown = $derived(isMarkdown(path));
+  let showPreview = $derived(markdown && store.prefs.editPreview);
+  /** The text the preview shows: the editor's, a moment after typing stops. */
+  let previewText = $state("");
+  let previewTimer = 0;
 
   const changedOnDisk = "The file has changed on disk since it was opened.";
 
@@ -84,7 +93,12 @@
       textAtSave = model.getValue();
       // A draft goes in as an edit, so undo can take it back to the file.
       if (draft) model.pushEditOperations([], [{ range: model.getFullModelRange(), text: draft.text }], () => null);
-      ed.onDidChangeModelContent(() => (dirty = model.getAlternativeVersionId() !== savedAlt));
+      previewText = model.getValue();
+      ed.onDidChangeModelContent(() => {
+        dirty = model.getAlternativeVersionId() !== savedAlt;
+        clearTimeout(previewTimer);
+        previewTimer = window.setTimeout(() => (previewText = model.getValue()), 150);
+      });
       dirty = model.getAlternativeVersionId() !== savedAlt;
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => save());
       // Monaco keeps Esc for itself, so close from here too, unless Esc has
@@ -116,6 +130,7 @@
         position: editor.getPosition() ?? { lineNumber: 1, column: 1 },
       };
     }
+    clearTimeout(previewTimer);
     editor?.dispose();
     model?.dispose();
   });
@@ -243,6 +258,15 @@
       {#if dirty}<span class="hint" title="Unsaved changes">● edited</span>{/if}
       <span class="spacer"></span>
       {#if eolNote}<span class="warn" title={eolNote}>Mixed line endings</span>{/if}
+      {#if markdown}
+        <button
+          class:on={showPreview}
+          title="Show a preview beside the text"
+          onclick={() => store.setPref("editPreview", !store.prefs.editPreview)}
+        >
+          <Codicon name="openPreview" />
+        </button>
+      {/if}
       <button
         class:on={store.wrapsLines(path)}
         title={isProse(path) ? "Wrap long lines (prose files: Markdown, text)" : "Wrap long lines (code files)"}
@@ -262,9 +286,12 @@
       </button>
       <button title="Close (Esc)" onclick={close}><Icon name="close" /></button>
     </div>
-    <div class="body">
+    <div class="body" class:split={showPreview}>
       {#if error}<div class="error">{error}</div>{/if}
       <div class="editor" bind:this={el}></div>
+      {#if showPreview && loaded && wt}
+        <div class="preview"><MarkdownView text={previewText} {path} worktree={wt} /></div>
+      {/if}
     </div>
   </div>
 </div>
@@ -338,5 +365,17 @@
     position: relative;
     flex: 1;
     min-height: 0;
+  }
+  .body.split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .body.split .error {
+    grid-column: 1 / -1;
+  }
+  .preview {
+    min-height: 0;
+    overflow-y: auto;
+    border-left: 1px solid var(--border);
   }
 </style>

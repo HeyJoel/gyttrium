@@ -1,6 +1,7 @@
 import { copyText } from "./clipboard";
 import type { MenuItem } from "./components/ContextMenu.svelte";
 import { store } from "./store.svelte";
+import { isMarkdown } from "./markdown";
 
 /**
  * The standard right-click menu for a file or folder (repo-relative path).
@@ -11,6 +12,9 @@ export function fileMenuItems(opts: { path: string; isDir: boolean; canRevert: b
   const name = path.split("/").pop() || path;
   const items: MenuItem[] = [];
   if (onDisk && !isDir) items.push({ label: "Edit…", action: () => (store.view.editTarget = path) });
+  if (onDisk && !isDir && isMarkdown(path)) {
+    items.push({ label: "Preview…", action: () => (store.view.mdPreviewTarget = path) });
+  }
   // Files open in whatever app the OS associates with them.
   if (!isDir) items.push({ label: "Open", action: () => store.openFile(store.view.absolutePath(path)) });
   if (onDisk) {

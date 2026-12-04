@@ -1,0 +1,63 @@
+// Markdown to safe HTML, for the preview. A README may come from anyone, and
+// script in this webview could call the app's commands, so everything marked
+// produces goes through DOMPurify before it reaches the page.
+import { Marked } from "marked";
+import DOMPurify from "dompurify";
+
+const marked = new Marked({ gfm: true, async: false });
+
+// Relative image sources name files in the repo, which the page can't load
+// itself: move them to data-src, for the preview to fill in from the repo.
+DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  if (node.tagName !== "IMG") return;
+  const src = node.getAttribute("src");
+  if (src && !/^(https?:|data:)/i.test(src)) {
+    node.removeAttribute("src");
+    node.setAttribute("data-src", src);
+  }
+});
+
+/** Markdown rendered to HTML with anything active removed. */
+export function renderMarkdown(text: string): string {
+  const html = marked.parse(text) as string;
+  return DOMPurify.sanitize(html, {
+    // Styles could restyle the whole app; forms and buttons do nothing here.
+    FORBID_TAGS: ["style", "form", "button", "textarea", "select", "dialog"],
+    FORBID_ATTR: ["style", "id", "name", "target"],
+  });
+}
+
+/** GitHub's heading anchors: lower case, punctuation dropped, spaces to dashes. */
+export function slug(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replace(/\s/g, "-");
+}
+
+/**
+ * Where a link or image in the Markdown file at `from` (repo-relative)
+ * points: a repo-relative path and #fragment, or null if it's outside the
+ * repo or not a plain relative path.
+ */
+export function resolveRelative(from: string, href: string): { path: string; hash: string } | null {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//")) return null;
+  const base = "file:///repo/";
+  let url: URL;
+  try {
+    // A link starting with / is from the repo's root, as on GitHub.
+    url = href.startsWith("/") ? new URL("." + href, base) : new URL(href, base + from);
+  } catch {
+    return null;
+  }
+  if (!url.pathname.startsWith("/repo/")) return null;
+  const p = url.pathname.slice("/repo/".length);
+  try {
+    return { path: decodeURIComponent(p).replace(/\/$/, ""), hash: decodeURIComponent(url.hash.slice(1)) };
+  } catch {
+    return null;
+  }
+}
+
+export const isMarkdown = (path: string) => /\.(md|markdown|mdown|mkd|mdx)$/i.test(path);
