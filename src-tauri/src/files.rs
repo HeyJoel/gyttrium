@@ -513,7 +513,9 @@ fn content_version(bytes: &[u8]) -> String {
 }
 
 /// The full path of an existing regular file in the worktree. Symlinks are
-/// refused, since writing through one could change a file outside the repo.
+/// refused, since writing through one could change a file outside the repo:
+/// the file itself mustn't be one, and a symlinked folder on the way mustn't
+/// lead out of the worktree.
 fn editable_path(worktree: &Path, path: &str) -> Result<std::path::PathBuf, String> {
     check_rel(path)?;
     let full = worktree.join(path);
@@ -524,15 +526,26 @@ fn editable_path(worktree: &Path, path: &str) -> Result<std::path::PathBuf, Stri
     if !meta.is_file() {
         return Err(format!("{path} isn't a file"));
     }
+    let root = worktree.canonicalize().map_err(|e| format!("Couldn't read the worktree: {e}"))?;
+    let real = full.canonicalize().map_err(|e| format!("Couldn't read {path}: {e}"))?;
+    if !real.starts_with(&root) {
+        return Err(format!("{path} is outside the worktree (through a symbolic link)"));
+    }
     Ok(full)
 }
 
 /// Read a working file for editing: it must be UTF-8 text of a modest size.
 pub fn read_text(worktree: &Path, path: &str) -> Result<EditableFile, String> {
     let full = editable_path(worktree, path)?;
+    let too_large = || format!("{path} is too large to edit here; open it in an editor instead");
+    // Check the size before reading, so a huge file isn't read only to be refused.
+    let len = std::fs::metadata(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?.len();
+    if len > EDIT_MAX_BYTES as u64 {
+        return Err(too_large());
+    }
     let bytes = std::fs::read(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?;
     if bytes.len() > EDIT_MAX_BYTES {
-        return Err(format!("{path} is too large to edit here; open it in an editor instead"));
+        return Err(too_large());
     }
     if bytes[..bytes.len().min(8000)].contains(&0) {
         return Err(format!("{path} is a binary file"));
@@ -733,6 +746,17 @@ mod tests {
             std::os::unix::fs::symlink(root.join("a.md"), root.join("link.md")).unwrap();
             assert!(read_text(&root, "link.md").is_err());
             assert!(write_text(&root, "link.md", "x", false, None).is_err());
+
+            // Nor a file reached through a symlinked folder that leads out.
+            let outside = scratch_dir("quick-edit-outside");
+            std::fs::write(outside.join("secret.txt"), "keep\n").unwrap();
+            std::fs::write(outside.join("pic.png"), "png!").unwrap();
+            std::os::unix::fs::symlink(&outside, root.join("out")).unwrap();
+            assert!(read_text(&root, "out/secret.txt").is_err());
+            assert!(write_text(&root, "out/secret.txt", "x", false, None).is_err());
+            assert!(image_data_url(&root, "out/pic.png").is_err());
+            assert_eq!(std::fs::read_to_string(outside.join("secret.txt")).unwrap(), "keep\n");
+            let _ = std::fs::remove_dir_all(&outside);
         }
 
         let _ = std::fs::remove_dir_all(&root);

@@ -68,7 +68,7 @@
       // Unsaved edits kept when the tab was switched away from come back.
       const draft = view.editDraft?.path === path ? view.editDraft : null;
       const file = draft ?? (await api.readTextFile(wt, path));
-      view.editDraft = null;
+      if (draft) view.editDraft = null;
       bom = file.bom;
       version = file.version;
       eolNote = lineEndings(file.text);
@@ -110,6 +110,7 @@
       }
       ed.focus();
       editor = ed;
+      view.closeEditor = close;
       loaded = true;
     } catch (e) {
       error = errMsg(e);
@@ -130,6 +131,7 @@
         position: editor.getPosition() ?? { lineNumber: 1, column: 1 },
       };
     }
+    if (view.closeEditor === close) view.closeEditor = null;
     clearTimeout(previewTimer);
     editor?.dispose();
     model?.dispose();

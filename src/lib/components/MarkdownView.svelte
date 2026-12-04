@@ -8,7 +8,15 @@
 
   // Rendered Markdown for one file in the working copy (repo-relative
   // `path`, which relative links and images are resolved against).
-  let { text, path, worktree }: { text: string; path: string; worktree: string } = $props();
+  // `onopen` follows a link to another Markdown file; without it, such links
+  // aren't followed (the quick editor's preview, which mustn't stack a
+  // preview window over unsaved edits).
+  let {
+    text,
+    path,
+    worktree,
+    onopen,
+  }: { text: string; path: string; worktree: string; onopen?: (path: string) => void } = $props();
 
   let el: HTMLDivElement;
   let html = $derived(renderMarkdown(text));
@@ -81,10 +89,7 @@
     const target = resolveRelative(path, href);
     if (!target) return;
     if (target.path === path) return scrollTo(target.hash);
-    if (isMarkdown(target.path)) {
-      store.view.mdPreviewTarget = target.path;
-      return;
-    }
+    if (isMarkdown(target.path) && onopen) return onopen(target.path);
     store.showToast(`Links to other files aren't followed here: ${target.path}`, 3500);
   }
 

@@ -63,7 +63,7 @@
       {#if error}
         <div class="error">{error}</div>
       {:else if text !== null && wt}
-        {#key path}<MarkdownView {text} {path} worktree={wt} />{/key}
+        {#key path}<MarkdownView {text} {path} worktree={wt} onopen={(p) => (view.mdPreviewTarget = p)} />{/key}
       {/if}
     </div>
   </div>

@@ -104,6 +104,16 @@
         store.newTab();
         break;
       case "close_tab":
+        // The quick editor and Markdown preview close first, so unsaved
+        // edits aren't thrown away with the tab.
+        if (store.view.closeEditor) {
+          store.view.closeEditor();
+          break;
+        }
+        if (store.view.mdPreviewTarget) {
+          store.view.mdPreviewTarget = null;
+          break;
+        }
         // Without tabs (or with none open), ⌘W closes the window as usual.
         if (store.prefs.tabs && store.views.length) store.closeTab();
         else getCurrentWindow().close();
@@ -423,12 +433,15 @@
 {#if store.view.blameTarget}
   {#key store.view.blameTarget}<BlameModal path={store.view.blameTarget} />{/key}
 {/if}
-{#if store.view.editTarget}
-  {#key store.view.editTarget}<EditFileModal path={store.view.editTarget} />{/key}
-{/if}
-{#if store.view.mdPreviewTarget}
-  {#key store.view.mdPreviewTarget}<MarkdownPreviewModal path={store.view.mdPreviewTarget} />{/key}
-{/if}
+<!-- Keyed on the view too: each belongs to its tab, even if another tab has the same file open. -->
+{#key store.view}
+  {#if store.view.editTarget}
+    {#key store.view.editTarget}<EditFileModal path={store.view.editTarget} />{/key}
+  {/if}
+  {#if store.view.mdPreviewTarget}
+    {#key store.view.mdPreviewTarget}<MarkdownPreviewModal path={store.view.mdPreviewTarget} />{/key}
+  {/if}
+{/key}
 
 {#if store.toast}<div class="toast" role="status">{store.toast}</div>{/if}
 

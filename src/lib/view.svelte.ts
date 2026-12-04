@@ -480,6 +480,11 @@ export class View {
     version: string;
     position: { lineNumber: number; column: number };
   } | null = null;
+  /**
+   * Set while the quick editor is open: closes it as its close button does
+   * (offering to save unsaved edits). Used by Close Tab.
+   */
+  closeEditor: (() => void) | null = null;
   /** Open the history modal for this path. */
   historyTarget = $state<{ path: string; isDir: boolean } | null>(null);
 
