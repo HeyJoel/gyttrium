@@ -546,12 +546,19 @@ pub fn log_ordered(worktree: &Path, rev: &str, skip: usize, limit: usize, topo: 
 
     let out = match run(worktree, &args) {
         Ok(o) => o,
-        // A freshly-initialised repo has no HEAD yet.
-        Err(e) if e.contains("does not have any commits") || e.contains("unknown revision") => return Ok(Vec::new()),
+        Err(_) if unborn(worktree, rev) => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
     let text = String::from_utf8_lossy(&out);
     Ok(text.split('\x1e').filter_map(|rec| parse_log_record(rec).map(|(c, _)| c)).collect())
+}
+
+/// Whether a failed `git log rev` only means there's nothing to list yet: `rev`
+/// reads HEAD, and HEAD has no commit (a freshly made repo). Asked of git
+/// rather than read from the error, whose wording changes between versions
+/// and is the same as for a branch that doesn't exist.
+fn unborn(worktree: &Path, rev: &str) -> bool {
+    rev.split("..").any(|part| part == "HEAD") && !has_head(worktree)
 }
 
 /// One `LOG_FORMAT` record: the commit, and the message body if the format
@@ -675,11 +682,10 @@ pub fn search_log(
     if status.success() {
         return Ok(found);
     }
-    let err = err.trim().to_string();
-    // A freshly-initialised repo has no HEAD yet.
-    if err.contains("does not have any commits") || err.contains("unknown revision") {
+    if unborn(worktree, rev) {
         return Ok(Vec::new());
     }
+    let err = err.trim().to_string();
     Err(if err.is_empty() { "git log failed".into() } else { explain_error(err) })
 }
 
@@ -1492,6 +1498,23 @@ mod tests {
     }
 
     /// Changed files come from one combined diff, plus `status` for untracked
+    /// A repo with no commits yet has an empty history, not an error. A
+    /// branch that doesn't exist is still an error (the app says it's gone).
+    #[test]
+    fn log_of_unborn_head() {
+        let repo = scratch_dir("unborn");
+        init_repo(&repo);
+        assert!(log(&repo, "HEAD", 0, 50).unwrap().is_empty());
+        assert!(search_log(&repo, "HEAD", "x", 0, 50, true).unwrap().is_empty());
+        assert!(log(&repo, "no-such-branch", 0, 50).is_err());
+        assert!(search_log(&repo, "no-such-branch", "x", 0, 50, true).is_err());
+
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        assert_eq!(log(&repo, "HEAD", 0, 50).unwrap().len(), 1);
+        assert!(log(&repo, "no-such-branch", 0, 50).is_err());
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
     /// files in the worktree.
     #[test]
     fn changes_from_one_diff() {
