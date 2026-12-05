@@ -55,9 +55,12 @@
   function headMenu(e: MouseEvent) {
     e.preventDefault();
     if (!file) return;
-    // Uncommitted changes are on disk, except deletions (as in the file list's menu).
-    const canRevert = store.view.comparison?.target === WORKTREE;
-    const onDisk = canRevert && file.status !== "D";
+    // What the shown diff was loaded against: the selection's comparison, or the working copy for a file
+    // previewed from the browser (which may have no changes to revert). Working files are on disk, except
+    // deletions (as in the file list's menu).
+    const working = store.view.pairCmp?.target === WORKTREE;
+    const canRevert = working && file.status !== "";
+    const onDisk = working && file.status !== "D";
     menu = { x: e.clientX, y: e.clientY, items: fileMenuItems({ path: file.path, isDir: false, canRevert, onDisk }) };
   }
 
