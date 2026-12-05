@@ -117,6 +117,16 @@ Svelte 5 frontend renders it.
     `Config` instead.
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.
+  - Dropdowns use `Dropdown`, never a native `<select>`: the OS draws a
+    select's menu, so it can't match the app (on macOS its group headers are
+    hard to read on the glass background).
+    - Give it a `label` (its accessible name). It follows the ARIA combobox
+      pattern, with arrow keys, Home/End, type-to-select, Enter and Escape.
+    - Lists over 10 options get a filter box; pass `filter` to always show
+      one, as branch and ref pickers do.
+    - Mark kinds with `tags` (`remote`, `in worktree`) rather than groups, and
+      list options that can't be picked as `disabled` rather than leaving
+      them out, so it's clear why.
   - Destructive actions go through `store.confirm` (`ConfirmDialog`).
   - Feedback uses `store.showToast`.
   - Text inputs take `autocapitalize="off" autocorrect="off" spellcheck="false"`:

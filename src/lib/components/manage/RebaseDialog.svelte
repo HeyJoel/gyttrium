@@ -5,10 +5,11 @@
   import { store } from "#lib/store.svelte.ts";
   import type { Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
 
   let { repo, worktree, onclose }: { repo: string; worktree: Worktree; onclose: () => void } = $props();
 
-  let names = $state<string[]>([]);
+  let names = $state<string[] | null>(null);
   let remotes = $state(new Set<string>());
   let onto = $state("");
   let autostash = $state(true);
@@ -29,9 +30,13 @@
         api.listBranchRefs(worktree.path),
         api.getBranchInfo(worktree.path, worktree.branch, null, null),
       ]);
-      names = refs.map((r) => r.name).filter((x) => x !== worktree.branch);
+      // Local branches first, then remote, each newest first, as in the other pickers.
+      const n = [...refs.filter((r) => !r.remote), ...refs.filter((r) => r.remote)]
+        .map((r) => r.name)
+        .filter((x) => x !== worktree.branch);
+      names = n;
       remotes = new Set(refs.filter((r) => r.remote).map((r) => r.name));
-      onto = info.base ?? names.find((x) => x === "origin/main" || x === "main") ?? names[0] ?? "";
+      onto = info.base ?? n.find((x) => x === "origin/main" || x === "main") ?? n[0] ?? "";
     } catch (e) {
       error = String(e);
     }
@@ -43,6 +48,9 @@
 
   let dirty = $derived(store.dirty[worktree.path] ?? 0);
   let remoteTarget = $derived(remotes.has(onto));
+  let options = $derived<DropdownOption[]>(
+    (names ?? []).map((n) => ({ value: n, tags: remotes.has(n) ? ["remote"] : [] })),
+  );
 
   async function go() {
     if (!onto || phase === "running") return;
@@ -83,9 +91,16 @@
 <Modal title="Rebase {worktree.branch ?? 'HEAD'}" width={520} busy={phase === "running"} {onclose}>
   <div class="field">
     Onto
-    <select bind:value={onto} disabled={phase === "running"}>
-      {#each names as n}<option value={n}>{n}</option>{/each}
-    </select>
+    <Dropdown
+      {options}
+      bind:value={onto}
+      label="Onto"
+      mono
+      filter
+      loading={!names}
+      disabled={phase === "running"}
+      filterPlaceholder="Filter branches"
+    />
   </div>
   <div class="opts">
     <label class="check" title="Fetch the remote first so you rebase onto its latest commits">

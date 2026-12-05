@@ -5,7 +5,9 @@
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
   import { tildify } from "#lib/paths.ts";
-  import { branchSlug, worktreeFolder } from "#lib/worktreePath.ts";
+  import type { BranchRef } from "#lib/types.ts";
+  import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
+  import { branchSlug, worktreeFolder, worktreeFolderPrefix } from "#lib/worktreePath.ts";
 
   let {
     repo,
@@ -18,7 +20,7 @@
   let branch = $state("");
   let start = $state("");
   let existing = $state(untrack(() => presetBranch ?? ""));
-  let candidates = $state.raw<string[]>([]);
+  let refs = $state.raw<BranchRef[] | null>(null);
   let folder = $state("");
   let folderEdited = $state(false);
   let busy = $state(false);
@@ -26,43 +28,81 @@
 
   let wts = $derived(store.worktrees[repo] ?? []);
   let main = $derived(wts.find((w) => w.isMain) ?? wts[0]);
-  let inUse = $derived(new Set(wts.map((w) => w.branch).filter(Boolean) as string[]));
+  // Branches checked out in a worktree. Git allows each branch in only one.
+  let inUse = $derived(new Set(wts.map((w) => w.branch).filter(Boolean)));
 
-  // Branch list + the default branch to start from.
+  // Branch list (local branches first, then remote, each newest first) and
+  // the default branch to start from.
   $effect(() => {
-    if (!main) return;
+    const m = main;
+    if (!m) return;
     api
-      .getBranchInfo(main.path, main.branch, null, null)
-      .then((info) => {
-        candidates = info.candidates;
-        start = info.base ?? main.branch ?? "HEAD";
-      })
+      .listBranchRefs(m.path)
+      .then((r) => (refs = [...r.filter((b) => !b.remote), ...r.filter((b) => b.remote)]))
+      .catch((e) => (error = String(e)));
+    api
+      .getBranchInfo(m.path, m.branch, null, null)
+      .then((info) => (start = info.base ?? m.branch ?? "HEAD"))
       .catch((e) => (error = String(e)));
   });
 
-  let available = $derived(candidates.filter((c) => !inUse.has(c) && !inUse.has(c.replace(/^[^/]+\//, ""))));
+  // Branches to start a new one from: any of them, or the main worktree's HEAD.
+  let startOptions = $derived<DropdownOption[]>([
+    ...(refs ?? []).map((r) => ({ value: r.name, tags: r.remote ? ["remote"] : [] })),
+    { value: "HEAD", label: `HEAD of ${main?.branch ?? "main worktree"}` },
+  ]);
+
+  // Branches to check out. Those already in a worktree stay listed but can't
+  // be picked, so it's clear why. A remote branch counts as in use when its
+  // local namesake is, since checking it out would make that branch.
+  let existingOptions = $derived<DropdownOption[]>(
+    (refs ?? []).map((r) => {
+      const used = inUse.has(r.name) || (r.remote && inUse.has(r.name.replace(/^[^/]+\//, "")));
+      return {
+        value: r.name,
+        tags: [...(r.remote ? ["remote"] : []), ...(used ? ["in worktree"] : [])],
+        disabled: used,
+      };
+    }),
+  );
+
   let chosen = $derived(mode === "new" ? branch.trim() : existing);
 
+  // A parent folder picked with Browse… before a branch was named; the
+  // branch's folder still goes inside it as the name is typed.
+  let parentDir = $state<string | null>(null);
+
   // Keep the folder in step with the branch name until the user edits it.
-  // The location comes from Settings › Worktrees.
+  // The location comes from Settings › Worktrees. Before a branch is named it
+  // shows the path up to where the branch goes, so it's clear it fills itself in.
   $effect(() => {
     const b = chosen;
     if (folderEdited) return;
-    folder = b ? worktreeFolder(store.prefs.worktreePattern, repo, b) : "";
+    const pattern = store.prefs.worktreePattern;
+    if (parentDir !== null) folder = joinPath(parentDir, b ? branchSlug(b) : "");
+    else folder = b ? worktreeFolder(pattern, repo, b) : worktreeFolderPrefix(pattern, repo);
   });
+
+  function joinPath(dir: string, leaf: string) {
+    const sep = dir.includes("\\") ? "\\" : "/";
+    return tildify(`${dir.replace(/[\\/]+$/, "")}${sep}${leaf}`);
+  }
 
   async function browse() {
     const p = await open({ directory: true, title: "Folder for the new worktree's parent" });
-    if (typeof p === "string") {
-      const leaf = folder.split(/[\\/]/).pop() || branchSlug(chosen);
-      const sep = p.includes("\\") ? "\\" : "/";
-      folder = tildify(`${p}${sep}${leaf}`);
-      folderEdited = true;
+    if (typeof p !== "string") return;
+    if (!chosen && !folderEdited) {
+      parentDir = p;
+      return;
     }
+    folder = joinPath(p, folder.split(/[\\/]/).pop() || branchSlug(chosen));
+    folderEdited = true;
   }
 
   let validBranch = $derived(
-    mode === "existing" ? !!existing : /^[^\s~^:?*[\\]+$/.test(branch.trim()) && !branch.trim().endsWith("/"),
+    mode === "existing"
+      ? !!existing && !existingOptions.find((o) => o.value === existing)?.disabled
+      : /^[^\s~^:?*[\\]+$/.test(branch.trim()) && !branch.trim().endsWith("/"),
   );
 
   async function create() {
@@ -111,23 +151,32 @@
     </div>
     <div class="field">
       Start from
-      <select bind:value={start}>
-        {#each candidates as c}<option value={c}>{c}</option>{/each}
-        <option value="HEAD">HEAD of {main?.branch ?? "main worktree"}</option>
-      </select>
+      <Dropdown
+        options={startOptions}
+        bind:value={start}
+        label="Start from"
+        mono
+        filter
+        loading={!refs}
+        filterPlaceholder="Filter branches"
+      />
     </div>
   {:else}
     <div class="field">
       Branch to check out
-      <select bind:value={existing}>
-        <option value="" disabled>Choose a branch…</option>
-        {#each available as c}<option value={c}>{c}</option>{/each}
-      </select>
+      <Dropdown
+        options={existingOptions}
+        bind:value={existing}
+        label="Branch to check out"
+        mono
+        filter
+        autofocus
+        loading={!refs}
+        placeholder="Choose a branch…"
+        filterPlaceholder="Filter branches"
+      />
     </div>
-    <p class="note">
-      Remote branches get a local tracking branch of the same name. Branches already checked out in a worktree aren't
-      listed.
-    </p>
+    <p class="note">Remote branches get a local tracking branch of the same name.</p>
   {/if}
 
   <div class="field">

@@ -160,9 +160,10 @@
     margin: 0;
   }
   /* Buttons are as tall as the text inputs, so Browse… lines up with its
-     box and the dialog's buttons all match. */
+     box and the dialog's buttons all match. A Dropdown's button looks like
+     a select and keeps its own layout. */
   .dialog :global(.actions button),
-  .dialog :global(.field button) {
+  .dialog :global(.field button:not(.dropdown)) {
     height: var(--control-h);
     justify-content: center;
     border-color: var(--border-control);

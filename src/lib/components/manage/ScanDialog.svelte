@@ -3,6 +3,7 @@
   import { api } from "#lib/api.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
+  import Dropdown from "../Dropdown.svelte";
   import { baseName, tildify } from "#lib/paths.ts";
 
   let { onclose }: { onclose: () => void } = $props();
@@ -91,11 +92,16 @@
   </div>
   <div class="field">
     Look for repositories
-    <select bind:value={depth} onchange={scan}>
-      <option value={1}>1 level down (e.g. ~/dev/repo)</option>
-      <option value={2}>2 levels down (e.g. ~/dev/work/repo)</option>
-      <option value={3}>3 levels down (e.g. ~/dev/work/client/repo)</option>
-    </select>
+    <Dropdown
+      label="Look for repositories"
+      options={[
+        { value: 1, label: "1 level down (e.g. ~/dev/repo)" },
+        { value: 2, label: "2 levels down (e.g. ~/dev/work/repo)" },
+        { value: 3, label: "3 levels down (e.g. ~/dev/work/client/repo)" },
+      ]}
+      bind:value={depth}
+      onchange={scan}
+    />
   </div>
 
   <label class="check">

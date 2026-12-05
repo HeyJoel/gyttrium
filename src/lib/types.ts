@@ -114,7 +114,6 @@ export interface BranchInfo {
   onBase: boolean;
   ahead: number;
   behind: number;
-  candidates: string[];
 }
 
 export interface DirEntry {

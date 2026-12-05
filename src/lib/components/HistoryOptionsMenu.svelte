@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store, type HistoryOptions } from "#lib/store.svelte.ts";
   import Icon from "./Icon.svelte";
+  import Dropdown, { type DropdownOption } from "./Dropdown.svelte";
   import { api } from "#lib/api.ts";
 
   let open = $state(false);
@@ -27,6 +28,13 @@
       .listBranchNames(store.view.selectedWorktree)
       .then((n) => (names = n))
       .catch(() => {});
+  });
+
+  // Auto first (showing what it found), then every other branch.
+  let baseOptions = $derived.by((): DropdownOption[] => {
+    const auto = baseChoice ? "Auto-detect" : `${info?.base ?? "none found"} (auto)`;
+    const rest = names.filter((c) => c !== store.view.viewName && (baseChoice || c !== info?.base));
+    return [{ value: AUTO, label: auto }, ...rest.map((c, i) => ({ value: c, separator: i === 0 }))];
   });
 
   function outside(e: MouseEvent) {
@@ -66,23 +74,15 @@
       {#if info && store.view.selectedWorktree}
         <div class="group">
           <div class="label">Compare against</div>
-          <select
+          <Dropdown
+            label="Compare against"
+            mono
+            filter
+            filterPlaceholder="Filter branches"
+            options={baseOptions}
             value={baseChoice || AUTO}
-            onchange={(e) => {
-              const v = (e.currentTarget as HTMLSelectElement).value;
-              store.view.setBase(v === AUTO ? null : v);
-            }}
-          >
-            {#if !baseChoice}
-              <option value={AUTO}>{info.base ?? "none found"} (auto)</option>
-            {:else}
-              <option value={AUTO}>Auto-detect</option>
-            {/if}
-            <option disabled>──────────</option>
-            {#each names as c}
-              {#if c !== store.view.viewName && (baseChoice || c !== info.base)}<option value={c}>{c}</option>{/if}
-            {/each}
-          </select>
+            onchange={(v) => store.view.setBase(v === AUTO ? null : v)}
+          />
           <div class="hint">The branch this one forked from. Saved per worktree.</div>
         </div>
       {/if}
@@ -176,10 +176,6 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
-  }
-  .group select {
-    width: 100%;
-    font-size: 12.5px;
   }
   .label {
     font-size: 11px;

@@ -3,6 +3,7 @@
   import { store } from "#lib/store.svelte.ts";
   import type { Worktree } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
+  import Dropdown from "./Dropdown.svelte";
   import { baseName, tildify } from "#lib/paths.ts";
   import { keys, mac, reviewTip, windows } from "#lib/shortcuts.ts";
   import { compactDate } from "#lib/historyFormat.ts";
@@ -797,20 +798,26 @@
             />
             Hide branches merged into {store.view.branchRefs.find((b) => b.isDefault)?.name ?? "main"}
           </label>
-          <label class="bcheck">
-            <input
-              type="checkbox"
-              checked={store.prefs.branchHideStale}
-              onchange={(e) => store.setPref("branchHideStale", e.currentTarget.checked)}
-            />
-            Hide branches with no commits for
-            <select
+          <!-- The dropdown sits outside the label: clicks in its menu would
+               otherwise toggle the checkbox. -->
+          <div class="bcheck">
+            <label class="bcheck">
+              <input
+                type="checkbox"
+                checked={store.prefs.branchHideStale}
+                onchange={(e) => store.setPref("branchHideStale", e.currentTarget.checked)}
+              />
+              Hide branches with no commits for
+            </label>
+            <Dropdown
+              label="Months without commits"
+              inline
+              small
+              options={[1, 3, 6, 12].map((m) => ({ value: m, label: `${m} month${m === 1 ? "" : "s"}` }))}
               value={store.prefs.branchStaleMonths}
-              onchange={(e) => store.setPref("branchStaleMonths", +e.currentTarget.value)}
-            >
-              {#each [1, 3, 6, 12] as m}<option value={m}>{m} month{m === 1 ? "" : "s"}</option>{/each}
-            </select>
-          </label>
+              onchange={(m) => store.setPref("branchStaleMonths", m)}
+            />
+          </div>
         </div>
       {/if}
       <div class="list">
@@ -1296,10 +1303,6 @@
   .bcheck input {
     margin: 0;
     accent-color: var(--accent);
-  }
-  .bcheck select {
-    padding: 2px 22px 2px 6px;
-    font-size: 12px;
   }
   .branch-row.dim .branch {
     color: var(--fg-dim);

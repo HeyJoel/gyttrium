@@ -3,6 +3,7 @@
   import { store } from "#lib/store.svelte.ts";
   import type { RemoveInfo, Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Dropdown from "../Dropdown.svelte";
   import { tildify } from "#lib/paths.ts";
 
   let { repo, worktree, onclose }: { repo: string; worktree: Worktree; onclose: () => void } = $props();
@@ -73,13 +74,20 @@
     {#if info.branch}
       <div class="field">
         Branch <span class="mono">{info.branch}</span>
-        <select bind:value={branchAction}>
-          <option value="none">Keep the branch</option>
-          <option value="safe" disabled={!info.merged}>
-            Delete the branch{info.merged ? "" : " (not merged — unavailable)"}
-          </option>
-          <option value="force">Delete the branch even if unmerged</option>
-        </select>
+        <Dropdown
+          label="Branch {info.branch}"
+          options={[
+            { value: "none", label: "Keep the branch" },
+            {
+              value: "safe",
+              label: "Delete the branch",
+              disabled: !info.merged,
+              tags: info.merged ? [] : ["not merged"],
+            },
+            { value: "force", label: "Delete the branch even if unmerged" },
+          ]}
+          bind:value={branchAction}
+        />
       </div>
       {#if branchAction === "force" && !info.merged}
         <div class="warn danger-text">

@@ -707,8 +707,6 @@ pub struct BranchInfo {
     pub ahead: usize,
     /// Commits on base that aren't on HEAD.
     pub behind: usize,
-    /// Branch names offered in the "compare against" picker.
-    pub candidates: Vec<String>,
 }
 
 /// Whether a full ref name (`refs/heads/main`, `refs/tags/v1`) exists.
@@ -848,10 +846,10 @@ pub fn branch_info(worktree: &Path, current: Option<&str>, requested: Option<&st
 /// same time, and only once when the local and origin copies are the same
 /// commit), and one for the merge base.
 pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, requested: Option<&str>) -> BranchInfo {
-    // The picker's branch list is fetched separately, only when it's opened
-    // (listing every ref on each refresh is wasted work in big repos).
-    let candidates = Vec::new();
-    let mut info = BranchInfo { base: None, merge_base: None, on_base: false, ahead: 0, behind: 0, candidates };
+    // The picker's branch list is fetched separately (`branch_refs`), only
+    // when it's opened: listing every ref on each refresh is wasted work in
+    // big repos.
+    let mut info = BranchInfo { base: None, merge_base: None, on_base: false, ahead: 0, behind: 0 };
     if head.starts_with('-') {
         return info;
     }

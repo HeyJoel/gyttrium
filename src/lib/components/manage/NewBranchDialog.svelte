@@ -5,6 +5,7 @@
   import { store } from "#lib/store.svelte.ts";
   import type { BranchRef, Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
 
   // `start` preselects where the branch starts (e.g. from a branch's menu);
   // otherwise it starts at the worktree's current commit.
@@ -33,10 +34,15 @@
       .catch((e) => (error = String(e)));
   });
 
-  let local = $derived(refs.filter((r) => !r.remote).map((r) => r.name));
-  let remote = $derived(refs.filter((r) => r.remote).map((r) => r.name));
   let folder = $derived(baseName(worktree.path));
   let current = $derived(worktree.branch ?? `detached at ${worktree.head?.slice(0, 7) ?? "?"}`);
+  // The worktree's current commit first, then local branches, then remote.
+  let options = $derived<DropdownOption[]>([
+    { value: HEAD, label: `${current} (current commit of ${folder})` },
+    ...(start && !refs.some((r) => r.name === start) ? [{ value: start }] : []),
+    ...refs.filter((r) => !r.remote).map((r) => ({ value: r.name })),
+    ...refs.filter((r) => r.remote).map((r) => ({ value: r.name, tags: ["remote"] })),
+  ]);
   let dirty = $derived(store.dirty[worktree.path] ?? 0);
   let ready = $derived(!busy && name.trim() !== "");
 
@@ -70,20 +76,7 @@
   </div>
   <div class="field">
     Start from
-    <select bind:value={from}>
-      <option value={HEAD}>{current} (current commit of {folder})</option>
-      {#if start && !refs.some((r) => r.name === start)}<option value={start}>{start}</option>{/if}
-      {#if local.length}
-        <optgroup label="Local branches">
-          {#each local as b (b)}<option value={b}>{b}</option>{/each}
-        </optgroup>
-      {/if}
-      {#if remote.length}
-        <optgroup label="Remote branches">
-          {#each remote as b (b)}<option value={b}>{b}</option>{/each}
-        </optgroup>
-      {/if}
-    </select>
+    <Dropdown {options} bind:value={from} label="Start from" mono filter filterPlaceholder="Filter branches" />
   </div>
   <label class="check">
     <input type="checkbox" bind:checked={doSwitch} disabled={worktree.bare} />

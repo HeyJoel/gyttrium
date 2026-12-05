@@ -5,13 +5,25 @@
   import { tildify } from "#lib/paths.ts";
   import { alt, mac, mod, shift, windows } from "#lib/shortcuts.ts";
   import Icon from "./Icon.svelte";
+  import Dropdown, { type DropdownOption } from "./Dropdown.svelte";
   import { TITLE_STYLES, titleStyle, type TabIconDefault, type TitleStyle } from "#lib/view.svelte.ts";
   import { api } from "#lib/api.ts";
-  import type { GitInfo } from "#lib/types.ts";
+  import type { AppPreset, GitInfo } from "#lib/types.ts";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import { getVersion } from "@tauri-apps/api/app";
 
   let p = $derived(store.prefs);
+
+  const TAB_ICON_CHOICES: DropdownOption<TabIconDefault>[] = [
+    { value: "none", label: "None" },
+    { value: "detect", label: "Repository icon" },
+    { value: "color", label: "Random colour" },
+  ];
+  /** Editor / terminal presets, then the custom command. */
+  const appChoices = (presets: AppPreset[]): DropdownOption[] => [
+    ...presets.map((t) => ({ value: t.id, label: t.label })),
+    { value: "custom", label: "Custom command…", separator: true },
+  ];
 
   type Category = "appearance" | "files" | "worktrees" | "apps" | "keyboard" | "updates";
   const CATEGORIES: { id: Category; label: string; icon: string }[] = [
@@ -287,25 +299,25 @@
         <div class="setting">
           <div class="name">Tab title default</div>
           <div class="control">
-            <select
+            <Dropdown
+              label="Tab title default"
+              inline
+              options={TITLE_STYLES.map((t) => ({ value: t.id, label: t.label }))}
               value={titleStyle(p.tabTitle) ?? "branch"}
-              onchange={(e) => store.setPref("tabTitle", e.currentTarget.value as TitleStyle)}
-            >
-              {#each TITLE_STYLES as t}<option value={t.id}>{t.label}</option>{/each}
-            </select>
+              onchange={(v: TitleStyle) => store.setPref("tabTitle", v)}
+            />
           </div>
         </div>
         <div class="setting">
           <div class="name">Tab icon default</div>
           <div class="control">
-            <select
+            <Dropdown
+              label="Tab icon default"
+              inline
+              options={TAB_ICON_CHOICES}
               value={p.tabIcon}
-              onchange={(e) => store.setPref("tabIcon", e.currentTarget.value as TabIconDefault)}
-            >
-              <option value="none">None</option>
-              <option value="detect">Repository icon</option>
-              <option value="color">Random colour</option>
-            </select>
+              onchange={(v) => store.setPref("tabIcon", v)}
+            />
           </div>
         </div>
         <p class="hint">
@@ -504,10 +516,12 @@
 
         <div class="label" style="margin-top: 18px">Editor</div>
         <p class="hint top">Used by “Open in editor” on a worktree, and for resolving rebase conflicts.</p>
-        <select class="wide" value={p.editor} onchange={(e) => store.setPref("editor", e.currentTarget.value)}>
-          {#each store.editorPresets as t}<option value={t.id}>{t.label}</option>{/each}
-          <option value="custom">Custom command…</option>
-        </select>
+        <Dropdown
+          label="Editor"
+          options={appChoices(store.editorPresets)}
+          value={p.editor}
+          onchange={(v) => store.setPref("editor", v)}
+        />
         {#if p.editor === "custom"}
           <input
             autocapitalize="off"
@@ -541,10 +555,12 @@
 
         <div class="label" style="margin-top: 18px">Terminal</div>
         <p class="hint top">Used by “Open in Terminal” on a worktree (right-click it in the sidebar).</p>
-        <select class="wide" value={p.terminal} onchange={(e) => store.setPref("terminal", e.currentTarget.value)}>
-          {#each store.terminalPresets as t}<option value={t.id}>{t.label}</option>{/each}
-          <option value="custom">Custom command…</option>
-        </select>
+        <Dropdown
+          label="Terminal"
+          options={appChoices(store.terminalPresets)}
+          value={p.terminal}
+          onchange={(v) => store.setPref("terminal", v)}
+        />
         {#if p.terminal === "custom"}
           <input
             autocapitalize="off"
@@ -682,7 +698,7 @@
     align-items: center;
     gap: 6px;
   }
-  .control > button:not(.reset) {
+  .control > button:not(.reset, :global(.dropdown)) {
     width: 24px;
     height: 24px;
     justify-content: center;
@@ -820,10 +836,6 @@
   }
   .text:focus {
     border-color: var(--accent);
-  }
-  select.wide {
-    width: 100%;
-    font-size: 12.5px;
   }
   .mono {
     font-family: var(--mono);
