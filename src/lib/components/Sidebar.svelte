@@ -590,10 +590,9 @@
 
 <aside class="sidebar">
   <!-- ── Repository section ───────────────────────────────────────────── -->
-  <!-- With a repository chosen and the list closed, a second, quieter line
-       under the header shows the repo's name (aligned with the label) and its
-       most-used action, Fetch. The header row itself keeps its usual height. -->
-  <div class="section-head toolbar" class:open={panel === "repos"} class:has-repo={showRepo}>
+  <!-- With a repository chosen and the list closed, the repo's row stays
+       under the header, still selected, with its most-used action, Fetch. -->
+  <div class="section-head toolbar" class:open={panel === "repos"}>
     <button
       class="head-main"
       title={panel === "repos" ? "Repositories" : "Choose a different repository"}
@@ -611,22 +610,32 @@
     </button>
   </div>
   {#if showRepo && repo}
+    <!-- The chosen repo, drawn as the selected row it was in the list, so it
+         reads as a selection rather than a second header line. -->
     {@const fetching = !!store.busy[`fetch:${repo.path}`]}
-    <div class="repo-bar toolbar">
-      <button
-        class="repo-name"
-        title={`${tildify(repo.path)}\nClick to choose a different repository`}
-        onclick={() => (store.view.sidebarPanel = "repos")}
-        oncontextmenu={(e) => repoMenu(e, repo.path, false)}
-      >
-        {repo.name}
-      </button>
+    <div
+      class="repo-row selected chosen"
+      data-copy={repo.path}
+      role="button"
+      tabindex="0"
+      title={`${tildify(repo.path)}\nClick to choose a different repository`}
+      onclick={() => (store.view.sidebarPanel = "repos")}
+      onkeydown={(e) => e.key === "Enter" && (store.view.sidebarPanel = "repos")}
+      oncontextmenu={(e) => repoMenu(e, repo.path, false)}
+    >
+      <span class="repo-text">
+        <span class="name">{repo.name}</span>
+      </span>
       <button
         class="fetch"
         title={fetching ? `Fetching ${repo.name}… click to cancel` : `Fetch all remotes for ${repo.name}`}
-        onclick={() => (fetching ? store.cancelNetwork(`fetch:${repo.path}`) : store.fetchRepo(repo.path))}
+        onclick={(e) => {
+          e.stopPropagation();
+          if (fetching) store.cancelNetwork(`fetch:${repo.path}`);
+          else store.fetchRepo(repo.path);
+        }}
       >
-        <span class="icon" class:spin={fetching}><Icon name="download" /></span>
+        <span class="icon" class:spin={fetching}><Icon name="download" size={15} /></span>
       </button>
     </div>
   {/if}
@@ -987,29 +996,32 @@
     gap: 2px;
     padding: 0 calc(var(--bar-pad) - 4px) 0 calc(var(--bar-pad) - 6px);
   }
-  /* The repo line under the header: part of the same bar (no divider between
-     them), its text left-aligned with the header's label. */
-  .section-head.has-repo {
-    border-bottom: none;
+  /* The chosen repo's row under the header (a .repo-row.selected): the name
+     only, with the path in its tooltip. Its name lines up with the header's
+     label (which starts after the header's padding, its button's border and
+     padding, and the chevron and gap), and
+     its Fetch button with the header's hide-sidebar button. Its own borders
+     add to the headers' ones, making the 2px line found between accordion
+     headers on either side. */
+  .repo-row.chosen {
+    flex: none;
+    padding: 3px calc(var(--bar-pad) - 4px) 3px 26px;
+    border-top: 1px solid var(--divider);
+    border-bottom: 1px solid var(--divider);
   }
-  .repo-bar {
-    height: auto;
-    gap: 4px;
-    margin-top: -6px;
-    padding: 0 calc(var(--bar-pad) - 4px) 5px calc(var(--bar-pad) - 6px);
+  /* No accent edge: that marks the main selection in the panels below.
+     (Three classes, to outrank .repo-row.selected further down.) */
+  .repo-row.selected.chosen {
+    border-left-color: transparent;
   }
-  .repo-bar .repo-name {
-    display: block;
-    flex: 1;
-    min-width: 0;
-    height: 24px;
-    /* The header's label starts after the chevron (11px) and a 6px gap. */
-    padding: 0 6px 0 23px;
-    text-align: left;
-    font-size: 12.5px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .repo-row.chosen .fetch {
+    min-width: 26px;
+    height: 26px;
+    justify-content: center;
+    flex: none;
+  }
+  .repo-row.chosen .fetch:hover {
+    background: color-mix(in srgb, var(--bg-sel) 85%, var(--fg) 15%);
   }
   .body + .section-head {
     border-top: 1px solid var(--divider);
