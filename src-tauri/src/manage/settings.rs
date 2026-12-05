@@ -156,7 +156,12 @@ pub fn save_settings(repo: &Path, edit: &SettingsEdit) -> Result<Vec<String>, St
             continue;
         }
         let (name, url) = (r.name.trim(), r.url.trim());
-        check_name_format(repo, name)?;
+        // Only names being given now are checked: git allows some this dialog
+        // doesn't offer (such as `team/upstream`), and an existing one mustn't
+        // stop the other settings from saving.
+        if r.original.as_deref() != Some(name) {
+            check_name_format(repo, name)?;
+        }
         check_url(name, url)?;
         if !seen.insert(name.to_lowercase()) {
             return Err(format!("There are two remotes called “{name}”."));
@@ -355,6 +360,21 @@ mod tests {
         assert!(save_settings(&repo, &e).is_err());
         save_settings(&repo, &edit(&[(Some("up"), "up", o, false)], None)).unwrap();
         assert_eq!(repo_settings(&repo).unwrap().remotes[0].web, None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A remote named in a way the dialog wouldn't offer (git allows `team/up`)
+    /// doesn't stop the other settings saving, but a new name like it is refused.
+    #[test]
+    fn keeps_existing_remote_names() {
+        let root = scratch_dir("settings-slash");
+        init_repo(&root);
+        git(&root, &["remote", "add", "team/up", "u:team"]);
+        let mut e = edit(&[(Some("team/up"), "team/up", "u:team", false)], Some("team/up"));
+        e.user_email = Some("me@example.com".into());
+        save_settings(&root, &e).unwrap();
+        assert_eq!(local(&root, "user.email").as_deref(), Some("me@example.com"));
+        assert!(save_settings(&root, &edit(&[(Some("team/up"), "team/x", "u:team", false)], None)).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 
