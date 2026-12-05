@@ -50,14 +50,14 @@ struct Parsed {
 fn parse(url: &str) -> Option<Parsed> {
     let url = url.trim();
     let lower = url.to_ascii_lowercase();
-    let (scheme, ssh, rest) = if lower.starts_with("https://") {
-        ("https", false, &url[8..])
+    // `git_port`: the URL's port is git's own (ssh or git://), not the web server's.
+    let (scheme, ssh, git_port, rest) = if lower.starts_with("https://") {
+        ("https", false, false, &url[8..])
     } else if lower.starts_with("http://") {
-        ("http", false, &url[7..])
-    } else if let Some(i) =
-        ["ssh://", "git+ssh://", "ssh+git://", "git://"].iter().find_map(|p| lower.starts_with(p).then_some(p.len()))
-    {
-        ("https", true, &url[i..])
+        ("http", false, false, &url[7..])
+    } else if let Some(p) = ["ssh://", "git+ssh://", "ssh+git://", "git://"].iter().find(|p| lower.starts_with(*p)) {
+        // git:// is git's own protocol, not ssh, so its host is never an ssh alias.
+        ("https", *p != "git://", true, &url[p.len()..])
     } else if url.contains("://") {
         return None;
     } else {
@@ -71,8 +71,8 @@ fn parse(url: &str) -> Option<Parsed> {
     };
     let (authority, path) = rest.split_once('/')?;
     let host = authority.rsplit('@').next().unwrap_or(authority);
-    // An ssh port is the ssh server's; the web is on the standard one.
-    let host = if ssh { host.split(':').next().unwrap_or(host) } else { host };
+    // An ssh or git:// port is that server's; the web is on the standard one.
+    let host = if git_port { host.split(':').next().unwrap_or(host) } else { host };
     finish(scheme, host, path, ssh)
 }
 
@@ -376,6 +376,10 @@ mod tests {
         assert_eq!(base("git@github.com:owner/repo.git"), gh);
         assert_eq!(base("ssh://git@github.com:22/owner/repo.git"), gh);
         assert_eq!(base("  git@GitHub.com:owner/repo  "), gh);
+        assert_eq!(base("git://github.com:9418/owner/repo.git"), gh);
+        // git:// isn't ssh, so its host is never looked up as an ssh alias.
+        assert!(!parse("git://github.com/owner/repo").unwrap().ssh);
+        assert!(parse("ssh://git@github.com/owner/repo").unwrap().ssh);
         assert_eq!(base("git@gitlab.com:group/sub/repo.git"), pair("gitlab", "https://gitlab.com/group/sub/repo"));
         assert_eq!(
             base("https://gitlab.example.com:8443/team/app.git"),

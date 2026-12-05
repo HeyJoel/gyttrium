@@ -1149,9 +1149,9 @@ export class Store {
   }
 
   /** A debounced change from the watcher. Applied now if the window is visible. */
-  onFsChange(c: { worktree: string; git: boolean; files: boolean }) {
+  onFsChange(c: { worktree: string; git: boolean; files: boolean; config?: boolean }) {
     // Remotes may have been edited outside the app (`git remote set-url`).
-    if (c.git && this.view.selectedRepo) this.recheckWebs(this.view.selectedRepo);
+    if (c.config && this.view.selectedRepo) this.recheckWebs(this.view.selectedRepo);
     this.queue(c.worktree, c);
     if (document.visibilityState !== "hidden") this.flush();
   }

@@ -346,7 +346,7 @@
     window.addEventListener("wheel", onWheel, { capture: true, passive: false });
     // Live updates from the file watcher; queued while the window is hidden
     // and applied when it's visible again.
-    const unlistenFs = listen<{ worktree: string; git: boolean; files: boolean }>("fs-change", (e) =>
+    const unlistenFs = listen<{ worktree: string; git: boolean; files: boolean; config: boolean }>("fs-change", (e) =>
       store.onFsChange(e.payload),
     );
     // A watched folder (e.g. ~/dev) gained or lost a repo.

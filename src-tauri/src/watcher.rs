@@ -5,6 +5,7 @@
 //!
 //! - `git: true`   HEAD / index / refs changed (commit, checkout, stage, fetch…)
 //! - `files: true` a non-ignored file in the worktree changed
+//! - `config: true` the repo's config file changed (remotes, for web links)
 //!
 //! `worktree` is empty for repo-wide ref changes (branches, packed-refs).
 //!
@@ -45,6 +46,8 @@ struct Change {
     worktree: String,
     git: bool,
     files: bool,
+    /// The repo's config file changed (its remotes may have).
+    config: bool,
 }
 
 struct Tree {
@@ -282,6 +285,7 @@ pub fn start<R: Runtime>(
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
     let watcher_for_thread = Arc::clone(&watcher);
     std::thread::spawn(move || {
+        let config_path = layout.common_dir.join("config");
         let mut pending: HashMap<String, Change> = HashMap::new();
         let mut first_at: Option<Instant> = None;
         loop {
@@ -313,6 +317,9 @@ pub fn start<R: Runtime>(
                         match kind {
                             Kind::Git => c.git = true,
                             Kind::Files => c.files = true,
+                        }
+                        if *path == config_path {
+                            c.config = true;
                         }
                         first_at.get_or_insert_with(Instant::now);
                     }
