@@ -596,7 +596,8 @@
     bottom: 16px;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 300;
+    /* Above dialogs (350–450), which show toasts too (Copy SHA, History's "isn't in this file's history"). */
+    z-index: 500;
     padding: 6px 14px;
     border-radius: 7px;
     background: var(--fg);
