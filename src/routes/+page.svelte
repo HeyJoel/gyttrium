@@ -117,6 +117,9 @@
           store.view.mdPreviewTarget = null;
           break;
         }
+        // Any other dialog closes, not the tab behind it. It's sent Escape, so
+        // it closes its own way (a busy one stays open, unsaved edits are asked about).
+        if (closeTopDialog()) break;
         // Without tabs (or with none open), ⌘W closes the window as usual.
         if (store.prefs.tabs && store.views.length) store.closeTab();
         else getCurrentWindow().close();
@@ -148,7 +151,23 @@
   // while Ctrl is held, showing where it'll land; letting go of Ctrl
   // switches. ⌘1…⌘9 (Ctrl elsewhere) pick a tab by position.
   let switcher = $state.raw<{ list: View[]; index: number } | null>(null);
-  const dialogOpen = () => !!store.confirm || !!document.querySelector("[role='dialog']");
+  const DIALOGS = "[role='dialog'], [role='alertdialog']";
+  const dialogOpen = () => !!store.confirm || !!document.querySelector(DIALOGS);
+
+  /**
+   * Close the dialog on top, as pressing Escape there would; false if none is
+   * open. Dialogs listen for Escape on themselves or on the window, so it's
+   * sent from the focused element inside one (else the last one opened) and
+   * bubbles to both.
+   */
+  function closeTopDialog(): boolean {
+    const dialogs = [...document.querySelectorAll<HTMLElement>(DIALOGS)];
+    if (!dialogs.length) return false;
+    const active = document.activeElement;
+    const target = active instanceof HTMLElement && active.closest(DIALOGS) ? active : dialogs[dialogs.length - 1];
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    return true;
+  }
 
   function onTabKey(e: KeyboardEvent) {
     if (!store.prefs.tabs) return;
