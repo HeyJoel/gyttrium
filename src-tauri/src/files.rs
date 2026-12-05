@@ -405,25 +405,48 @@ pub fn revert_paths(worktree: &Path, paths: &[String]) -> Result<usize, String> 
         return Ok(0);
     }
 
-    let has_head = crate::git::has_head(worktree);
-    let mut tracked = Vec::new();
-    let mut fresh = Vec::new();
-    for d in &targets {
-        let in_head = has_head && run(worktree, &["cat-file", "-e", &format!("HEAD:{}", d.path)]).is_ok();
-        if in_head { tracked.push(d.path.as_str()) } else { fresh.push(d.path.as_str()) }
+    // Paths are passed literally, so a name like `app/[id]/page.tsx` is that
+    // file and not a pattern that could match others (as in commit and rename).
+    let literal = [("GIT_LITERAL_PATHSPECS", "1")];
+
+    // Which targets HEAD has, from one `ls-tree` per chunk of paths rather
+    // than a `cat-file -e` per file: reverting a folder of thousands of
+    // changes would otherwise start thousands of git processes. A path that
+    // is a folder in HEAD (now a file) counts too, as `restore` brings the
+    // folder back.
+    let mut in_head = std::collections::HashSet::new();
+    if crate::git::has_head(worktree) {
+        for chunk in targets.chunks(200) {
+            let mut args = vec!["ls-tree", "-r", "--name-only", "-z", "HEAD", "--"];
+            args.extend(chunk.iter().map(|d| d.path.as_str()));
+            let out = run_with(worktree, &args, &literal, None)?;
+            for name in String::from_utf8_lossy(&out).split('\0').filter(|n| !n.is_empty()) {
+                in_head.insert(name.to_string());
+                // Its folders, for the folder-became-a-file case.
+                let mut dir = name;
+                while let Some((parent, _)) = dir.rsplit_once('/') {
+                    if !in_head.insert(parent.to_string()) {
+                        break;
+                    }
+                    dir = parent;
+                }
+            }
+        }
     }
+    let (tracked, fresh): (Vec<&str>, Vec<&str>) =
+        targets.iter().map(|d| d.path.as_str()).partition(|p| in_head.contains(*p));
     // For renames, git status reports the new path; restoring the old one
     // from HEAD is covered when the user reverts the folder or old path.
 
     for chunk in tracked.chunks(200) {
         let mut args = vec!["restore", "--source=HEAD", "--staged", "--worktree", "--"];
         args.extend(chunk.iter().copied());
-        run(worktree, &args)?;
+        run_with(worktree, &args, &literal, None)?;
     }
     for chunk in fresh.chunks(200) {
         let mut args = vec!["rm", "--cached", "-q", "--ignore-unmatch", "--"];
         args.extend(chunk.iter().copied());
-        let _ = run(worktree, &args);
+        let _ = run_with(worktree, &args, &literal, None);
     }
     let fresh_abs: Vec<_> = fresh.iter().map(|p| worktree.join(p)).filter(|p| p.exists()).collect();
     if !fresh_abs.is_empty() {
@@ -814,6 +837,24 @@ mod tests {
         assert_eq!(std::fs::read_to_string(root.join("src/renamed.cs")).unwrap(), "one\ntwo\n");
         assert_eq!(revert_paths(&root, &["src".into()]).unwrap(), 1);
         assert_eq!(std::fs::read_to_string(root.join("src/sub/b.cs")).unwrap(), "b\n");
+        assert!(dirty_paths(&root).unwrap().is_empty());
+        // Paths are literal: reverting `[id].txt` (a Next.js-style name) leaves
+        // `i.txt` alone, though `[id]` as a pattern would match it. A deleted
+        // tracked file comes back.
+        std::fs::create_dir_all(root.join("app")).unwrap();
+        std::fs::write(root.join("app/[id].txt"), "id\n").unwrap();
+        std::fs::write(root.join("app/i.txt"), "i\n").unwrap();
+        g(&["add", "app"]);
+        g(&["commit", "-qm", "app"]);
+        std::fs::write(root.join("app/[id].txt"), "changed\n").unwrap();
+        std::fs::write(root.join("app/i.txt"), "changed\n").unwrap();
+        assert_eq!(revert_paths(&root, &["app/[id].txt".into()]).unwrap(), 1);
+        assert_eq!(std::fs::read_to_string(root.join("app/[id].txt")).unwrap(), "id\n");
+        assert_eq!(std::fs::read_to_string(root.join("app/i.txt")).unwrap(), "changed\n");
+        std::fs::remove_file(root.join("app/[id].txt")).unwrap();
+        assert_eq!(revert_paths(&root, &["app".into()]).unwrap(), 2);
+        assert_eq!(std::fs::read_to_string(root.join("app/[id].txt")).unwrap(), "id\n");
+        assert_eq!(std::fs::read_to_string(root.join("app/i.txt")).unwrap(), "i\n");
         assert!(dirty_paths(&root).unwrap().is_empty());
 
         // Commit only the chosen files: a new file and a modification, while
