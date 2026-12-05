@@ -115,6 +115,24 @@ Svelte 5 frontend renders it.
   - Prefs are saved in localStorage under `gw.*` keys.
   - Settings that the backend needs, such as the git path, go in the Rust
     `Config` instead.
+- **Reuse before building:** the same job should look and work the same
+  everywhere.
+  - Before writing a control, find where the app already does the same job.
+    Use that component or class, or extend it with a prop or snippet, rather
+    than copying its markup and CSS.
+  - When two places do the same job differently, move both onto one shared
+    piece rather than adding a third variant.
+  - Make something new only for something genuinely new. Build it to be
+    shared, and add it to the list below.
+  - Shared pieces so far:
+    - `FilterBar`: the filter row under a pane or sidebar header, with the
+      pane's view controls at its right end.
+    - `OptionsMenu`: the sliders button and popover of view options at the
+      end of a `FilterBar`. Its content is `.group` blocks of `.label`, `.seg`,
+      `.check` and `.hint` rows.
+    - `DiffControls`: a diff header's previous/next change and diff options.
+    - `CommitTooltip`: the hover card for a commit row.
+    - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.
   - Dropdowns use `Dropdown`, never a native `<select>`: the OS draws a
@@ -147,6 +165,17 @@ Svelte 5 frontend renders it.
     icons. Give every header bar (pane, sidebar section, dialog title bar)
     the `toolbar` class: `app.css` styles its buttons, icons, two-way toggles
     (`.seg`) and colours, so a component only adds its own layout.
+  - A header reads: icon, bold `.title`, dim extras, `.spacer`, then actions.
+    A dialog about a path is titled "History: path" in its `.title`, not a
+    boxed `<code>` that looks like an input. Usage hints go in tooltips, not
+    header text.
+  - Text fields share one look: 6px 9px padding, 6px corners, `--bg-input`,
+    a `--border-control` border, and `--accent` on focus. Copy it from
+    `.field` in `manage/Modal.svelte` or `.text` in `SettingsDialog.svelte`
+    rather than inventing new sizes.
+  - Layering: dialogs sit at z-index 350–450. Anything that can open from a
+    dialog (right-click menus, dropdowns, tooltips) goes above them, or it
+    opens out of sight behind the dialog.
 
 ### Cross-platform
 

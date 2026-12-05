@@ -78,7 +78,7 @@
   .tip {
     position: fixed;
     /* Above dialogs (the History dialog's list has commit tooltips too). */
-    z-index: 400;
+    z-index: 1000;
     max-width: 520px;
     min-width: 260px;
     padding: 9px 11px;
