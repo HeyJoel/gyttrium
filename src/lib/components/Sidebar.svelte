@@ -221,7 +221,7 @@
     const items: MenuItem[] = [
       { label: "Open in New Tab", action: () => store.openInNewTab({ repo: path }) },
       { label: "Fetch", separator: true, action: () => store.fetchRepo(path) },
-      { label: "Repository settings…", action: () => (dialog = { kind: "settings", repo: path }) },
+      { label: "Settings…", action: () => (dialog = { kind: "settings", repo: path }) },
     ];
     items.push(
       { label: "Copy path", separator: true, action: () => copyText(path, "Copied path") },
@@ -273,7 +273,7 @@
       items: [
         { label: "Fetch", action: () => store.fetchRepo(repo) },
         { label: "Edit remote…", separator: true, action: () => (dialog = { kind: "settings", repo, remote }) },
-        { label: "Repository settings…", action: () => (dialog = { kind: "settings", repo }) },
+        { label: "Settings…", action: () => (dialog = { kind: "settings", repo }) },
       ],
     };
   }
@@ -287,7 +287,7 @@
     items.push(
       { label: "Fetch", separator: items.length > 0, action: () => store.fetchRepo(repoPath) },
       { label: "Reload branches", action: () => store.view.loadBranches() },
-      { label: "Repository settings…", action: () => (dialog = { kind: "settings", repo: repoPath }) },
+      { label: "Settings…", action: () => (dialog = { kind: "settings", repo: repoPath }) },
       {
         label: "Expand all groups",
         separator: true,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { store, DEFAULT_PREFS } from "#lib/store.svelte.ts";
+  import { store, DEFAULT_PREFS, clampDiffFontSize, clampUiScale, type Prefs } from "#lib/store.svelte.ts";
   import { compileGlobs, globToRegex } from "#lib/globs.ts";
   import { DEFAULT_WORKTREE_PATTERN, worktreeFolder } from "#lib/worktreePath.ts";
   import { tildify } from "#lib/paths.ts";
@@ -11,9 +11,11 @@
   import type { AppPreset, GitInfo } from "#lib/types.ts";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import { getVersion } from "@tauri-apps/api/app";
-  import { onDestroy } from "svelte";
 
-  let p = $derived(store.prefs);
+  // The settings as edited here. Nothing changes in the app until Apply or
+  // Save; Cancel (or Esc, or ×) drops the edits.
+  let p = $state<Prefs>($state.snapshot(store.prefs));
+  const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => (p[k] = v);
 
   const TAB_ICON_CHOICES: DropdownOption<TabIconDefault>[] = [
     { value: "none", label: "None" },
@@ -59,7 +61,7 @@
   let sampleIsTest = $derived(compileGlobs(patterns)(sample.trim()));
   function setPatterns(v: string) {
     patterns = v;
-    store.setPref("testPatterns", v);
+    set("testPatterns", v);
   }
 
   // --- worktree folder pattern ---
@@ -69,7 +71,7 @@
   let wtValid = $derived(wtPattern.includes("{branch}"));
   function setWtPattern(v: string) {
     wtPattern = v;
-    if (wtValid) store.setPref("worktreePattern", v.trim());
+    set("worktreePattern", v.trim());
   }
   const WT_EXAMPLES = [
     DEFAULT_WORKTREE_PATTERN,
@@ -122,45 +124,33 @@
   }
 
   // --- editor ---
-  let editorCmd = $state(store.prefs.editorCustom);
   const editorExample = mac ? "open -a Nova {path}" : windows ? 'notepad++.exe "{path}"' : "idea {path}";
 
   // --- terminal ---
-  let customCmd = $state(store.prefs.terminalCustom);
   const customExample = mac ? "open -a iTerm {path}" : windows ? 'wt.exe -d "{path}"' : "kitty --directory {path}";
 
   // --- Cancel / Apply / Save ---
-  // Controls change the prefs as you use them, so the window previews them
-  // (text size, theme). `saved` is the state as of opening or the last
-  // Apply; closing without saving (Cancel, Esc, ×, or the dialog closing any
-  // other way) puts it back. Turning tabs off closes tabs, and the git path
-  // lives in the backend, so those two wait for Apply or Save.
-  type Prefs = typeof DEFAULT_PREFS;
+  // `saved` is what the app has, as of opening or the last Apply. Tabs are
+  // compared with the app itself: turning them off asks first, and may be
+  // declined.
   let saved = $state<Prefs>($state.snapshot(store.prefs));
-  let tabsDraft = $state(store.prefs.tabs);
-  const prefKeys = () => (Object.keys(store.prefs) as (keyof Prefs)[]).filter((k) => k !== "tabs");
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  let prefsChanged = $derived(prefKeys().some((k) => !same(store.prefs[k], saved[k])));
-  let changed = $derived(prefsChanged || tabsDraft !== p.tabs || gitDirty);
+  const changedKeys = () => (Object.keys(p) as (keyof Prefs)[]).filter((k) => k !== "tabs" && !same(p[k], saved[k]));
+  let changed = $derived(changedKeys().length > 0 || p.tabs !== store.prefs.tabs || gitDirty);
   let valid = $derived(wtValid && !(gitDirty && gitCheck?.error));
-
-  function revert() {
-    for (const k of prefKeys()) {
-      if (same(store.prefs[k], saved[k])) continue;
-      if (k === "uiScale") store.setUiScale(saved.uiScale);
-      else store.setPref(k, saved[k]);
-    }
-  }
-  onDestroy(revert);
 
   async function apply(): Promise<boolean> {
     if (!valid) return false;
     if (gitDirty && !(await applyGit())) return false;
-    if (tabsDraft !== p.tabs) {
-      if (tabsDraft) store.setTabs(true);
+    for (const k of changedKeys()) {
+      if (k === "uiScale") store.setUiScale(p.uiScale);
+      else store.setPref(k, p[k]);
+    }
+    if (p.tabs !== store.prefs.tabs) {
+      if (p.tabs) store.setTabs(true);
       else store.requestTabsOff(); // asks first when tabs would close
     }
-    saved = $state.snapshot(store.prefs);
+    saved = $state.snapshot(p);
     return true;
   }
   async function save() {
@@ -253,21 +243,21 @@
               <span class="keys">{mod}+ / {mod}− / {mod}0 · {mod}scroll</span>
             </div>
             <div class="control">
-              <button onclick={() => store.setUiScale(p.uiScale - 0.05)} title="Smaller">−</button>
+              <button onclick={() => set("uiScale", clampUiScale(p.uiScale - 0.05))} title="Smaller">−</button>
               <input
                 type="range"
                 min="0.7"
                 max="1.6"
                 step="0.05"
                 value={p.uiScale}
-                oninput={(e) => store.setUiScale(+e.currentTarget.value)}
+                oninput={(e) => set("uiScale", clampUiScale(+e.currentTarget.value))}
               />
-              <button onclick={() => store.setUiScale(p.uiScale + 0.05)} title="Larger">+</button>
+              <button onclick={() => set("uiScale", clampUiScale(p.uiScale + 0.05))} title="Larger">+</button>
               <span class="value">{Math.round(p.uiScale * 100)}%</span>
               <button
                 class="reset"
                 disabled={p.uiScale === DEFAULT_PREFS.uiScale}
-                onclick={() => store.setUiScale(DEFAULT_PREFS.uiScale)}
+                onclick={() => set("uiScale", DEFAULT_PREFS.uiScale)}
               >
                 Reset
               </button>
@@ -279,21 +269,25 @@
               <span class="keys">{alt}{mod}+ / {alt}{mod}− · {mod}scroll over the diff</span>
             </div>
             <div class="control">
-              <button onclick={() => store.setDiffFontSize(p.diffFontSize - 0.5)} title="Smaller">−</button>
+              <button onclick={() => set("diffFontSize", clampDiffFontSize(p.diffFontSize - 0.5))} title="Smaller">
+                −
+              </button>
               <input
                 type="range"
                 min="9"
                 max="24"
                 step="0.5"
                 value={p.diffFontSize}
-                oninput={(e) => store.setDiffFontSize(+e.currentTarget.value)}
+                oninput={(e) => set("diffFontSize", clampDiffFontSize(+e.currentTarget.value))}
               />
-              <button onclick={() => store.setDiffFontSize(p.diffFontSize + 0.5)} title="Larger">+</button>
+              <button onclick={() => set("diffFontSize", clampDiffFontSize(p.diffFontSize + 0.5))} title="Larger">
+                +
+              </button>
               <span class="value">{p.diffFontSize}px</span>
               <button
                 class="reset"
                 disabled={p.diffFontSize === DEFAULT_PREFS.diffFontSize}
-                onclick={() => store.setDiffFontSize(DEFAULT_PREFS.diffFontSize)}
+                onclick={() => set("diffFontSize", DEFAULT_PREFS.diffFontSize)}
               >
                 Reset
               </button>
@@ -304,7 +298,7 @@
           <div class="label">Appearance</div>
           <div class="swatches">
             {#each [["system", "System"], ["light", "Light"], ["dark", "Dark"]] as const as [id, name]}
-              <button class="swatch" class:on={p.theme === id} onclick={() => store.setPref("theme", id)}>
+              <button class="swatch" class:on={p.theme === id} onclick={() => set("theme", id)}>
                 {name}
               </button>
             {/each}
@@ -313,12 +307,7 @@
           <div class="label">Theme</div>
           <div class="swatches">
             {#each [["graphite", "Graphite"], ["amber", "Amber"], ["blue", "Blue"], ["purple", "Purple"], ["teal", "Teal"]] as [id, name]}
-              <button
-                class="swatch"
-                class:on={p.barColor === id}
-                data-swatch={id}
-                onclick={() => store.setPref("barColor", id)}
-              >
+              <button class="swatch" class:on={p.barColor === id} data-swatch={id} onclick={() => set("barColor", id)}>
                 <span class="chip"></span>{name}
               </button>
             {/each}
@@ -326,7 +315,7 @@
 
           <div class="label" style="margin-top: 18px">Tabs</div>
           <label class="check">
-            <input type="checkbox" bind:checked={tabsDraft} />
+            <input type="checkbox" bind:checked={p.tabs} />
             Open repositories in tabs
           </label>
           <p class="hint">Each tab shows its own repository, worktree or branch, with its own sidebar and layout.</p>
@@ -338,7 +327,7 @@
                 inline
                 options={TITLE_STYLES.map((t) => ({ value: t.id, label: t.label }))}
                 value={titleStyle(p.tabTitle) ?? "branch"}
-                onchange={(v: TitleStyle) => store.setPref("tabTitle", v)}
+                onchange={(v: TitleStyle) => set("tabTitle", v)}
               />
             </div>
           </div>
@@ -350,7 +339,7 @@
                 inline
                 options={TAB_ICON_CHOICES}
                 value={p.tabIcon}
-                onchange={(v) => store.setPref("tabIcon", v)}
+                onchange={(v) => set("tabIcon", v)}
               />
             </div>
           </div>
@@ -365,7 +354,7 @@
             <input
               type="checkbox"
               checked={p.groupTests}
-              onchange={(e) => store.setPref("groupTests", e.currentTarget.checked)}
+              onchange={(e) => set("groupTests", e.currentTarget.checked)}
             />
             Show tests in a separate section below the other changed files
           </label>
@@ -421,7 +410,7 @@
                 min="1"
                 max="168"
                 value={p.activeHours}
-                onchange={(e) => store.setPref("activeHours", Math.max(1, +e.currentTarget.value || 24))}
+                onchange={(e) => set("activeHours", Math.max(1, +e.currentTarget.value || 24))}
               />
               hours
             </label>
@@ -436,7 +425,7 @@
                 min="1"
                 max="60"
                 value={p.recentDays}
-                onchange={(e) => store.setPref("recentDays", Math.max(1, +e.currentTarget.value || 3))}
+                onchange={(e) => set("recentDays", Math.max(1, +e.currentTarget.value || 3))}
               />
               days
             </label>
@@ -494,7 +483,7 @@
             <input
               type="checkbox"
               checked={p.checkUpdates}
-              onchange={(e) => store.setPref("checkUpdates", e.currentTarget.checked)}
+              onchange={(e) => set("checkUpdates", e.currentTarget.checked)}
             />
             Check for updates when Gyttrium starts
           </label>
@@ -543,7 +532,7 @@
             label="Editor"
             options={appChoices(store.editorPresets)}
             value={p.editor}
-            onchange={(v) => store.setPref("editor", v)}
+            onchange={(v) => set("editor", v)}
           />
           {#if p.editor === "custom"}
             <input
@@ -553,8 +542,7 @@
               style="margin-top: 8px"
               spellcheck="false"
               placeholder={editorExample}
-              bind:value={editorCmd}
-              oninput={() => store.setPref("editorCustom", editorCmd)}
+              bind:value={p.editorCustom}
             />
             <p class="hint">
               <code>{"{path}"}</code> is replaced with the folder or file (added at the end if you leave it out). e.g.
@@ -564,7 +552,9 @@
           {#if store.view.selectedWorktree}
             <div class="row-actions">
               <span class="hint">Test with <code>{tildify(store.view.selectedWorktree)}</code></span>
-              <button class="test" onclick={() => store.openEditor(store.view.selectedWorktree!)}>Open editor</button>
+              <button class="test" onclick={() => store.openEditor(store.view.selectedWorktree!, p)}>
+                Open editor
+              </button>
             </div>
           {/if}
 
@@ -574,7 +564,7 @@
             label="Terminal"
             options={appChoices(store.terminalPresets)}
             value={p.terminal}
-            onchange={(v) => store.setPref("terminal", v)}
+            onchange={(v) => set("terminal", v)}
           />
           {#if p.terminal === "custom"}
             <input
@@ -584,8 +574,7 @@
               style="margin-top: 8px"
               spellcheck="false"
               placeholder={customExample}
-              bind:value={customCmd}
-              oninput={() => store.setPref("terminalCustom", customCmd)}
+              bind:value={p.terminalCustom}
             />
             <p class="hint">
               <code>{"{path}"}</code> is replaced with the worktree folder (added at the end if you leave it out). Quote
@@ -595,7 +584,7 @@
           {#if store.view.selectedWorktree}
             <div class="row-actions">
               <span class="hint">Test with <code>{tildify(store.view.selectedWorktree)}</code></span>
-              <button class="test" onclick={() => store.openTerminal(store.view.selectedWorktree!)}>
+              <button class="test" onclick={() => store.openTerminal(store.view.selectedWorktree!, p)}>
                 Open terminal
               </button>
             </div>

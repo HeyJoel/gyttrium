@@ -66,6 +66,12 @@ export const DEFAULT_PREFS = {
   /** The icon new tabs get; "color" picks one no other tab has. */
   tabIcon: "none" as TabIconDefault,
 };
+export type Prefs = typeof DEFAULT_PREFS;
+
+/** Interface size: 70–160%, in steps of 5%. */
+export const clampUiScale = (v: number) => Math.round(Math.max(0.7, Math.min(1.6, v)) * 20) / 20;
+/** Diff code size: 9–24px, in steps of 0.5px. */
+export const clampDiffFontSize = (v: number) => Math.round(Math.max(9, Math.min(24, v)) * 2) / 2;
 
 export type Theme = "system" | "light" | "dark";
 
@@ -473,7 +479,7 @@ export class Store {
 
   /** Interface size as a webview zoom factor (Monaco is compensated separately). */
   setUiScale(v: number, announce = false) {
-    const next = Math.round(Math.max(0.7, Math.min(1.6, v)) * 20) / 20;
+    const next = clampUiScale(v);
     this.prefs.uiScale = next;
     saveJson("gw.prefs", this.prefs);
     applyZoom(next);
@@ -488,7 +494,7 @@ export class Store {
   }
 
   setDiffFontSize(v: number, announce = false) {
-    const next = Math.round(Math.max(9, Math.min(24, v)) * 2) / 2;
+    const next = clampDiffFontSize(v);
     this.prefs.diffFontSize = next;
     saveJson("gw.prefs", this.prefs);
     if (announce) this.showToast(`Diff text ${next}px`);
@@ -702,17 +708,19 @@ export class Store {
     return this.editorPresets.find((p) => p.id === this.prefs.editor)?.label ?? "VS Code";
   }
 
-  async openEditor(path: string) {
-    const custom = this.prefs.editor === "custom" ? this.prefs.editorCustom : "";
+  /** Open `path` in the editor; `prefs` lets Settings try a choice before it's saved. */
+  async openEditor(path: string, prefs: Pick<Prefs, "editor" | "editorCustom"> = this.prefs) {
+    const custom = prefs.editor === "custom" ? prefs.editorCustom : "";
     await api
-      .openEditor(path, this.prefs.editor === "custom" ? "vscode" : this.prefs.editor, custom)
+      .openEditor(path, prefs.editor === "custom" ? "vscode" : prefs.editor, custom)
       .catch((e) => this.showToast(`Couldn't open ${this.editorName}: ${errMsg(e)}`, 5000));
   }
 
-  async openTerminal(path: string) {
-    const custom = this.prefs.terminal === "custom" ? this.prefs.terminalCustom : "";
+  /** Open a terminal at `path`; `prefs` lets Settings try a choice before it's saved. */
+  async openTerminal(path: string, prefs: Pick<Prefs, "terminal" | "terminalCustom"> = this.prefs) {
+    const custom = prefs.terminal === "custom" ? prefs.terminalCustom : "";
     try {
-      await api.openTerminal(path, this.prefs.terminal === "custom" ? "default" : this.prefs.terminal, custom);
+      await api.openTerminal(path, prefs.terminal === "custom" ? "default" : prefs.terminal, custom);
     } catch (e) {
       this.showToast(`Couldn't open terminal: ${errMsg(e)}`, 5000);
     }
