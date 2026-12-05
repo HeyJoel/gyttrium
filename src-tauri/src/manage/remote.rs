@@ -144,12 +144,22 @@ fn find_pr_on(
     number: u64,
     slot: ChildSlot,
 ) -> Result<FoundPullRequest, String> {
+    // A remote that can't be reached (say its credentials aren't set up) is
+    // passed over; its error is reported only if no other has the pull request.
+    let mut failed = None;
     for (remote, pr_ref) in remotes {
         if remote.starts_with('-') {
             continue;
         }
         // One call lists the pull request and the remote's branches, as they are now.
-        let out = run_net(repo, &["ls-remote", remote, pr_ref, "refs/heads/*"], slot.clone())?;
+        let out = match run_net(repo, &["ls-remote", remote, pr_ref, "refs/heads/*"], slot.clone()) {
+            Ok(out) => out,
+            Err(e) if e == "cancelled" => return Err(e),
+            Err(e) => {
+                failed.get_or_insert(e);
+                continue;
+            }
+        };
         let refs: Vec<(&str, &str)> = out.lines().filter_map(|l| l.split_once('\t')).collect();
         let Some(sha) = refs.iter().find(|(_, r)| r == pr_ref).map(|(s, _)| s.to_string()) else {
             continue;
@@ -173,6 +183,9 @@ fn find_pr_on(
         let branch = fetch_pr_ref(repo, remote, number, pr_ref, slot)?;
         return Ok(FoundPullRequest { remote: remote.clone(), sha, branch, from_fork: true });
     }
+    if let Some(e) = failed {
+        return Err(e);
+    }
     let names: Vec<&str> = remotes.iter().map(|(r, _)| r.as_str()).collect();
     Err(format!("There's no pull request #{number} on {}", names.join(" or ")))
 }
@@ -190,19 +203,22 @@ fn fetch_pr_ref(repo: &Path, remote: &str, number: u64, pr_ref: &str, slot: Chil
     if let Some(wt) = checked_out {
         return Err(format!("{branch} is checked out in {}: pull there to update it", wt.path));
     }
-    run_net(repo, &["fetch", "--no-tags", remote, pr_ref], slot).map_err(|e| {
-        if e.contains("couldn't find remote ref") { format!("{remote} has no pull request #{number}") } else { e }
-    })?;
-    let fetched = run_str(repo, &["rev-parse", "--verify", "FETCH_HEAD^{commit}"])?.trim().to_string();
-    if let Ok(old) = run_str(repo, &["rev-parse", "--verify", "-q", &local]) {
-        let old = old.trim();
-        if run(repo, &["merge-base", "--is-ancestor", old, &fetched]).is_err() {
-            return Err(format!(
+    super::check_name_clash(repo, "branch", &branch, Some(&local))?;
+    // Straight into the branch, not through FETCH_HEAD (which another fetch
+    // could overwrite meanwhile). Without `+`, git refuses to move it if that
+    // would drop commits.
+    let spec = format!("{pr_ref}:{local}");
+    run_net(repo, &["fetch", "--no-tags", remote, &spec], slot).map_err(|e| {
+        if e.contains("couldn't find remote ref") {
+            format!("{remote} has no pull request #{number}")
+        } else if e.contains("non-fast-forward") || e.contains("rejected") {
+            format!(
                 "{branch} has moved apart from the pull request (it was force-pushed, or {branch} has commits of its own). Rename or delete {branch}, then try again."
-            ));
+            )
+        } else {
+            e
         }
-    }
-    run(repo, &["update-ref", "-m", &format!("fetch pull request #{number}"), &local, &fetched])?;
+    })?;
     run(repo, &["config", &format!("branch.{branch}.remote"), remote])?;
     run(repo, &["config", &format!("branch.{branch}.merge"), pr_ref])?;
     Ok(branch)
@@ -668,6 +684,18 @@ mod tests {
         assert_eq!((found.branch.as_str(), found.from_fork), ("pr/10", true));
         let err = find_pr_on(&clone, &remotes(11), 11, Default::default()).unwrap_err();
         assert_eq!(err, "There's no pull request #11 on origin");
+
+        // A remote that can't be reached is passed over for the next one.
+        git(&clone, &["remote", "add", "broken", root.join("missing").to_str().unwrap()]);
+        let both = vec![("broken".to_string(), pr.to_string()), ("origin".to_string(), pr.to_string())];
+        assert_eq!(find_pr_on(&clone, &both, 7, Default::default()).unwrap().remote, "origin");
+        assert!(find_pr_on(&clone, &both[..1], 7, Default::default()).is_err());
+
+        // A branch named `pr` gets the clear error, not git's "cannot lock ref".
+        git(&clone, &["branch", "-q", "-D", "pr/7", "pr/10"]);
+        git(&clone, &["branch", "pr", "main"]);
+        let err = fetch_pr_ref(&clone, "origin", 12, pr, Default::default()).unwrap_err();
+        assert!(err.contains("named “pr” already exists"), "{err}");
         let _ = std::fs::remove_dir_all(&root);
     }
 }
