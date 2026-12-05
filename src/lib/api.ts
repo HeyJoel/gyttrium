@@ -170,3 +170,25 @@ export const api = {
   checkGit: (path: string) => invoke<GitInfo>("check_git", { path }),
   setGitPath: (path: string) => invoke<GitInfo>("set_git_path", { path }),
 };
+
+// A commit's details never change, so they're fetched once and kept for the session
+// (commit tooltips and the blame dialog's panel share them).
+const detailsCache = new Map<string, Promise<CommitDetails>>();
+const detailsLoaded = new Map<string, CommitDetails>();
+/** `api.getCommitDetails`, cached by SHA. A failed fetch isn't kept. */
+export function commitDetails(worktree: string, sha: string): Promise<CommitDetails> {
+  let p = detailsCache.get(sha);
+  if (!p) {
+    p = api.getCommitDetails(worktree, sha);
+    p.then(
+      (d) => detailsLoaded.set(sha, d),
+      () => detailsCache.delete(sha),
+    );
+    detailsCache.set(sha, p);
+  }
+  return p;
+}
+/** A commit's details if they're already loaded, so a view can show them without a blank frame. */
+export function loadedCommitDetails(sha: string): CommitDetails | null {
+  return detailsLoaded.get(sha) ?? null;
+}

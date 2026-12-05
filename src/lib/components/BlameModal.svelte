@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { api } from "#lib/api.ts";
-  import type { Blame } from "#lib/types.ts";
+  import { api, commitDetails, loadedCommitDetails } from "#lib/api.ts";
+  import type { Blame, CommitDetails } from "#lib/types.ts";
   import { store } from "#lib/store.svelte.ts";
   import { compactDate, fullDate } from "#lib/historyFormat.ts";
   import { loadMonaco, languageFor } from "#lib/monaco.ts";
@@ -24,6 +24,22 @@
   }
 
   let commitAt = $derived(blame ? blame.commits[blame.lines[currentLine - 1] ?? 0] : null);
+
+  // The full message (and committer) of the commit shown in the panel, fetched as the cursor reaches it.
+  let details = $state.raw<CommitDetails | null>(null);
+  $effect(() => {
+    const sha = commitAt && !commitAt.uncommitted ? commitAt.sha : null;
+    const wt = store.view.selectedWorktree;
+    details = sha ? loadedCommitDetails(sha) : null;
+    if (!sha || !wt || details) return;
+    let live = true;
+    commitDetails(wt, sha)
+      .then((d) => live && (details = d))
+      .catch(() => {});
+    return () => (live = false);
+  });
+  /** The message after its subject line. */
+  let body = $derived((details?.message ?? "").replace(/\r\n?/g, "\n").split("\n").slice(1).join("\n").trim());
 
   function close() {
     store.view.blameTarget = null;
@@ -96,7 +112,30 @@
           };
         }),
       );
-      ed.onDidChangeCursorPosition((e) => (currentLine = e.position.lineNumber));
+      // Highlight every line from the commit the panel describes.
+      const sameCommit = ed.createDecorationsCollection();
+      const highlight = (line: number) => {
+        const ci = b.lines[line - 1];
+        const ranges: {
+          range: InstanceType<typeof monaco.Range>;
+          options: { isWholeLine: true; className: string };
+        }[] = [];
+        for (let i = 0; i < b.lines.length; i++) {
+          if (b.lines[i] !== ci) continue;
+          const start = i;
+          while (i + 1 < b.lines.length && b.lines[i + 1] === ci) i++;
+          ranges.push({
+            range: new monaco.Range(start + 1, 1, i + 1, 1),
+            options: { isWholeLine: true, className: "blame-same-commit" },
+          });
+        }
+        sameCommit.set(ranges);
+      };
+      highlight(1);
+      ed.onDidChangeCursorPosition((e) => {
+        currentLine = e.position.lineNumber;
+        highlight(currentLine);
+      });
       editor = ed;
     } catch (e) {
       error = String(e);
@@ -142,6 +181,7 @@
         {:else if !blame}
           <p class="muted">Loading…</p>
         {:else if commitAt}
+          <p class="line-head">Line {currentLine} · last changed in</p>
           {#if commitAt.uncommitted}
             <p class="subject">Uncommitted change</p>
             <p class="muted">This line has changed in your working copy and isn't committed yet.</p>
@@ -149,13 +189,17 @@
             <p class="subject selectable">{commitAt.summary}</p>
             <p class="meta">{commitAt.author} &lt;{commitAt.email}&gt;</p>
             <p class="meta">{fullDate(commitAt.time)} ({compactDate(commitAt.time, now)})</p>
+            {#if details && details.committer !== details.author}
+              <p class="meta">Committed by {details.committer} · {fullDate(details.commitTime)}</p>
+            {/if}
             <p class="meta mono selectable">{commitAt.sha}</p>
             <div class="actions">
               <button onclick={() => copyText(commitAt!.sha, "Copied SHA")}>Copy SHA</button>
               <button onclick={() => showInHistory(commitAt!.sha)}>Show in history</button>
             </div>
+            <!-- The rest of the message scrolls on its own, so a long one never pushes the details away. -->
+            {#if body}<pre class="message selectable">{body}</pre>{/if}
           {/if}
-          <p class="muted small">Line {currentLine} · click any line to see its commit</p>
         {/if}
       </aside>
     </div>
@@ -216,6 +260,9 @@
     border-left: 1px solid var(--border);
     padding: 12px 14px;
     overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     background: var(--bg-pane);
     font-size: 12.5px;
   }
@@ -238,9 +285,27 @@
     color: var(--fg-dim);
     margin: 0 0 8px;
   }
-  .small {
-    font-size: 11.5px;
-    margin-top: 14px;
+  .line-head {
+    margin: 0 0 8px;
+    color: var(--fg-faint);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .message {
+    flex: 1 1 auto;
+    min-height: 60px;
+    overflow-y: auto;
+    margin: 12px -14px -12px;
+    padding: 10px 14px 12px;
+    border-top: 1px solid var(--border);
+    font-family: var(--sans);
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--fg-dim);
   }
   .actions {
     display: flex;
@@ -280,6 +345,9 @@
   }
   :global(.blame-uncommitted) {
     background: var(--mod);
+  }
+  :global(.blame-same-commit) {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
   }
   :global(.blame-block-start) {
     border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
