@@ -490,6 +490,18 @@ pub fn rename_path(worktree: &Path, path: &str, new_path: &str) -> Result<String
     let result = run_with(worktree, &["ls-files", "-z", "--", path], &literal, None).and_then(|tracked| {
         if tracked.is_empty() {
             std::fs::rename(&src, &dest).map_err(|e| format!("couldn't move {path}: {e}"))
+        } else if case_only {
+            // On a case-insensitive file system git takes the new name for the
+            // folder itself and tries to move it inside itself ("Invalid
+            // argument"), so go through a temporary name.
+            let tmp = (0..100)
+                .map(|i| format!("{path}.gyttrium-rename-{i}"))
+                .find(|t| worktree.join(t).symlink_metadata().is_err())
+                .ok_or_else(|| format!("couldn't rename {path}"))?;
+            run(worktree, &["mv", "--", path, &tmp])?;
+            run(worktree, &["mv", "--", &tmp, to]).map(|_| ()).inspect_err(|_| {
+                let _ = run(worktree, &["mv", "--", &tmp, path]);
+            })
         } else {
             run(worktree, &["mv", "--", path, to]).map(|_| ())
         }
@@ -718,6 +730,14 @@ mod tests {
         // A change of case only.
         assert_eq!(rename_path(&root, "src/c.txt", "src/C.txt").unwrap(), "src/C.txt");
         assert!(std::fs::read_dir(root.join("src")).unwrap().flatten().any(|e| e.file_name() == "C.txt"));
+        // And of a tracked folder, which git alone can't do on a case-insensitive file system.
+        std::fs::create_dir(root.join("case")).unwrap();
+        std::fs::write(root.join("case/k.txt"), "k\n").unwrap();
+        git(&root, &["add", "case"]);
+        assert_eq!(rename_path(&root, "case", "Case").unwrap(), "Case");
+        assert!(std::fs::read_dir(&root).unwrap().flatten().any(|e| e.file_name() == "Case"));
+        assert!(git(&root, &["ls-files"]).contains("Case/k.txt"));
+        assert_eq!(rename_path(&root, "Case", "case").unwrap(), "case");
 
         // Moves: into new folders (made as needed), back up to the top, and
         // with Windows separators.
