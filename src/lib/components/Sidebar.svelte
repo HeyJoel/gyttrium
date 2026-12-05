@@ -11,7 +11,7 @@
   import { compactDate } from "#lib/historyFormat.ts";
   import { untrack } from "svelte";
   import type { BranchRef, RepoInfo, WebKind } from "#lib/types.ts";
-  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import ContextMenu, { type MenuEntry, type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "#lib/clipboard.ts";
   import { api } from "#lib/api.ts";
   import { matchesTerms, searchTerms } from "#lib/search.ts";
@@ -37,7 +37,7 @@
     pullRequestUrl,
     tagUrl,
   } from "#lib/forge.ts";
-  import { webItems } from "#lib/webMenu.ts";
+  import { lateWebItems, webItems } from "#lib/webMenu.ts";
 
   type Dialog =
     | { kind: "scan" }
@@ -210,11 +210,11 @@
       dialog = { kind: "newBranch", repo: store.view.selectedRepo, worktree, start };
   }
 
-  async function branchMenu(e: MouseEvent, b: BranchRef, hasWorktree: boolean) {
+  function branchMenu(e: MouseEvent, b: BranchRef, hasWorktree: boolean) {
     e.preventDefault();
     const { name, remote } = b;
     const repo = store.view.selectedRepo!;
-    const items: MenuItem[] = [
+    const items: MenuEntry[] = [
       { label: "Open in New Tab", action: () => openBranchInTab(repo, name) },
       ...(remote
         ? [{ label: "Fetch", separator: true, action: () => store.fetchRemoteBranch(repo, name) }]
@@ -246,7 +246,7 @@
         action: () => (dialog = { kind: "newWorktree", repo: store.view.selectedRepo!, branch: name }),
       });
     }
-    items.push(...(await branchWebItems(repo, b)));
+    items.push(lateWebItems(repo, branchWebItems(repo, b)));
     items.push(deleteItem);
     menu = { x: e.clientX, y: e.clientY, items };
   }
@@ -304,10 +304,10 @@
     store.openInNewTab(wt ? { repo, worktree: wt.path } : { repo, ref: name });
   }
 
-  async function tagMenu(e: MouseEvent, name: string) {
+  function tagMenu(e: MouseEvent, name: string) {
     e.preventDefault();
     const repo = store.view.selectedRepo!;
-    const web = await store.mainWeb(repo);
+    const web = store.mainWeb(repo).then((w) => (w ? webItems(w.site, tagUrl(w, name)) : []));
     menu = {
       x: e.clientX,
       y: e.clientY,
@@ -315,12 +315,12 @@
         { label: "Open in New Tab", action: () => store.openInNewTab({ repo, ref: name }) },
         { label: "Push tag", separator: true, action: () => store.view.pushTag(name) },
         { label: "Copy tag name", separator: true, action: () => copyText(name, "Copied tag name") },
-        ...(web ? webItems(web.site, tagUrl(web, name)) : []),
+        lateWebItems(repo, web),
         { label: "Delete tag…", separator: true, action: () => store.view.requestDeleteTag(name) },
       ],
     };
   }
-  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
   const revealLabel = mac ? "Reveal in Finder" : windows ? "Show in Explorer" : "Show in file manager";
 
   const addItems = (): MenuItem[] => [
@@ -335,13 +335,12 @@
   }
 
   /** Repo actions; `inList` adds the list-only "Remove from list". */
-  async function repoMenu(e: MouseEvent, path: string, inList = true) {
+  function repoMenu(e: MouseEvent, path: string, inList = true) {
     e.preventDefault();
-    const web = await store.mainWeb(path);
-    const items = repoItems(path, inList);
+    const web = store.mainWeb(path).then((w) => (w ? webItems(w.site, w.base, { separator: false }) : []));
+    const items: MenuEntry[] = repoItems(path, inList);
     // With the other "open elsewhere" items, before Remove from list.
-    if (web)
-      items.splice(inList ? items.length - 1 : items.length, 0, ...webItems(web.site, web.base, { separator: false }));
+    items.splice(inList ? items.length - 1 : items.length, 0, lateWebItems(path, web, { separator: false }));
     menu = { x: e.clientX, y: e.clientY, items };
   }
   function repoItems(path: string, inList: boolean): MenuItem[] {
@@ -391,14 +390,19 @@
     menu = { x: e.clientX, y: e.clientY, items };
   }
   /** A remote's group in the branches list (the Local group has none). */
-  async function remoteGroupMenu(e: MouseEvent, remote: string) {
+  function remoteGroupMenu(e: MouseEvent, remote: string) {
     e.preventDefault();
     const repo = store.view.selectedRepo;
     if (!repo) return;
-    const web = (await store.remoteWebs(repo)).find((w) => w.remote === remote);
-    const items: MenuItem[] = [{ label: "Fetch", action: () => store.fetchRepo(repo) }];
-    if (web && fetchesPullRequests(web.kind)) items.push(pullRequestItem(repo, web.kind));
-    if (web) items.push(...webItems(web.site, web.base));
+    const web = store.remoteWebs(repo).then((ws) => {
+      const w = ws.find((x) => x.remote === remote);
+      if (!w) return [];
+      return [
+        ...webItems(w.site, w.base),
+        ...(fetchesPullRequests(w.kind) ? [{ ...pullRequestItem(repo, w.kind), separator: true }] : []),
+      ];
+    });
+    const items: MenuEntry[] = [{ label: "Fetch", action: () => store.fetchRepo(repo) }, lateWebItems(repo, web)];
     items.push(
       { label: "Edit remote…", separator: true, action: () => (dialog = { kind: "settings", repo, remote }) },
       { label: "Settings…", action: () => (dialog = { kind: "settings", repo }) },

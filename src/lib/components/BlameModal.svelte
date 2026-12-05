@@ -7,8 +7,8 @@
   import { loadMonaco, languageFor } from "#lib/monaco.ts";
   import { copyText } from "#lib/clipboard.ts";
   import Icon from "./Icon.svelte";
-  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-  import { commitWebItems, fileWebItems, linesName } from "#lib/webMenu.ts";
+  import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
+  import { commitWebItems, fileWebItems, lateWebItems, linesName } from "#lib/webMenu.ts";
   import { commitUrl } from "#lib/forge.ts";
   import type { WebTarget } from "#lib/types.ts";
 
@@ -61,34 +61,37 @@
   });
 
   // --- right-click on the text: links to the lines, and the line's commit ---
-  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  async function lineMenu(x: number, y: number, lines: [number, number]) {
+  let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
+  function lineMenu(x: number, y: number, lines: [number, number]) {
     const wt = store.view.selectedWorktree;
+    const repo = store.view.selectedRepo;
     const b = blame;
     if (!wt || !b) return;
     const c = b.commits[b.lines[lines[0] - 1]];
-    const items: MenuItem[] = [];
+    const committed = c && !c.uncommitted;
+    // Only links to offer, and the repo has no site (as far as is known yet): no menu.
+    if (!committed && !(repo && store.knownWebs(repo)?.length)) return;
     // The lines are numbered as in the working copy, which only matches a commit if nothing's changed.
     const dirty = !store.view.viewRef && b.commits.some((x) => x.uncommitted);
     const what = linesName(lines);
-    const lineItems = await fileWebItems(wt, store.view.viewRef ?? "HEAD", path, false, lines, what);
-    if (dirty)
-      for (const i of lineItems) {
-        i.disabled = true;
-        i.title = "The file has uncommitted changes, so its line numbers may not match any commit";
-      }
-    items.push(...lineItems);
-    if (c && !c.uncommitted) {
+    const lineItems = fileWebItems(wt, store.view.viewRef ?? "HEAD", path, false, lines, what).then((items) =>
+      items.map((i) => ({
+        ...i,
+        ...(dirty && {
+          disabled: true,
+          title: "The file has uncommitted changes, so its line numbers may not match any commit",
+        }),
+      })),
+    );
+    const items: MenuEntry[] = [lateWebItems(repo, lineItems, { what, separator: false })];
+    if (committed) {
       items.push(
         { label: "Copy SHA", separator: true, action: () => copyText(c.sha, "Copied SHA") },
         { label: "Show in history", action: () => showInHistory(c.sha) },
-        ...(await commitWebItems(wt, c.sha, c.summary, "commit")),
+        lateWebItems(repo, commitWebItems(wt, c.sha, c.summary, "commit"), { what: "commit" }),
       );
     }
-    if (items.length) {
-      items[0].separator = false;
-      menu = { x, y, items };
-    }
+    menu = { x, y, items };
   }
 
   /** The message after its subject line. */

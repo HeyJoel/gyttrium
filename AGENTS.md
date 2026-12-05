@@ -143,6 +143,10 @@ Svelte 5 frontend renders it.
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.
+    - A menu opens at once and never waits on a lookup for a nice-to-have
+      item, such as a link to the remote's site. Pass those as `LateItems`
+      (`lateWebItems` for web links): greyed-out placeholders that the
+      real items replace when they arrive.
   - Dropdowns use `Dropdown`, never a native `<select>`: the OS draws a
     select's menu, so it can't match the app (on macOS its group headers are
     hard to read on the glass background).

@@ -5,7 +5,7 @@
   import Codicon from "./Codicon.svelte";
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
-  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
   import { fileMenu, webRev } from "#lib/fileMenu.ts";
   import { WORKTREE } from "#lib/types.ts";
 
@@ -51,7 +51,7 @@
   let modified = $derived(pair?.modified.text ?? "");
 
   // --- header right-click menu: the shown file's actions (the toolbar has the diff's options) ---
-  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
   async function headMenu(e: MouseEvent) {
     e.preventDefault();
     if (!file) return;

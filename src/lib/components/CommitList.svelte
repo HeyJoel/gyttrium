@@ -13,7 +13,7 @@
   import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
   import CommitTooltip from "./CommitTooltip.svelte";
   import GoneNotice from "./GoneNotice.svelte";
-  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
   import { copyText } from "#lib/clipboard.ts";
   import { api } from "#lib/api.ts";
   import MessageDialog from "./MessageDialog.svelte";
@@ -21,13 +21,13 @@
   import TagDialog from "./manage/TagDialog.svelte";
   import PushButton from "./PushButton.svelte";
   import { middlePaneItems } from "#lib/paneMenu.ts";
-  import { commitWebItems } from "#lib/webMenu.ts";
+  import { commitWebItems, lateWebItems } from "#lib/webMenu.ts";
 
   // The header's Push button, whose dialog the header menu's Push opens too.
   let pushButton = $state<ReturnType<typeof PushButton> | null>(null);
 
   // --- right-click menu --------------------------------------------------------
-  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
   async function openMenu(e: MouseEvent, c: Commit) {
     e.preventDefault();
     // On macOS Ctrl-click also fires contextmenu; that gesture is multi-select.
@@ -36,7 +36,7 @@
     // Right-clicking outside the selection selects that commit first.
     if (!store.view.selection.includes(c.sha)) store.view.selectRow(c.sha);
 
-    const items: MenuItem[] = [
+    const items: MenuEntry[] = [
       { label: "Copy SHA", hint: shortSha(c.sha) + "…", action: () => copyText(c.sha, "Copied SHA") },
       {
         label: "Copy short SHA",
@@ -46,7 +46,7 @@
       { label: "Copy subject line", action: () => copyText(c.subject, "Copied subject") },
     ];
     const wt = store.view.selectedWorktree;
-    if (wt) items.push(...(await commitWebItems(wt, c.sha, c.subject)));
+    if (wt) items.push(lateWebItems(store.view.selectedRepo, commitWebItems(wt, c.sha, c.subject)));
     const canEdit = store.view.isBranchCommit(c.sha) && !!store.view.currentWorktree?.branch;
     const run = store.view.selectedRun;
     if (canEdit && run) {

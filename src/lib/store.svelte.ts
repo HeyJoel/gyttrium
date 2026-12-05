@@ -904,15 +904,24 @@ export class Store {
 
   // --- the remotes' web pages (forge.ts) ---------------------------------------
   private webCache = new Map<string, Promise<RemoteWeb[]>>();
+  /** The last answer `remoteWebs` gave for each repo, for what can't wait for one (menu placeholders). */
+  private websKnown = new Map<string, RemoteWeb[]>();
 
   /** Each remote's repo on the web, for those that have one; looked up once until the remotes change. */
   remoteWebs(repo: string): Promise<RemoteWeb[]> {
     let webs = this.webCache.get(repo);
     if (!webs) {
       webs = api.remoteWebs(repo).catch(() => []);
+      webs.then((w) => this.websKnown.set(repo, w));
       this.webCache.set(repo, webs);
     }
     return webs;
+  }
+
+  /** `remoteWebs` without waiting: the last answer, or undefined if there's been none yet (it's then asked for). */
+  knownWebs(repo: string): RemoteWeb[] | undefined {
+    this.remoteWebs(repo);
+    return this.websKnown.get(repo);
   }
 
   /** Bumped when a repo's remotes are edited, for components that show its web pages. */

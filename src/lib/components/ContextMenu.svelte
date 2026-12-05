@@ -11,6 +11,18 @@
     title?: string;
     action: () => void;
   }
+
+  /**
+   * Items that take a lookup to work out, such as links to a remote's site. The menu opens at once
+   * with `placeholder` (greyed-out rows, so the items below don't jump when they arrive, or none),
+   * and swaps in the items when `late` settles. A menu never waits on them.
+   */
+  export interface LateItems {
+    late: Promise<MenuItem[]>;
+    placeholder: MenuItem[];
+  }
+
+  export type MenuEntry = MenuItem | LateItems;
 </script>
 
 <script lang="ts">
@@ -25,15 +37,33 @@
   }: {
     x: number;
     y: number;
-    items: MenuItem[];
+    items: MenuEntry[];
     onclose: () => void;
     /** Extra content after the items, such as a row of colours. */
     footer?: Snippet;
   } = $props();
 
+  // Late items as they arrive, by their place in `items`.
+  let arrived = $state<Record<number, MenuItem[]>>({});
+  $effect(() => {
+    const entries = items;
+    arrived = {};
+    let live = true;
+    entries.forEach((entry, i) => {
+      if ("late" in entry)
+        entry.late.then(
+          (got) => live && (arrived = { ...arrived, [i]: got }),
+          () => live && (arrived = { ...arrived, [i]: [] }),
+        );
+    });
+    return () => (live = false);
+  });
+  let shown = $derived(items.flatMap((entry, i) => ("late" in entry ? (arrived[i] ?? entry.placeholder) : [entry])));
+
   let el: HTMLDivElement;
   let pos = $state({ left: 0, top: 0 });
   $effect(() => {
+    void shown.length; // keep it on screen as late items arrive
     const r = el.getBoundingClientRect();
     pos = {
       left: Math.min(x, window.innerWidth - r.width - 6),
@@ -54,8 +84,8 @@
 />
 
 <div class="menu" bind:this={el} style="left:{pos.left}px; top:{pos.top}px" role="menu">
-  {#each items as item}
-    {#if item.separator}<div class="sep"></div>{/if}
+  {#each shown as item, i}
+    {#if item.separator && i > 0}<div class="sep"></div>{/if}
     <button
       role="menuitem"
       disabled={item.disabled}

@@ -1,9 +1,9 @@
 import { copyText } from "./clipboard";
-import type { MenuItem } from "./components/ContextMenu.svelte";
+import type { MenuEntry, MenuItem } from "./components/ContextMenu.svelte";
 import { store } from "./store.svelte";
 import { isMarkdown } from "./markdown";
 import { api } from "./api";
-import { fileWebItems } from "./webMenu";
+import { fileWebItems, lateWebItems } from "./webMenu";
 import { WORKTREE, type Comparison } from "./types";
 
 type FileMenuOpts = {
@@ -29,18 +29,20 @@ export function webRev(cmp: Comparison | null, status: string | undefined): stri
 /**
  * `fileMenuItems`, after asking the backend whether the file can be quick-edited, so a binary or
  * oversized file shows the item greyed out with the reason. The check reads only the file's start.
+ * The web links follow without being waited for.
  */
-export async function fileMenu(opts: FileMenuOpts): Promise<MenuItem[]> {
+export async function fileMenu(opts: FileMenuOpts): Promise<MenuEntry[]> {
   const wt = store.view.selectedWorktree;
   // If the check itself fails, offer the item; the editor reports the problem.
-  const [editRefusal, web] = await Promise.all([
-    opts.onDisk && !opts.isDir && wt ? api.textEditRefusal(wt, opts.path).catch(() => null) : null,
-    wt ? fileWebItems(wt, opts.rev, opts.path, opts.isDir) : [],
-  ]);
-  const items = fileMenuItems({ ...opts, editRefusal });
-  // After the copy items, before Revert.
-  const at = items.findIndex((i) => i.label.startsWith("Revert"));
-  items.splice(at < 0 ? items.length : at, 0, ...web);
+  const editRefusal =
+    opts.onDisk && !opts.isDir && wt ? await api.textEditRefusal(wt, opts.path).catch(() => null) : null;
+  const items: MenuEntry[] = fileMenuItems({ ...opts, editRefusal });
+  if (wt) {
+    // After the copy items, before Revert.
+    const at = items.findIndex((i) => "label" in i && i.label.startsWith("Revert"));
+    const web = lateWebItems(store.view.selectedRepo, fileWebItems(wt, opts.rev, opts.path, opts.isDir));
+    items.splice(at < 0 ? items.length : at, 0, web);
+  }
   return items;
 }
 

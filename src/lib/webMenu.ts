@@ -3,7 +3,7 @@
  * the file, commit, branch, tag and repo menus. The links come from `forge.ts`.
  */
 import { copyText } from "./clipboard";
-import type { MenuItem } from "./components/ContextMenu.svelte";
+import type { LateItems, MenuItem } from "./components/ContextMenu.svelte";
 import { commitUrl, fileUrl, pullRequestIn, pullRequestName, pullRequestUrl } from "./forge";
 import { api } from "./api";
 import { store } from "./store.svelte";
@@ -38,10 +38,31 @@ export function webItems(site: string, url: string | null, opts: WebOpts = {}): 
   ];
 }
 
-/** A greyed-out "Open on <site>" saying why there's no link. */
-function unavailable(site: string, why: string, what?: string): MenuItem[] {
-  const label = what ? `Open ${what} on ${site}` : `Open on ${site}`;
-  return [{ label, separator: true, disabled: true, title: why, action: () => {} }];
+/** "Open on <site>" and "Copy <site> link", greyed out with `why` as their tooltip. */
+function greyed(site: string, why: string, what?: string, separator = true): MenuItem[] {
+  return webItems(site, "-", { what, separator }).map((i) => ({ ...i, disabled: true, title: why, action: () => {} }));
+}
+
+/** Greyed-out items saying why there's no link. */
+const unavailable = (site: string, why: string, what?: string) => greyed(site, why, what);
+
+/**
+ * Web items worked out by `late` (`fileWebItems`, `commitWebItems`, …), for a menu that opens without
+ * waiting for them: working out a link means reading refs and remotes, and a menu shouldn't wait on that.
+ * Until they arrive the menu shows them greyed out, named after `repo`'s usual site (none if its
+ * remotes haven't been looked up yet).
+ */
+export function lateWebItems(
+  repo: string | null,
+  late: Promise<MenuItem[]>,
+  opts: { what?: string; separator?: boolean } = {},
+): LateItems {
+  const webs = repo ? store.knownWebs(repo) : [];
+  const web = webs?.find((w) => w.remote === "origin") ?? webs?.[0];
+  return {
+    late: late.catch(() => []),
+    placeholder: web ? greyed(web.site, "Looking for the link…", opts.what, opts.separator ?? true) : [],
+  };
 }
 
 /**

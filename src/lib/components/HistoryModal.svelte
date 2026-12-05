@@ -4,12 +4,12 @@
   import { store, shortSha } from "#lib/store.svelte.ts";
   import { compactDate, formatAuthor } from "#lib/historyFormat.ts";
   import { copyText } from "#lib/clipboard.ts";
-  import { commitWebItems, fileWebItems } from "#lib/webMenu.ts";
+  import { commitWebItems, fileWebItems, lateWebItems } from "#lib/webMenu.ts";
   import { EMPTY_TREE, type Commit, type FileChange, type FilePair, type HistoryEntry } from "#lib/types.ts";
   import DiffView from "./DiffView.svelte";
   import Icon from "./Icon.svelte";
   import DiffControls from "./DiffControls.svelte";
-  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
   import CommitTooltip from "./CommitTooltip.svelte";
 
   const PAGE = 200;
@@ -35,7 +35,7 @@
   let pairError = $state<string | null>(null);
   let token = 0;
   let listEl: HTMLDivElement;
-  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
   let view = $state<ReturnType<typeof DiffView> | null>(null);
 
   let pending: Promise<void> | null = null;
@@ -177,18 +177,16 @@
     const f = isDir ? null : h.files[0];
     const deleted = f?.status === "D";
     const at = deleted ? (h.commit.parents[0] ?? null) : sha;
-    const [fileItems, commitItems] = await Promise.all([
-      fileWebItems(wt, at, f?.path ?? path, isDir, null, isDir ? "folder" : "file"),
-      commitWebItems(wt, sha, subject, "commit"),
-    ]);
+    const repo = store.view.selectedRepo;
+    const what = isDir ? "folder" : "file";
     menu = {
       x: e.clientX,
       y: e.clientY,
       items: [
         { label: "Copy SHA", action: () => copyText(sha, "Copied SHA") },
         { label: "Copy subject line", action: () => copyText(subject, "Copied subject") },
-        ...fileItems,
-        ...commitItems,
+        lateWebItems(repo, fileWebItems(wt, at, f?.path ?? path, isDir, null, what), { what }),
+        lateWebItems(repo, commitWebItems(wt, sha, subject, "commit"), { what: "commit" }),
       ],
     };
   }

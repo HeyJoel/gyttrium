@@ -12,7 +12,7 @@
   import ModeToggle from "./ModeToggle.svelte";
   import FilterBar from "./FilterBar.svelte";
   import PushButton from "./PushButton.svelte";
-  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
   import { middlePaneItems } from "#lib/paneMenu.ts";
 
   // The header's Push button, whose dialog the header menu's Push opens too.
@@ -32,7 +32,7 @@
   let error = $state<string | null>(null);
   let cursor = $state<string | null>(saved?.cursor ?? null);
   let list: HTMLDivElement;
-  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
 
   let wt = $derived(view.selectedWorktree);
 

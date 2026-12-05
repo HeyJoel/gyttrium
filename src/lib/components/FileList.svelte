@@ -4,7 +4,7 @@
   import Icon from "./Icon.svelte";
   import SelectionMark from "./SelectionMark.svelte";
   import FilterBar from "./FilterBar.svelte";
-  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
   import { fileMenu, multiFileMenuItems, webRev } from "#lib/fileMenu.ts";
   import { copyText } from "#lib/clipboard.ts";
   import { WORKTREE } from "#lib/types.ts";
@@ -13,7 +13,7 @@
 
   import CommitBox from "./CommitBox.svelte";
 
-  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
 
   // This tab's view (each tab gets its own FileList).
   const view = store.view;
