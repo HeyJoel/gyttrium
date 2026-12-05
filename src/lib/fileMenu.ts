@@ -15,6 +15,7 @@ export function fileMenuItems(opts: { path: string; isDir: boolean; canRevert: b
   if (onDisk && !isDir && isMarkdown(path)) {
     items.push({ label: "Preview…", action: () => (store.view.mdPreviewTarget = path) });
   }
+  if (onDisk) items.push({ label: "Rename…", action: () => (store.view.renameTarget = { path, isDir }) });
   // Files open in whatever app the OS associates with them.
   if (!isDir) items.push({ label: "Open", action: () => store.openFile(store.view.absolutePath(path)) });
   if (onDisk) {

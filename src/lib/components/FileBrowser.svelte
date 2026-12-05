@@ -85,6 +85,28 @@
     load("");
   });
 
+  // A rename or move here: keep the cursor and open folders on the item,
+  // opening the folders it moved into and scrolling it into view.
+  let lastRename = view.lastRename;
+  $effect(() => {
+    const r = view.lastRename;
+    if (!r || r === lastRename) return;
+    lastRename = r;
+    const moved = (p: string) => (p === r.from ? r.to : p.startsWith(r.from + "/") ? r.to + p.slice(r.from.length) : p);
+    if (cursor === r.from || cursor?.startsWith(r.from + "/")) cursor = moved(cursor);
+    const open = Object.fromEntries(Object.entries(expanded).map(([k, v]) => [moved(k), v]));
+    const parts = r.to.split("/");
+    const parents = parts.slice(1).map((_, i) => parts.slice(0, i + 1).join("/"));
+    for (const dir of parents) open[dir] = true;
+    expanded = open;
+    Promise.all(["", ...parents].map(load)).then(() =>
+      requestAnimationFrame(() => {
+        const k = rows.findIndex((x) => x.entry.path === cursor);
+        if (k >= 0 && list) scrollRowIntoView(list, k, ROW);
+      }),
+    );
+  });
+
   // Files changed on disk: re-read every folder currently on screen.
   let lastTick = store.view.fsTick;
   $effect(() => {
@@ -288,6 +310,8 @@
         const pi = rows.findIndex((r) => r.entry.path === parent);
         if (pi >= 0) go(pi);
       }
+    } else if (ev.key === "F2" && row) {
+      store.view.renameTarget = { path: row.entry.path, isDir: row.entry.isDir };
     } else if (ev.key === "Enter" && row) {
       store.view.historyTarget = { path: row.entry.path, isDir: row.entry.isDir };
     } else return;

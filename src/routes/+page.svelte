@@ -13,6 +13,7 @@
   import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
   import BlameModal from "#lib/components/BlameModal.svelte";
   import EditFileModal from "#lib/components/EditFileModal.svelte";
+  import RenameFileDialog from "#lib/components/RenameFileDialog.svelte";
   import MarkdownPreviewModal from "#lib/components/MarkdownPreviewModal.svelte";
   import Sidebar from "#lib/components/Sidebar.svelte";
   import CommitList from "#lib/components/CommitList.svelte";
@@ -460,6 +461,11 @@
   {#key store.view}
     {#if store.view.editTarget}
       {#key store.view.editTarget}<EditFileModal path={store.view.editTarget} />{/key}
+    {/if}
+    {#if store.view.renameTarget}
+      {#key store.view.renameTarget}
+        <RenameFileDialog path={store.view.renameTarget.path} isDir={store.view.renameTarget.isDir} />
+      {/key}
     {/if}
     {#if store.view.mdPreviewTarget}
       {#key store.view.mdPreviewTarget}<MarkdownPreviewModal path={store.view.mdPreviewTarget} />{/key}

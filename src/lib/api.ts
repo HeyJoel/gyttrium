@@ -108,6 +108,9 @@ export const api = {
   /** An image in the worktree as a data URL (for Markdown previews). */
   imageDataUrl: (worktree: string, path: string) => invoke<string>("image_data_url", { worktree, path }),
   revertPaths: (worktree: string, paths: string[]) => invoke<number>("revert_paths", { worktree, paths }),
+  /** Rename or move a file or folder (repo-relative paths). Returns the new path. */
+  renamePath: (worktree: string, path: string, newPath: string) =>
+    invoke<string>("rename_path", { worktree, path, newPath }),
   commitPaths: (worktree: string, message: string, paths: string[], amend: boolean) =>
     invoke<string>("commit_paths", { worktree, message, paths, amend }),
 

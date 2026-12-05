@@ -433,6 +433,77 @@ pub fn revert_paths(worktree: &Path, paths: &[String]) -> Result<usize, String> 
 }
 
 // ---------------------------------------------------------------------------
+// Rename
+// ---------------------------------------------------------------------------
+
+/// Rename or move a file or folder to `new_path` (repo-relative), creating
+/// any folders it needs. Paths git knows about go through `git mv`, so the
+/// index follows (and a folder's untracked files move with it); anything
+/// else is moved on disk. A change of case only works on case-insensitive
+/// file systems too. Returns the new path.
+pub fn rename_path(worktree: &Path, path: &str, new_path: &str) -> Result<String, String> {
+    check_rel(path)?;
+    let path = path.trim_end_matches('/');
+    // Either separator, as people type paths on Windows.
+    let to = new_path.trim().replace('\\', "/");
+    let to = to.trim_matches('/');
+    if to.is_empty() {
+        return Err("enter a name".into());
+    }
+    if to.split('/').any(|s| s.is_empty() || s == "." || s == "..") || check_rel(to).is_err() {
+        return Err(format!("“{to}” isn't a valid path inside the repository"));
+    }
+    if to == path {
+        return Ok(to.to_string());
+    }
+    if to.starts_with(&format!("{path}/")) {
+        return Err(format!("can't move {path} into itself"));
+    }
+    let src = worktree.join(path);
+    if src.symlink_metadata().is_err() {
+        return Err(format!("{path} no longer exists"));
+    }
+    let dest = worktree.join(to);
+    let (to_dir, to_name) = to.rsplit_once('/').map_or(("", to), |(d, n)| (d, n));
+    // On a case-insensitive file system the new path "exists" when only its
+    // case differs, so look for an entry with exactly that name instead.
+    let exact = std::fs::read_dir(worktree.join(to_dir))
+        .map(|rd| rd.flatten().any(|e| e.file_name() == to_name))
+        .unwrap_or(false);
+    let case_only = to.to_lowercase() == path.to_lowercase();
+    if exact || (!case_only && dest.symlink_metadata().is_ok()) {
+        return Err(format!("{to} already exists"));
+    }
+
+    // Make the folders it goes into, and remove them again if the move fails.
+    let mut made = Vec::new();
+    let mut dir = dest.parent();
+    while let Some(d) = dir.filter(|d| *d != worktree && d.symlink_metadata().is_err()) {
+        made.push(d.to_path_buf());
+        dir = d.parent();
+    }
+    if let Some(top) = made.first() {
+        std::fs::create_dir_all(top).map_err(|e| format!("couldn't create {to_dir}: {e}"))?;
+    }
+
+    let literal = [("GIT_LITERAL_PATHSPECS", "1")];
+    let result = run_with(worktree, &["ls-files", "-z", "--", path], &literal, None).and_then(|tracked| {
+        if tracked.is_empty() {
+            std::fs::rename(&src, &dest).map_err(|e| format!("couldn't move {path}: {e}"))
+        } else {
+            run(worktree, &["mv", "--", path, to]).map(|_| ())
+        }
+    });
+    if let Err(e) = result {
+        for d in &made {
+            let _ = std::fs::remove_dir(d);
+        }
+        return Err(e);
+    }
+    Ok(to.to_string())
+}
+
+// ---------------------------------------------------------------------------
 // Commit
 // ---------------------------------------------------------------------------
 
@@ -615,6 +686,59 @@ mod tests {
         assert_eq!(icon, "data:image/png;base64,cG5nIQ=="); // app/ is nearer the root than web/public/
         std::fs::remove_file(root.join("app/Favicon.PNG")).unwrap();
         assert!(repo_icon(&root).unwrap().unwrap().starts_with("data:image/x-icon;base64,"));
+    }
+
+    #[test]
+    fn rename_tracked_untracked_and_folders() {
+        let root = scratch_dir("rename");
+        std::fs::create_dir_all(root.join("src/sub")).unwrap();
+        init_repo(&root);
+        std::fs::write(root.join("src/a.txt"), "a\n").unwrap();
+        std::fs::write(root.join("src/sub/b.txt"), "b\n").unwrap();
+        std::fs::write(root.join("src/other.txt"), "o\n").unwrap();
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-qm", "first"]);
+        std::fs::write(root.join("src/sub/new.txt"), "n\n").unwrap();
+        std::fs::write(root.join("loose.txt"), "l\n").unwrap();
+        std::fs::create_dir(root.join("empty")).unwrap();
+        std::fs::write(root.join("empty/x.txt"), "x\n").unwrap();
+
+        // A tracked file goes through git, so status shows a rename.
+        assert_eq!(rename_path(&root, "src/a.txt", "src/c.txt").unwrap(), "src/c.txt");
+        assert!(root.join("src/c.txt").exists() && !root.join("src/a.txt").exists());
+        assert!(git(&root, &["status", "--porcelain"]).contains("R  src/a.txt -> src/c.txt"));
+        // Untracked files and folders are renamed on disk.
+        assert_eq!(rename_path(&root, "loose.txt", "tight.txt").unwrap(), "tight.txt");
+        assert!(root.join("tight.txt").exists());
+        assert_eq!(rename_path(&root, "empty", "full").unwrap(), "full");
+        assert!(root.join("full/x.txt").exists());
+        // A folder's untracked files move along with its tracked ones.
+        assert_eq!(rename_path(&root, "src/sub", "src/deeper").unwrap(), "src/deeper");
+        assert!(root.join("src/deeper/b.txt").exists() && root.join("src/deeper/new.txt").exists());
+        // A change of case only.
+        assert_eq!(rename_path(&root, "src/c.txt", "src/C.txt").unwrap(), "src/C.txt");
+        assert!(std::fs::read_dir(root.join("src")).unwrap().flatten().any(|e| e.file_name() == "C.txt"));
+
+        // Moves: into new folders (made as needed), back up to the top, and
+        // with Windows separators.
+        assert_eq!(rename_path(&root, "src/C.txt", "docs/old\\c.md").unwrap(), "docs/old/c.md");
+        assert!(git(&root, &["status", "--porcelain"]).contains("R  src/a.txt -> docs/old/c.md"));
+        assert_eq!(rename_path(&root, "docs/old/c.md", "/c.md/").unwrap(), "c.md");
+        assert_eq!(rename_path(&root, "src/deeper", "lib/deeper").unwrap(), "lib/deeper");
+        assert!(root.join("lib/deeper/b.txt").exists() && root.join("lib/deeper/new.txt").exists());
+
+        // Refused: taken paths, missing sources, paths outside, a folder into
+        // itself, and a folder path through a file. Nothing is created for a refused move.
+        assert!(rename_path(&root, "c.md", "src/other.txt").unwrap_err().contains("already exists"));
+        assert!(rename_path(&root, "c.md", "../x.txt").is_err());
+        assert!(rename_path(&root, "c.md", "a/./x.txt").is_err());
+        assert!(rename_path(&root, "c.md", "  ").is_err());
+        assert!(rename_path(&root, "nope.txt", "x.txt").unwrap_err().contains("no longer exists"));
+        assert!(rename_path(&root, "../x", "y").is_err());
+        assert!(rename_path(&root, "lib", "lib/inner/lib").unwrap_err().contains("into itself"));
+        assert!(rename_path(&root, "c.md", "tight.txt/x/c.md").is_err());
+        assert!(rename_path(&root, "nope", "made/here/nope").is_err());
+        assert!(!root.join("made").exists());
     }
 
     #[test]

@@ -487,6 +487,10 @@ export class View {
   closeEditor: (() => void) | null = null;
   /** Open the history modal for this path, with `sha` (from blame) selected if given. */
   historyTarget = $state<{ path: string; isDir: boolean; sha?: string } | null>(null);
+  /** The file or folder being renamed or moved (repo-relative). */
+  renameTarget = $state<{ path: string; isDir: boolean } | null>(null);
+  /** The last rename or move made here, so the file browser can keep its place on the item. */
+  lastRename = $state.raw<{ from: string; to: string } | null>(null);
 
   /** Load per-file uncommitted state; returns (and records) the count. */
   async loadDirty(): Promise<number> {
@@ -533,6 +537,23 @@ export class View {
         await this.app.changed(wt, { git: true, files: true });
       },
     };
+  }
+
+  /** Rename or move a file or folder (errors are thrown for the dialog to show). */
+  async renamePath(path: string, newPath: string) {
+    const wt = this.selectedWorktree;
+    if (!wt) return;
+    const to = await api.renamePath(wt, path, newPath);
+    if (to === path) return;
+    // Anything open on the old path now points at the new one.
+    const moved = (p: string | null) => (p === path ? to : p?.startsWith(path + "/") ? to + p.slice(path.length) : p);
+    if (this.previewPath) this.previewPath = moved(this.previewPath);
+    this.lastRename = { from: path, to };
+    const folder = (p: string) => p.split("/").slice(0, -1).join("/");
+    this.app.showToast(
+      folder(to) === folder(path) ? `Renamed to ${to.split("/").pop()}` : `Moved to ${folder(to) || "the top folder"}`,
+    );
+    await this.app.changed(wt, { git: true, files: true });
   }
 
   // --- rebase ---------------------------------------------------------------
