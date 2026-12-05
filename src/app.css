@@ -282,6 +282,42 @@ button.on {
   background: transparent;
 }
 
+/* Text fields: one look everywhere (Settings, dialogs, the commit message).
+   Give the <input> or <textarea> class="text-field" (plus "mono" for names,
+   refs and paths); the component then sets only its size. Borderless inputs
+   inside a box of their own (FilterBar, Dropdown's filter, the tab rename)
+   keep their own styles. */
+.text-field {
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--fg);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  padding: 0 8px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+input.text-field {
+  height: var(--control-h, 28px);
+}
+textarea.text-field {
+  padding: 6px 8px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.text-field:focus {
+  border-color: var(--accent);
+}
+.text-field:disabled {
+  opacity: 0.6;
+}
+.text-field.mono {
+  font-family: var(--mono);
+}
+
 input::placeholder,
 textarea::placeholder {
   color: var(--fg-placeholder);

@@ -143,7 +143,7 @@
         autocorrect="off"
         spellcheck="false"
         type="text"
-        class="mono"
+        class="text-field mono"
         autofocus
         placeholder="feature/my-change"
         bind:value={branch}
@@ -187,7 +187,7 @@
         autocorrect="off"
         spellcheck="false"
         type="text"
-        class="mono"
+        class="text-field mono"
         bind:value={folder}
         oninput={() => (folderEdited = true)}
       />

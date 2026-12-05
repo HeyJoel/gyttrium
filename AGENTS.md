@@ -169,10 +169,10 @@ Svelte 5 frontend renders it.
     A dialog about a path is titled "History: path" in its `.title`, not a
     boxed `<code>` that looks like an input. Usage hints go in tooltips, not
     header text.
-  - Text fields share one look: 6px 9px padding, 6px corners, `--bg-input`,
-    a `--border-control` border, and `--accent` on focus. Copy it from
-    `.field` in `manage/Modal.svelte` or `.text` in `SettingsDialog.svelte`
-    rather than inventing new sizes.
+  - Text fields (`<input>` and `<textarea>`) take the `text-field` class from
+    `app.css`, plus `mono` for names, refs and paths. The component sets only
+    the field's size, never its padding, border or colours. Inputs inside a
+    box of their own (`FilterBar`, Dropdown's filter) are the exception.
   - Layering: dialogs sit at z-index 350–450. Anything that can open from a
     dialog (right-click menus, dropdowns, tooltips) goes above them, or it
     opens out of sight behind the dialog.

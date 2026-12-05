@@ -339,7 +339,12 @@
           Also toggled by the <Icon name="flask" size={12} /> button next to the file filter. A file counts as a test if its
           path matches any pattern below.
         </p>
-        <textarea class="patterns" spellcheck="false" rows="10" bind:value={patterns} onblur={savePatterns}></textarea>
+        <textarea
+          class="text-field mono patterns"
+          spellcheck="false"
+          rows="10"
+          bind:value={patterns}
+          onblur={savePatterns}></textarea>
         <p class="hint">
           One glob per line, matched case-sensitively against the repo-relative path: <code>**</code> any folders,
           <code>*</code>
@@ -349,7 +354,13 @@
         {#if invalid.length}<div class="error">Invalid: {invalid.join(", ")}</div>{/if}
         <div class="try">
           <span>Try a path</span>
-          <input autocapitalize="off" autocorrect="off" class="text mono" spellcheck="false" bind:value={sample} />
+          <input
+            autocapitalize="off"
+            autocorrect="off"
+            class="text-field mono"
+            spellcheck="false"
+            bind:value={sample}
+          />
           <span class="verdict" class:yes={sampleIsTest}>{sampleIsTest ? "test" : "not a test"}</span>
         </div>
         <div class="row-actions">
@@ -376,6 +387,7 @@
               autocorrect="off"
               spellcheck="false"
               type="number"
+              class="text-field"
               min="1"
               max="168"
               value={p.activeHours}
@@ -390,6 +402,7 @@
               autocorrect="off"
               spellcheck="false"
               type="number"
+              class="text-field"
               min="1"
               max="60"
               value={p.recentDays}
@@ -407,7 +420,7 @@
         <input
           autocapitalize="off"
           autocorrect="off"
-          class="text mono"
+          class="text-field mono"
           spellcheck="false"
           bind:value={wtPattern}
           onblur={saveWtPattern}
@@ -488,7 +501,7 @@
           <input
             autocapitalize="off"
             autocorrect="off"
-            class="text mono"
+            class="text-field mono"
             spellcheck="false"
             placeholder={git ? `Automatic: ${git.autoPath}` : "Automatic"}
             bind:value={gitDraft}
@@ -526,7 +539,7 @@
           <input
             autocapitalize="off"
             autocorrect="off"
-            class="text mono"
+            class="text-field mono"
             style="margin-top: 8px"
             spellcheck="false"
             placeholder={editorExample}
@@ -565,7 +578,7 @@
           <input
             autocapitalize="off"
             autocorrect="off"
-            class="text mono"
+            class="text-field mono"
             style="margin-top: 8px"
             spellcheck="false"
             placeholder={customExample}
@@ -756,22 +769,8 @@
     accent-color: var(--accent);
   }
   .patterns {
-    width: 100%;
     margin-top: 10px;
-    resize: vertical;
     font-size: 12px;
-    line-height: 1.5;
-    padding: 8px 10px;
-    color: var(--fg);
-    background: var(--bg-input);
-    border: 1px solid var(--border-control);
-    border-radius: 6px;
-    outline: none;
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  .patterns:focus {
-    border-color: var(--accent);
   }
   .try {
     display: flex;
@@ -781,7 +780,7 @@
     font-size: 12px;
     color: var(--fg-dim);
   }
-  /* Sized here; the box itself is the shared .text style. */
+  /* Sized here; the box itself is the shared .text-field style. */
   .try input {
     flex: 1;
     width: auto;
@@ -814,20 +813,8 @@
   .error {
     margin: 8px 0 0;
   }
-  .text {
+  .text-field {
     width: 100%;
-    font-size: 12.5px;
-    padding: 6px 9px;
-    color: var(--fg);
-    background: var(--bg-input);
-    border: 1px solid var(--border-control);
-    border-radius: 6px;
-    outline: none;
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  .text:focus {
-    border-color: var(--accent);
   }
   .mono {
     font-family: var(--mono);
@@ -927,13 +914,7 @@
     gap: 7px;
   }
   .thresholds input {
-    width: 58px;
-    font: inherit;
-    padding: 3px 6px;
-    color: var(--fg);
-    background: var(--bg-input);
-    border: 1px solid var(--border-control);
-    border-radius: 5px;
+    width: 64px;
   }
   .dot {
     width: 8px;

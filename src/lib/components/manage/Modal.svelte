@@ -93,29 +93,6 @@
     font-size: 12px;
     color: var(--fg-dim);
   }
-  /* Inputs and selects share one box model (selects keep the global arrow). */
-  .dialog :global(.field input[type="text"]),
-  .dialog :global(.field select) {
-    height: var(--control-h);
-    font: inherit;
-    font-size: 12.5px;
-    line-height: 1.3;
-    color: var(--fg);
-    background-color: var(--bg-input);
-    border: 1px solid var(--border-control);
-    border-radius: 6px;
-    padding: 5px 8px;
-    outline: none;
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  .dialog :global(.field select) {
-    padding-right: 24px;
-  }
-  .dialog :global(.field input[type="text"]:focus),
-  .dialog :global(.field select:focus) {
-    border-color: var(--accent);
-  }
   .dialog :global(.mono) {
     font-family: var(--mono);
   }

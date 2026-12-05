@@ -86,7 +86,7 @@
         autocorrect="off"
         spellcheck="false"
         type="text"
-        class="mono"
+        class="text-field mono"
         autofocus
         placeholder="~/dev/my-project"
         bind:value={dest}
@@ -125,7 +125,7 @@
         autocorrect="off"
         spellcheck="false"
         type="text"
-        class="mono"
+        class="text-field mono"
         bind:value={branch}
         disabled={busy}
         oninput={() => (branchEdited = true)}
@@ -138,7 +138,7 @@
         autocorrect="off"
         spellcheck="false"
         type="text"
-        class="mono"
+        class="text-field mono"
         placeholder="git@github.com:org/repo.git"
         bind:value={remote}
         disabled={busy}

@@ -75,7 +75,7 @@
       autocorrect="off"
       spellcheck="false"
       type="text"
-      class="mono"
+      class="text-field mono"
       autofocus
       placeholder="git@github.com:org/repo.git or https://…"
       bind:value={url}
@@ -90,7 +90,7 @@
         autocorrect="off"
         spellcheck="false"
         type="text"
-        class="mono"
+        class="text-field mono"
         bind:value={parent}
         disabled={cloning}
       />
@@ -104,7 +104,7 @@
       autocorrect="off"
       spellcheck="false"
       type="text"
-      class="mono"
+      class="text-field mono"
       bind:value={name}
       disabled={cloning}
       oninput={() => (nameEdited = true)}

@@ -53,7 +53,7 @@
       autocorrect="off"
       spellcheck="false"
       type="text"
-      class="mono"
+      class="text-field mono"
       placeholder="v1.2.0"
       bind:this={input}
       bind:value={name}
@@ -63,7 +63,7 @@
   {#if exists}<div class="warn">A tag called {name.trim()} already exists.</div>{/if}
   <div class="field">
     Message <span class="opt">(optional; makes an annotated tag)</span>
-    <textarea rows="3" bind:value={message}></textarea>
+    <textarea class="text-field" rows="3" bind:value={message}></textarea>
   </div>
   <label class="check">
     <input type="checkbox" bind:checked={pushAfter} />
@@ -92,8 +92,5 @@
   }
   textarea {
     width: 100%;
-    box-sizing: border-box;
-    font: inherit;
-    resize: vertical;
   }
 </style>

@@ -68,7 +68,7 @@
       autocorrect="off"
       spellcheck="false"
       type="text"
-      class="mono"
+      class="text-field mono"
       placeholder="feature/my-change"
       bind:this={input}
       bind:value={name}

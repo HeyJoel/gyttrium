@@ -90,7 +90,7 @@
         autocorrect="off"
         spellcheck="false"
         type="text"
-        class="mono"
+        class="text-field mono"
         placeholder="Filter branches"
         bind:this={filterInput}
         bind:value={filter}
@@ -124,7 +124,7 @@
         autocorrect="off"
         spellcheck="false"
         type="text"
-        class="mono"
+        class="text-field mono"
         placeholder="feature/my-change"
         bind:value={newName}
       />

@@ -55,7 +55,7 @@
     <div class="title">{title}</div>
     {#if note}<div class="note">{note}</div>{/if}
     {#each warnings as w}<div class="warn">{w}</div>{/each}
-    <textarea bind:this={ta} bind:value={message} spellcheck="true" disabled={busy}></textarea>
+    <textarea class="text-field mono" bind:this={ta} bind:value={message} spellcheck="true" disabled={busy}></textarea>
     {#if error}<div class="error">{error}</div>{/if}
     <div class="actions">
       <span class="hint">⌘↩ to save · Esc to cancel</span>
@@ -108,21 +108,6 @@
   }
   textarea {
     min-height: 180px;
-    resize: vertical;
-    font-family: var(--mono);
-    font-size: 12.5px;
-    line-height: 1.5;
-    padding: 8px 10px;
-    color: var(--fg);
-    background: var(--bg-input);
-    border: 1px solid var(--border-control);
-    border-radius: 6px;
-    outline: none;
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  textarea:focus {
-    border-color: var(--accent);
   }
   .error {
     margin: 0;

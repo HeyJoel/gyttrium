@@ -82,7 +82,7 @@
         autocorrect="off"
         spellcheck="false"
         type="text"
-        class="mono"
+        class="text-field mono"
         placeholder="e.g. ~/dev"
         bind:value={root}
         onchange={scan}

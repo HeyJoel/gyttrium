@@ -50,7 +50,7 @@
       autocorrect="off"
       spellcheck="false"
       type="text"
-      class="mono"
+      class="text-field mono"
       bind:this={input}
       bind:value={name}
     />

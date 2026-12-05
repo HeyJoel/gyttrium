@@ -21,6 +21,7 @@
 
 <div class="box">
   <textarea
+    class="text-field"
     placeholder="Commit message"
     spellcheck="true"
     rows="3"
@@ -60,23 +61,8 @@
     background: var(--bg-pane);
   }
   textarea {
-    resize: vertical;
     min-height: 52px;
     max-height: 40vh;
-    font-family: var(--sans);
-    font-size: 12.5px;
-    line-height: 1.45;
-    padding: 6px 8px;
-    color: var(--fg);
-    background: var(--bg-input);
-    border: 1px solid var(--border-control);
-    border-radius: 6px;
-    outline: none;
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  textarea:focus {
-    border-color: var(--accent);
   }
   .error {
     margin: 0;
