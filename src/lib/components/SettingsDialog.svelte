@@ -6,6 +6,7 @@
   import { alt, mac, mod, shift, windows } from "#lib/shortcuts.ts";
   import Icon from "./Icon.svelte";
   import Dropdown, { type DropdownOption } from "./Dropdown.svelte";
+  import ChoiceList, { type Choice } from "./ChoiceList.svelte";
   import { TITLE_STYLES, titleStyle, type TabIconDefault, type TitleStyle } from "#lib/view.svelte.ts";
   import { api } from "#lib/api.ts";
   import type { AppPreset, GitInfo } from "#lib/types.ts";
@@ -17,10 +18,14 @@
   let p = $state<Prefs>($state.snapshot(store.prefs));
   const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => (p[k] = v);
 
-  const TAB_ICON_CHOICES: DropdownOption<TabIconDefault>[] = [
-    { value: "none", label: "None" },
-    { value: "detect", label: "Repository icon" },
-    { value: "color", label: "Random colour" },
+  const TAB_ICON_CHOICES: Choice<TabIconDefault>[] = [
+    { value: "none", title: "None" },
+    {
+      value: "detect",
+      title: "Repository icon",
+      detail: "An icon found in the repository, such as its favicon, or its initials if it has none.",
+    },
+    { value: "color", title: "Random colour", detail: "Each new tab gets a colour no other tab has." },
   ];
   /** Editor / terminal presets, then the custom command. */
   const appChoices = (presets: AppPreset[]): DropdownOption[] => [
@@ -331,22 +336,9 @@
               />
             </div>
           </div>
-          <div class="setting">
-            <div class="name">Tab icon default</div>
-            <div class="control">
-              <Dropdown
-                label="Tab icon default"
-                inline
-                options={TAB_ICON_CHOICES}
-                value={p.tabIcon}
-                onchange={(v) => set("tabIcon", v)}
-              />
-            </div>
-          </div>
-          <p class="hint">
-            Repository icon uses an icon found in the repository, or its initials if it has none. Random colour gives
-            each new tab a colour no other tab has. Right-click a tab to give it its own icon, title style or name.
-          </p>
+          <div class="label">Tab icon default</div>
+          <ChoiceList choices={TAB_ICON_CHOICES} bind:value={p.tabIcon} label="Tab icon default" />
+          <p class="hint">Right-click a tab to override these defaults.</p>
         {:else if category === "files"}
           <h2>Files</h2>
           <div class="label">Test files</div>

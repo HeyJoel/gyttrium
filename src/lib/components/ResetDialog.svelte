@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChoiceList, { type Choice } from "./ChoiceList.svelte";
   import { api } from "#lib/api.ts";
   import { store, shortSha } from "#lib/store.svelte.ts";
   import type { Commit, ResetInfo } from "#lib/types.ts";
@@ -22,20 +23,21 @@
       .catch((e) => (error = String(e)));
   });
 
-  const MODES: { id: Mode; title: string; detail: string }[] = [
+  const MODES: Choice<Mode>[] = [
     {
-      id: "mixed",
+      value: "mixed",
       title: "Mixed — keep files, unstage",
       detail:
         "The branch moves back; every change since stays in your files as uncommitted, unstaged work. Best for recomposing commits.",
     },
     {
-      id: "soft",
+      value: "soft",
       title: "Soft — keep files, staged",
       detail: "As mixed, but the changes stay staged, ready to commit again.",
     },
     {
-      id: "hard",
+      value: "hard",
+      danger: true,
       title: "Hard — discard changes",
       detail:
         "Files are reset to this commit. Changes in later commits and all uncommitted edits to tracked files are lost (untracked files are kept).",
@@ -88,17 +90,7 @@
       {/if}
     {/if}
 
-    <div class="modes" role="radiogroup">
-      {#each MODES as m}
-        <label class="mode" class:on={mode === m.id} class:danger={m.id === "hard"}>
-          <input type="radio" name="mode" value={m.id} checked={mode === m.id} onchange={() => (mode = m.id)} />
-          <span>
-            <span class="mtitle">{m.title}</span>
-            <span class="mdetail">{m.detail}</span>
-          </span>
-        </label>
-      {/each}
-    </div>
+    <ChoiceList choices={MODES} bind:value={mode} label="Reset mode" />
 
     {#if mode === "hard"}
       <label class="confirm">
@@ -159,50 +151,6 @@
     border-radius: 6px;
     background: color-mix(in srgb, var(--mod) 14%, transparent);
     color: var(--mod);
-  }
-  .modes {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-top: 2px;
-  }
-  .mode {
-    display: flex;
-    gap: 9px;
-    align-items: flex-start;
-    padding: 8px 10px;
-    border: 1px solid var(--border-control);
-    border-radius: 7px;
-    cursor: pointer;
-  }
-  .mode.on {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 7%, transparent);
-  }
-  .mode.danger.on {
-    border-color: var(--del);
-    background: color-mix(in srgb, var(--del) 7%, transparent);
-  }
-  .mode input {
-    margin: 2px 0 0;
-    accent-color: var(--accent);
-  }
-  .mode.danger input {
-    accent-color: var(--del);
-  }
-  .mode > span {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .mtitle {
-    font-weight: 600;
-    font-size: 12.5px;
-  }
-  .mdetail {
-    font-size: 12px;
-    color: var(--fg-dim);
-    line-height: 1.4;
   }
   .confirm {
     display: flex;

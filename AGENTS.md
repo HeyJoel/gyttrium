@@ -132,6 +132,9 @@ Svelte 5 frontend renders it.
       `.check` and `.hint` rows.
     - `DiffControls`: a diff header's previous/next change and diff options.
     - `CommitTooltip`: the hover card for a commit row.
+    - `ChoiceList`: a few options to pick one of, each with a line saying
+      what it does (reset modes, the default tab icon). A plain list of names
+      is a `Dropdown`.
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.
