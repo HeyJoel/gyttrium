@@ -58,9 +58,9 @@
     // What the shown diff was loaded against: the selection's comparison, or the working copy for a file
     // previewed from the browser (which may have no changes to revert). Working files are on disk, except
     // deletions (as in the file list's menu).
-    const working = store.view.pairCmp?.target === WORKTREE;
-    const canRevert = working && file.status !== "";
-    const onDisk = working && file.status !== "D";
+    const cmp = store.view.pairCmp;
+    const canRevert = cmp?.target === WORKTREE && file.status !== "";
+    const onDisk = store.view.showsWorkingFiles(cmp) && file.status !== "D";
     const items = await fileMenu({ path: file.path, isDir: false, canRevert, onDisk });
     menu = { x: e.clientX, y: e.clientY, items };
   }

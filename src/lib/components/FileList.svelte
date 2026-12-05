@@ -60,8 +60,10 @@
     e.preventDefault();
     if (mac && e.ctrlKey) return; // Ctrl-click is multi-select on macOS
     const multi = !isDir && store.view.fileSel.length > 1 && store.view.fileSel.includes(path);
-    // Uncommitted changes are on disk, except deletions.
-    const onDisk = canRevert && store.view.visibleFiles.find((f) => f.path === path)?.status !== "D";
+    // Files compared against the working tree (or a clean HEAD) are on disk, except deletions.
+    const onDisk =
+      store.view.showsWorkingFiles(store.view.comparison) &&
+      store.view.visibleFiles.find((f) => f.path === path)?.status !== "D";
     const items = multi
       ? multiFileMenuItems(store.view.fileSel, canRevert)
       : await fileMenu({ path, isDir, canRevert, onDisk });

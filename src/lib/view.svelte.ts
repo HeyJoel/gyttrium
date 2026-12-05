@@ -361,6 +361,14 @@ export class View {
 
   // --- changes & diff -------------------------------------------------------
   comparison = $state<Comparison | null>(null);
+  /**
+   * Whether a comparison's newer side is the files on disk: the working tree, or HEAD of a checked-out
+   * worktree (as "All changes since base" is when nothing's uncommitted, so disk matches HEAD).
+   * Their files can then be edited, except deletions.
+   */
+  showsWorkingFiles(cmp: Comparison | null) {
+    return cmp?.target === WORKTREE || (cmp?.target === "HEAD" && !this.viewRef && !!this.selectedWorktree);
+  }
   details = $state<CommitDetails | null>(null);
   changes = $state.raw<FileChange[]>([]);
   loadingChanges = $state(false);
