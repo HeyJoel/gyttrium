@@ -266,7 +266,10 @@ files, and needs to stay fast at that scale:
 - Page the history.
 - Don't use `--topo-order` for base-branch history.
 - Limit how many status calls run at once.
-- Lowercase filter haystacks once, not per keystroke.
+- In long lists (commits, files, file browser, `Dropdown` options), lowercase
+  filter haystacks once, not per keystroke. Short lists such as the sidebar's
+  branches, tags and worktrees can lowercase as they filter; a cached copy
+  would cost memory for no noticeable gain.
 
 ### Formatting
 
