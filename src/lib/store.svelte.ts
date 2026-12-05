@@ -873,13 +873,17 @@ export class Store {
   private statusSlots = 3;
   private statusQueue: (() => void)[] = [];
   async limitStatus<T>(run: () => Promise<T>): Promise<T> {
-    if (this.statusSlots === 0) await new Promise<void>((r) => this.statusQueue.push(r));
-    this.statusSlots--;
+    // A finished run hands its slot straight to the next waiter (below), so
+    // a caller arriving before that waiter wakes can't take the slot too and
+    // push the count below zero, which would let every later call through.
+    if (this.statusSlots > 0) this.statusSlots--;
+    else await new Promise<void>((r) => this.statusQueue.push(r));
     try {
       return await run();
     } finally {
-      this.statusSlots++;
-      this.statusQueue.shift()?.();
+      const next = this.statusQueue.shift();
+      if (next) next();
+      else this.statusSlots++;
     }
   }
 
