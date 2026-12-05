@@ -127,7 +127,7 @@
   // --- pushes ---
   const UPSTREAM = "";
   let pushOptions = $derived<DropdownOption[]>([
-    { value: UPSTREAM, label: "Each branch's upstream" },
+    { value: UPSTREAM, label: "Same as pull" },
     ...(settings?.remotes ?? []).map((r) => ({ value: r.name, separator: r === settings?.remotes[0] })),
   ]);
 
@@ -193,19 +193,16 @@
   {#if settings && settings.remotes.length > 0}
     <div class="heading">Pushes</div>
     <div class="field">
-      Push branches to
+      Push to remote
       <Dropdown
         options={pushOptions}
         value={settings.pushDefault ?? UPSTREAM}
-        label="Push branches to"
+        label="Push to remote"
         mono
         disabled={busy}
         onchange={(v: string) => apply(() => api.setPushDefault(repo, v || null))}
       />
     </div>
-    <p class="note">
-      Where branches are pushed, unless a branch says otherwise. Pulls still come from each branch's upstream.
-    </p>
   {/if}
 
   {#if settings}
