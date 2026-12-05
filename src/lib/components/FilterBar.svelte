@@ -2,8 +2,9 @@
   import type { Snippet } from "svelte";
   import Icon from "./Icon.svelte";
 
-  // The search row under a pane header (History and Files): a filter box,
-  // an optional match count, then the pane's view controls on the right.
+  // The search row under a pane header (History, Files, Changes and the
+  // sidebar): an optional leading control, a filter box, an optional match
+  // count, then the pane's view controls on the right.
   let {
     value = $bindable(""),
     placeholder,
@@ -11,6 +12,7 @@
     input = $bindable(),
     oninput,
     onkeydown,
+    lead,
     children,
   }: {
     value?: string;
@@ -21,12 +23,15 @@
     oninput?: () => void;
     /** Keys other than Escape (which clears the filter). */
     onkeydown?: (e: KeyboardEvent) => void;
+    /** A control before the box, e.g. the Changes list's select-all checkbox. */
+    lead?: Snippet;
     /** Controls shown at the right end, e.g. the History/Files toggle. */
     children?: Snippet;
   } = $props();
 </script>
 
 <div class="filterbar">
+  {@render lead?.()}
   <label class="filter">
     <Icon name="search" size={13} />
     <input

@@ -3,6 +3,7 @@
   import type { FileChange } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import SelectionMark from "./SelectionMark.svelte";
+  import FilterBar from "./FilterBar.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { fileMenuItems, multiFileMenuItems } from "#lib/fileMenu.ts";
   import { copyText } from "#lib/clipboard.ts";
@@ -100,13 +101,9 @@
   };
 
   const INDENT = 14;
-  let filterInput: HTMLInputElement;
-
+  // Escape (clear) is FilterBar's; these move into the list.
   function filterKey(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      store.view.fileFilter = "";
-      filterInput.blur();
-    } else if (e.key === "ArrowDown" || e.key === "Enter") {
+    if (e.key === "ArrowDown" || e.key === "Enter") {
       e.preventDefault();
       list?.focus();
       if (!store.view.visibleFiles.some((f) => f.path === store.view.selectedFile?.path)) store.view.moveFile(0);
@@ -161,44 +158,32 @@
     {/if}
   </div>
 
-  <div class="filterbar">
-    {#if committing}
-      <input
-        class="check"
-        type="checkbox"
-        title="Select all / none"
-        checked={allState.all}
-        use:indeterminate={allState.some}
-        onchange={(e) =>
-          store.view.setChecked(
-            store.view.visibleFiles.map((f) => f.path),
-            e.currentTarget.checked,
-          )}
-      />
-    {/if}
-    <label class="filter">
-      <Icon name="search" size={13} />
-      <input
-        autocapitalize="off"
-        autocorrect="off"
-        bind:this={filterInput}
-        bind:value={store.view.fileFilter}
-        onkeydown={filterKey}
-        placeholder="Filter files"
-        spellcheck="false"
-        autocomplete="off"
-      />
-      {#if store.view.fileFilter}
-        <button class="clear" title="Clear filter (Esc)" onclick={() => (store.view.fileFilter = "")}>
-          <Icon name="close" size={11} />
-        </button>
+  <FilterBar
+    bind:value={store.view.fileFilter}
+    placeholder="Filter files"
+    note={store.view.fileFilter && store.view.changes.length
+      ? `${store.view.visibleFiles.length}/${store.view.changes.length}`
+      : null}
+    onkeydown={filterKey}
+  >
+    {#snippet lead()}
+      {#if committing}
+        <input
+          class="check"
+          type="checkbox"
+          title="Select all / none"
+          checked={allState.all}
+          use:indeterminate={allState.some}
+          onchange={(e) =>
+            store.view.setChecked(
+              store.view.visibleFiles.map((f) => f.path),
+              e.currentTarget.checked,
+            )}
+        />
       {/if}
-    </label>
-    {#if store.view.fileFilter && store.view.changes.length}
-      <span class="match">{store.view.visibleFiles.length}/{store.view.changes.length}</span>
-    {/if}
+    {/snippet}
     <button
-      class="tool"
+      class="bar-button"
       class:on={store.prefs.groupTests}
       title={store.prefs.groupTests ? "Tests grouped separately — click to mix them in" : "Group test files separately"}
       onclick={() => store.setPref("groupTests", !store.prefs.groupTests)}
@@ -213,7 +198,7 @@
       <span class:on={store.fileView.tree}><Icon name="tree" size={13} /></span>
       <span class:on={!store.fileView.tree}><Icon name="list" size={13} /></span>
     </button>
-  </div>
+  </FilterBar>
 
   {#if store.view.details}
     {@const d = store.view.details}
@@ -403,69 +388,6 @@
     min-width: 0;
     overflow: hidden;
     background: var(--bg);
-  }
-  .filterbar {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 8px;
-    border-bottom: 1px solid var(--border);
-  }
-  .filter {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    height: 24px;
-    padding: 0 4px 0 7px;
-    border: 1px solid var(--border-control);
-    border-radius: 6px;
-    background: var(--bg-input);
-    color: var(--fg-faint);
-  }
-  .filter:focus-within {
-    border-color: var(--accent);
-  }
-  .filter input {
-    flex: 1;
-    min-width: 0;
-    border: none;
-    outline: none;
-    background: transparent;
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  .clear {
-    padding: 2px;
-    color: var(--fg-dim);
-  }
-  .match {
-    color: var(--fg-dim);
-    font-size: 11.5px;
-    white-space: nowrap;
-  }
-
-  /* Filter-bar buttons share the filter box's 24px height. */
-  .tool {
-    padding: 0 6px;
-    height: 24px;
-    flex: none;
-    color: var(--fg-dim);
-  }
-  .filterbar .seg {
-    height: 24px;
-  }
-  .filterbar .seg span {
-    padding: 0 6px;
-  }
-  .tool.on {
-    color: var(--accent);
-    background: var(--bg-sel);
   }
   .vbox {
     position: relative;
