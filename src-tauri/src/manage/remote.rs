@@ -286,17 +286,10 @@ pub fn push_info(repo: &Path, branch: &str, remote: Option<&str>) -> Result<Push
     let upstream_remote = upstream_remote.filter(|_| has_upstream);
     let remotes: Vec<String> =
         run_str(repo, &["remote"]).unwrap_or_default().lines().map(str::to_string).filter(|r| !r.is_empty()).collect();
-    let known = |r: &String| remotes.contains(r);
     let remote = match remote {
         Some(r) if remotes.iter().any(|x| x == r) => r.to_string(),
         Some(r) => return Err(format!("There's no remote called {r}")),
-        None => cfg(&format!("branch.{branch}.pushRemote"))
-            .filter(known)
-            .or_else(|| cfg("remote.pushDefault").filter(known))
-            .or_else(|| upstream_remote.clone())
-            .or_else(|| remotes.iter().find(|r| *r == "origin").cloned())
-            .or_else(|| remotes.first().cloned())
-            .unwrap_or_else(|| "origin".into()),
+        None => push_remote_of(repo, branch, &remotes),
     };
     let remote_branch = merge
         .as_deref()
@@ -313,6 +306,23 @@ pub fn push_info(repo: &Path, branch: &str, remote: Option<&str>) -> Result<Push
     };
     let tags = tags_on_unpushed(repo, branch, &remote);
     Ok(PushInfo { remote, remote_branch, has_upstream, upstream_remote, remotes, ahead, behind, tags })
+}
+
+/// Where `git push` would send `branch` (which needn't exist yet): its
+/// pushRemote, the repo's pushDefault, its upstream's remote, origin, or the
+/// only remote, in that order. `remotes` is the repo's remotes.
+pub(super) fn push_remote_of(repo: &Path, branch: &str, remotes: &[String]) -> String {
+    let cfg = |k: &str| run_str(repo, &["config", k]).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let known = |r: &String| remotes.contains(r);
+    // An upstream counts only when it's complete, as for push_info's `has_upstream`.
+    let upstream = cfg(&format!("branch.{branch}.remote")).filter(|_| cfg(&format!("branch.{branch}.merge")).is_some());
+    cfg(&format!("branch.{branch}.pushRemote"))
+        .filter(known)
+        .or_else(|| cfg("remote.pushDefault").filter(known))
+        .or(upstream)
+        .or_else(|| remotes.iter().find(|r| *r == "origin").cloned())
+        .or_else(|| remotes.first().cloned())
+        .unwrap_or_else(|| "origin".into())
 }
 
 /// Tags pointing at commits on `branch` that no branch on `remote` has yet.

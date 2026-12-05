@@ -186,13 +186,23 @@ const NO_COMMITS: &str = "There are no commits yet. Make a first commit, then tr
 ///   stored on Windows and macOS, whose file systems ignore case, so once
 ///   both reach a remote, fetching there fails.
 ///
-/// Branches are compared with remote branches too (`Feature` against
-/// `origin/feature`), since pushing would put both on the remote. `except` is
-/// a full ref name to leave out, e.g. the branch being renamed.
+/// Branches are compared with the branches on the remote they'd be pushed to
+/// (`Feature` against `origin/feature`), since pushing would put both there.
+/// Other remotes' branches don't matter: `dev/fix` can't clash with a fork's
+/// `upstream/dev` it's never pushed to. `except` is a full ref name to leave
+/// out, e.g. the branch being renamed.
 fn check_name_clash(repo: &Path, kind: &str, name: &str, except: Option<&str>) -> Result<(), String> {
-    let patterns: &[&str] = if kind == "tag" { &["refs/tags"] } else { &["refs/heads", "refs/remotes"] };
     let mut args = vec!["for-each-ref", "--format=%(refname)"];
-    args.extend(patterns);
+    let push_refs;
+    if kind == "tag" {
+        args.push("refs/tags");
+    } else {
+        // A renamed branch keeps its settings, so look its push remote up under the old name.
+        let branch = except.and_then(|e| e.strip_prefix("refs/heads/")).unwrap_or(name);
+        let remotes: Vec<String> = run_str(repo, &["remote"]).unwrap_or_default().lines().map(str::to_string).collect();
+        push_refs = format!("refs/remotes/{}/", remote::push_remote_of(repo, branch, &remotes));
+        args.extend(["refs/heads", push_refs.as_str()]);
+    }
     let refs = run_str(repo, &args)?;
     let lower = name.to_lowercase();
     // (short name, how to show it): `origin/feature` for a remote branch.
@@ -277,6 +287,16 @@ mod tests {
         assert_eq!(err, "a branch named “fix/one” already exists");
         let err = branches::create_branch(&repo, "team/x", None, false).unwrap_err();
         assert_eq!(err, "a remote branch named “origin/team” already exists");
+        // Only the remote it would be pushed to counts, not, say, a fork's upstream.
+        git(&repo, &["update-ref", "refs/remotes/upstream/dev", &head]);
+        branches::create_branch(&repo, "dev/mine", None, false).unwrap();
+        git(&repo, &["remote", "add", "origin", "u:origin"]);
+        git(&repo, &["remote", "add", "upstream", "u:upstream"]);
+        branches::create_branch(&repo, "dev/two", None, false).unwrap();
+        git(&repo, &["config", "remote.pushDefault", "upstream"]);
+        let err = branches::create_branch(&repo, "dev/three", None, false).unwrap_err();
+        assert_eq!(err, "a remote branch named “upstream/dev” already exists");
+        git(&repo, &["config", "--unset", "remote.pushDefault"]);
         let err = tags::create_tag(&repo, "v1/rc", &head, "").unwrap_err();
         assert_eq!(err, "a tag named “v1” already exists");
         // Similar prefixes that aren't folders are fine.
