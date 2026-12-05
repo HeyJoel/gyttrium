@@ -104,6 +104,8 @@ export const api = {
   blameFile: (worktree: string, rev: string | null, path: string) =>
     invoke<Blame>("blame_file", { worktree, rev, path }),
   readTextFile: (worktree: string, path: string) => invoke<EditableFile>("read_text_file", { worktree, path }),
+  /** Why a working file can't be quick-edited (binary, too large…), or null. Reads only its start. */
+  textEditRefusal: (worktree: string, path: string) => invoke<string | null>("text_edit_refusal", { worktree, path }),
   /** Save a quick edit; `expected` is the version read (null overwrites). Returns the new version. */
   writeTextFile: (worktree: string, path: string, text: string, bom: boolean, expected: string | null) =>
     invoke<string>("write_text_file", { worktree, path, text, bom, expected }),

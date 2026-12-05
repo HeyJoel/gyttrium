@@ -5,7 +5,7 @@
   import SelectionMark from "./SelectionMark.svelte";
   import FilterBar from "./FilterBar.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-  import { fileMenuItems, multiFileMenuItems } from "#lib/fileMenu.ts";
+  import { fileMenu, multiFileMenuItems } from "#lib/fileMenu.ts";
   import { copyText } from "#lib/clipboard.ts";
   import { WORKTREE } from "#lib/types.ts";
   import { mac } from "#lib/shortcuts.ts";
@@ -56,7 +56,7 @@
   let allState = $derived(checkState(store.view.visibleFiles.map((f) => f.path)));
   // Revert only makes sense when the list includes uncommitted changes.
   let canRevert = $derived(store.view.comparison?.target === WORKTREE);
-  function openMenu(e: MouseEvent, path: string, isDir: boolean) {
+  async function openMenu(e: MouseEvent, path: string, isDir: boolean) {
     e.preventDefault();
     if (mac && e.ctrlKey) return; // Ctrl-click is multi-select on macOS
     const multi = !isDir && store.view.fileSel.length > 1 && store.view.fileSel.includes(path);
@@ -64,7 +64,7 @@
     const onDisk = canRevert && store.view.visibleFiles.find((f) => f.path === path)?.status !== "D";
     const items = multi
       ? multiFileMenuItems(store.view.fileSel, canRevert)
-      : fileMenuItems({ path, isDir, canRevert, onDisk });
+      : await fileMenu({ path, isDir, canRevert, onDisk });
     menu = { x: e.clientX, y: e.clientY, items };
   }
 

@@ -640,29 +640,73 @@ fn editable_path(worktree: &Path, path: &str) -> Result<std::path::PathBuf, Stri
     Ok(full)
 }
 
-/// Read a working file for editing: it must be UTF-8 text of a modest size.
-pub fn read_text(worktree: &Path, path: &str) -> Result<EditableFile, String> {
+/// How much of a file is looked at to tell binary from text (as git does).
+const BINARY_SNIFF_BYTES: usize = 8000;
+
+fn too_large(path: &str) -> String {
+    format!("{path} is too large to edit here; open it in an editor instead")
+}
+
+fn binary_file(path: &str) -> String {
+    format!("{path} is a binary file")
+}
+
+fn not_utf8(path: &str) -> String {
+    format!("{path} isn't UTF-8 text; open it in an editor so its encoding is kept")
+}
+
+/// The full path of a working file small enough to edit here.
+fn editable_sized(worktree: &Path, path: &str) -> Result<std::path::PathBuf, String> {
     let full = editable_path(worktree, path)?;
-    let too_large = || format!("{path} is too large to edit here; open it in an editor instead");
     // Check the size before reading, so a huge file isn't read only to be refused.
     let len = std::fs::metadata(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?.len();
     if len > EDIT_MAX_BYTES as u64 {
-        return Err(too_large());
+        return Err(too_large(path));
     }
+    Ok(full)
+}
+
+/// Why a working file can't be quick-edited, or None if it looks like it can.
+/// Cheap enough to run as a right-click menu opens: it reads only the start of
+/// the file, so a file that turns out not to be UTF-8 further in is still
+/// refused by [`read_text`].
+pub fn edit_refusal(worktree: &Path, path: &str) -> Option<String> {
+    use std::io::Read;
+    let full = match editable_sized(worktree, path) {
+        Ok(full) => full,
+        Err(e) => return Some(e),
+    };
+    let mut head = Vec::with_capacity(BINARY_SNIFF_BYTES);
+    let read = std::fs::File::open(&full).and_then(|f| f.take(BINARY_SNIFF_BYTES as u64).read_to_end(&mut head));
+    if let Err(e) = read {
+        return Some(format!("Couldn't read {path}: {e}"));
+    }
+    if head.contains(&0) {
+        return Some(binary_file(path));
+    }
+    // The sample may end partway through a character; only an invalid byte counts.
+    match std::str::from_utf8(&head) {
+        Err(e) if e.error_len().is_some() => Some(not_utf8(path)),
+        _ => None,
+    }
+}
+
+/// Read a working file for editing: it must be UTF-8 text of a modest size.
+pub fn read_text(worktree: &Path, path: &str) -> Result<EditableFile, String> {
+    let full = editable_sized(worktree, path)?;
     let bytes = std::fs::read(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?;
     if bytes.len() > EDIT_MAX_BYTES {
-        return Err(too_large());
+        return Err(too_large(path));
     }
-    if bytes[..bytes.len().min(8000)].contains(&0) {
-        return Err(format!("{path} is a binary file"));
+    if bytes[..bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0) {
+        return Err(binary_file(path));
     }
     let version = content_version(&bytes);
     let (bom, body) = match bytes.strip_prefix(b"\xEF\xBB\xBF") {
         Some(rest) => (true, rest.to_vec()),
         None => (false, bytes),
     };
-    let text = String::from_utf8(body)
-        .map_err(|_| format!("{path} isn't UTF-8 text; open it in an editor so its encoding is kept"))?;
+    let text = String::from_utf8(body).map_err(|_| not_utf8(path))?;
     Ok(EditableFile { text, bom, version })
 }
 
@@ -935,6 +979,21 @@ mod tests {
         assert!(read_text(&root, "../x").is_err());
         assert!(write_text(&root, "missing.txt", "x", false, None).is_err());
         assert!(!root.join("missing.txt").exists(), "saving never creates files");
+
+        // The right-click menu's check agrees, without reading whole files.
+        assert_eq!(edit_refusal(&root, "a.md"), None);
+        assert_eq!(edit_refusal(&root, "bom.txt"), None);
+        assert_eq!(edit_refusal(&root, "bin.dat"), Some(binary_file("bin.dat")));
+        assert_eq!(edit_refusal(&root, "latin1.txt"), Some(not_utf8("latin1.txt")));
+        assert!(edit_refusal(&root, "dir").is_some());
+        assert!(edit_refusal(&root, "missing.txt").is_some());
+        // A multi-byte character cut off by the sample is still text.
+        let mut long = "a".repeat(BINARY_SNIFF_BYTES - 1).into_bytes();
+        long.extend_from_slice("é\n".as_bytes());
+        std::fs::write(root.join("long.txt"), &long).unwrap();
+        assert_eq!(edit_refusal(&root, "long.txt"), None);
+        std::fs::write(root.join("big.txt"), vec![b'a'; EDIT_MAX_BYTES + 1]).unwrap();
+        assert_eq!(edit_refusal(&root, "big.txt"), Some(too_large("big.txt")));
 
         // Images for a Markdown preview come back as data URLs; other files don't.
         std::fs::write(root.join("pic.PNG"), "png!").unwrap();

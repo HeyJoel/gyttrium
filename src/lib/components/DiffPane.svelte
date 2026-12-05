@@ -6,7 +6,7 @@
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-  import { fileMenuItems } from "#lib/fileMenu.ts";
+  import { fileMenu } from "#lib/fileMenu.ts";
   import { WORKTREE } from "#lib/types.ts";
 
   let view = $state<ReturnType<typeof DiffView> | null>(null);
@@ -52,7 +52,7 @@
 
   // --- header right-click menu: the shown file's actions (the toolbar has the diff's options) ---
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  function headMenu(e: MouseEvent) {
+  async function headMenu(e: MouseEvent) {
     e.preventDefault();
     if (!file) return;
     // What the shown diff was loaded against: the selection's comparison, or the working copy for a file
@@ -61,7 +61,8 @@
     const working = store.view.pairCmp?.target === WORKTREE;
     const canRevert = working && file.status !== "";
     const onDisk = working && file.status !== "D";
-    menu = { x: e.clientX, y: e.clientY, items: fileMenuItems({ path: file.path, isDir: false, canRevert, onDisk }) };
+    const items = await fileMenu({ path: file.path, isDir: false, canRevert, onDisk });
+    menu = { x: e.clientX, y: e.clientY, items };
   }
 
   function keydown(e: KeyboardEvent) {

@@ -2,16 +2,41 @@ import { copyText } from "./clipboard";
 import type { MenuItem } from "./components/ContextMenu.svelte";
 import { store } from "./store.svelte";
 import { isMarkdown } from "./markdown";
+import { api } from "./api";
+
+type FileMenuOpts = { path: string; isDir: boolean; canRevert: boolean; onDisk: boolean };
+
+/**
+ * `fileMenuItems`, after asking the backend whether the file can be quick-edited, so a binary or
+ * oversized file shows the item greyed out with the reason. The check reads only the file's start.
+ */
+export async function fileMenu(opts: FileMenuOpts): Promise<MenuItem[]> {
+  const wt = store.view.selectedWorktree;
+  let editRefusal: string | null = null;
+  if (opts.onDisk && !opts.isDir && wt) {
+    // If the check itself fails, offer the item; the editor reports the problem.
+    editRefusal = await api.textEditRefusal(wt, opts.path).catch(() => null);
+  }
+  return fileMenuItems({ ...opts, editRefusal });
+}
 
 /**
  * The standard right-click menu for a file or folder (repo-relative path).
  * `onDisk`: it's in the working copy, so it can be edited there.
+ * `editRefusal`: why it can't be quick-edited (from `fileMenu`), which greys the item out.
  */
-export function fileMenuItems(opts: { path: string; isDir: boolean; canRevert: boolean; onDisk: boolean }): MenuItem[] {
-  const { path, isDir, canRevert, onDisk } = opts;
+function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): MenuItem[] {
+  const { path, isDir, canRevert, onDisk, editRefusal } = opts;
   const name = path.split("/").pop() || path;
   const items: MenuItem[] = [];
-  if (onDisk && !isDir) items.push({ label: "Edit…", action: () => (store.view.editTarget = path) });
+  if (onDisk && !isDir) {
+    items.push({
+      label: "Quick edit…",
+      disabled: !!editRefusal,
+      title: editRefusal ?? undefined,
+      action: () => (store.view.editTarget = path),
+    });
+  }
   if (onDisk && !isDir && isMarkdown(path)) {
     items.push({ label: "Preview…", action: () => (store.view.mdPreviewTarget = path) });
   }

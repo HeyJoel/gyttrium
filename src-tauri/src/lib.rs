@@ -466,6 +466,12 @@ async fn read_text_file(worktree: String, path: String) -> Result<files::Editabl
     blocking(move || files::read_text(Path::new(&worktree), &path)).await
 }
 
+/// Why a working file can't be quick-edited, or null if it can.
+#[tauri::command]
+async fn text_edit_refusal(worktree: String, path: String) -> Result<Option<String>, String> {
+    blocking(move || Ok(files::edit_refusal(Path::new(&worktree), &path))).await
+}
+
 #[tauri::command]
 async fn write_text_file(
     worktree: String,
@@ -952,6 +958,7 @@ pub fn run() {
             rename_path,
             blame_file,
             read_text_file,
+            text_edit_refusal,
             write_text_file,
             image_data_url,
             commit_paths,

@@ -5,7 +5,7 @@
   import { matchesTerms, searchTerms } from "#lib/search.ts";
   import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
   import { store } from "#lib/store.svelte.ts";
-  import { fileMenuItems } from "#lib/fileMenu.ts";
+  import { fileMenu } from "#lib/fileMenu.ts";
   import type { DirEntry } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";
@@ -273,15 +273,12 @@
     } else expanded = {};
   }
 
-  function openMenu(ev: MouseEvent, e: DirEntry) {
+  async function openMenu(ev: MouseEvent, e: DirEntry) {
     ev.preventDefault();
     cursor = e.path;
     const dirty = e.isDir ? dirtyDirs.has(e.path) : !!store.view.dirtyMap[e.path];
-    menu = {
-      x: ev.clientX,
-      y: ev.clientY,
-      items: fileMenuItems({ path: e.path, isDir: e.isDir, canRevert: dirty, onDisk: true }),
-    };
+    const items = await fileMenu({ path: e.path, isDir: e.isDir, canRevert: dirty, onDisk: true });
+    menu = { x: ev.clientX, y: ev.clientY, items };
   }
 
   function keydown(ev: KeyboardEvent) {
