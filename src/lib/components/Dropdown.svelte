@@ -294,7 +294,9 @@
     {/if}
     <div class="list">
       <div id="{id}-list" role="listbox" aria-label={label}>
-        {#each shown as o, i (o.value)}
+        <!-- Unkeyed: values may repeat (a local branch named "origin/x" beside the remote one),
+             and a keyed each throws on a duplicate key. -->
+        {#each shown as o, i}
           <!-- Keyboard use goes through the combobox (aria-activedescendant);
                the mousedown default is blocked so focus stays there. -->
           <!-- svelte-ignore a11y_click_events_have_key_events -->
