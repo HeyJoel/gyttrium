@@ -1,6 +1,6 @@
 //! Branches: creating, renaming, switching and deleting them.
 
-use super::check_case_clash;
+use super::check_name_clash;
 use crate::git::{ref_exists, run, run_str};
 use std::path::Path;
 
@@ -24,7 +24,7 @@ pub fn rename_branch(repo: &Path, old: &str, new: &str, unset_upstream: bool) ->
     valid_branch_name(repo, new)?;
     // The branch being renamed doesn't count (main → Main is allowed), but
     // its remote copy does, since pushing would then add a second branch.
-    check_case_clash(repo, "branch", new, Some(&format!("refs/heads/{old}")))?;
+    check_name_clash(repo, "branch", new, Some(&format!("refs/heads/{old}")))?;
     if ref_exists(repo, &format!("refs/heads/{new}")) {
         return Err(format!("a branch named “{new}” already exists"));
     }
@@ -41,7 +41,7 @@ pub fn rename_branch(repo: &Path, old: &str, new: &str, unset_upstream: bool) ->
 pub fn switch_branch(worktree: &Path, branch: Option<&str>, create: Option<&str>) -> Result<(), String> {
     if let Some(name) = create {
         valid_branch_name(worktree, name)?;
-        check_case_clash(worktree, "branch", name, None)?;
+        check_name_clash(worktree, "branch", name, None)?;
         return run(worktree, &["switch", "-c", name]).map(|_| ());
     }
     let b = branch.ok_or("choose a branch")?;
@@ -69,7 +69,7 @@ pub fn switch_branch(worktree: &Path, branch: Option<&str>, create: Option<&str>
 /// make a later push go to main.
 pub fn create_branch(worktree: &Path, name: &str, start: Option<&str>, switch: bool) -> Result<(), String> {
     valid_branch_name(worktree, name)?;
-    check_case_clash(worktree, "branch", name, None)?;
+    check_name_clash(worktree, "branch", name, None)?;
     if ref_exists(worktree, &format!("refs/heads/{name}")) {
         return Err(format!("a branch named “{name}” already exists"));
     }

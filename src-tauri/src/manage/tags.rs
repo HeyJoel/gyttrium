@@ -1,6 +1,6 @@
 //! Tags: listing, creating, pushing and deleting them.
 
-use super::check_case_clash;
+use super::check_name_clash;
 use crate::git::{ref_exists, run, run_str};
 use serde::Serialize;
 use std::path::Path;
@@ -62,7 +62,7 @@ pub(super) fn check_tag_name(repo: &Path, name: &str) -> Result<(), String> {
 /// Tag `sha`: annotated when there's a message, lightweight otherwise.
 pub fn create_tag(repo: &Path, name: &str, sha: &str, message: &str) -> Result<(), String> {
     check_tag_name(repo, name)?;
-    check_case_clash(repo, "tag", name, None)?;
+    check_name_clash(repo, "tag", name, None)?;
     if sha.starts_with('-') {
         return Err("invalid commit".into());
     }

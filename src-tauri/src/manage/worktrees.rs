@@ -1,6 +1,6 @@
 //! Adding and removing worktrees.
 
-use super::check_case_clash;
+use super::check_name_clash;
 use crate::git::{canonical, list_worktrees, ref_exists, run, run_str, status_count};
 use serde::Serialize;
 use std::path::Path;
@@ -18,7 +18,7 @@ pub fn add_worktree(repo: &Path, path: &str, new_branch: Option<&str>, start: Op
         return Err(format!("{path} already exists and isn't empty"));
     }
     if let Some(b) = new_branch {
-        check_case_clash(repo, "branch", b, None)?;
+        check_name_clash(repo, "branch", b, None)?;
         if start.is_none() && !crate::git::has_head(repo) {
             return Err(super::NO_COMMITS.into());
         }

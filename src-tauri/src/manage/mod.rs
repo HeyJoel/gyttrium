@@ -176,34 +176,52 @@ fn run_streaming(
 /// commits yet, where git's own ("not a valid object name") is baffling.
 const NO_COMMITS: &str = "There are no commits yet. Make a first commit, then try again.";
 
-/// Refuse a new tag or branch name that differs only in capitals from an
-/// existing one (`V1.0` beside `v1.0`). Git keeps each ref as a file, and
-/// Windows and macOS file systems ignore case, so once both names reach a
-/// remote, fetching on those systems fails. Branches are compared with
-/// remote branches too (`Feature` against `origin/feature`). `except` is a
-/// full ref name to leave out, e.g. the branch being renamed.
-fn check_case_clash(repo: &Path, kind: &str, name: &str, except: Option<&str>) -> Result<(), String> {
+/// Refuse a new tag or branch name that can't sit beside an existing one.
+///
+/// Git keeps each ref as a file, so:
+/// - A name can't be both a ref and a folder of refs: `feature/x` can't be
+///   made while `feature` exists, nor `feature` while `feature/x` does. Git's
+///   own error for this ("cannot lock ref") is baffling.
+/// - Names differing only in capitals (`V1.0` beside `v1.0`) can't both be
+///   stored on Windows and macOS, whose file systems ignore case, so once
+///   both reach a remote, fetching there fails.
+///
+/// Branches are compared with remote branches too (`Feature` against
+/// `origin/feature`), since pushing would put both on the remote. `except` is
+/// a full ref name to leave out, e.g. the branch being renamed.
+fn check_name_clash(repo: &Path, kind: &str, name: &str, except: Option<&str>) -> Result<(), String> {
     let patterns: &[&str] = if kind == "tag" { &["refs/tags"] } else { &["refs/heads", "refs/remotes"] };
     let mut args = vec!["for-each-ref", "--format=%(refname)"];
     args.extend(patterns);
     let refs = run_str(repo, &args)?;
     let lower = name.to_lowercase();
-    let clash = refs.lines().filter(|r| Some(*r) != except).find_map(|r| {
-        let short = if let Some(t) = r.strip_prefix("refs/tags/") {
-            t
+    // (short name, how to show it): `origin/feature` for a remote branch.
+    let existing = refs.lines().filter(|r| Some(*r) != except).filter_map(|r| {
+        if let Some(t) = r.strip_prefix("refs/tags/") {
+            Some((t, t))
         } else if let Some(b) = r.strip_prefix("refs/heads/") {
-            b
+            Some((b, b))
         } else {
-            r.strip_prefix("refs/remotes/")?.split_once('/')?.1
-        };
-        (short != name && short != "HEAD" && short.to_lowercase() == lower).then(|| short.to_string())
+            let shown = r.strip_prefix("refs/remotes/")?;
+            Some((shown.split_once('/')?.1, shown))
+        }
     });
-    match clash {
-        Some(other) => Err(format!(
-            "“{name}” differs from the existing {kind} “{other}” only in capitals. Windows and macOS can't store both, so fetching would fail there; pick another name."
-        )),
-        None => Ok(()),
+    for (short, shown) in existing {
+        if short == "HEAD" {
+            continue;
+        }
+        let other = short.to_lowercase();
+        let what = if shown == short { kind.to_string() } else { format!("remote {kind}") };
+        if lower.starts_with(&format!("{other}/")) || other.starts_with(&format!("{lower}/")) {
+            return Err(format!("a {what} named “{shown}” already exists"));
+        }
+        if short != name && other == lower {
+            return Err(format!(
+                "“{name}” differs from the existing {what} “{shown}” only in capitals. Windows and macOS can't store both, so fetching would fail there; pick another name."
+            ));
+        }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -231,11 +249,41 @@ mod tests {
         let wt = root.join("wt").to_string_lossy().into_owned();
         // A remote branch counts too: pushing would put both on the remote.
         let err = worktrees::add_worktree(&repo, &wt, Some("Shared"), None).unwrap_err();
-        assert!(err.contains("only in capitals") && err.contains("“shared”"), "{err}");
+        assert!(err.contains("only in capitals") && err.contains("“origin/shared”"), "{err}");
         // Renaming a branch is only checked against the others.
-        assert!(check_case_clash(&repo, "branch", "Feature", Some("refs/heads/feature")).is_ok());
+        assert!(check_name_clash(&repo, "branch", "Feature", Some("refs/heads/feature")).is_ok());
         git(&repo, &["branch", "shared", "origin/shared"]);
-        assert!(check_case_clash(&repo, "branch", "Shared", Some("refs/heads/shared")).is_err());
+        assert!(check_name_clash(&repo, "branch", "Shared", Some("refs/heads/shared")).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A name can't be both a ref and a folder of refs (`feature` and
+    /// `feature/x`); the error says why, rather than git's "cannot lock ref".
+    #[test]
+    fn refuses_names_clashing_with_folders() {
+        let root = scratch_dir("folder");
+        let repo = root.join("repo");
+        init_repo(&repo);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        let head = git(&repo, &["rev-parse", "HEAD"]).trim().to_string();
+        git(&repo, &["branch", "feature"]);
+        git(&repo, &["branch", "fix/one"]);
+        git(&repo, &["update-ref", "refs/remotes/origin/team", &head]);
+        git(&repo, &["tag", "v1"]);
+
+        let err = branches::create_branch(&repo, "feature/mychange", None, false).unwrap_err();
+        assert_eq!(err, "a branch named “feature” already exists");
+        let err = branches::switch_branch(&repo, None, Some("fix")).unwrap_err();
+        assert_eq!(err, "a branch named “fix/one” already exists");
+        let err = branches::create_branch(&repo, "team/x", None, false).unwrap_err();
+        assert_eq!(err, "a remote branch named “origin/team” already exists");
+        let err = tags::create_tag(&repo, "v1/rc", &head, "").unwrap_err();
+        assert_eq!(err, "a tag named “v1” already exists");
+        // Similar prefixes that aren't folders are fine.
+        branches::create_branch(&repo, "feature-two", None, false).unwrap();
+        branches::create_branch(&repo, "fixes/two", None, false).unwrap();
+        // A branch can be renamed into a folder of its own name.
+        branches::rename_branch(&repo, "feature", "feature/old", false).unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 }
