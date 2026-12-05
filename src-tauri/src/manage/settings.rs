@@ -2,13 +2,14 @@
 //! commits are made with.
 
 use crate::git::{run, run_str};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::path::Path;
 
 /// Run git for its effect, not its output.
 fn exec(repo: &Path, args: &[&str]) -> Result<(), String> {
     run(repo, args).map(|_| ())
 }
-use serde::Serialize;
-use std::path::Path;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,7 +23,7 @@ pub struct Remote {
 pub struct RepoSettings {
     /// In `git remote` order.
     pub remotes: Vec<Remote>,
-    /// `remote.pushDefault`: where pushes go when a branch doesn't say.
+    /// `remote.pushDefault`: where branches are pushed (None = where they pull from).
     pub push_default: Option<String>,
     /// `user.name` / `user.email` set in this repo itself.
     pub user_name: Option<String>,
@@ -76,26 +77,41 @@ pub fn repo_settings(repo: &Path) -> Result<RepoSettings, String> {
     })
 }
 
-/// Check a new remote's name: git's own rules (it becomes part of
-/// `refs/remotes/<name>/…`), and not one the repo already has.
-fn check_remote_name(repo: &Path, name: &str) -> Result<(), String> {
+/// A remote as the dialog left it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteEdit {
+    /// Its name before the edit; None for a new remote.
+    pub original: Option<String>,
+    pub name: String,
+    pub url: String,
+    pub removed: bool,
+}
+
+/// Everything the Repository settings dialog saves at once.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsEdit {
+    pub remotes: Vec<RemoteEdit>,
+    pub push_default: Option<String>,
+    pub user_name: Option<String>,
+    pub user_email: Option<String>,
+}
+
+fn check_name_format(repo: &Path, name: &str) -> Result<(), String> {
     if name.is_empty() {
-        return Err("Give the remote a name.".into());
+        return Err("Every remote needs a name.".into());
     }
-    if name.starts_with('-') || name.contains('/') || name.chars().any(char::is_whitespace) {
+    let bad = name.starts_with('-') || name.contains('/') || name.chars().any(char::is_whitespace);
+    if bad || exec(repo, &["check-ref-format", &format!("refs/remotes/{name}/x")]).is_err() {
         return Err(format!("“{name}” isn't a valid remote name."));
-    }
-    exec(repo, &["check-ref-format", &format!("refs/remotes/{name}/x")])
-        .map_err(|_| format!("“{name}” isn't a valid remote name."))?;
-    if remote_names(repo).iter().any(|r| r.eq_ignore_ascii_case(name)) {
-        return Err(format!("There's already a remote called “{name}”."));
     }
     Ok(())
 }
 
-fn check_url(url: &str) -> Result<(), String> {
+fn check_url(name: &str, url: &str) -> Result<(), String> {
     if url.is_empty() {
-        return Err("Give the remote's URL.".into());
+        return Err(format!("Give a URL for {name}."));
     }
     if url.starts_with('-') || url.chars().any(char::is_whitespace) {
         return Err(format!("“{url}” isn't a valid URL."));
@@ -103,57 +119,114 @@ fn check_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn check_existing(repo: &Path, name: &str) -> Result<(), String> {
-    if name.starts_with('-') || !remote_names(repo).iter().any(|r| r == name) {
-        return Err(format!("There's no remote called {name}"));
-    }
-    Ok(())
+fn trimmed(v: &Option<String>) -> Option<String> {
+    v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_string)
 }
 
-pub fn add_remote(repo: &Path, name: &str, url: &str) -> Result<(), String> {
-    let (name, url) = (name.trim(), url.trim());
-    check_remote_name(repo, name)?;
-    check_url(url)?;
-    exec(repo, &["remote", "add", name, url])
-}
+/// Save the dialog's changes. Git can't apply them as one transaction, so
+/// everything is checked first (names, URLs, clashes, the push remote) and
+/// only then applied, in an order where each step can't trip on the next:
+/// removes, renames, URLs, adds, then the push remote and identity. If git
+/// still fails partway (say its config is locked), the error says which
+/// changes were already saved. Returns the names of added remotes, to fetch.
+pub fn save_settings(repo: &Path, edit: &SettingsEdit) -> Result<Vec<String>, String> {
+    let current = repo_settings(repo)?;
+    let url_of = |name: &str| current.remotes.iter().find(|r| r.name == name).map(|r| r.url.as_str());
 
-/// Rename a remote. Git moves its remote-tracking branches and updates the
-/// branches that track it.
-pub fn rename_remote(repo: &Path, old: &str, new: &str) -> Result<(), String> {
-    let new = new.trim();
-    check_existing(repo, old)?;
-    if new == old {
-        return Ok(());
+    // --- check ---
+    let mut seen = HashSet::new();
+    let mut kept = Vec::new();
+    for r in &edit.remotes {
+        if let Some(o) = &r.original
+            && url_of(o).is_none()
+        {
+            return Err(format!("The remote {o} no longer exists. Close the dialog and open it again."));
+        }
+        if r.removed {
+            continue;
+        }
+        let (name, url) = (r.name.trim(), r.url.trim());
+        check_name_format(repo, name)?;
+        check_url(name, url)?;
+        if !seen.insert(name.to_lowercase()) {
+            return Err(format!("There are two remotes called “{name}”."));
+        }
+        kept.push((r.original.as_deref(), name, url));
     }
-    // A change of capitals only is allowed: the clash is with itself.
-    if !new.eq_ignore_ascii_case(old) {
-        check_remote_name(repo, new)?;
+    let push_default = trimmed(&edit.push_default);
+    if let Some(p) = &push_default
+        && !kept.iter().any(|(_, n, _)| n == p)
+    {
+        return Err(format!("The push remote {p} isn't one of the remotes."));
     }
-    let push_default = local(repo, "remote.pushDefault");
-    exec(repo, &["remote", "rename", old, new])?;
-    // Older gits leave remote.pushDefault pointing at the old name.
-    if push_default.as_deref() == Some(old) {
-        exec(repo, &["config", "remote.pushDefault", new])?;
-    }
-    Ok(())
-}
 
-pub fn set_remote_url(repo: &Path, name: &str, url: &str) -> Result<(), String> {
-    let url = url.trim();
-    check_existing(repo, name)?;
-    check_url(url)?;
-    exec(repo, &["remote", "set-url", name, url])
-}
-
-/// Remove a remote, its remote-tracking branches, and the upstream setting
-/// of branches that tracked it.
-pub fn remove_remote(repo: &Path, name: &str) -> Result<(), String> {
-    check_existing(repo, name)?;
-    exec(repo, &["remote", "remove", name])?;
-    if local(repo, "remote.pushDefault").as_deref() == Some(name) {
-        unset(repo, "remote.pushDefault")?;
+    // --- apply ---
+    let mut done = 0;
+    let mut step =
+        |result: Result<(), String>| -> Result<(), String> {
+            result.map_err(|e| {
+                if done == 0 { e } else { format!("Some changes were saved, but the rest weren't: {e}") }
+            })?;
+            done += 1;
+            Ok(())
+        };
+    for r in edit.remotes.iter().filter(|r| r.removed) {
+        if let Some(o) = &r.original {
+            step(exec(repo, &["remote", "remove", o]))?;
+        }
     }
-    Ok(())
+    // Renames go through a temporary name when the new name is taken by a
+    // remote that's itself being renamed (a swap), or differs only in
+    // capitals (which case-insensitive file systems see as the same).
+    let renames: Vec<(&str, &str)> =
+        kept.iter().filter_map(|(o, n, _)| o.filter(|o| o != n).map(|o| (o, *n))).collect();
+    let mut staged = Vec::new();
+    for (i, (old, new)) in renames.iter().enumerate() {
+        let taken = current.remotes.iter().any(|r| r.name.eq_ignore_ascii_case(new));
+        if taken {
+            let tmp = format!("gyttrium-rename-{i}");
+            step(exec(repo, &["remote", "rename", old, &tmp]))?;
+            staged.push((tmp, *new));
+        } else {
+            step(exec(repo, &["remote", "rename", old, new]))?;
+        }
+    }
+    for (tmp, new) in &staged {
+        step(exec(repo, &["remote", "rename", tmp, new]))?;
+    }
+    for (o, name, url) in &kept {
+        if let Some(o) = o
+            && url_of(o) != Some(*url)
+        {
+            step(exec(repo, &["remote", "set-url", name, url]))?;
+        }
+    }
+    let mut added = Vec::new();
+    for (o, name, url) in &kept {
+        if o.is_none() {
+            step(exec(repo, &["remote", "add", name, url]))?;
+            added.push(name.to_string());
+        }
+    }
+    // Git may have unset or renamed it along with a remote; set it as chosen.
+    if local(repo, "remote.pushDefault") != push_default {
+        step(match &push_default {
+            Some(p) => exec(repo, &["config", "--local", "remote.pushDefault", p]),
+            None => unset(repo, "remote.pushDefault"),
+        })?;
+    }
+    for (key, value, now) in [
+        ("user.name", trimmed(&edit.user_name), &current.user_name),
+        ("user.email", trimmed(&edit.user_email), &current.user_email),
+    ] {
+        if value != *now {
+            step(match &value {
+                Some(v) => exec(repo, &["config", "--local", key, v]),
+                None => unset(repo, key),
+            })?;
+        }
+    }
+    Ok(added)
 }
 
 /// Remove `key` from the repo's own config; fine if it wasn't set.
@@ -164,80 +237,82 @@ fn unset(repo: &Path, key: &str) -> Result<(), String> {
     exec(repo, &["config", "--local", "--unset-all", key])
 }
 
-/// Where pushes go when a branch doesn't say (None = the branch's upstream).
-pub fn set_push_default(repo: &Path, remote: Option<&str>) -> Result<(), String> {
-    match remote {
-        Some(r) => {
-            check_existing(repo, r)?;
-            exec(repo, &["config", "--local", "remote.pushDefault", r])
-        }
-        None => unset(repo, "remote.pushDefault"),
-    }
-}
-
-/// Set this repo's own `user.name` and `user.email`; empty or None goes
-/// back to the global value.
-pub fn set_identity(repo: &Path, name: Option<&str>, email: Option<&str>) -> Result<(), String> {
-    for (key, value) in [("user.name", name), ("user.email", email)] {
-        match value.map(str::trim).filter(|v| !v.is_empty()) {
-            Some(v) => exec(repo, &["config", "--local", key, v])?,
-            None => unset(repo, key)?,
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testutil::{git, init_repo, scratch_dir};
 
+    fn edit(remotes: &[(Option<&str>, &str, &str, bool)], push: Option<&str>) -> SettingsEdit {
+        SettingsEdit {
+            remotes: remotes
+                .iter()
+                .map(|(o, n, u, removed)| RemoteEdit {
+                    original: o.map(str::to_string),
+                    name: n.to_string(),
+                    url: u.to_string(),
+                    removed: *removed,
+                })
+                .collect(),
+            push_default: push.map(str::to_string),
+            user_name: None,
+            user_email: None,
+        }
+    }
+    fn remotes(repo: &Path) -> Vec<(String, String)> {
+        repo_settings(repo).unwrap().remotes.into_iter().map(|r| (r.name, r.url)).collect()
+    }
+
     #[test]
-    fn remotes_and_push_default() {
+    fn remotes_and_push_remote() {
         let root = scratch_dir("settings-remotes");
         let origin = root.join("origin.git");
         git(&root, &["init", "-q", "--bare", origin.to_str().unwrap()]);
+        let o = origin.to_str().unwrap();
         let repo = root.join("repo");
         init_repo(&repo);
         let g = |args: &[&str]| git(&repo, args);
         g(&["commit", "-q", "--allow-empty", "-m", "one"]);
 
-        add_remote(&repo, "origin", origin.to_str().unwrap()).unwrap();
-        g(&["push", "-q", "-u", "origin", "main"]);
-        add_remote(&repo, "fork", "https://example.com/me/fork.git").unwrap();
-        let s = repo_settings(&repo).unwrap();
-        let names: Vec<_> = s.remotes.iter().map(|r| (r.name.as_str(), r.url.as_str())).collect();
-        assert_eq!(names, [("fork", "https://example.com/me/fork.git"), ("origin", origin.to_str().unwrap())]);
-
-        // Bad names and URLs, and duplicates (whatever the capitals).
-        assert!(add_remote(&repo, "Origin", "x").unwrap_err().contains("already"));
-        assert!(add_remote(&repo, "-x", "x").is_err());
-        assert!(add_remote(&repo, "a/b", "x").is_err());
-        assert!(add_remote(&repo, "a..b", "x").is_err());
-        assert!(add_remote(&repo, "ok", "--upload-pack=x").is_err());
-        assert!(add_remote(&repo, "ok", "").is_err());
-
-        set_remote_url(&repo, "fork", "https://example.com/me/other.git").unwrap();
-        assert_eq!(g(&["remote", "get-url", "fork"]).trim(), "https://example.com/me/other.git");
-        assert!(set_remote_url(&repo, "nope", "x").is_err());
-
-        set_push_default(&repo, Some("fork")).unwrap();
+        // Add two remotes and choose where to push, in one save.
+        let added =
+            save_settings(&repo, &edit(&[(None, "origin", o, false), (None, "fork", "u:fork", false)], Some("fork")))
+                .unwrap();
+        assert_eq!(added, ["origin", "fork"]);
         assert_eq!(repo_settings(&repo).unwrap().push_default.as_deref(), Some("fork"));
-        assert!(set_push_default(&repo, Some("nope")).is_err());
+        g(&["push", "-q", "-u", "origin", "main"]);
 
-        // Renaming keeps pushDefault and tracking pointed at it.
-        rename_remote(&repo, "fork", "mine").unwrap();
-        assert_eq!(repo_settings(&repo).unwrap().push_default.as_deref(), Some("mine"));
-        rename_remote(&repo, "origin", "upstream").unwrap();
-        assert_eq!(g(&["rev-parse", "--abbrev-ref", "main@{upstream}"]).trim(), "upstream/main");
-        assert!(rename_remote(&repo, "mine", "upstream").is_err());
+        // Nothing is applied when any of it is wrong.
+        let bad = [
+            edit(&[(Some("origin"), "origin", o, false), (Some("fork"), "Origin", "u:fork", false)], None),
+            edit(&[(Some("origin"), "-x", o, false), (Some("fork"), "fork", "u:fork", false)], None),
+            edit(&[(Some("origin"), "a..b", o, false), (Some("fork"), "fork", "u:fork", false)], None),
+            edit(&[(Some("origin"), "origin", "--upload-pack=x", false), (Some("fork"), "fork", "u:2", false)], None),
+            edit(&[(Some("origin"), "origin", o, false), (Some("fork"), "fork", "u:fork", true)], Some("fork")),
+            edit(&[(Some("gone"), "gone", "u", false)], None),
+        ];
+        for e in &bad {
+            assert!(save_settings(&repo, e).is_err());
+        }
+        assert_eq!(remotes(&repo), [("fork".into(), "u:fork".into()), ("origin".into(), o.into())]);
 
-        // Removing unsets pushDefault when it was that remote.
-        remove_remote(&repo, "mine").unwrap();
-        let s = repo_settings(&repo).unwrap();
-        assert_eq!(s.push_default, None);
-        assert_eq!(s.remotes.len(), 1);
-        set_push_default(&repo, None).unwrap(); // already unset: fine
+        // A swap of names, a new URL, and pushing where you pull.
+        save_settings(
+            &repo,
+            &edit(&[(Some("origin"), "fork", o, false), (Some("fork"), "origin", "u:new", false)], None),
+        )
+        .unwrap();
+        assert_eq!(remotes(&repo), [("fork".into(), o.into()), ("origin".into(), "u:new".into())]);
+        assert_eq!(g(&["rev-parse", "--abbrev-ref", "main@{upstream}"]).trim(), "fork/main");
+        assert_eq!(repo_settings(&repo).unwrap().push_default, None);
+
+        // A change of capitals only, and a remove.
+        save_settings(
+            &repo,
+            &edit(&[(Some("fork"), "Fork", o, false), (Some("origin"), "origin", "u:new", true)], Some("Fork")),
+        )
+        .unwrap();
+        assert_eq!(remotes(&repo), [("Fork".into(), o.into())]);
+        assert_eq!(repo_settings(&repo).unwrap().push_default.as_deref(), Some("Fork"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -245,13 +320,16 @@ mod tests {
     fn identity() {
         let root = scratch_dir("settings-identity");
         init_repo(&root);
-        set_identity(&root, Some(" Ada "), Some("ada@example.com")).unwrap();
+        let mut e = edit(&[], None);
+        e.user_name = Some(" Ada ".into());
+        e.user_email = Some("ada@example.com".into());
+        save_settings(&root, &e).unwrap();
         let s = repo_settings(&root).unwrap();
         assert_eq!((s.user_name.as_deref(), s.user_email.as_deref()), (Some("Ada"), Some("ada@example.com")));
-        set_identity(&root, None, Some("")).unwrap();
+        save_settings(&root, &edit(&[], None)).unwrap();
         let s = repo_settings(&root).unwrap();
         assert_eq!((s.user_name, s.user_email), (None, None));
-        set_identity(&root, None, None).unwrap(); // nothing to unset: fine
+        save_settings(&root, &edit(&[], None)).unwrap(); // nothing to change: fine
         let _ = std::fs::remove_dir_all(&root);
     }
 }

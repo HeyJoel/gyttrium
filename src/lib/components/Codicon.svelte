@@ -19,6 +19,7 @@
     markdown: 0xeb1d,
     edit: 0xea73,
     trash: 0xea81,
+    discard: 0xeae2,
     openPreview: 0xeb28,
   } as const;
 </script>

@@ -23,6 +23,7 @@ import type {
   ImagePair,
   PushInfo,
   RepoSettings,
+  SettingsEdit,
   RebaseState,
   RemoveInfo,
   RepoInfo,
@@ -154,16 +155,8 @@ export const api = {
 
   // --- repository settings ---
   repoSettings: (repo: string) => invoke<RepoSettings>("repo_settings", { repo }),
-  addRemote: (repo: string, name: string, url: string) => invoke<void>("add_remote", { repo, name, url }),
-  renameRemote: (repo: string, old: string, newName: string) =>
-    invoke<void>("rename_remote", { repo, old, new: newName }),
-  setRemoteUrl: (repo: string, name: string, url: string) => invoke<void>("set_remote_url", { repo, name, url }),
-  removeRemote: (repo: string, name: string) => invoke<void>("remove_remote", { repo, name }),
-  /** Where pushes go when a branch doesn't say; null unsets it. */
-  setPushDefault: (repo: string, remote: string | null) => invoke<void>("set_push_default", { repo, remote }),
-  /** The repo's own name and email; null goes back to the global value. */
-  setIdentity: (repo: string, name: string | null, email: string | null) =>
-    invoke<void>("set_identity", { repo, name, email }),
+  /** Save the dialog's changes at once; returns the remotes it added (to fetch). */
+  saveRepoSettings: (repo: string, edit: SettingsEdit) => invoke<string[]>("save_repo_settings", { repo, edit }),
 
   // --- tags ---
   listTags: (repo: string) => invoke<Tag[]>("list_tags", { repo }),

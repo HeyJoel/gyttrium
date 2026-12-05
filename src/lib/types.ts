@@ -220,7 +220,7 @@ export interface Remote {
 /** A repo's own settings (Repository settings dialog). */
 export interface RepoSettings {
   remotes: Remote[];
-  /** `remote.pushDefault`: where pushes go when a branch doesn't say. */
+  /** `remote.pushDefault`: where branches are pushed (null = where they pull from). */
   pushDefault: string | null;
   /** `user.name` / `user.email` set in the repo itself. */
   userName: string | null;
@@ -228,6 +228,14 @@ export interface RepoSettings {
   /** The global (or system) values, used when the repo sets none. */
   inheritedName: string | null;
   inheritedEmail: string | null;
+}
+
+/** The Repository settings dialog's changes, saved together. */
+export interface SettingsEdit {
+  remotes: { original: string | null; name: string; url: string; removed: boolean }[];
+  pushDefault: string | null;
+  userName: string | null;
+  userEmail: string | null;
 }
 
 export interface TagPushInfo {

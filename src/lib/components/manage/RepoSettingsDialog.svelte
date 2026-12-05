@@ -9,8 +9,9 @@
   import Codicon from "../Codicon.svelte";
   import Icon from "../Icon.svelte";
 
-  // A repo's own settings: its remotes, where pushes go, and the identity
-  // its commits are made with. Changes apply as they're made.
+  // A repo's own settings: its remotes, where branches are pushed, and the
+  // identity its commits are made with. Changes are kept here until Save,
+  // which applies them all at once (`save_settings`); Cancel drops them.
   let {
     repo,
     editRemote = null,
@@ -22,186 +23,232 @@
     onclose: () => void;
   } = $props();
 
+  /** A remote as edited here. `original` is null for a new one. */
+  interface Row {
+    id: string;
+    original: string | null;
+    name: string;
+    url: string;
+    editing: boolean;
+    removed: boolean;
+  }
+
   let settings = $state<RepoSettings | null>(null);
-  let busy = $state(false);
-  let error = $state<string | null>(null);
-
-  // The remote being edited: `original` is null for a new one.
-  let editing = $state<{ original: string | null; name: string; url: string } | null>(null);
-  let nameInput = $state<HTMLInputElement | null>(null);
-  let urlInput = $state<HTMLInputElement | null>(null);
-
+  let rows = $state<Row[]>([]);
+  /** The id of the row branches are pushed to ("" = same as pull). Kept by
+   *  row, not name, so it follows a rename. */
+  let pushRow = $state("");
   let userName = $state("");
   let userEmail = $state("");
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+  let tableEl = $state<HTMLDivElement | null>(null);
+  let nextId = 0;
 
   const repoName = $derived(store.repos.find((r) => r.path === repo)?.name ?? baseName(repo));
 
+  /** Load the saved settings and start editing from them. */
   async function load() {
     const s = await api.repoSettings(repo);
     settings = s;
-    return s;
+    rows = s.remotes.map((r) => ({
+      id: `r${nextId++}`,
+      original: r.name,
+      name: r.name,
+      url: r.url,
+      editing: false,
+      removed: false,
+    }));
+    pushRow = rows.find((r) => r.original === s.pushDefault)?.id ?? "";
+    userName = s.userName ?? "";
+    userEmail = s.userEmail ?? "";
   }
 
   onMount(async () => {
     try {
-      const s = await load();
-      userName = s.userName ?? "";
-      userEmail = s.userEmail ?? "";
-      const r = editRemote && s.remotes.find((x) => x.name === editRemote);
-      if (r) startEdit(r.name, r.url, "url");
+      await load();
+      const r = editRemote && rows.find((x) => x.original === editRemote);
+      if (r) edit(r, "url");
     } catch (e) {
       error = String(e);
     }
   });
 
-  /** Run a change, then reload the settings and whatever shows them. */
-  async function apply(change: () => Promise<void>, refsMoved = false): Promise<boolean> {
+  // --- remotes ---
+  async function edit(r: Row, focus: "name" | "url" = "url") {
+    r.editing = true;
+    await tick();
+    tableEl?.querySelector<HTMLInputElement>(`[data-row="${r.id}"] .e${focus}`)?.focus();
+  }
+  function add() {
+    const r: Row = {
+      id: `r${nextId++}`,
+      original: null,
+      name: rows.some((x) => !x.removed) ? "" : "origin",
+      url: "",
+      editing: true,
+      removed: false,
+    };
+    rows.push(r);
+    edit(rows[rows.length - 1], r.name ? "url" : "name");
+  }
+  /** Remove a remote (a new one goes at once; an existing one on Save). */
+  function remove(r: Row) {
+    if (r.original === null) rows = rows.filter((x) => x !== r);
+    else r.removed = true;
+    if (pushRow === r.id) pushRow = "";
+  }
+
+  // --- pushes ---
+  let pushOptions = $derived<DropdownOption[]>([
+    { value: "", label: "Same as pull" },
+    ...rows
+      .filter((r) => !r.removed && r.name.trim())
+      .map((r, i) => ({ value: r.id, label: r.name.trim(), separator: i === 0 })),
+  ]);
+
+  // --- saving ---
+  let remotesChanged = $derived(
+    !!settings &&
+      (rows.length !== settings.remotes.length ||
+        rows.some((r) => {
+          const old = settings!.remotes.find((x) => x.name === r.original);
+          return r.removed || !old || r.name.trim() !== old.name || r.url.trim() !== old.url;
+        })),
+  );
+  let pushName = $derived(rows.find((r) => r.id === pushRow)?.name.trim() || null);
+  let identityChanged = $derived(
+    !!settings && (userName.trim() !== (settings.userName ?? "") || userEmail.trim() !== (settings.userEmail ?? "")),
+  );
+  let changed = $derived(
+    remotesChanged || identityChanged || (!!settings && pushName !== (settings.pushDefault ?? null)),
+  );
+  let complete = $derived(rows.every((r) => r.removed || (r.name.trim() && r.url.trim())));
+
+  async function save() {
+    if (!changed || !complete || busy) return;
     busy = true;
     error = null;
     try {
-      await change();
-      await load();
-      if (refsMoved && store.view.selectedRepo === repo) store.view.loadBranches();
-      return true;
+      const added = await api.saveRepoSettings(repo, {
+        remotes: rows.map((r) => ({ original: r.original, name: r.name, url: r.url, removed: r.removed })),
+        pushDefault: pushName,
+        userName: userName.trim() || null,
+        userEmail: userEmail.trim() || null,
+      });
+      afterSave();
+      // A new remote's branches aren't known until it's fetched.
+      if (added.length) store.fetchRepo(repo);
+      onclose();
     } catch (e) {
       error = String(e);
-      return false;
+      // Part of it was saved: show what the repo has now.
+      if (error.startsWith("Some changes were saved")) {
+        afterSave();
+        await load().catch(() => {});
+      }
     } finally {
       busy = false;
     }
   }
-
-  // --- remotes ---
-  async function startEdit(original: string | null, url: string, focus: "name" | "url" = "name") {
-    error = null;
-    editing = { original, name: original ?? (settings?.remotes.length ? "" : "origin"), url };
-    await tick();
-    (focus === "url" ? urlInput : nameInput)?.focus();
-  }
-
-  async function saveRemote() {
-    if (!editing || busy) return;
-    const { original, name, url } = editing;
-    const old = settings?.remotes.find((r) => r.name === original);
-    const ok = await apply(async () => {
-      if (original === null) {
-        await api.addRemote(repo, name, url);
-      } else {
-        if (url.trim() !== old?.url) await api.setRemoteUrl(repo, original, url);
-        if (name.trim() !== original) await api.renameRemote(repo, original, name);
-      }
-    }, original !== null);
-    if (!ok) return;
-    editing = null;
-    // A new remote's branches aren't known until it's fetched.
-    if (original === null) store.fetchRepo(repo);
-  }
-
-  /** Enter saves the row (not the dialog's Done); Escape cancels the edit (not the dialog). */
-  function editKey(e: KeyboardEvent) {
-    if (e.key === "Enter" && !e.isComposing) {
-      e.preventDefault();
-      e.stopPropagation();
-      saveRemote();
-    } else if (e.key === "Escape") {
-      e.stopPropagation();
-      editing = null;
-      error = null;
-    }
-  }
-
-  function removeRemote(name: string) {
-    store.confirm = {
-      title: `Remove remote ${name}?`,
-      message:
-        "This removes the remote and its remote branches from this repository. Branches that track it stop tracking anything. Nothing changes on the server, and you can add it again later.",
-      items: [],
-      confirmLabel: "Remove remote",
-      run: async () => {
-        store.confirm = null;
-        await apply(() => api.removeRemote(repo, name), true);
-      },
-    };
-  }
-
-  // --- pushes ---
-  const UPSTREAM = "";
-  let pushOptions = $derived<DropdownOption[]>([
-    { value: UPSTREAM, label: "Same as pull" },
-    ...(settings?.remotes ?? []).map((r) => ({ value: r.name, separator: r === settings?.remotes[0] })),
-  ]);
-
-  // --- identity ---
-  let identityChanged = $derived(
-    !!settings && (userName.trim() !== (settings.userName ?? "") || userEmail.trim() !== (settings.userEmail ?? "")),
-  );
-  async function saveIdentity() {
-    if (!identityChanged || busy) return true;
-    const ok = await apply(() => api.setIdentity(repo, userName.trim() || null, userEmail.trim() || null));
-    if (ok && store.view.selectedRepo === repo) store.view.loadUserEmail();
-    return ok;
-  }
-
-  async function done() {
-    if (await saveIdentity()) onclose();
+  /** Bring the rest of the window up to date with the saved settings. */
+  function afterSave() {
+    if (store.view.selectedRepo !== repo) return;
+    if (remotesChanged) store.view.loadBranches();
+    if (identityChanged) store.view.loadUserEmail();
   }
 </script>
 
 <Modal title="Repository settings: {repoName}" width={580} {busy} {onclose}>
   <div class="heading">Remotes</div>
   {#if settings}
-    {#if settings.remotes.length || editing}
-      <div class="remotes" role="table" aria-label="Remotes">
+    {#if rows.length}
+      <div class="remotes" role="table" aria-label="Remotes" bind:this={tableEl}>
         <div class="remote head" role="row">
           <span role="columnheader">Name</span>
           <span role="columnheader">URL</span>
         </div>
-        {#each settings.remotes as r (r.name)}
-          {#if editing?.original === r.name}
-            {@render editRow()}
-          {:else}
-            <div class="remote" role="row">
+        {#each rows as r (r.id)}
+          <div
+            class="remote"
+            class:editing={r.editing && !r.removed}
+            class:removed={r.removed}
+            role="row"
+            data-row={r.id}
+          >
+            {#if r.editing && !r.removed}
+              <input
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                type="text"
+                class="text-field mono ename"
+                placeholder="name"
+                aria-label="Remote name"
+                disabled={busy}
+                bind:value={r.name}
+              />
+              <input
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                type="text"
+                class="text-field mono eurl"
+                placeholder="https://github.com/you/project.git"
+                aria-label="Remote URL"
+                disabled={busy}
+                bind:value={r.url}
+              />
+            {:else}
               <span class="rname mono" role="cell" title={r.name}>{r.name}</span>
               <span class="rurl mono" role="cell" title={r.url} data-copy={r.url}>{r.url}</span>
-              <span class="ractions" role="cell">
-                <button title="Edit {r.name}" disabled={busy} onclick={() => startEdit(r.name, r.url, "url")}>
-                  <Codicon name="edit" size={14} />
+            {/if}
+            <span class="ractions" role="cell">
+              {#if r.removed}
+                <button title="Keep {r.original}" disabled={busy} onclick={() => (r.removed = false)}>
+                  <Codicon name="discard" size={14} />
                 </button>
-                <button title="Remove {r.name}…" disabled={busy} onclick={() => removeRemote(r.name)}>
+              {:else}
+                {#if !r.editing}
+                  <button title="Edit {r.name}" disabled={busy} onclick={() => edit(r)}>
+                    <Codicon name="edit" size={14} />
+                  </button>
+                {/if}
+                <button
+                  title={r.original === null ? "Don't add" : `Remove ${r.original}`}
+                  disabled={busy}
+                  onclick={() => remove(r)}
+                >
                   <Codicon name="trash" size={14} />
                 </button>
-              </span>
-            </div>
-          {/if}
+              {/if}
+            </span>
+          </div>
         {/each}
-        {#if editing && editing.original === null}{@render editRow()}{/if}
       </div>
     {:else}
       <p class="note">No remotes yet. Add one to fetch from it and push to it.</p>
     {/if}
-    {#if !editing}
-      <div>
-        <button class="add" disabled={busy} onclick={() => startEdit(null, "")}>
-          <Icon name="plus" size={13} /> Add remote
-        </button>
-      </div>
+    {#if rows.some((r) => r.removed)}
+      <p class="note">
+        Removing a remote also removes its remote branches here. Branches that track it stop tracking anything. Nothing
+        changes on the server.
+      </p>
     {/if}
+    <div>
+      <button class="add" disabled={busy} onclick={add}>
+        <Icon name="plus" size={13} /> Add remote
+      </button>
+    </div>
   {:else if !error}
     <p class="note">Loading…</p>
   {/if}
 
-  {#if settings && settings.remotes.length > 0}
+  {#if settings && pushOptions.length > 1}
     <div class="heading">Pushes</div>
     <div class="field">
       Push to remote
-      <Dropdown
-        options={pushOptions}
-        value={settings.pushDefault ?? UPSTREAM}
-        label="Push to remote"
-        mono
-        disabled={busy}
-        onchange={(v: string) => apply(() => api.setPushDefault(repo, v || null))}
-      />
+      <Dropdown options={pushOptions} bind:value={pushRow} label="Push to remote" mono disabled={busy} />
     </div>
   {/if}
 
@@ -241,59 +288,12 @@
   {#if error}<div class="error">{error}</div>{/if}
 
   {#snippet actions()}
-    {#if identityChanged}
-      <button onclick={onclose} disabled={busy}>Cancel</button>
-    {/if}
-    <button class="primary" disabled={busy || !!editing} onclick={done}>
-      {identityChanged ? "Save" : "Done"}
+    <button onclick={onclose} disabled={busy}>Cancel</button>
+    <button class="primary" disabled={busy || !changed || !complete} onclick={save}>
+      {busy ? "Saving…" : "Save"}
     </button>
   {/snippet}
 </Modal>
-
-{#snippet editRow()}
-  {#if editing}
-    <div class="remote editing" role="row">
-      <input
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        type="text"
-        class="text-field mono ename"
-        placeholder="name"
-        aria-label="Remote name"
-        bind:this={nameInput}
-        bind:value={editing.name}
-        onkeydown={editKey}
-      />
-      <input
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        type="text"
-        class="text-field mono eurl"
-        placeholder="https://github.com/you/project.git"
-        aria-label="Remote URL"
-        bind:this={urlInput}
-        bind:value={editing.url}
-        onkeydown={editKey}
-      />
-      <span class="ractions">
-        <button
-          onclick={() => {
-            editing = null;
-            error = null;
-          }}
-          disabled={busy}
-        >
-          Cancel
-        </button>
-        <button class="primary" disabled={busy || !editing.name.trim() || !editing.url.trim()} onclick={saveRemote}>
-          {editing.original === null ? "Add" : "Save"}
-        </button>
-      </span>
-    </div>
-  {/if}
-{/snippet}
 
 <style>
   .heading {
@@ -362,19 +362,12 @@
     color: var(--fg);
   }
   .remote.editing {
-    padding: 6px 6px 6px 10px;
+    padding-block: 5px;
   }
-  .remote.editing .ractions {
-    gap: 6px;
-  }
-  .remote.editing .ractions > button {
-    height: var(--control-h);
-    padding: 0 12px;
-    color: var(--fg);
-    border-color: var(--border-control);
-  }
-  .remote.editing .ractions > button.primary {
-    color: white;
+  .remote.removed .rname,
+  .remote.removed .rurl {
+    text-decoration: line-through;
+    color: var(--fg-faint);
   }
   .ename,
   .eurl {
