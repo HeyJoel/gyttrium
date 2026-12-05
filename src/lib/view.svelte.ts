@@ -485,8 +485,8 @@ export class View {
    * (offering to save unsaved edits). Used by Close Tab.
    */
   closeEditor: (() => void) | null = null;
-  /** Open the history modal for this path. */
-  historyTarget = $state<{ path: string; isDir: boolean } | null>(null);
+  /** Open the history modal for this path, with `sha` (from blame) selected if given. */
+  historyTarget = $state<{ path: string; isDir: boolean; sha?: string } | null>(null);
 
   /** Load per-file uncommitted state; returns (and records) the count. */
   async loadDirty(): Promise<number> {

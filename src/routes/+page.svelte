@@ -430,7 +430,11 @@
   {#if store.showSettings}<SettingsDialog />{/if}
   {#if store.view.historyTarget}
     {#key store.view.historyTarget}
-      <HistoryModal path={store.view.historyTarget.path} isDir={store.view.historyTarget.isDir} />
+      <HistoryModal
+        path={store.view.historyTarget.path}
+        isDir={store.view.historyTarget.isDir}
+        sha={store.view.historyTarget.sha}
+      />
     {/key}
   {/if}
   {#if store.confirm}<ConfirmDialog />{/if}

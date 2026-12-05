@@ -11,7 +11,8 @@
   import CommitTooltip from "./CommitTooltip.svelte";
 
   const PAGE = 200;
-  let { path, isDir }: { path: string; isDir: boolean } = $props();
+  /** `sha`: a commit to select once it's listed (blame's "Show in history"). */
+  let { path, isDir, sha }: { path: string; isDir: boolean; sha?: string } = $props();
   const wt = store.view.selectedWorktree!;
 
   let entries = $state.raw<HistoryEntry[]>([]);
@@ -35,21 +36,44 @@
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   let view = $state<ReturnType<typeof DiffView> | null>(null);
 
-  async function more() {
-    if (!hasMore || loading) return;
+  let pending: Promise<void> | null = null;
+  /** Load the next page; while one is loading, wait for that instead. */
+  function more(): Promise<void> {
+    if (pending) return pending;
+    if (!hasMore) return Promise.resolve();
+    return (pending = loadPage().finally(() => (pending = null)));
+  }
+  async function loadPage() {
     loading = true;
     try {
       const page = await api.pathHistory(wt, store.view.headRev, path, isDir, entries.length, PAGE);
       entries = [...entries, ...page];
       hasMore = page.length === PAGE;
-      if (anchor == null && entries.length) select(0, false);
+      if (anchor == null && entries.length && !sha) select(0, false);
     } catch (e) {
       error = String(e);
     } finally {
       loading = false;
     }
   }
-  more();
+  async function start() {
+    await more();
+    if (!sha) return;
+    // Page on until the commit is listed: a path's history is short next to the whole log.
+    let i = entries.findIndex((h) => h.commit.sha === sha);
+    while (i < 0 && hasMore && !error) {
+      await more();
+      i = entries.findIndex((h) => h.commit.sha === sha);
+    }
+    if (i < 0) {
+      if (entries.length) select(0, false);
+      if (!error) store.showToast("That commit isn't in this file's history");
+      return;
+    }
+    select(i, false);
+    requestAnimationFrame(() => listEl.querySelector(".row.cursor")?.scrollIntoView({ block: "center" }));
+  }
+  start();
 
   function close() {
     store.view.historyTarget = null;

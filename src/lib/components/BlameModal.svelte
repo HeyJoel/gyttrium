@@ -143,13 +143,11 @@
   });
   onDestroy(() => editor?.dispose());
 
+  /** Swap to this file's History dialog, with the commit selected. */
   function showInHistory(sha: string) {
-    if (store.view.rows.some((r) => r.id === sha)) {
-      store.view.selectRow(sha);
-      close();
-    } else {
-      store.showToast("That commit isn't in the current history list");
-    }
+    // Before closing: closing clears blameTarget, which is where `path` comes from.
+    store.view.historyTarget = { path, isDir: false, sha };
+    close();
   }
 </script>
 
