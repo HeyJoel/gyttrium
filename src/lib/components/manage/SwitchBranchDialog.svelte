@@ -2,31 +2,38 @@
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
   import { baseName } from "#lib/paths.ts";
-  import { matchesTerms, searchTerms } from "#lib/search.ts";
   import { store } from "#lib/store.svelte.ts";
   import type { BranchRef, Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
 
   let { repo, worktree, onclose }: { repo: string; worktree: Worktree; onclose: () => void } = $props();
 
   let mode = $state<"existing" | "new">("existing");
   let refs = $state.raw<BranchRef[]>([]);
-  let filter = $state("");
-  let picked = $state<string | null>(null);
+  let loading = $state(true);
+  let picked = $state<string | undefined>(undefined);
   let newName = $state("");
   let busy = $state(false);
   let error = $state<string | null>(null);
-  let filterInput = $state<HTMLInputElement | null>(null);
+  let nameInput = $state<HTMLInputElement | null>(null);
 
   onMount(() => {
     api
       .listBranchRefs(worktree.path)
       .then((r) => (refs = r))
-      .catch((e) => (error = String(e)));
-    filterInput?.focus();
+      .catch((e) => (error = String(e)))
+      .finally(() => (loading = false));
   });
 
-  // Branches checked out elsewhere can't be used (git allows each branch in one worktree).
+  $effect(() => {
+    if (mode === "new") nameInput?.focus();
+  });
+
+  // Branches checked out in another worktree stay listed but can't be picked
+  // (git allows each branch in one worktree), so it's clear why. A remote
+  // branch counts as in use when its local namesake is, since switching to it
+  // would check that out. The current branch is listed but can't be picked.
   let elsewhere = $derived(
     new Set(
       (store.worktrees[repo] ?? [])
@@ -35,18 +42,17 @@
         .filter(Boolean),
     ),
   );
-  let choices = $derived.by(() => {
-    const terms = searchTerms(filter);
-    return refs
-      .filter(
-        (b) =>
-          b.name !== worktree.branch &&
-          !elsewhere.has(b.name) &&
-          !(b.remote && elsewhere.has(b.name.replace(/^[^/]+\//, ""))),
-      )
-      .filter((b) => matchesTerms(b.name.toLowerCase(), terms))
-      .slice(0, 300);
-  });
+  let options = $derived<DropdownOption[]>(
+    [...refs.filter((r) => !r.remote), ...refs.filter((r) => r.remote)].map((r) => {
+      const current = !r.remote && r.name === worktree.branch;
+      const used = elsewhere.has(r.name) || (r.remote && elsewhere.has(r.name.replace(/^[^/]+\//, "")));
+      return {
+        value: r.name,
+        tags: [...(r.remote ? ["remote"] : []), ...(current ? ["current"] : used ? ["in worktree"] : [])],
+        disabled: current || used,
+      };
+    }),
+  );
   let dirty = $derived(store.dirty[worktree.path] ?? 0);
   let canSwitch = $derived(!busy && (mode === "existing" ? !!picked : newName.trim() !== ""));
 
@@ -58,7 +64,7 @@
       await store.switchBranch(
         repo,
         worktree.path,
-        mode === "existing" ? picked : null,
+        mode === "existing" ? (picked ?? null) : null,
         mode === "new" ? newName.trim() : null,
       );
       onclose();
@@ -85,36 +91,18 @@
 
   {#if mode === "existing"}
     <div class="field">
-      <input
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        type="text"
-        class="text-field mono"
-        placeholder="Filter branches"
-        bind:this={filterInput}
-        bind:value={filter}
+      Branch
+      <Dropdown
+        {options}
+        bind:value={picked}
+        label="Branch"
+        placeholder="Choose a branch…"
+        mono
+        filter
+        filterPlaceholder="Filter branches"
+        {loading}
+        autofocus
       />
-    </div>
-    <div class="choices" role="listbox">
-      {#each choices as b (b.name)}
-        <button
-          class="choice"
-          class:on={picked === b.name}
-          role="option"
-          aria-selected={picked === b.name}
-          onclick={() => (picked = b.name)}
-          ondblclick={() => {
-            picked = b.name;
-            go();
-          }}
-        >
-          <span class="mono">{b.name}</span>
-          {#if b.remote}<span class="tag">remote</span>{/if}
-        </button>
-      {:else}
-        <p class="note pad">{refs.length ? "No branches match." : "Loading…"}</p>
-      {/each}
     </div>
   {:else}
     <div class="field">
@@ -126,6 +114,7 @@
         type="text"
         class="text-field mono"
         placeholder="feature/my-change"
+        bind:this={nameInput}
         bind:value={newName}
       />
     </div>
@@ -144,35 +133,3 @@
     <button class="primary" disabled={!canSwitch} onclick={go}>{busy ? "Switching…" : "Switch"}</button>
   {/snippet}
 </Modal>
-
-<style>
-  .choices {
-    display: flex;
-    flex-direction: column;
-    max-height: 260px;
-    overflow-y: auto;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-  .choice {
-    justify-content: flex-start;
-    gap: 8px;
-    border-radius: 0;
-    padding: 5px 10px;
-    font-size: 12.5px;
-    text-align: left;
-  }
-  .choice.on {
-    background: var(--bg-sel);
-  }
-  .tag {
-    font-size: 10px;
-    padding: 0 5px;
-    border-radius: 3px;
-    background: var(--bg-hover);
-    color: var(--fg-dim);
-  }
-  .pad {
-    padding: 8px 10px;
-  }
-</style>
