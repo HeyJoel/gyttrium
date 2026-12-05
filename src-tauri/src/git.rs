@@ -988,18 +988,29 @@ pub struct BranchRef {
 /// reflog (`logs/refs/heads/<name>` in the common git dir). Renames add
 /// entries but don't move it. None without a reflog (reflogs turned off, or
 /// the reftable backend), which leaves the branch judged by its commit.
-fn fresh_since(common: &Path, name: &str) -> Option<i64> {
+///
+/// Also None when the reflog no longer starts at the branch's creation (expiry
+/// pruned it), and for a local copy of the remote branch of the same name
+/// (`git switch feature` making `feature` from `origin/feature`): that's
+/// someone's existing work, so it's judged by its commit like the original.
+fn fresh_since(common: &Path, name: &str, upstream_merge: Option<&str>) -> Option<i64> {
+    if upstream_merge.and_then(|m| m.strip_prefix("refs/heads/")) == Some(name) {
+        return None;
+    }
     let log = std::fs::read_to_string(common.join("logs/refs/heads").join(name)).ok()?;
     let mut entries = log.lines().filter_map(|l| {
         // "<old> <new> <name> <<email>> <time> <tz>\t<message>"
         let (head, _) = l.split_once('\t').unwrap_or((l, ""));
         let mut f = head.split(' ');
-        let new = f.nth(1)?;
+        let (old, new) = (f.next()?, f.next()?);
         let time = head.rsplit(' ').nth(1)?.parse::<i64>().ok()?;
-        Some((new, time))
+        Some((old, new, time))
     });
-    let (tip, made) = entries.next()?;
-    entries.all(|(new, _)| new == tip).then_some(made)
+    let (old, tip, made) = entries.next()?;
+    if !old.bytes().all(|b| b == b'0') {
+        return None;
+    }
+    entries.all(|(_, new, _)| new == tip).then_some(made)
 }
 
 /// All local and remote branches, most recently committed first.
@@ -1069,7 +1080,12 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
             .is_some_and(|d| name == d || name.split_once('/').is_some_and(|(_, rest)| remote && rest == d));
         refs.push(BranchRef {
             merged: merged.contains(f[0]) && !is_default,
-            fresh_since: if remote { None } else { common.as_deref().and_then(|c| fresh_since(c, name)) },
+            fresh_since: if remote {
+                None
+            } else {
+                let merge = upstreams.get(&(name, "merge")).map(String::as_str);
+                common.as_deref().and_then(|c| fresh_since(c, name, merge))
+            },
             is_default,
             name: name.to_string(),
             remote,
@@ -1748,6 +1764,20 @@ mod tests {
         git(&repo, &["commit", "-q", "--allow-empty", "-m", "work"]);
         git(&repo, &["switch", "-q", "main"]);
         assert!(fresh("newer").fresh_since.is_none());
+        // A local copy of a remote branch of the same name is someone's existing
+        // work, not a new branch, so a merged one can be hidden.
+        git(&repo, &["update-ref", "refs/remotes/upstream/topic", &main_sha]);
+        git(&repo, &["branch", "-q", "--no-track", "topic", "upstream/topic"]);
+        git(&repo, &["config", "branch.topic.remote", "upstream"]);
+        git(&repo, &["config", "branch.topic.merge", "refs/heads/topic"]);
+        assert!(fresh("topic").fresh_since.is_none());
+        // Nor does a reflog that no longer starts with the branch being made (pruned by expiry).
+        git(&repo, &["branch", "-q", "--no-track", "made", "upstream/topic"]);
+        assert!(fresh("made").fresh_since.is_some());
+        let log = repo.join(".git/logs/refs/heads/made");
+        let pruned = std::fs::read_to_string(&log).unwrap().replacen(&"0".repeat(40), &main_sha, 1);
+        std::fs::write(&log, pruned).unwrap();
+        assert!(fresh("made").fresh_since.is_none());
 
         // A stale origin/HEAD (pointing at a deleted branch) is ignored.
         git(&repo, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"]);
