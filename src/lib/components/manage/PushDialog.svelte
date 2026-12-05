@@ -37,6 +37,9 @@
       })
       .catch((e) => (error = String(e)));
   });
+  // A remote was just picked and its details haven't come back yet: `info` is still the
+  // previous remote's, so pushing now would send the branch (and tags) there.
+  let stale = $derived(remote !== null && info?.remote !== remote);
   let remoteOptions = $derived<DropdownOption[]>(
     (info?.remotes ?? []).map((r) => ({ value: r, tags: r === info?.upstreamRemote ? ["upstream"] : [] })),
   );
@@ -46,7 +49,7 @@
   });
 
   async function push() {
-    if (phase === "running" || !info) return;
+    if (phase === "running" || !info || stale) return;
     const key = `push:${repo}#${branch}`;
     phase = "running";
     error = null;
@@ -95,7 +98,7 @@
       Remote
       <Dropdown
         options={remoteOptions}
-        value={info.remote}
+        value={remote ?? info.remote}
         onchange={(r: string) => (remote = r)}
         label="Remote"
         mono
@@ -103,7 +106,7 @@
       />
     </div>
   {/if}
-  {#if info}
+  {#if info && !stale}
     <p class="note">
       To <span class="mono">{info.remote}/{info.remoteBranch}</span>{#if !info.hasUpstream}
         (new upstream){/if} ·
@@ -165,7 +168,7 @@
       <button class="primary" onclick={onclose}>Close</button>
     {:else}
       <button onclick={onclose}>{phase === "failed" ? "Close" : "Cancel"}</button>
-      <button class={forceWithLease ? "danger" : "primary"} disabled={!info} onclick={push}>
+      <button class={forceWithLease ? "danger" : "primary"} disabled={!info || stale} onclick={push}>
         {phase === "failed" ? "Try again" : forceWithLease ? "Force push" : "Push"}
       </button>
     {/if}
