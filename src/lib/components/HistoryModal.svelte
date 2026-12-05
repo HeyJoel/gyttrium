@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { api } from "#lib/api.ts";
   import { store, shortSha } from "#lib/store.svelte.ts";
   import { compactDate, formatAuthor } from "#lib/historyFormat.ts";
@@ -56,22 +57,26 @@
       loading = false;
     }
   }
+  // Closed while paging towards `sha`: stop asking for pages.
+  let closed = false;
+  onDestroy(() => (closed = true));
   async function start() {
     await more();
     if (!sha) return;
     // Page on until the commit is listed: a path's history is short next to the whole log.
     let i = entries.findIndex((h) => h.commit.sha === sha);
-    while (i < 0 && hasMore && !error) {
+    while (i < 0 && hasMore && !error && !closed) {
       await more();
       i = entries.findIndex((h) => h.commit.sha === sha);
     }
+    if (closed) return;
     if (i < 0) {
       if (entries.length) select(0, false);
       if (!error) store.showToast("That commit isn't in this file's history");
       return;
     }
     select(i, false);
-    requestAnimationFrame(() => listEl.querySelector(".row.cursor")?.scrollIntoView({ block: "center" }));
+    requestAnimationFrame(() => listEl?.querySelector(".row.cursor")?.scrollIntoView({ block: "center" }));
   }
   start();
 
