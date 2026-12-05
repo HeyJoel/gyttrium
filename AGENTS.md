@@ -202,7 +202,7 @@ The app targets Windows, macOS and Linux equally.
 
 ### Tabs
 
-Tabs are optional (Settings › Appearance, `prefs.tabs`).
+Tabs are optional (Settings › Tabs, `prefs.tabs`).
 
 - **Where tabs live:** each tab is a `View`. `store.views` holds them in strip
   order and `store.view` is the one on screen. Without tabs there's always

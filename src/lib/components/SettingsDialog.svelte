@@ -18,6 +18,21 @@
   let p = $state<Prefs>($state.snapshot(store.prefs));
   const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => (p[k] = v);
 
+  // Each title style, shown as the open repo and branch would read (or a
+  // made-up pair when nothing is open).
+  const exRepo = store.view.selectedRepo ? store.repoName(store.view.selectedRepo) : "my-app";
+  const exBranch = (store.view.selectedRepo && store.view.viewName) || "feature/login";
+  const TITLE_EXAMPLES: Record<string, string> = {
+    branch: `${exRepo} · ${exBranch}`,
+    branchOnly: exBranch,
+    repo: exRepo,
+  };
+  const titleChoices: Choice<Exclude<TitleStyle, "custom">>[] = TITLE_STYLES.map((t) => ({
+    value: t.id,
+    title: t.label,
+    detail: `e.g. ${TITLE_EXAMPLES[t.id]}`,
+  }));
+
   const TAB_ICON_CHOICES: Choice<TabIconDefault>[] = [
     { value: "none", title: "None" },
     {
@@ -33,9 +48,10 @@
     { value: "custom", label: "Custom command…", separator: true },
   ];
 
-  type Category = "appearance" | "files" | "worktrees" | "apps" | "keyboard" | "updates";
+  type Category = "appearance" | "tabs" | "files" | "worktrees" | "apps" | "keyboard" | "updates";
   const CATEGORIES: { id: Category; label: string; icon: string }[] = [
     { id: "appearance", label: "Appearance", icon: "sliders" },
+    { id: "tabs", label: "Tabs", icon: "split" },
     { id: "files", label: "Files", icon: "file" },
     { id: "worktrees", label: "Worktrees", icon: "branch" },
     { id: "apps", label: "Apps", icon: "terminal" },
@@ -317,25 +333,19 @@
               </button>
             {/each}
           </div>
-
-          <div class="label" style="margin-top: 18px">Tabs</div>
+        {:else if category === "tabs"}
+          <h2>Tabs</h2>
           <label class="check">
             <input type="checkbox" bind:checked={p.tabs} />
             Open repositories in tabs
           </label>
           <p class="hint">Each tab shows its own repository, worktree or branch, with its own sidebar and layout.</p>
-          <div class="setting">
-            <div class="name">Tab title default</div>
-            <div class="control">
-              <Dropdown
-                label="Tab title default"
-                inline
-                options={TITLE_STYLES.map((t) => ({ value: t.id, label: t.label }))}
-                value={titleStyle(p.tabTitle) ?? "branch"}
-                onchange={(v: TitleStyle) => set("tabTitle", v)}
-              />
-            </div>
-          </div>
+          <div class="label">Tab title default</div>
+          <ChoiceList
+            choices={titleChoices}
+            bind:value={() => titleStyle(p.tabTitle) ?? "branch", (v) => set("tabTitle", v)}
+            label="Tab title default"
+          />
           <div class="label">Tab icon default</div>
           <ChoiceList choices={TAB_ICON_CHOICES} bind:value={p.tabIcon} label="Tab icon default" />
           <p class="hint">Right-click a tab to override these defaults.</p>
