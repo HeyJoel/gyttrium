@@ -917,6 +917,12 @@ export class Store {
   /** Bumped when a repo's remotes are edited, for components that show its web pages. */
   webVersion = $state(0);
 
+  /** Forget a repo's web pages after its remotes were edited. */
+  remotesChanged(repo: string) {
+    this.webCache.delete(repo);
+    this.webVersion++;
+  }
+
   /** Look a repo's web pages up again, telling components only if they changed. */
   private async recheckWebs(repo: string) {
     const before = this.webCache.get(repo);

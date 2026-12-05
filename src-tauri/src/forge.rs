@@ -15,6 +15,11 @@ use std::path::Path;
 /// The kinds of site links can be made for. "other" has only a home page.
 pub const KINDS: [&str; 6] = ["github", "gitlab", "gitea", "bitbucket", "azure", "other"];
 
+/// The config key holding a remote's kind, when set by hand.
+pub fn kind_key(remote: &str) -> String {
+    format!("remote.{remote}.gyttriumWeb")
+}
+
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteWeb {
@@ -255,6 +260,12 @@ pub fn remote_webs(repo: &Path) -> Vec<RemoteWeb> {
         .collect()
 }
 
+/// What `web_for` detects for a URL, ignoring any kind set by hand, for the
+/// settings dialog's "Automatic (GitHub)".
+pub fn detected_kind(url: &str) -> Option<String> {
+    web_for("", url, None).map(|w| w.kind)
+}
+
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WebTarget {
@@ -454,9 +465,9 @@ mod tests {
         let t = web_target(&work, &local).unwrap().unwrap();
         assert_eq!((t.pushed, t.fallback.as_deref()), (false, Some("main")));
 
-        g(&["config", "remote.origin.gyttriumWeb", "none"]);
+        g(&["config", &kind_key("origin"), "none"]);
         assert!(remote_webs(&work).is_empty());
-        g(&["config", "remote.origin.gyttriumWeb", "gitea"]);
+        g(&["config", &kind_key("origin"), "gitea"]);
         assert_eq!(remote_webs(&work)[0].kind, "gitea");
         let _ = std::fs::remove_dir_all(&root);
     }

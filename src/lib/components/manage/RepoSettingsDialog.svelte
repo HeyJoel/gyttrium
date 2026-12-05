@@ -31,6 +31,8 @@
     url: string;
     editing: boolean;
     removed: boolean;
+    /** The kind of web site for its links ("" = worked out from the URL, "none" = no links). */
+    web: string;
   }
 
   let settings = $state<RepoSettings | null>(null);
@@ -58,6 +60,7 @@
       url: r.url,
       editing: false,
       removed: false,
+      web: r.web ?? "",
     }));
     pushRow = rows.find((r) => r.original === s.pushDefault)?.id ?? "";
     userName = s.userName ?? "";
@@ -88,6 +91,7 @@
       url: "",
       editing: true,
       removed: false,
+      web: "",
     };
     rows.push(r);
     edit(rows[rows.length - 1], r.name ? "url" : "name");
@@ -107,13 +111,38 @@
       .map((r, i) => ({ value: r.id, label: r.name.trim(), separator: i === 0 })),
   ]);
 
+  // --- web links ---
+  const KIND_NAMES: Record<string, string> = {
+    github: "GitHub",
+    gitlab: "GitLab",
+    gitea: "Gitea / Forgejo",
+    bitbucket: "Bitbucket",
+    azure: "Azure DevOps",
+    other: "Home page only",
+  };
+  function webOptions(r: Row): DropdownOption[] {
+    // What the saved URL is detected as; a new or changed URL is worked out on Save.
+    const old = settings?.remotes.find((x) => x.name === r.original);
+    const detected = old && old.url === r.url.trim() ? old.detectedWeb : undefined;
+    const auto =
+      detected === undefined ? "Automatic" : detected ? `Automatic (${KIND_NAMES[detected]})` : "Automatic (none)";
+    return [
+      { value: "", label: auto },
+      ...Object.entries(KIND_NAMES).map(([value, label], i) => ({ value, label, separator: i === 0 })),
+      { value: "none", label: "None", separator: true },
+    ];
+  }
+  let webRows = $derived(rows.filter((r) => !r.removed && r.name.trim()));
+
   // --- saving ---
   let remotesChanged = $derived(
     !!settings &&
       (rows.length !== settings.remotes.length ||
         rows.some((r) => {
           const old = settings!.remotes.find((x) => x.name === r.original);
-          return r.removed || !old || r.name.trim() !== old.name || r.url.trim() !== old.url;
+          return (
+            r.removed || !old || r.name.trim() !== old.name || r.url.trim() !== old.url || r.web !== (old.web ?? "")
+          );
         })),
   );
   let pushName = $derived(rows.find((r) => r.id === pushRow)?.name.trim() || null);
@@ -131,7 +160,13 @@
     error = null;
     try {
       const added = await api.saveRepoSettings(repo, {
-        remotes: rows.map((r) => ({ original: r.original, name: r.name, url: r.url, removed: r.removed })),
+        remotes: rows.map((r) => ({
+          original: r.original,
+          name: r.name,
+          url: r.url,
+          removed: r.removed,
+          web: r.web || null,
+        })),
         pushDefault: pushName,
         userName: userName.trim() || null,
         userEmail: userEmail.trim() || null,
@@ -153,6 +188,7 @@
   }
   /** Bring the rest of the window up to date with the saved settings. */
   function afterSave() {
+    if (remotesChanged) store.remotesChanged(repo);
     if (store.view.selectedRepo !== repo) return;
     if (remotesChanged) store.view.loadBranches();
     if (identityChanged) store.view.loadUserEmail();
@@ -250,6 +286,20 @@
       Push to remote
       <Dropdown options={pushOptions} bind:value={pushRow} label="Push to remote" mono disabled={busy} />
     </div>
+  {/if}
+
+  {#if settings && webRows.length}
+    <div class="heading">Web links</div>
+    <div class="webs">
+      {#each webRows as r (r.id)}
+        <span class="mono rname">{r.name.trim()}</span>
+        <Dropdown options={webOptions(r)} bind:value={r.web} label="Web links for {r.name.trim()}" disabled={busy} />
+      {/each}
+    </div>
+    <p class="note">
+      The kind of site a remote is on, for links to its pages. Set it for a server of your own whose name doesn't give
+      it away.
+    </p>
   {/if}
 
   {#if settings}
@@ -381,6 +431,12 @@
     border-color: var(--border-control);
     height: var(--control-h);
     padding: 0 10px;
+  }
+  .webs {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 220px);
+    align-items: center;
+    gap: 6px 10px;
   }
   .identity {
     display: grid;

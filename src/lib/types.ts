@@ -222,6 +222,10 @@ export interface PushInfo {
 export interface Remote {
   name: string;
   url: string;
+  /** The kind of web site, when set by hand (a `WebKind`, or "none"). */
+  web: string | null;
+  /** The kind worked out from the URL; null if it has no web page. */
+  detectedWeb: WebKind | null;
 }
 
 /** The kinds of site web links are made for (`forge.rs`); "other" has only a home page. */
@@ -263,7 +267,7 @@ export interface RepoSettings {
 
 /** The Repository settings dialog's changes, saved together. */
 export interface SettingsEdit {
-  remotes: { original: string | null; name: string; url: string; removed: boolean }[];
+  remotes: { original: string | null; name: string; url: string; removed: boolean; web: string | null }[];
   pushDefault: string | null;
   userName: string | null;
   userEmail: string | null;

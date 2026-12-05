@@ -1,6 +1,7 @@
 //! A repo's own settings: its remotes, where pushes go, and the identity
 //! commits are made with.
 
+use crate::forge;
 use crate::git::{run, run_str};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -16,6 +17,10 @@ fn exec(repo: &Path, args: &[&str]) -> Result<(), String> {
 pub struct Remote {
     pub name: String,
     pub url: String,
+    /// The kind of web site, when set by hand (`forge::KINDS`, or "none").
+    pub web: Option<String>,
+    /// The kind worked out from the URL, or None if it has no web page.
+    pub detected_web: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -64,7 +69,9 @@ pub fn repo_settings(repo: &Path) -> Result<RepoSettings, String> {
         .into_iter()
         .map(|name| {
             let url = run_str(repo, &["remote", "get-url", "--", &name]).ok().and_then(non_empty).unwrap_or_default();
-            Remote { name, url }
+            let web = local(repo, &forge::kind_key(&name)).map(|k| k.to_ascii_lowercase());
+            let detected_web = forge::detected_kind(&url);
+            Remote { name, url, web, detected_web }
         })
         .collect();
     Ok(RepoSettings {
@@ -86,6 +93,9 @@ pub struct RemoteEdit {
     pub name: String,
     pub url: String,
     pub removed: bool,
+    /// The kind of web site chosen (None = worked out from the URL).
+    #[serde(default)]
+    pub web: Option<String>,
 }
 
 /// Everything the Repository settings dialog saves at once.
@@ -151,6 +161,12 @@ pub fn save_settings(repo: &Path, edit: &SettingsEdit) -> Result<Vec<String>, St
         if !seen.insert(name.to_lowercase()) {
             return Err(format!("There are two remotes called “{name}”."));
         }
+        if let Some(k) = &r.web
+            && k != "none"
+            && !forge::KINDS.contains(&k.as_str())
+        {
+            return Err(format!("“{k}” isn't a kind of site."));
+        }
         kept.push((r.original.as_deref(), name, url));
     }
     let push_default = trimmed(&edit.push_default);
@@ -208,6 +224,17 @@ pub fn save_settings(repo: &Path, edit: &SettingsEdit) -> Result<Vec<String>, St
             added.push(name.to_string());
         }
     }
+    // Web links: git renamed the setting along with its remote, so compare by the new name.
+    for r in edit.remotes.iter().filter(|r| !r.removed) {
+        let key = forge::kind_key(r.name.trim());
+        let want = trimmed(&r.web);
+        if local(repo, &key).map(|k| k.to_ascii_lowercase()) != want {
+            step(match &want {
+                Some(k) => exec(repo, &["config", "--local", &key, k]),
+                None => unset(repo, &key),
+            })?;
+        }
+    }
     // Git may have unset or renamed it along with a remote; set it as chosen.
     if local(repo, "remote.pushDefault") != push_default {
         step(match &push_default {
@@ -251,6 +278,7 @@ mod tests {
                     name: n.to_string(),
                     url: u.to_string(),
                     removed: *removed,
+                    web: None,
                 })
                 .collect(),
             push_default: push.map(str::to_string),
@@ -313,6 +341,20 @@ mod tests {
         .unwrap();
         assert_eq!(remotes(&repo), [("Fork".into(), o.into())]);
         assert_eq!(repo_settings(&repo).unwrap().push_default.as_deref(), Some("Fork"));
+
+        // A kind of web site, kept through a rename, and cleared again.
+        let mut e = edit(&[(Some("Fork"), "Fork", o, false)], None);
+        e.remotes[0].web = Some("gitlab".into());
+        save_settings(&repo, &e).unwrap();
+        let mut e = edit(&[(Some("Fork"), "up", o, false)], None);
+        e.remotes[0].web = Some("gitlab".into());
+        save_settings(&repo, &e).unwrap();
+        let r = &repo_settings(&repo).unwrap().remotes[0];
+        assert_eq!((r.name.as_str(), r.web.as_deref(), r.detected_web.as_deref()), ("up", Some("gitlab"), None));
+        e.remotes[0].web = Some("nonsense".into());
+        assert!(save_settings(&repo, &e).is_err());
+        save_settings(&repo, &edit(&[(Some("up"), "up", o, false)], None)).unwrap();
+        assert_eq!(repo_settings(&repo).unwrap().remotes[0].web, None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
