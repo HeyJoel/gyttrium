@@ -151,20 +151,26 @@
   <div class="heading">Remotes</div>
   {#if settings}
     {#if settings.remotes.length || editing}
-      <div class="remotes">
+      <div class="remotes" role="table" aria-label="Remotes">
+        <div class="remote head" role="row">
+          <span role="columnheader">Name</span>
+          <span role="columnheader">URL</span>
+        </div>
         {#each settings.remotes as r (r.name)}
           {#if editing?.original === r.name}
             {@render editRow()}
           {:else}
-            <div class="remote">
-              <span class="rname mono">{r.name}</span>
-              <span class="rurl mono" title={r.url} data-copy={r.url}>{r.url}</span>
-              <button title="Edit {r.name}" disabled={busy} onclick={() => startEdit(r.name, r.url, "url")}>
-                <Codicon name="edit" size={14} />
-              </button>
-              <button title="Remove {r.name}…" disabled={busy} onclick={() => removeRemote(r.name)}>
-                <Codicon name="trash" size={14} />
-              </button>
+            <div class="remote" role="row">
+              <span class="rname mono" role="cell" title={r.name}>{r.name}</span>
+              <span class="rurl mono" role="cell" title={r.url} data-copy={r.url}>{r.url}</span>
+              <span class="ractions" role="cell">
+                <button title="Edit {r.name}" disabled={busy} onclick={() => startEdit(r.name, r.url, "url")}>
+                  <Codicon name="edit" size={14} />
+                </button>
+                <button title="Remove {r.name}…" disabled={busy} onclick={() => removeRemote(r.name)}>
+                  <Codicon name="trash" size={14} />
+                </button>
+              </span>
             </div>
           {/if}
         {/each}
@@ -198,9 +204,7 @@
       />
     </div>
     <p class="note">
-      Pulls still come from each branch's upstream. If <span class="mono">origin</span> is a project you contribute to, add
-      your fork as a remote and choose it here, so your branches are pushed to your fork. A branch can still be pushed elsewhere
-      from the Push dialog.
+      Where branches are pushed, unless a branch says otherwise. Pulls still come from each branch's upstream.
     </p>
   {/if}
 
@@ -234,10 +238,7 @@
         />
       </div>
     </div>
-    <p class="note">
-      Used for commits made in this repository only. Leave a field empty to use your global git setting{#if settings.inheritedName || settings.inheritedEmail},
-        shown dimmed{/if}.
-    </p>
+    <p class="note">Commits in this repository use your global git identity unless you set one here.</p>
   {/if}
 
   {#if error}<div class="error">{error}</div>{/if}
@@ -254,7 +255,7 @@
 
 {#snippet editRow()}
   {#if editing}
-    <div class="remote editing">
+    <div class="remote editing" role="row">
       <input
         autocapitalize="off"
         autocorrect="off"
@@ -279,18 +280,20 @@
         bind:value={editing.url}
         onkeydown={editKey}
       />
-      <button
-        onclick={() => {
-          editing = null;
-          error = null;
-        }}
-        disabled={busy}
-      >
-        Cancel
-      </button>
-      <button class="primary" disabled={busy || !editing.name.trim() || !editing.url.trim()} onclick={saveRemote}>
-        {editing.original === null ? "Add" : "Save"}
-      </button>
+      <span class="ractions">
+        <button
+          onclick={() => {
+            editing = null;
+            error = null;
+          }}
+          disabled={busy}
+        >
+          Cancel
+        </button>
+        <button class="primary" disabled={busy || !editing.name.trim() || !editing.url.trim()} onclick={saveRemote}>
+          {editing.original === null ? "Add" : "Save"}
+        </button>
+      </span>
     </div>
   {/if}
 {/snippet}
@@ -304,71 +307,81 @@
   .heading:first-child {
     margin-top: 0;
   }
+  /* A table: the name column has a fixed width, so the URLs line up. */
   .remotes {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 6px;
+    overflow: hidden;
   }
   .remote {
-    display: flex;
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 8px;
+    column-gap: 10px;
     padding: 4px 6px 4px 10px;
     min-height: 34px;
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+    border-bottom: 1px solid var(--border-raised);
   }
   .remote:last-child {
     border-bottom: none;
   }
-  .rname {
-    font-weight: 500;
-    flex: none;
-    max-width: 30%;
+  .remote.head {
+    min-height: 0;
+    padding-block: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--fg-dim);
+    background: color-mix(in srgb, var(--fg) 5%, transparent);
+    border-bottom-color: var(--border-control);
+  }
+  .rname,
+  .rurl {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .rname {
+    font-weight: 500;
+  }
   .rurl {
-    flex: 1;
-    min-width: 0;
     font-size: 11.5px;
     color: var(--fg-dim);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     user-select: text;
     -webkit-user-select: text;
   }
-  .remote > button {
-    flex: none;
+  .ractions {
+    display: flex;
+    gap: 4px;
+  }
+  .ractions > button {
     height: 24px;
     min-width: 24px;
     justify-content: center;
     color: var(--fg-dim);
   }
-  .remote > button:hover:not(:disabled) {
+  .ractions > button:hover:not(:disabled) {
     color: var(--fg);
   }
   .remote.editing {
-    padding: 6px;
+    padding: 6px 6px 6px 10px;
   }
-  .remote.editing > button {
+  .remote.editing .ractions {
+    gap: 6px;
+  }
+  .remote.editing .ractions > button {
     height: var(--control-h);
     padding: 0 12px;
     color: var(--fg);
     border-color: var(--border-control);
   }
-  .remote.editing > button.primary {
+  .remote.editing .ractions > button.primary {
     color: white;
   }
-  .ename {
-    width: 110px;
-    flex: none;
-    height: var(--control-h);
-  }
+  .ename,
   .eurl {
-    flex: 1;
+    width: 100%;
     min-width: 0;
     height: var(--control-h);
   }
