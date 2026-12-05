@@ -349,7 +349,7 @@
         {#if invalid.length}<div class="error">Invalid: {invalid.join(", ")}</div>{/if}
         <div class="try">
           <span>Try a path</span>
-          <input autocapitalize="off" autocorrect="off" spellcheck="false" bind:value={sample} />
+          <input autocapitalize="off" autocorrect="off" class="text mono" spellcheck="false" bind:value={sample} />
           <span class="verdict" class:yes={sampleIsTest}>{sampleIsTest ? "test" : "not a test"}</span>
         </div>
         <div class="row-actions">
@@ -781,19 +781,11 @@
     font-size: 12px;
     color: var(--fg-dim);
   }
+  /* Sized here; the box itself is the shared .text style. */
   .try input {
     flex: 1;
+    width: auto;
     min-width: 0;
-    font-family: var(--mono);
-    font-size: 12px;
-    padding: 3px 7px;
-    color: var(--fg);
-    background: var(--bg-input);
-    border: 1px solid var(--border-control);
-    border-radius: 5px;
-    outline: none;
-    user-select: text;
-    -webkit-user-select: text;
   }
   .verdict {
     font-weight: 600;

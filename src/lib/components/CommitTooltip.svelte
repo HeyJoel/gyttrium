@@ -28,7 +28,9 @@
   });
 
   let body = $derived.by(() => {
-    const msg = details?.message ?? "";
+    // Messages written on Windows may end lines with \r\n (or an old Mac's bare \r);
+    // CSS renders a carriage return as a space, so normalise to \n.
+    const msg = (details?.message ?? "").replace(/\r\n?/g, "\n");
     const lines = msg.split("\n").slice(1).join("\n").trim().split("\n");
     const clipped = lines.slice(0, 14).join("\n");
     return lines.length > 14 ? clipped + "\n…" : clipped;
@@ -75,7 +77,8 @@
 <style>
   .tip {
     position: fixed;
-    z-index: 100;
+    /* Above dialogs (the History dialog's list has commit tooltips too). */
+    z-index: 400;
     max-width: 520px;
     min-width: 260px;
     padding: 9px 11px;

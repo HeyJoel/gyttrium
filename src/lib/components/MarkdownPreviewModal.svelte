@@ -53,8 +53,7 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Markdown preview">
     <div class="head toolbar">
       <Codicon name="markdown" />
-      <span class="title">Preview</span>
-      <code class="path">{path}</code>
+      <span class="title selectable" title={path}>Preview: {path}</span>
       <span class="spacer"></span>
       <button title="Edit" onclick={edit} disabled={!wt}><Codicon name="edit" /></button>
       <button title="Close (Esc)" onclick={close}><Icon name="close" /></button>
@@ -89,17 +88,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-  .path {
-    font-family: var(--mono);
-    font-size: 12px;
-    padding: 2px 6px;
-    border-radius: 4px;
-    border: 1px solid var(--border);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
   }
   .body {
     flex: 1;

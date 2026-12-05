@@ -80,7 +80,8 @@
 <style>
   .menu {
     position: fixed;
-    z-index: 200;
+    /* Above dialogs (350), which have right-click menus of their own. */
+    z-index: 1000;
     min-width: 190px;
     padding: 4px;
     background: var(--bg-raised);

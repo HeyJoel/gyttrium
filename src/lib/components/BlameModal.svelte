@@ -120,8 +120,7 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Blame">
     <div class="head toolbar">
       <Icon name="file" />
-      <span class="title">Blame</span>
-      <code class="path">{path}</code>
+      <span class="title selectable" title={path}>Blame: {path}</span>
       {#if store.view.viewRef}<span class="hint">at {store.view.viewRef}</span>{:else}<span class="hint">
           working copy
         </span>{/if}
@@ -183,17 +182,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-  .path {
-    font-family: var(--mono);
-    font-size: 12px;
-    padding: 2px 6px;
-    border-radius: 4px;
-    border: 1px solid var(--border);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
   }
   .hint {
     color: var(--fg-dim);

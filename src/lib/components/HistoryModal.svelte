@@ -1,13 +1,14 @@
 <script lang="ts">
   import { api } from "#lib/api.ts";
   import { store, shortSha } from "#lib/store.svelte.ts";
-  import { compactDate, formatAuthor, fullDate } from "#lib/historyFormat.ts";
+  import { compactDate, formatAuthor } from "#lib/historyFormat.ts";
   import { copyText } from "#lib/clipboard.ts";
-  import { EMPTY_TREE, type FileChange, type FilePair, type HistoryEntry } from "#lib/types.ts";
+  import { EMPTY_TREE, type Commit, type FileChange, type FilePair, type HistoryEntry } from "#lib/types.ts";
   import DiffView from "./DiffView.svelte";
   import Icon from "./Icon.svelte";
-  import Codicon from "./Codicon.svelte";
+  import DiffControls from "./DiffControls.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import CommitTooltip from "./CommitTooltip.svelte";
 
   const PAGE = 200;
   let { path, isDir }: { path: string; isDir: boolean } = $props();
@@ -122,6 +123,12 @@
   function keydown(e: KeyboardEvent) {
     if (menu) return;
     if (e.key === "Escape") return close();
+    // F7 / Shift+F7 like VS Code; Alt+Up/Down as an alternative (as in the Diff pane).
+    if (e.key === "F7" || (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp"))) {
+      e.preventDefault();
+      view?.navigate(e.shiftKey || e.key === "ArrowUp" ? "previous" : "next");
+      return;
+    }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if ((e.target as HTMLElement).closest(".monaco-editor")) return;
       e.preventDefault();
@@ -144,12 +151,30 @@
     };
   }
 
-  let summary = $derived.by(() => {
-    const cmp = comparison();
-    if (!cmp || !range) return "";
-    if (range[0] === range[1]) return `${shortSha(cmp.newest.commit.sha)} · ${cmp.newest.commit.subject}`;
-    return `${range[1] - range[0] + 1} commits: ${shortSha(cmp.oldest.commit.sha)}^ → ${shortSha(cmp.newest.commit.sha)}`;
-  });
+  // --- hover tooltip: the same one as the History pane's, after the same delay ---
+  let tip = $state<{ commit: Commit; x: number; y: number } | null>(null);
+  let tipTimer: ReturnType<typeof setTimeout> | undefined;
+  let mouse = { x: 0, y: 0 };
+  function hoverStart(c: Commit) {
+    clearTimeout(tipTimer);
+    if (tip) {
+      tip = { commit: c, ...mouse };
+      return;
+    }
+    tipTimer = setTimeout(() => (tip = { commit: c, ...mouse }), 550);
+  }
+  function hoverEnd() {
+    clearTimeout(tipTimer);
+    tip = null;
+  }
+  function hoverMove(e: MouseEvent) {
+    mouse = { x: e.clientX, y: e.clientY };
+  }
+  /** A file's old name, on the commit that renamed it (file history only). */
+  function renamedFrom(h: HistoryEntry): string | null {
+    if (isDir) return null;
+    return h.files.find((f) => f.oldPath && f.oldPath !== f.path)?.oldPath ?? null;
+  }
 
   let problem = $derived.by(() => {
     if (!pair) return null;
@@ -159,33 +184,43 @@
     }
     return null;
   });
+  // The header's path: a folder gets a trailing slash, and no path means the whole worktree.
+  let shownPath = $derived(path ? path + (isDir ? "/" : "") : "(whole worktree)");
   const statusCls = (s: string) => ({ A: "add", D: "del", R: "ren", C: "ren" })[s] ?? "mod";
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window
+  onkeydown={(e) => {
+    hoverEnd();
+    keydown(e);
+  }}
+  onblur={hoverEnd}
+/>
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
   <div class="dialog" role="dialog" aria-modal="true" aria-label="History">
     <div class="head toolbar">
       <Icon name="clock" />
-      <span class="title">History</span>
-      <code class="path selectable">{path || "(whole worktree)"}{isDir && path ? "/" : ""}</code>
-      <span class="count">{entries.length}{hasMore ? "+" : ""} commits</span>
+      <span class="title selectable" title={shownPath}>History: {shownPath}</span>
       <span class="spacer"></span>
-      <span class="hint">⇧-click or ⇧↑↓ for a range</span>
-      <button
-        class="seg"
-        title={store.diffOptions.sideBySide ? "Side by side — click for inline" : "Inline — click for side by side"}
-        onclick={() => store.setDiffOption("sideBySide", !store.diffOptions.sideBySide)}
-      >
-        <span class:on={store.diffOptions.sideBySide}><Codicon name="diffSideBySide" /></span>
-        <span class:on={!store.diffOptions.sideBySide}><Codicon name="diffSingle" /></span>
-      </button>
+      <DiffControls {view} showText={!!pair && !!file && !problem} wrapPath={file?.path ?? ""} />
       <button title="Close (Esc)" onclick={close}><Icon name="close" /></button>
     </div>
 
     <div class="body" class:dir={isDir}>
-      <div class="commits" bind:this={listEl} onscroll={onScroll}>
+      <div
+        class="commits"
+        role="listbox"
+        aria-label="Commits"
+        tabindex="-1"
+        bind:this={listEl}
+        onscroll={() => {
+          hoverEnd();
+          onScroll();
+        }}
+        onmousemove={hoverMove}
+        onmouseleave={hoverEnd}
+      >
         {#if error}<div class="error">{error}</div>{/if}
         {#if !loading && !entries.length && !error}<div class="empty">No commits touch this path.</div>{/if}
         {#each entries as h, i (h.commit.sha)}
@@ -197,19 +232,27 @@
             role="option"
             tabindex="-1"
             aria-selected={!!sel}
-            title="{h.commit.subject}\n{h.commit.author} · {fullDate(h.commit.time)}\n{h.commit.sha}"
             onmousedown={(e) => {
               if (e.button !== 0) return;
               e.preventDefault();
+              hoverEnd();
               select(i, e.shiftKey);
             }}
-            oncontextmenu={(e) => openMenu(e, h)}
+            onmouseenter={() => (menu ? hoverEnd() : hoverStart(h.commit))}
+            oncontextmenu={(e) => {
+              hoverEnd();
+              openMenu(e, h);
+            }}
           >
             <span class="subject">{h.commit.subject}</span>
             <span class="meta">
-              <span>{formatAuthor(h.commit.author, "first")}</span>
-              <span>{compactDate(h.commit.time)}</span>
+              <span class="sha">{shortSha(h.commit.sha)}</span>
+              <span class="author">{formatAuthor(h.commit.author, "first")}</span>
+              <span class="when">{compactDate(h.commit.time)}</span>
             </span>
+            {#if renamedFrom(h)}
+              <span class="renamed">← {renamedFrom(h)}</span>
+            {/if}
           </div>
         {/each}
         {#if loading}<div class="empty">Loading…</div>{/if}
@@ -236,13 +279,6 @@
       {/if}
 
       <div class="diff">
-        <div class="diff-head" title={summary}>
-          {#if file}<span class="fpath">{file.oldPath ? `${file.oldPath} → ` : ""}{file.path}</span>{/if}
-          <span class="sum">{summary}</span>
-          <span class="spacer"></span>
-          <button title="Previous change" onclick={() => view?.navigate("previous")}><Codicon name="arrowUp" /></button>
-          <button title="Next change" onclick={() => view?.navigate("next")}><Codicon name="arrowDown" /></button>
-        </div>
         <div class="diff-body">
           {#if pair && file && !problem}
             <DiffView
@@ -263,6 +299,9 @@
   </div>
 </div>
 
+{#if tip}
+  <CommitTooltip commit={tip.commit} worktree={wt} x={tip.x} y={tip.y} />
+{/if}
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
 {/if}
@@ -287,27 +326,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-  .path {
-    font-family: var(--mono);
-    font-size: 12px;
-    padding: 2px 6px;
-    border-radius: 4px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-  }
-  .count,
-  .hint {
-    color: var(--fg-dim);
-    font-size: 12px;
-    white-space: nowrap;
-  }
-  .hint {
-    color: var(--fg-faint);
   }
   .spacer {
     flex: 1;
@@ -352,9 +370,33 @@
   }
   .meta {
     display: flex;
-    justify-content: space-between;
+    gap: 8px;
     font-size: 11.5px;
     color: var(--fg-dim);
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .sha {
+    flex: none;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--fg-faint);
+  }
+  .author {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .when {
+    flex: none;
+  }
+  .renamed {
+    font-size: 11px;
+    color: var(--fg-faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .frow {
@@ -409,31 +451,6 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-  }
-  .diff-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 30px;
-    padding: 0 8px 0 10px;
-    border-bottom: 1px solid var(--border);
-    flex: none;
-    min-width: 0;
-    font-size: 12px;
-  }
-  .fpath {
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-  }
-  .sum {
-    color: var(--fg-dim);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
   }
   .diff-body {
     position: relative;

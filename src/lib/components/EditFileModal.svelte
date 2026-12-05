@@ -269,8 +269,7 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Edit file">
     <div class="head toolbar">
       <Icon name="file" />
-      <span class="title">Edit</span>
-      <code class="path">{path}</code>
+      <span class="title selectable" title={path}>Edit: {path}</span>
       {#if dirty}<span class="hint" title="Unsaved changes">● edited</span>{/if}
       <span class="spacer"></span>
       {#if eolNote}<span class="warn" title={eolNote}>Mixed line endings</span>{/if}
@@ -340,17 +339,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-  .path {
-    font-family: var(--mono);
-    font-size: 12px;
-    padding: 2px 6px;
-    border-radius: 4px;
-    border: 1px solid var(--border);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
   }
   .hint {
     color: var(--mod);

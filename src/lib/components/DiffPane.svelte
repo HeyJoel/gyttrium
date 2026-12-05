@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { isProse, store } from "#lib/store.svelte.ts";
+  import { store } from "#lib/store.svelte.ts";
   import type { Blob } from "#lib/types.ts";
   import DiffView from "./DiffView.svelte";
   import Codicon from "./Codicon.svelte";
   import ImageDiff from "./ImageDiff.svelte";
+  import DiffControls from "./DiffControls.svelte";
 
   let view = $state<ReturnType<typeof DiffView> | null>(null);
   // Mount Monaco lazily (first time there's text to show), then keep it alive.
@@ -47,6 +48,7 @@
   let modified = $derived(pair?.modified.text ?? "");
 
   function keydown(e: KeyboardEvent) {
+    if (store.view.historyTarget) return; // the History dialog's diff has the keys
     // F7 / Shift+F7 like VS Code; Alt+Up/Down as an alternative.
     if (e.key === "F7" || (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp"))) {
       e.preventDefault();
@@ -68,46 +70,7 @@
       {:else}Diff{/if}
     </span>
     <span class="spacer"></span>
-    <button title="Previous change (Shift+F7)" disabled={!showText} onclick={() => view?.navigate("previous")}>
-      <Codicon name="arrowUp" />
-    </button>
-    <button title="Next change (F7)" disabled={!showText} onclick={() => view?.navigate("next")}>
-      <Codicon name="arrowDown" />
-    </button>
-    <span class="sep"></span>
-    <button
-      class:on={store.diffOptions.hideUnchanged}
-      title="Collapse unchanged regions"
-      onclick={() => store.setDiffOption("hideUnchanged", !store.diffOptions.hideUnchanged)}
-    >
-      <Codicon name={store.diffOptions.hideUnchanged ? "mapFilled" : "map"} />
-    </button>
-    <button
-      class:on={wrapPath && store.wrapsLines(wrapPath)}
-      disabled={!showText || !wrapPath}
-      title={wrapPath && isProse(wrapPath)
-        ? "Wrap long lines (prose files: Markdown, text)"
-        : "Wrap long lines (code files)"}
-      onclick={() => wrapPath && store.toggleWrap(wrapPath)}
-    >
-      <Codicon name="wordWrap" />
-    </button>
-    <button
-      class:on={store.diffOptions.ignoreWhitespace}
-      title="Ignore leading/trailing whitespace"
-      onclick={() => store.setDiffOption("ignoreWhitespace", !store.diffOptions.ignoreWhitespace)}
-    >
-      <Codicon name="whitespace" />
-    </button>
-    <!-- One control: clicking anywhere switches between the two layouts. -->
-    <button
-      class="seg"
-      title={store.diffOptions.sideBySide ? "Side by side — click for inline" : "Inline — click for side by side"}
-      onclick={() => store.setDiffOption("sideBySide", !store.diffOptions.sideBySide)}
-    >
-      <span class:on={store.diffOptions.sideBySide}><Codicon name="diffSideBySide" /></span>
-      <span class:on={!store.diffOptions.sideBySide}><Codicon name="diffSingle" /></span>
-    </button>
+    <DiffControls {view} {showText} {wrapPath} />
   </div>
 
   <div class="body">
@@ -148,12 +111,6 @@
   .old {
     color: var(--fg-dim);
     font-weight: 400;
-  }
-  .sep {
-    width: 1px;
-    height: 18px;
-    background: var(--border);
-    margin: 0 2px;
   }
   .body {
     position: relative;
