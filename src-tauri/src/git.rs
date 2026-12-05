@@ -816,12 +816,18 @@ impl RefMap {
     }
 }
 
+/// Local and remote-tracking branch names (`main`, `origin/main`), for the
+/// base picker. Full ref names are read and trimmed here rather than taken
+/// from `%(refname:short)`, which shortens a remote's HEAD pointer to the
+/// bare remote name (`upstream`) and a branch sharing a tag's name to
+/// `heads/x`.
 pub fn list_branches(worktree: &Path) -> Vec<String> {
-    run_str(worktree, &["for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes"])
+    run_str(worktree, &["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"])
         .map(|s| {
             s.lines()
-                // origin/HEAD shortens to just "origin"; it's a pointer, not a branch.
-                .filter(|l| !l.is_empty() && !l.ends_with("/HEAD") && *l != "origin")
+                .filter_map(|l| l.strip_prefix("refs/heads/").or_else(|| l.strip_prefix("refs/remotes/")))
+                // A remote's HEAD (origin/HEAD) is a pointer, not a branch.
+                .filter(|l| !l.ends_with("/HEAD"))
                 .map(String::from)
                 .collect()
         })
@@ -1637,6 +1643,17 @@ mod tests {
         assert_eq!(bi.ahead, 0);
         assert!(branch_info(&repo, Some("main"), None).on_base);
         assert!(list_branches(&repo).contains(&"side".to_string()));
+        // Any remote's HEAD pointer is left out, not shown as a branch named after the remote,
+        // and a branch sharing a tag's name keeps its own name.
+        let main_sha = git(&repo, &["rev-parse", "main"]).trim().to_string();
+        git(&repo, &["update-ref", "refs/remotes/upstream/main", &main_sha]);
+        git(&repo, &["symbolic-ref", "refs/remotes/upstream/HEAD", "refs/remotes/upstream/main"]);
+        git(&repo, &["tag", "side"]);
+        let names = list_branches(&repo);
+        assert!(names.contains(&"upstream/main".to_string()), "{names:?}");
+        assert!(!names.iter().any(|n| n == "upstream" || n.ends_with("/HEAD")), "{names:?}");
+        assert!(names.contains(&"side".to_string()) && !names.contains(&"heads/side".to_string()), "{names:?}");
+        git(&repo, &["tag", "-d", "side"]);
 
         // Exploring a branch without a worktree: compare `side` (merged) to main.
         let side = branch_info_at(&repo, "side", Some("side"), None);
