@@ -19,20 +19,50 @@ struct Entry {
     message: String,
 }
 
-fn read_entry(wt: &Path, sha: &str) -> Result<Entry, String> {
-    let out = run_str(wt, &["show", "-s", "--date=raw", "--format=%T%x1f%an%x1f%ae%x1f%ad%x1f%B", sha, "--"])?;
-    let f: Vec<&str> = out.splitn(5, '\x1f').collect();
-    if f.len() < 5 {
-        return Err(format!("could not read commit {sha}"));
+/// Read every commit of `chain` (oldest first, as from [`chain_to_head`],
+/// ending at `head`) with one `git log`, rather than a `git show` each:
+/// rewording a commit a few hundred deep would otherwise start hundreds of
+/// git processes, which takes minutes on Windows.
+fn read_entries(wt: &Path, head: &str, chain: &[String]) -> Result<Vec<Entry>, String> {
+    let count = format!("--max-count={}", chain.len());
+    let out = run_str(
+        wt,
+        &[
+            "log",
+            "--first-parent",
+            "--date=raw",
+            "--format=%H%x1f%T%x1f%an%x1f%ae%x1f%ad%x1f%B%x1e",
+            &count,
+            head,
+            "--",
+        ],
+    )?;
+    let mut entries: Vec<Entry> = out
+        .split('\x1e')
+        .map(|rec| rec.trim_start_matches('\n'))
+        .filter(|rec| !rec.is_empty())
+        .map(|rec| {
+            let f: Vec<&str> = rec.splitn(6, '\x1f').collect();
+            if f.len() < 6 {
+                return Err("could not read the commits to rewrite".to_string());
+            }
+            Ok(Entry {
+                sha: f[0].to_string(),
+                tree: f[1].to_string(),
+                author_name: f[2].to_string(),
+                author_email: f[3].to_string(),
+                author_date: f[4].to_string(),
+                message: f[5].trim_end().to_string(),
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    entries.reverse();
+    // The same walk as chain_to_head, so this only fails if a message held the
+    // record separator: refuse rather than rebuild the wrong commits.
+    if entries.len() != chain.len() || entries.iter().zip(chain).any(|(e, c)| &e.sha != c) {
+        return Err("could not read the commits to rewrite".into());
     }
-    Ok(Entry {
-        sha: sha.to_string(),
-        tree: f[0].to_string(),
-        author_name: f[1].to_string(),
-        author_email: f[2].to_string(),
-        author_date: f[3].to_string(),
-        message: f[4].trim_end().to_string(),
-    })
+    Ok(entries)
 }
 
 /// The first-parent chain from `oldest` up to HEAD (oldest first), checking
@@ -75,14 +105,14 @@ fn signs_commits(wt: &Path) -> bool {
     run_str(wt, &["config", "--bool", "commit.gpgsign"]).is_ok_and(|v| v.trim() == "true")
 }
 
-fn commit_tree(wt: &Path, e: &Entry, parent: Option<&str>) -> Result<String, String> {
+fn commit_tree(wt: &Path, e: &Entry, parent: Option<&str>, sign: bool) -> Result<String, String> {
     let mut args = vec!["commit-tree", e.tree.as_str()];
     if let Some(p) = parent {
         args.extend(["-p", p]);
     }
     // `git commit` signs when commit.gpgsign is set; commit-tree only does
     // when asked, so rewritten commits would otherwise lose signatures.
-    if signs_commits(wt) {
+    if sign {
         args.push("-S");
     }
     let msg = format!("{}\n", e.message.trim_end());
@@ -112,8 +142,10 @@ fn replay(
 ) -> Result<String, String> {
     let mut parent = parent;
     let mut marked = String::new();
+    // Read once for the whole rewrite, not once per commit.
+    let sign = signs_commits(wt);
     for (i, e) in entries.iter().enumerate() {
-        let new = commit_tree(wt, e, parent.as_deref())?;
+        let new = commit_tree(wt, e, parent.as_deref(), sign)?;
         if i == mark {
             marked = new.clone();
         }
@@ -132,7 +164,7 @@ pub fn reword(wt: &Path, sha: &str, message: &str) -> Result<String, String> {
         return Err("the commit message can't be empty".into());
     }
     let (head, chain, base_parent) = chain_to_head(wt, sha)?;
-    let mut entries = chain.iter().map(|c| read_entry(wt, c)).collect::<Result<Vec<_>, _>>()?;
+    let mut entries = read_entries(wt, &head, &chain)?;
     entries[0].message = message.to_string();
     let short = &entries[0].sha[..8];
     replay(wt, &head, base_parent, &entries, 0, &format!("gyttrium: reword {short}"))
@@ -152,13 +184,12 @@ pub fn squash(wt: &Path, oldest: &str, newest: &str, message: &str) -> Result<St
     if end == 0 {
         return Err("select at least two commits to combine".into());
     }
-    let mut entries = Vec::new();
-    let first = read_entry(wt, &chain[0])?;
-    let last = read_entry(wt, &chain[end])?;
-    entries.push(Entry { tree: last.tree, message: message.to_string(), ..first });
-    for c in &chain[end + 1..] {
-        entries.push(read_entry(wt, c)?);
-    }
+    let mut all = read_entries(wt, &head, &chain)?.into_iter();
+    let first = all.next().ok_or("nothing to rewrite")?;
+    // The squashed commit takes the oldest's author and the newest's tree.
+    let last = all.nth(end - 1).ok_or("nothing to rewrite")?;
+    let mut entries = vec![Entry { tree: last.tree, message: message.to_string(), ..first }];
+    entries.extend(all);
     let reason = format!("gyttrium: squash {} commits", end + 1);
     replay(wt, &head, base_parent, &entries, 0, &reason)
 }
@@ -228,6 +259,11 @@ mod tests {
         assert_eq!(after[2].sha, new_b);
         assert_eq!(after[2].subject, "commit B (edited)");
         assert_eq!(after[3].sha, c[3].sha, "commits before the edit are untouched");
+        // Commits after it are rebuilt with their own message, author and date.
+        for i in 0..2 {
+            assert_eq!(after[i].subject, c[i].subject);
+            assert_eq!((&after[i].author, &after[i].email, after[i].time), (&c[i].author, &c[i].email, c[i].time));
+        }
         assert_eq!(g(&["rev-parse", "HEAD^{tree}"]), tree_before);
 
         // Squash b..c (indices 2 and 1) into one.
