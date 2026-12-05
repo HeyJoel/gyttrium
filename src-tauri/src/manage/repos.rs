@@ -206,7 +206,9 @@ pub fn init_target(dest: &Path) -> InitTarget {
             .find(|a| a.is_dir())
             .and_then(|a| run_str(a, &["rev-parse", "--show-toplevel"]).ok())
             .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty()),
+            .filter(|s| !s.is_empty())
+            // git prints `/` on Windows; show the folder in the OS's own form.
+            .map(|s| canonical(Path::new(&s)).to_string_lossy().into_owned()),
     };
     InitTarget { kind, inside }
 }
