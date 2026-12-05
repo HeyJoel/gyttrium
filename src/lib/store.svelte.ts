@@ -1003,7 +1003,8 @@ export class Store {
   /** False if the OS couldn't watch working files (only git dirs are live). */
   liveFiles = $state(true);
   private pending = new Map<string, { git: boolean; files: boolean }>();
-  private flushing = false;
+  /** The flush in progress, which callers wait on (see flush()). */
+  private flushing: Promise<void> | null = null;
 
   /** (Re)start watching the view's repo's worktrees if the set changed. */
   ensureWatch() {
@@ -1047,19 +1048,25 @@ export class Store {
     this.pending.set(worktree, { git: prev.git || c.git, files: prev.files || c.files });
   }
 
-  /** Apply queued changes, one batch at a time. */
-  async flush() {
-    if (this.flushing) return;
-    this.flushing = true;
-    try {
+  /**
+   * Apply queued changes, one batch at a time. While a flush is running,
+   * this returns that one: its loop also applies anything queued meanwhile,
+   * so `await changed(...)` returns only once that change is applied.
+   */
+  flush(): Promise<void> {
+    if (this.flushing) return this.flushing;
+    const drain = async () => {
       while (this.pending.size) {
         const batch = new Map(this.pending);
         this.pending.clear();
         await this.applyChanges(batch);
       }
-    } finally {
-      this.flushing = false;
-    }
+    };
+    // Cleared in a .finally, which always runs after this assignment (even
+    // when nothing is pending and drain() finishes at once).
+    const running = drain().finally(() => (this.flushing = null));
+    this.flushing = running;
+    return running;
   }
 
   private async applyChanges(batch: Map<string, { git: boolean; files: boolean }>) {
