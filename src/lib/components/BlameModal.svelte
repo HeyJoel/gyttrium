@@ -7,6 +7,10 @@
   import { loadMonaco, languageFor } from "#lib/monaco.ts";
   import { copyText } from "#lib/clipboard.ts";
   import Icon from "./Icon.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import { commitWebItems, fileWebItems, linesName } from "#lib/webMenu.ts";
+  import { commitUrl } from "#lib/forge.ts";
+  import type { WebTarget } from "#lib/types.ts";
 
   let { path }: { path: string } = $props();
 
@@ -38,6 +42,55 @@
       .catch(() => {});
     return () => (live = false);
   });
+  // The panel's commit on the remote's site, for its "Open on GitHub" button.
+  let commitWeb = $state.raw<{ target: WebTarget; url: string } | null>(null);
+  $effect(() => {
+    const sha = commitAt && !commitAt.uncommitted ? commitAt.sha : null;
+    const wt = store.view.selectedWorktree;
+    commitWeb = null;
+    if (!sha || !wt) return;
+    let live = true;
+    api
+      .webTarget(wt, sha)
+      .then((t) => {
+        const url = t?.pushed ? commitUrl(t.web, t.sha) : null;
+        if (live && t && url) commitWeb = { target: t, url };
+      })
+      .catch(() => {});
+    return () => (live = false);
+  });
+
+  // --- right-click on the text: links to the lines, and the line's commit ---
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  async function lineMenu(x: number, y: number, lines: [number, number]) {
+    const wt = store.view.selectedWorktree;
+    const b = blame;
+    if (!wt || !b) return;
+    const c = b.commits[b.lines[lines[0] - 1]];
+    const items: MenuItem[] = [];
+    // The lines are numbered as in the working copy, which only matches a commit if nothing's changed.
+    const dirty = !store.view.viewRef && b.commits.some((x) => x.uncommitted);
+    const what = linesName(lines);
+    const lineItems = await fileWebItems(wt, store.view.viewRef ?? "HEAD", path, false, lines, what);
+    if (dirty)
+      for (const i of lineItems) {
+        i.disabled = true;
+        i.title = "The file has uncommitted changes, so its line numbers may not match any commit";
+      }
+    items.push(...lineItems);
+    if (c && !c.uncommitted) {
+      items.push(
+        { label: "Copy SHA", separator: true, action: () => copyText(c.sha, "Copied SHA") },
+        { label: "Show in history", action: () => showInHistory(c.sha) },
+        ...(await commitWebItems(wt, c.sha, c.summary, "commit")),
+      );
+    }
+    if (items.length) {
+      items[0].separator = false;
+      menu = { x, y, items };
+    }
+  }
+
   /** The message after its subject line. */
   let body = $derived((details?.message ?? "").replace(/\r\n?/g, "\n").split("\n").slice(1).join("\n").trim());
 
@@ -90,6 +143,8 @@
         glyphMargin: false,
         folding: false,
         renderLineHighlight: "all",
+        // Our own menu, with links to the lines on the remote's site.
+        contextmenu: false,
         stickyScroll: { enabled: true },
         fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--mono"),
         fontSize: diffFontSize / uiScale,
@@ -136,6 +191,17 @@
         currentLine = e.position.lineNumber;
         highlight(currentLine);
       });
+      ed.onContextMenu((e) => {
+        e.event.preventDefault();
+        // The selected lines, or the one clicked if that's outside them.
+        const sel = ed.getSelection();
+        let a = sel?.startLineNumber ?? 1;
+        let z = sel?.endLineNumber ?? a;
+        if (sel && sel.endColumn === 1 && z > a) z--; // a selection ending at a line's start doesn't include it
+        const clicked = e.target.position?.lineNumber;
+        if (clicked && (clicked < a || clicked > z)) a = z = clicked;
+        lineMenu(e.event.browserEvent.clientX, e.event.browserEvent.clientY, [a, z]);
+      });
       editor = ed;
     } catch (e) {
       error = String(e);
@@ -151,7 +217,11 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && close()} />
+<svelte:window onkeydown={(e) => e.key === "Escape" && !menu && close()} />
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Blame">
@@ -194,6 +264,11 @@
             <div class="actions">
               <button onclick={() => copyText(commitAt!.sha, "Copied SHA")}>Copy SHA</button>
               <button onclick={() => showInHistory(commitAt!.sha)}>Show in history</button>
+              {#if commitWeb}
+                <button title={commitWeb.url} onclick={() => store.openWeb(commitWeb!.url)}>
+                  Open on {commitWeb.target.web.site}
+                </button>
+              {/if}
             </div>
             <!-- The rest of the message scrolls on its own, so a long one never pushes the details away. -->
             {#if body}<pre class="message selectable">{body}</pre>{/if}

@@ -6,6 +6,7 @@
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
+  import { pushLink } from "#lib/forge.ts";
 
   let { repo, branch, onclose }: { repo: string; branch: string; onclose: () => void } = $props();
 
@@ -64,7 +65,12 @@
     try {
       result = await store.pushBranch(repo, branch, info.remote, forceWithLease, noVerify, pushTags ? info.tags : []);
       phase = "done";
-      store.showToast(`Pushing ${branch}: ${result}`, 3500);
+      const l = pushLink(log);
+      store.showToast(
+        `Pushing ${branch}: ${result}`,
+        l ? 8000 : 3500,
+        l && { label: l.label, run: () => store.openWeb(l.url) },
+      );
     } catch (e) {
       error = String(e);
       phase = "failed";
@@ -74,6 +80,9 @@
       unlisten = undefined;
     }
   }
+
+  // A pull request link the server printed (GitHub, GitLab and Bitbucket do for a new branch).
+  let link = $derived(phase === "done" ? pushLink(log) : null);
 
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -152,6 +161,7 @@
     {#if phase === "running"}
       <button onclick={() => api.cancelPush()}>Cancel push</button>
     {:else if phase === "done"}
+      {#if link}<button title={link.url} onclick={() => store.openWeb(link!.url)}>{link.label}</button>{/if}
       <button class="primary" onclick={onclose}>Close</button>
     {:else}
       <button onclick={onclose}>{phase === "failed" ? "Close" : "Cancel"}</button>

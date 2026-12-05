@@ -5,7 +5,7 @@
   import SelectionMark from "./SelectionMark.svelte";
   import FilterBar from "./FilterBar.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-  import { fileMenu, multiFileMenuItems } from "#lib/fileMenu.ts";
+  import { fileMenu, multiFileMenuItems, webRev } from "#lib/fileMenu.ts";
   import { copyText } from "#lib/clipboard.ts";
   import { WORKTREE } from "#lib/types.ts";
   import { mac } from "#lib/shortcuts.ts";
@@ -61,12 +61,12 @@
     if (mac && e.ctrlKey) return; // Ctrl-click is multi-select on macOS
     const multi = !isDir && store.view.fileSel.length > 1 && store.view.fileSel.includes(path);
     // Files compared against the working tree (or a clean HEAD) are on disk, except deletions.
-    const onDisk =
-      store.view.showsWorkingFiles(store.view.comparison) &&
-      store.view.visibleFiles.find((f) => f.path === path)?.status !== "D";
+    const status = store.view.visibleFiles.find((f) => f.path === path)?.status;
+    const onDisk = store.view.showsWorkingFiles(store.view.comparison) && status !== "D";
+    const rev = webRev(store.view.comparison, isDir ? undefined : status);
     const items = multi
       ? multiFileMenuItems(store.view.fileSel, canRevert)
-      : await fileMenu({ path, isDir, canRevert, onDisk });
+      : await fileMenu({ path, isDir, canRevert, onDisk, rev });
     menu = { x: e.clientX, y: e.clientY, items };
   }
 

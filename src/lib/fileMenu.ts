@@ -3,8 +3,28 @@ import type { MenuItem } from "./components/ContextMenu.svelte";
 import { store } from "./store.svelte";
 import { isMarkdown } from "./markdown";
 import { api } from "./api";
+import { fileWebItems } from "./webMenu";
+import { WORKTREE, type Comparison } from "./types";
 
-type FileMenuOpts = { path: string; isDir: boolean; canRevert: boolean; onDisk: boolean };
+type FileMenuOpts = {
+  path: string;
+  isDir: boolean;
+  canRevert: boolean;
+  onDisk: boolean;
+  /** The commit whose version the remote's web page should show (see `webRev`); null if it's in none. */
+  rev: string | null;
+};
+
+/**
+ * The commit a file in comparison `cmp` is linked at on the web: the one compared, HEAD for
+ * uncommitted changes, and the earlier side for a deletion. Null for a file no commit has yet.
+ */
+export function webRev(cmp: Comparison | null, status: string | undefined): string | null {
+  if (!cmp) return "HEAD";
+  if (status === "D") return cmp.base;
+  if (cmp.target === WORKTREE) return status === "A" || status === "?" ? null : "HEAD";
+  return cmp.target;
+}
 
 /**
  * `fileMenuItems`, after asking the backend whether the file can be quick-edited, so a binary or
@@ -12,12 +32,16 @@ type FileMenuOpts = { path: string; isDir: boolean; canRevert: boolean; onDisk: 
  */
 export async function fileMenu(opts: FileMenuOpts): Promise<MenuItem[]> {
   const wt = store.view.selectedWorktree;
-  let editRefusal: string | null = null;
-  if (opts.onDisk && !opts.isDir && wt) {
-    // If the check itself fails, offer the item; the editor reports the problem.
-    editRefusal = await api.textEditRefusal(wt, opts.path).catch(() => null);
-  }
-  return fileMenuItems({ ...opts, editRefusal });
+  // If the check itself fails, offer the item; the editor reports the problem.
+  const [editRefusal, web] = await Promise.all([
+    opts.onDisk && !opts.isDir && wt ? api.textEditRefusal(wt, opts.path).catch(() => null) : null,
+    wt ? fileWebItems(wt, opts.rev, opts.path, opts.isDir) : [],
+  ]);
+  const items = fileMenuItems({ ...opts, editRefusal });
+  // After the copy items, before Revert.
+  const at = items.findIndex((i) => i.label.startsWith("Revert"));
+  items.splice(at < 0 ? items.length : at, 0, ...web);
+  return items;
 }
 
 /**

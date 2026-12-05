@@ -16,6 +16,8 @@ import type {
   FileChange,
   FilePair,
   FoundRepo,
+  RemoteWeb,
+  WebTarget,
   InitResult,
   InitTarget,
   GitInfo,
@@ -92,6 +94,12 @@ export const api = {
   resetTo: (worktree: string, sha: string, mode: "soft" | "mixed" | "hard") =>
     invoke<void>("reset_to", { worktree, sha, mode }),
   remotesContaining: (worktree: string, sha: string) => invoke<string[]>("remotes_containing", { worktree, sha }),
+
+  // --- web pages (forge.rs) ---
+  /** Each remote's repo on the web, for those that have one. */
+  remoteWebs: (repo: string) => invoke<RemoteWeb[]>("remote_webs", { repo }),
+  /** Where to link a commit: the remote that has it, or one to link a branch on instead. */
+  webTarget: (worktree: string, sha: string) => invoke<WebTarget | null>("web_target", { worktree, sha }),
 
   // --- working files: browse, blame, revert, commit ---
   listDir: (worktree: string, dir: string) => invoke<DirEntry[]>("list_dir", { worktree, dir }),

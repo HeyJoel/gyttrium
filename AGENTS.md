@@ -36,6 +36,7 @@ Svelte 5 frontend renders it.
 | `lib.rs` | App state, the persisted config (`repos.json` in the app config dir), and every `#[tauri::command]` (thin wrappers that call into the modules below). Also the `generate_handler!` list. |
 | `git.rs` | `command()` / `run` / `run_with` / `run_str`: the only way to call git. Log, commit details, changed files, file contents, branches, worktree list and status. Git binary selection and version check. |
 | `files.rs` | File browser listing, dirty paths, path history, blame, revert, commit, and finding a repo's icon. |
+| `forge.rs` | Remotes' web pages: works out a remote's site (GitHub, GitLab, Gitea/Forgejo, Bitbucket, Azure DevOps or other) and repo home page from its URL and which remote has a commit (`web_target`). No APIs. A kind can be set by hand per remote (`remote.<name>.gyttriumWeb`). ssh host aliases are resolved with `ssh -G` (which doesn't connect, but does run `Match exec` commands from the user's config, as ssh does on every fetch), so it's skipped for well-known hosts and cached per host for the session. |
 | `rewrite.rs` | History rewriting: reword, squash and reset. Uses `commit-tree` plus a checked `update-ref`, never an interactive rebase. |
 | `manage/` | Everything that changes repos, worktrees and refs, one file per topic: `repos.rs` (scan folders, clone, create), `worktrees.rs`, `branches.rs`, `tags.rs`, `remote.rs` (fetch/pull/push), `settings.rs` (the Repository settings dialog: remotes, push remote and commit identity, saved together) and `rebase.rs`. `mod.rs` holds what they share: running a long git command with streaming output, and checking new ref names. |
 | `watcher.rs` | File watching (`notify`). Emits debounced `fs-change` events per worktree, classified as git-dir vs working-file changes. |
@@ -57,6 +58,7 @@ Svelte 5 frontend renders it.
 | `lib/view.svelte.ts` | The `View` class, reached as `store.view`: what the window shows. That's the selected repo, worktree or branch, its history, selection, changed files and diff, and the pane layout. It reaches app-wide state through `app`. |
 | `lib/api.ts` | Typed `invoke` wrappers, one per backend command. |
 | `lib/types.ts` | Shared types; these mirror the Rust structs, which serialise as camelCase. |
+| `lib/forge.ts`, `lib/webMenu.ts` | Web links: the URL patterns for each kind of site (`forge.ts`), and the shared "Open on GitHub" / "Copy GitHub link" menu items (`webMenu.ts`). |
 | `lib/markdown.ts` | Markdown to HTML for the preview (`MarkdownView.svelte`). Everything goes through DOMPurify: a README may come from anyone, and script in the webview could call the app's commands. |
 | `lib/helpers.ts`, `lib/search.ts`, `lib/virtualList.ts`, `lib/paths.ts`, `lib/shortcuts.ts` | Small shared helpers: saving JSON to localStorage and error messages, filter-box matching, the visible slice of a virtualised list, path display, and the OS (`mac`, `windows`) with its shortcut labels. |
 | `lib/crash.ts`, `hooks.client.ts`, `routes/+error.svelte` | The crash screen (`CrashScreen.svelte`), shown when a component throws. `+page.svelte` wraps the window in a `<svelte:boundary>` so "Try again" can recover; the hook keeps the original error, which SvelteKit otherwise reduces to `{ status, message }`. |
@@ -135,6 +137,9 @@ Svelte 5 frontend renders it.
     - `ChoiceList`: a few options to pick one of, each with a line saying
       what it does (reset modes, the default tab icon). A plain list of names
       is a `Dropdown`.
+    - `webItems` and friends (`lib/webMenu.ts`): "Open on <site>" and
+      "Copy <site> link" in a right-click menu. Add new kinds of page to
+      `lib/forge.ts` as URL patterns.
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.

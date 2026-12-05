@@ -1,5 +1,6 @@
 mod editor;
 mod files;
+mod forge;
 mod git;
 mod manage;
 mod menu;
@@ -612,6 +613,17 @@ async fn fetch_remote_branch(app: AppHandle, repo: String, branch: String, key: 
     network_op(&app, key, move |slot| manage::remote::fetch_remote_branch(Path::new(&repo), &branch, slot)).await
 }
 
+#[tauri::command]
+async fn remote_webs(repo: String) -> Result<Vec<forge::RemoteWeb>, String> {
+    blocking(move || Ok(forge::remote_webs(Path::new(&repo)))).await
+}
+
+/// Where to link a commit on the web: see `forge::web_target`.
+#[tauri::command]
+async fn web_target(worktree: String, sha: String) -> Result<Option<forge::WebTarget>, String> {
+    blocking(move || forge::web_target(Path::new(&worktree), &sha)).await
+}
+
 /// Stop the fetch or pull running under `key` (it then ends with "cancelled").
 #[tauri::command]
 fn cancel_network(key: String, state: State<'_, AppState>) {
@@ -978,6 +990,8 @@ pub fn run() {
             pull_worktree,
             update_branch,
             fetch_remote_branch,
+            remote_webs,
+            web_target,
             cancel_network,
             push_info,
             push_branch,

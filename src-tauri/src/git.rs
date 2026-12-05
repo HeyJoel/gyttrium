@@ -976,6 +976,12 @@ pub struct BranchRef {
     /// own yet, so although `merged` (main has its commit) it isn't done
     /// with, and its age is its own, not its commit's.
     pub fresh_since: Option<i64>,
+    /// The commit it points at.
+    pub sha: String,
+    /// A local branch's upstream: the remote, and the ref there (usually
+    /// `refs/heads/<name>`; `refs/pull/<n>/head` for a fetched pull request).
+    pub upstream_remote: Option<String>,
+    pub upstream_ref: Option<String>,
 }
 
 /// When a local branch was made, if it has never moved since, read from its
@@ -1026,18 +1032,29 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
         &[
             "for-each-ref",
             "--sort=-committerdate",
-            "--format=%(refname)%1f%(committerdate:unix)%1f%(authorname)%1f%(subject)",
+            "--format=%(refname)%1f%(committerdate:unix)%1f%(authorname)%1f%(objectname)%1f%(subject)",
             "refs/heads",
             "refs/remotes",
         ],
     )?;
+    // Upstreams from the config itself: `%(upstream)` is empty for one that isn't a remote branch,
+    // such as a fetched pull request's `refs/pull/7/head`.
+    let config = run_str(worktree, &["config", "--get-regexp", r"^branch\..*\.(remote|merge)$"]).unwrap_or_default();
+    let upstreams: std::collections::HashMap<(&str, &str), String> = config
+        .lines()
+        .filter_map(|l| {
+            let (key, value) = l.split_once(' ')?;
+            let (branch, field) = key.strip_prefix("branch.")?.rsplit_once('.')?;
+            Some(((branch, field), value.to_string()))
+        })
+        .collect();
     let common = run_str(worktree, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
         .map(|c| PathBuf::from(c.trim()))
         .ok();
     let mut refs = Vec::new();
     for line in out.lines() {
-        let f: Vec<&str> = line.splitn(4, '\x1f').collect();
-        if f.len() < 4 || f[0].ends_with("/HEAD") {
+        let f: Vec<&str> = line.splitn(5, '\x1f').collect();
+        if f.len() < 5 || f[0].ends_with("/HEAD") {
             continue;
         }
         let (name, remote) = if let Some(n) = f[0].strip_prefix("refs/heads/") {
@@ -1058,7 +1075,10 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
             remote,
             time: f[1].parse().unwrap_or(0),
             author: f[2].to_string(),
-            subject: f[3].to_string(),
+            sha: f[3].to_string(),
+            upstream_remote: if remote { None } else { upstreams.get(&(name, "remote")).cloned() },
+            upstream_ref: if remote { None } else { upstreams.get(&(name, "merge")).cloned() },
+            subject: f[4].to_string(),
         });
     }
     Ok(refs)
@@ -1706,6 +1726,15 @@ mod tests {
         let main_ref = refs.iter().find(|r| r.name == "main").unwrap();
         assert!(main_ref.is_default && !main_ref.merged);
         assert!(side_ref.fresh_since.is_none(), "side has had commits");
+        assert_eq!(side_ref.sha, git(&repo, &["rev-parse", "side"]).trim());
+        // A branch's upstream, read from the config even when it isn't a remote branch (a fetched pull request).
+        git(&repo, &["config", "branch.side.remote", "upstream"]);
+        git(&repo, &["config", "branch.side.merge", "refs/pull/7/head"]);
+        let refs = branch_refs(&repo).unwrap();
+        let side_ref = refs.iter().find(|r| r.name == "side" && !r.remote).unwrap();
+        assert_eq!(side_ref.upstream_remote.as_deref(), Some("upstream"));
+        assert_eq!(side_ref.upstream_ref.as_deref(), Some("refs/pull/7/head"));
+        assert!(refs.iter().find(|r| r.name == "upstream/main").unwrap().upstream_ref.is_none());
 
         // A branch just made from main has main's commit, so it counts as
         // merged, but it's fresh: made, and not moved since. A rename keeps

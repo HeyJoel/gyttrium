@@ -4,6 +4,7 @@
   import { store, shortSha } from "#lib/store.svelte.ts";
   import { compactDate, formatAuthor } from "#lib/historyFormat.ts";
   import { copyText } from "#lib/clipboard.ts";
+  import { commitWebItems, fileWebItems } from "#lib/webMenu.ts";
   import { EMPTY_TREE, type Commit, type FileChange, type FilePair, type HistoryEntry } from "#lib/types.ts";
   import DiffView from "./DiffView.svelte";
   import Icon from "./Icon.svelte";
@@ -168,14 +169,26 @@
     }
   }
 
-  function openMenu(e: MouseEvent, h: HistoryEntry) {
+  async function openMenu(e: MouseEvent, h: HistoryEntry) {
     e.preventDefault();
+    const { sha, subject } = h.commit;
+    // The path as it was in this commit (a file may have been renamed since). A deletion is linked
+    // in the commit before, where the file still was.
+    const f = isDir ? null : h.files[0];
+    const deleted = f?.status === "D";
+    const at = deleted ? (h.commit.parents[0] ?? null) : sha;
+    const [fileItems, commitItems] = await Promise.all([
+      fileWebItems(wt, at, f?.path ?? path, isDir, null, isDir ? "folder" : "file"),
+      commitWebItems(wt, sha, subject, "commit"),
+    ]);
     menu = {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: "Copy SHA", action: () => copyText(h.commit.sha, "Copied SHA") },
-        { label: "Copy subject line", action: () => copyText(h.commit.subject, "Copied subject") },
+        { label: "Copy SHA", action: () => copyText(sha, "Copied SHA") },
+        { label: "Copy subject line", action: () => copyText(subject, "Copied subject") },
+        ...fileItems,
+        ...commitItems,
       ],
     };
   }

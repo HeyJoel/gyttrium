@@ -19,7 +19,8 @@ import {
   type TabSnapshot,
   type TitleStyle,
 } from "./view.svelte";
-import type { AppPreset, RepoInfo, WatchedRoot, Worktree } from "./types";
+import type { AppPreset, RemoteWeb, RepoInfo, WatchedRoot, Worktree } from "./types";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 /** localStorage key for the folder new and cloned repos last went in. */
 const REPO_PARENT = "gw.cloneParent";
@@ -822,6 +823,7 @@ export class Store {
   async removeRepo(path: string) {
     const fromRoot = !!this.repos.find((r) => r.path === path)?.root;
     await api.removeRepo(path, fromRoot);
+    this.webCache.delete(path);
     this.repos = this.repos.filter((r) => r.path !== path);
     delete this.worktrees[path];
     if (this.view.selectedRepo === path) this.view.clearSelection();
@@ -897,6 +899,41 @@ export class Store {
       if (next) next();
       else this.statusSlots++;
     }
+  }
+
+  // --- the remotes' web pages (forge.ts) ---------------------------------------
+  private webCache = new Map<string, Promise<RemoteWeb[]>>();
+
+  /** Each remote's repo on the web, for those that have one; looked up once until the remotes change. */
+  remoteWebs(repo: string): Promise<RemoteWeb[]> {
+    let webs = this.webCache.get(repo);
+    if (!webs) {
+      webs = api.remoteWebs(repo).catch(() => []);
+      this.webCache.set(repo, webs);
+    }
+    return webs;
+  }
+
+  /** Bumped when a repo's remotes are edited, for components that show its web pages. */
+  webVersion = $state(0);
+
+  /** Look a repo's web pages up again, telling components only if they changed. */
+  private async recheckWebs(repo: string) {
+    const before = this.webCache.get(repo);
+    if (!before) return;
+    this.webCache.delete(repo);
+    const [old, now] = await Promise.all([before, this.remoteWebs(repo)]);
+    if (JSON.stringify(old) !== JSON.stringify(now)) this.webVersion++;
+  }
+
+  /** The web page for something on no particular remote (the repo, a tag): origin's, else the first. */
+  async mainWeb(repo: string): Promise<RemoteWeb | null> {
+    const webs = await this.remoteWebs(repo);
+    return webs.find((w) => w.remote === "origin") ?? webs[0] ?? null;
+  }
+
+  openWeb(url: string) {
+    openUrl(url).catch((e) => this.showToast(`Couldn't open the link: ${errMsg(e)}`, 5000));
   }
 
   // --- branches & network operations -----------------------------------------
@@ -1058,6 +1095,8 @@ export class Store {
 
   /** A debounced change from the watcher. Applied now if the window is visible. */
   onFsChange(c: { worktree: string; git: boolean; files: boolean }) {
+    // Remotes may have been edited outside the app (`git remote set-url`).
+    if (c.git && this.view.selectedRepo) this.recheckWebs(this.view.selectedRepo);
     this.queue(c.worktree, c);
     if (document.visibilityState !== "hidden") this.flush();
   }

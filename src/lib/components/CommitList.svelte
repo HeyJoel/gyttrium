@@ -21,13 +21,14 @@
   import TagDialog from "./manage/TagDialog.svelte";
   import PushButton from "./PushButton.svelte";
   import { middlePaneItems } from "#lib/paneMenu.ts";
+  import { commitWebItems } from "#lib/webMenu.ts";
 
   // The header's Push button, whose dialog the header menu's Push opens too.
   let pushButton = $state<ReturnType<typeof PushButton> | null>(null);
 
   // --- right-click menu --------------------------------------------------------
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  function openMenu(e: MouseEvent, c: Commit) {
+  async function openMenu(e: MouseEvent, c: Commit) {
     e.preventDefault();
     // On macOS Ctrl-click also fires contextmenu; that gesture is multi-select.
     if (mac && e.ctrlKey) return;
@@ -44,6 +45,8 @@
       },
       { label: "Copy subject line", action: () => copyText(c.subject, "Copied subject") },
     ];
+    const wt = store.view.selectedWorktree;
+    if (wt) items.push(...(await commitWebItems(wt, c.sha, c.subject)));
     const canEdit = store.view.isBranchCommit(c.sha) && !!store.view.currentWorktree?.branch;
     const run = store.view.selectedRun;
     if (canEdit && run) {

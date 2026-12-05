@@ -27,6 +27,8 @@
   import RebaseDialog from "./manage/RebaseDialog.svelte";
   import NewBranchDialog from "./manage/NewBranchDialog.svelte";
   import RepoSettingsDialog from "./manage/RepoSettingsDialog.svelte";
+  import { branchUrl, compareUrl, pullRequestName, tagUrl } from "#lib/forge.ts";
+  import { webItems } from "#lib/webMenu.ts";
 
   type Dialog =
     | { kind: "scan" }
@@ -141,8 +143,9 @@
       dialog = { kind: "newBranch", repo: store.view.selectedRepo, worktree, start };
   }
 
-  function branchMenu(e: MouseEvent, name: string, hasWorktree: boolean, remote = false) {
+  async function branchMenu(e: MouseEvent, b: BranchRef, hasWorktree: boolean) {
     e.preventDefault();
+    const { name, remote } = b;
     const repo = store.view.selectedRepo!;
     const items: MenuItem[] = [
       { label: "Open in New Tab", action: () => openBranchInTab(repo, name) },
@@ -176,8 +179,46 @@
         action: () => (dialog = { kind: "newWorktree", repo: store.view.selectedRepo!, branch: name }),
       });
     }
+    items.push(...(await branchWebItems(repo, b)));
     items.push(deleteItem);
     menu = { x: e.clientX, y: e.clientY, items };
+  }
+  /** "Open on GitHub" and Compare, for the branch as it is on its remote. */
+  async function branchWebItems(repo: string, b: BranchRef): Promise<MenuItem[]> {
+    const webs = await store.remoteWebs(repo);
+    // A remote branch is on its remote; a local one where its upstream is.
+    let web = webs.find((w) => (b.remote ? b.name.startsWith(w.remote + "/") : w.remote === b.upstreamRemote));
+    let there = b.remote
+      ? web && b.name.slice(web.remote.length + 1)
+      : b.upstreamRef?.startsWith("refs/heads/")
+        ? b.upstreamRef.slice("refs/heads/".length)
+        : undefined;
+    const items: MenuItem[] = [];
+    if (!web && !b.remote && !b.upstreamRemote) {
+      // Not pushed yet: say so, if the repo has a site to push to.
+      const main = await store.mainWeb(repo);
+      if (main)
+        items.push({
+          label: `Open on ${main.site}`,
+          separator: true,
+          disabled: true,
+          title: "This branch isn't on a remote yet: push it first",
+          action: () => {},
+        });
+    }
+    if (web && there) {
+      const def = store.view.branchRefs.find((r) => r.remote && r.isDefault && r.name.startsWith(web!.remote + "/"));
+      const base = def?.name.slice(web.remote.length + 1);
+      items.push(...webItems(web.site, branchUrl(web, there)));
+      const cmp = base && base !== there ? compareUrl(web, base, there) : null;
+      if (cmp)
+        items.push({
+          label: `Compare on ${web.site}`,
+          title: `${there} against ${base}, where a ${pullRequestName(web.kind)} can be opened`,
+          action: () => store.openWeb(cmp),
+        });
+    }
+    return items;
   }
   /** A branch checked out in a worktree opens that worktree; others are explored. */
   function openBranchInTab(repo: string, name: string) {
@@ -185,9 +226,10 @@
     store.openInNewTab(wt ? { repo, worktree: wt.path } : { repo, ref: name });
   }
 
-  function tagMenu(e: MouseEvent, name: string) {
+  async function tagMenu(e: MouseEvent, name: string) {
     e.preventDefault();
     const repo = store.view.selectedRepo!;
+    const web = await store.mainWeb(repo);
     menu = {
       x: e.clientX,
       y: e.clientY,
@@ -195,6 +237,7 @@
         { label: "Open in New Tab", action: () => store.openInNewTab({ repo, ref: name }) },
         { label: "Push tag", separator: true, action: () => store.view.pushTag(name) },
         { label: "Copy tag name", separator: true, action: () => copyText(name, "Copied tag name") },
+        ...(web ? webItems(web.site, tagUrl(web, name)) : []),
         { label: "Delete tag…", separator: true, action: () => store.view.requestDeleteTag(name) },
       ],
     };
@@ -214,9 +257,14 @@
   }
 
   /** Repo actions; `inList` adds the list-only "Remove from list". */
-  function repoMenu(e: MouseEvent, path: string, inList = true) {
+  async function repoMenu(e: MouseEvent, path: string, inList = true) {
     e.preventDefault();
-    menu = { x: e.clientX, y: e.clientY, items: repoItems(path, inList) };
+    const web = await store.mainWeb(path);
+    const items = repoItems(path, inList);
+    // With the other "open elsewhere" items, before Remove from list.
+    if (web)
+      items.splice(inList ? items.length - 1 : items.length, 0, ...webItems(web.site, web.base, { separator: false }));
+    menu = { x: e.clientX, y: e.clientY, items };
   }
   function repoItems(path: string, inList: boolean): MenuItem[] {
     // Push lives on worktrees and branches, not the repo.
@@ -265,19 +313,18 @@
     menu = { x: e.clientX, y: e.clientY, items };
   }
   /** A remote's group in the branches list (the Local group has none). */
-  function remoteGroupMenu(e: MouseEvent, remote: string) {
+  async function remoteGroupMenu(e: MouseEvent, remote: string) {
     e.preventDefault();
     const repo = store.view.selectedRepo;
     if (!repo) return;
-    menu = {
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        { label: "Fetch", action: () => store.fetchRepo(repo) },
-        { label: "Edit remote…", separator: true, action: () => (dialog = { kind: "settings", repo, remote }) },
-        { label: "Settings…", action: () => (dialog = { kind: "settings", repo }) },
-      ],
-    };
+    const web = (await store.remoteWebs(repo)).find((w) => w.remote === remote);
+    const items: MenuItem[] = [{ label: "Fetch", action: () => store.fetchRepo(repo) }];
+    if (web) items.push(...webItems(web.site, web.base));
+    items.push(
+      { label: "Edit remote…", separator: true, action: () => (dialog = { kind: "settings", repo, remote }) },
+      { label: "Settings…", action: () => (dialog = { kind: "settings", repo }) },
+    );
+    menu = { x: e.clientX, y: e.clientY, items };
   }
   function branchesHeadMenu(e: MouseEvent) {
     e.preventDefault();
@@ -866,7 +913,7 @@
                 title="{b.name}\n{b.subject}\n{b.author} · {compactDate(b.time)}"
                 onclick={() => store.view.selectBranch(store.view.selectedRepo!, b.name)}
                 onkeydown={(e) => e.key === "Enter" && store.view.selectBranch(store.view.selectedRepo!, b.name)}
-                oncontextmenu={(e) => branchMenu(e, b.name, !!wtFor, b.remote)}
+                oncontextmenu={(e) => branchMenu(e, b, !!wtFor)}
               >
                 <span class="wt-text">
                   <span class="branch">{g.strip ? b.name.slice(g.strip.length) : b.name}</span>

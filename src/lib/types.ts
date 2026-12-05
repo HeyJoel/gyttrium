@@ -16,6 +16,11 @@ export interface BranchRef {
   isDefault: boolean;
   /** When a local branch was made, if it still points where it was made (no work of its own yet). */
   freshSince: number | null;
+  /** The commit it points at. */
+  sha: string;
+  /** A local branch's upstream: the remote, and the ref there (`refs/heads/x`, or `refs/pull/7/head`). */
+  upstreamRemote: string | null;
+  upstreamRef: string | null;
 }
 
 export interface GitInfo {
@@ -217,6 +222,30 @@ export interface PushInfo {
 export interface Remote {
   name: string;
   url: string;
+}
+
+/** The kinds of site web links are made for (`forge.rs`); "other" has only a home page. */
+export type WebKind = "github" | "gitlab" | "gitea" | "bitbucket" | "azure" | "other";
+
+/** A remote's repo on the web. */
+export interface RemoteWeb {
+  remote: string;
+  kind: WebKind;
+  /** The repo's home page, e.g. https://github.com/owner/repo. */
+  base: string;
+  /** What to call the site in menus: "GitHub", or the host. */
+  site: string;
+}
+
+/** Where to link a commit on the web (`forge::web_target`). */
+export interface WebTarget {
+  web: RemoteWeb;
+  /** The commit in full (the request may have been HEAD). */
+  sha: string;
+  /** The commit is on that remote, so a link to it works. */
+  pushed: boolean;
+  /** When it isn't: a branch there to link to instead. */
+  fallback: string | null;
 }
 
 /** A repo's own settings (Repository settings dialog). */

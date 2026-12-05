@@ -6,7 +6,7 @@
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
-  import { fileMenu } from "#lib/fileMenu.ts";
+  import { fileMenu, webRev } from "#lib/fileMenu.ts";
   import { WORKTREE } from "#lib/types.ts";
 
   let view = $state<ReturnType<typeof DiffView> | null>(null);
@@ -61,7 +61,8 @@
     const cmp = store.view.pairCmp;
     const canRevert = cmp?.target === WORKTREE && file.status !== "";
     const onDisk = store.view.showsWorkingFiles(cmp) && file.status !== "D";
-    const items = await fileMenu({ path: file.path, isDir: false, canRevert, onDisk });
+    const rev = webRev(cmp, file.status);
+    const items = await fileMenu({ path: file.path, isDir: false, canRevert, onDisk, rev });
     menu = { x: e.clientX, y: e.clientY, items };
   }
 

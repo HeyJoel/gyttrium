@@ -5,8 +5,8 @@
   import { matchesTerms, searchTerms } from "#lib/search.ts";
   import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
   import { store } from "#lib/store.svelte.ts";
-  import { fileMenu } from "#lib/fileMenu.ts";
-  import type { DirEntry } from "#lib/types.ts";
+  import { fileMenu, webRev } from "#lib/fileMenu.ts";
+  import { WORKTREE, type DirEntry } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";
   import ModeToggle from "./ModeToggle.svelte";
@@ -277,7 +277,9 @@
     ev.preventDefault();
     cursor = e.path;
     const dirty = e.isDir ? dirtyDirs.has(e.path) : !!store.view.dirtyMap[e.path];
-    const items = await fileMenu({ path: e.path, isDir: e.isDir, canRevert: dirty, onDisk: true });
+    // A working file is linked at HEAD, unless it's new.
+    const rev = webRev({ base: "HEAD", target: WORKTREE, label: "" }, store.view.dirtyMap[e.path]);
+    const items = await fileMenu({ path: e.path, isDir: e.isDir, canRevert: dirty, onDisk: true, rev });
     menu = { x: ev.clientX, y: ev.clientY, items };
   }
 
