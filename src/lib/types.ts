@@ -14,6 +14,8 @@ export interface BranchRef {
   author: string;
   merged: boolean;
   isDefault: boolean;
+  /** When a local branch was made, if it still points where it was made (no work of its own yet). */
+  freshSince: number | null;
 }
 
 export interface GitInfo {

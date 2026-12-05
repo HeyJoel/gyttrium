@@ -971,6 +971,29 @@ pub struct BranchRef {
     pub merged: bool,
     /// This is the default branch itself (e.g. main / origin/main).
     pub is_default: bool,
+    /// For a local branch that still points where it was made: when it was
+    /// made (unix seconds), from its reflog. Such a branch has no work of its
+    /// own yet, so although `merged` (main has its commit) it isn't done
+    /// with, and its age is its own, not its commit's.
+    pub fresh_since: Option<i64>,
+}
+
+/// When a local branch was made, if it has never moved since, read from its
+/// reflog (`logs/refs/heads/<name>` in the common git dir). Renames add
+/// entries but don't move it. None without a reflog (reflogs turned off, or
+/// the reftable backend), which leaves the branch judged by its commit.
+fn fresh_since(common: &Path, name: &str) -> Option<i64> {
+    let log = std::fs::read_to_string(common.join("logs/refs/heads").join(name)).ok()?;
+    let mut entries = log.lines().filter_map(|l| {
+        // "<old> <new> <name> <<email>> <time> <tz>\t<message>"
+        let (head, _) = l.split_once('\t').unwrap_or((l, ""));
+        let mut f = head.split(' ');
+        let new = f.nth(1)?;
+        let time = head.rsplit(' ').nth(1)?.parse::<i64>().ok()?;
+        Some((new, time))
+    });
+    let (tip, made) = entries.next()?;
+    entries.all(|(new, _)| new == tip).then_some(made)
 }
 
 /// All local and remote branches, most recently committed first.
@@ -1008,6 +1031,9 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
             "refs/remotes",
         ],
     )?;
+    let common = run_str(worktree, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        .map(|c| PathBuf::from(c.trim()))
+        .ok();
     let mut refs = Vec::new();
     for line in out.lines() {
         let f: Vec<&str> = line.splitn(4, '\x1f').collect();
@@ -1026,6 +1052,7 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
             .is_some_and(|d| name == d || name.split_once('/').is_some_and(|(_, rest)| remote && rest == d));
         refs.push(BranchRef {
             merged: merged.contains(f[0]) && !is_default,
+            fresh_since: if remote { None } else { common.as_deref().and_then(|c| fresh_since(c, name)) },
             is_default,
             name: name.to_string(),
             remote,
@@ -1678,6 +1705,20 @@ mod tests {
         assert!(side_ref.merged, "side was merged into main");
         let main_ref = refs.iter().find(|r| r.name == "main").unwrap();
         assert!(main_ref.is_default && !main_ref.merged);
+        assert!(side_ref.fresh_since.is_none(), "side has had commits");
+
+        // A branch just made from main has main's commit, so it counts as
+        // merged, but it's fresh: made, and not moved since. A rename keeps
+        // it fresh; a commit doesn't.
+        git(&repo, &["branch", "new"]);
+        git(&repo, &["branch", "-m", "new", "newer"]);
+        let fresh = |name: &str| branch_refs(&repo).unwrap().into_iter().find(|r| r.name == name && !r.remote).unwrap();
+        let newer = fresh("newer");
+        assert!(newer.merged && newer.fresh_since.is_some_and(|t| t > 0), "{newer:?}");
+        git(&repo, &["switch", "-q", "newer"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "work"]);
+        git(&repo, &["switch", "-q", "main"]);
+        assert!(fresh("newer").fresh_since.is_none());
 
         // A stale origin/HEAD (pointing at a deleted branch) is ignored.
         git(&repo, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"]);

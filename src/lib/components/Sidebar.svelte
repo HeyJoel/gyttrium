@@ -111,11 +111,13 @@
   let showBranchOpts = $state(false);
   let staleBefore = $derived(Date.now() / 1000 - store.prefs.branchStaleMonths * 30.44 * 86400);
   /** Why a branch is hidden by default (null = shown). Never hides the
-   *  default branch, branches with a worktree or the one being viewed. */
+   *  default branch, branches with a worktree or the one being viewed. A
+   *  branch made but not yet committed to counts as merged to git (main has
+   *  its commit), so it's judged by when it was made instead. */
   function hiddenReason(b: BranchRef): "merged" | "stale" | null {
     if (b.isDefault || worktreeFor(b) || store.view.viewRef === b.name) return null;
-    if (store.prefs.branchHideMerged && b.merged) return "merged";
-    if (store.prefs.branchHideStale && b.time < staleBefore) return "stale";
+    if (store.prefs.branchHideMerged && b.merged && b.freshSince === null) return "merged";
+    if (store.prefs.branchHideStale && Math.max(b.time, b.freshSince ?? 0) < staleBefore) return "stale";
     return null;
   }
   function showHidden() {
