@@ -121,10 +121,15 @@
   let totalMatches = $derived(branchGroups.reduce((n, g) => n + g.matches, 0) + tagGroup.matches);
 
   // --- pull requests ---
-  /** The pull request a branch is for: a fetched pr/<n> branch's upstream, or one whose head it is (known after a fetch). */
+  /**
+   * The pull request a branch is for: a fetched pr/<n> branch's upstream, or one whose head it is (known after a
+   * fetch). A default branch, or one just made, only shares the commit: after a fast-forward merge the pull
+   * request's head is main's tip, and so is every branch just made from main.
+   */
   function prFor(b: BranchRef): { n: number; remote: string } | null {
     const n = b.upstreamRef ? pullRequestNumber(b.upstreamRef) : null;
     if (n !== null && b.upstreamRemote) return { n, remote: b.upstreamRemote };
+    if (b.isDefault || b.freshSince !== null) return null;
     return store.pullRequests[store.view.selectedRepo ?? ""]?.[b.sha] ?? null;
   }
   /** "#123" or "!123" typed in the filter: a pull request to look for, or offer to fetch. */
