@@ -616,8 +616,8 @@ fn cancel_network(key: String, state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-async fn push_info(repo: String, branch: String) -> Result<manage::remote::PushInfo, String> {
-    blocking(move || manage::remote::push_info(Path::new(&repo), &branch)).await
+async fn push_info(repo: String, branch: String, remote: Option<String>) -> Result<manage::remote::PushInfo, String> {
+    blocking(move || manage::remote::push_info(Path::new(&repo), &branch, remote.as_deref())).await
 }
 
 /// Push, emitting `push-progress` { key, line } for each line of output.
@@ -626,6 +626,7 @@ async fn push_branch(
     app: AppHandle,
     repo: String,
     branch: String,
+    remote: Option<String>,
     force_with_lease: bool,
     no_verify: bool,
     tags: Vec<String>,
@@ -634,7 +635,16 @@ async fn push_branch(
     let slot = app.state::<AppState>().push.clone();
     let on_line = progress_emitter(&app, "push-progress", key);
     blocking(move || {
-        manage::remote::push_streaming(Path::new(&repo), &branch, force_with_lease, no_verify, &tags, slot, on_line)
+        manage::remote::push_streaming(
+            Path::new(&repo),
+            &branch,
+            remote.as_deref(),
+            force_with_lease,
+            no_verify,
+            &tags,
+            slot,
+            on_line,
+        )
     })
     .await
 }

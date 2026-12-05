@@ -5,10 +5,14 @@
   import type { PushInfo } from "#lib/types.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
+  import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
 
   let { repo, branch, onclose }: { repo: string; branch: string; onclose: () => void } = $props();
 
   let info = $state<PushInfo | null>(null);
+  // The remote picked in the dialog; null until then, which is where
+  // `git push` would go (pushRemote / pushDefault / the upstream's remote).
+  let remote = $state<string | null>(null);
   let forceWithLease = $state(false);
   let noVerify = $state(false);
   let pushTags = $state(true);
@@ -24,11 +28,17 @@
   let unlisten: (() => void) | undefined;
 
   $effect(() => {
+    const picked = remote;
     api
-      .pushInfo(repo, branch)
-      .then((i) => (info = i))
+      .pushInfo(repo, branch, picked)
+      .then((i) => {
+        if (picked === remote) info = i;
+      })
       .catch((e) => (error = String(e)));
   });
+  let remoteOptions = $derived<DropdownOption[]>(
+    (info?.remotes ?? []).map((r) => ({ value: r, tags: r === info?.upstreamRemote ? ["upstream"] : [] })),
+  );
   onDestroy(() => {
     clearInterval(timer);
     unlisten?.();
@@ -52,7 +62,7 @@
       if (logEl) logEl.scrollTop = logEl.scrollHeight;
     });
     try {
-      result = await store.pushBranch(repo, branch, forceWithLease, noVerify, pushTags ? info.tags : []);
+      result = await store.pushBranch(repo, branch, info.remote, forceWithLease, noVerify, pushTags ? info.tags : []);
       phase = "done";
       store.showToast(`Pushing ${branch}: ${result}`, 3500);
     } catch (e) {
@@ -71,6 +81,19 @@
 </script>
 
 <Modal title="Push {branch}" width={560} busy={phase === "running"} {onclose}>
+  {#if info && info.remotes.length > 1}
+    <div class="field">
+      Remote
+      <Dropdown
+        options={remoteOptions}
+        value={info.remote}
+        onchange={(r: string) => (remote = r)}
+        label="Remote"
+        mono
+        disabled={phase === "running"}
+      />
+    </div>
+  {/if}
   {#if info}
     <p class="note">
       To <span class="mono">{info.remote}/{info.remoteBranch}</span>{#if !info.hasUpstream}
@@ -97,19 +120,17 @@
       <span class="mono">{info.tags.join(", ")}</span>
     </label>
   {/if}
-  <div class="opts">
-    <label
-      class="check"
-      title="Overwrite the remote branch, but only if nobody else has pushed to it since your last fetch"
-    >
-      <input type="checkbox" bind:checked={forceWithLease} disabled={phase === "running"} />
-      <span class="mono">--force-with-lease</span>
-    </label>
-    <label class="check" title="Skip pre-push hooks">
-      <input type="checkbox" bind:checked={noVerify} disabled={phase === "running"} />
-      <span class="mono">--no-verify</span>
-    </label>
-  </div>
+  <label
+    class="check"
+    title="Overwrite the remote branch, but only if nobody else has pushed to it since your last fetch"
+  >
+    <input type="checkbox" bind:checked={forceWithLease} disabled={phase === "running"} />
+    <span class="mono">--force-with-lease</span>
+  </label>
+  <label class="check" title="Skip pre-push hooks">
+    <input type="checkbox" bind:checked={noVerify} disabled={phase === "running"} />
+    <span class="mono">--no-verify</span>
+  </label>
 
   {#if showLog}
     <div class="status" class:ok={phase === "done"} class:bad={phase === "failed"}>
@@ -142,11 +163,6 @@
 </Modal>
 
 <style>
-  .opts {
-    display: flex;
-    gap: 18px;
-    flex-wrap: wrap;
-  }
   .status {
     display: flex;
     align-items: center;

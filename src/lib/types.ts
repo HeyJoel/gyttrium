@@ -201,6 +201,10 @@ export interface PushInfo {
   remoteBranch: string;
   /** False if the branch has no upstream yet (push will set it). */
   hasUpstream: boolean;
+  /** The remote the branch's upstream is on, if it has one. */
+  upstreamRemote: string | null;
+  /** Every remote, for picking where to push. */
+  remotes: string[];
   /** Commits to push, and commits on the remote branch we don't have. */
   ahead: number;
   behind: number;

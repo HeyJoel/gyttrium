@@ -755,7 +755,7 @@ export class View {
         : undefined,
       run: async () => {
         if (branch && withBranch.value) {
-          const out = await this.app.pushBranch(repo, branch, false, false, [name]);
+          const out = await this.app.pushBranch(repo, branch, null, false, false, [name]);
           this.app.confirm = null;
           this.app.showToast(`Pushing ${branch}: ${out}`, 3500);
         } else {

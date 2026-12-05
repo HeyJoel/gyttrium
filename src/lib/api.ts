@@ -136,10 +136,19 @@ export const api = {
   updateBranch: (repo: string, branch: string, key: string) => invoke<string>("update_branch", { repo, branch, key }),
   /** Stop a fetch or pull started with this key; it then fails with "cancelled". */
   cancelNetwork: (key: string) => invoke<void>("cancel_network", { key }),
-  pushInfo: (repo: string, branch: string) => invoke<PushInfo>("push_info", { repo, branch }),
+  /** Where a push would go: `remote`, or where `git push` would send it if null. */
+  pushInfo: (repo: string, branch: string, remote: string | null = null) =>
+    invoke<PushInfo>("push_info", { repo, branch, remote }),
   /** Output streams as `push-progress` events tagged with `key`. */
-  pushBranch: (repo: string, branch: string, forceWithLease: boolean, noVerify: boolean, tags: string[], key: string) =>
-    invoke<string>("push_branch", { repo, branch, forceWithLease, noVerify, tags, key }),
+  pushBranch: (
+    repo: string,
+    branch: string,
+    remote: string | null,
+    forceWithLease: boolean,
+    noVerify: boolean,
+    tags: string[],
+    key: string,
+  ) => invoke<string>("push_branch", { repo, branch, remote, forceWithLease, noVerify, tags, key }),
   cancelPush: () => invoke<void>("cancel_push"),
 
   // --- tags ---

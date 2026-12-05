@@ -108,6 +108,10 @@ pub struct PushInfo {
     pub remote_branch: String,
     /// False if the branch has no upstream yet (push will set it).
     pub has_upstream: bool,
+    /// The remote the branch's upstream is on, if it has one.
+    pub upstream_remote: Option<String>,
+    /// Every remote, in `git remote` order, for picking where to push.
+    pub remotes: Vec<String>,
     /// Commits to push, and commits on the remote branch we don't have.
     pub ahead: usize,
     pub behind: usize,
@@ -121,23 +125,41 @@ fn count_range(repo: &Path, range: &str) -> usize {
 }
 
 /// Where `branch` would be pushed to, and how it compares with what's there.
-pub fn push_info(repo: &Path, branch: &str) -> Result<PushInfo, String> {
+///
+/// `remote` picks the remote; without one it's the one `git push` would use:
+/// `branch.<name>.pushRemote`, then `remote.pushDefault` (both set in a fork
+/// workflow, where `origin` is the project and another remote is your fork),
+/// then the upstream's remote, then `origin`, then the first remote. The
+/// branch goes to its upstream's name on the upstream's remote, and to its
+/// own name anywhere else.
+pub fn push_info(repo: &Path, branch: &str, remote: Option<&str>) -> Result<PushInfo, String> {
     if branch.starts_with('-') {
         return Err("invalid branch".into());
     }
-    let cfg = |k: &str| run_str(repo, &["config", &format!("branch.{branch}.{k}")]).ok().map(|s| s.trim().to_string());
-    let (remote, merge) = (cfg("remote"), cfg("merge"));
-    let has_upstream = remote.is_some() && merge.is_some();
-    let remote = remote.unwrap_or_else(|| {
-        // No upstream yet: origin if it exists, else the first remote.
-        let remotes = run_str(repo, &["remote"]).unwrap_or_default();
-        if remotes.lines().any(|r| r == "origin") {
-            "origin".into()
-        } else {
-            remotes.lines().next().unwrap_or("origin").to_string()
-        }
-    });
-    let remote_branch = merge.as_deref().and_then(|m| m.strip_prefix("refs/heads/")).unwrap_or(branch).to_string();
+    let cfg = |k: &str| run_str(repo, &["config", k]).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let (upstream_remote, merge) = (cfg(&format!("branch.{branch}.remote")), cfg(&format!("branch.{branch}.merge")));
+    let has_upstream = upstream_remote.is_some() && merge.is_some();
+    let upstream_remote = upstream_remote.filter(|_| has_upstream);
+    let remotes: Vec<String> =
+        run_str(repo, &["remote"]).unwrap_or_default().lines().map(str::to_string).filter(|r| !r.is_empty()).collect();
+    let known = |r: &String| remotes.contains(r);
+    let remote = match remote {
+        Some(r) if remotes.iter().any(|x| x == r) => r.to_string(),
+        Some(r) => return Err(format!("There's no remote called {r}")),
+        None => cfg(&format!("branch.{branch}.pushRemote"))
+            .filter(known)
+            .or_else(|| cfg("remote.pushDefault").filter(known))
+            .or_else(|| upstream_remote.clone())
+            .or_else(|| remotes.iter().find(|r| *r == "origin").cloned())
+            .or_else(|| remotes.first().cloned())
+            .unwrap_or_else(|| "origin".into()),
+    };
+    let remote_branch = merge
+        .as_deref()
+        .filter(|_| upstream_remote.as_deref() == Some(remote.as_str()))
+        .and_then(|m| m.strip_prefix("refs/heads/"))
+        .unwrap_or(branch)
+        .to_string();
     let tracking = format!("refs/remotes/{remote}/{remote_branch}");
     let exists = run(repo, &["rev-parse", "--verify", "-q", &tracking]).is_ok();
     let (ahead, behind) = if exists {
@@ -146,7 +168,7 @@ pub fn push_info(repo: &Path, branch: &str) -> Result<PushInfo, String> {
         (count_range(repo, branch), 0)
     };
     let tags = tags_on_unpushed(repo, branch, &remote);
-    Ok(PushInfo { remote, remote_branch, has_upstream, ahead, behind, tags })
+    Ok(PushInfo { remote, remote_branch, has_upstream, upstream_remote, remotes, ahead, behind, tags })
 }
 
 /// Tags pointing at commits on `branch` that no branch on `remote` has yet.
@@ -172,19 +194,20 @@ fn tags_on_unpushed(repo: &Path, branch: &str, remote: &str) -> Vec<String> {
         .collect()
 }
 
-/// Push a local branch to its upstream (setting one if missing), along with
-/// `tags`, streaming git's and the hooks' output line by line. Returns a
-/// short summary such as "pushed to origin/main".
+/// Push a local branch to `remote` (or where `push_info` picks), setting an
+/// upstream if it has none, along with `tags`, streaming git's and the hooks'
+/// output line by line. Returns a short summary such as "pushed to origin/main".
 pub fn push_streaming(
     repo: &Path,
     branch: &str,
+    remote: Option<&str>,
     force_with_lease: bool,
     no_verify: bool,
     tags: &[String],
     slot: ChildSlot,
     on_line: impl Fn(&str) + Send + Sync + 'static,
 ) -> Result<String, String> {
-    let info = push_info(repo, branch)?;
+    let info = push_info(repo, branch, remote)?;
     for t in tags {
         check_tag_name(repo, t)?;
     }
@@ -252,7 +275,7 @@ mod tests {
 
     /// A push without tags or live output.
     fn push(repo: &Path, branch: &str, force_with_lease: bool, no_verify: bool) -> Result<String, String> {
-        push_streaming(repo, branch, force_with_lease, no_verify, &[], Default::default(), |_| {})
+        push_streaming(repo, branch, None, force_with_lease, no_verify, &[], Default::default(), |_| {})
     }
 
     /// Tags on unpushed commits: listed by push_info, flagged by
@@ -275,7 +298,7 @@ mod tests {
         g(&["tag", "-a", "v0.2.0-notes", "-m", "notes"]); // annotated
 
         // Only tags on the commit origin doesn't have yet.
-        let mut tags = push_info(&repo, "main").unwrap().tags;
+        let mut tags = push_info(&repo, "main", None).unwrap().tags;
         tags.sort();
         assert_eq!(tags, ["v0.2.0", "v0.2.0-notes"]);
 
@@ -284,11 +307,11 @@ mod tests {
         assert_eq!(info.branch.as_deref(), Some("main"));
         assert!(tag_push_info(&repo, "v0.1.0").unwrap().on_remote);
 
-        let out = push_streaming(&repo, "main", false, false, &tags, Default::default(), |_| {}).unwrap();
+        let out = push_streaming(&repo, "main", None, false, false, &tags, Default::default(), |_| {}).unwrap();
         assert_eq!(out, "pushed to origin/main with 2 tags");
         let remote_tags = g(&["ls-remote", "--tags", "origin"]);
         assert!(remote_tags.contains("refs/tags/v0.2.0\n") && remote_tags.contains("refs/tags/v0.2.0-notes"));
-        assert!(push_info(&repo, "main").unwrap().tags.is_empty());
+        assert!(push_info(&repo, "main", None).unwrap().tags.is_empty());
         assert!(tag_push_info(&repo, "v0.2.0").unwrap().on_remote);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -334,10 +357,10 @@ mod tests {
         std::fs::write(clone.join("t"), "t\n").unwrap();
         git(&clone, &["add", "-A"]);
         git(&clone, &["commit", "-qm", "topic one"]);
-        let pi = push_info(&clone, "topic").unwrap();
+        let pi = push_info(&clone, "topic", None).unwrap();
         assert!(!pi.has_upstream && pi.remote == "origin" && pi.ahead >= 1);
         assert!(push(&clone, "topic", false, false).unwrap().starts_with("created origin/topic"));
-        assert!(push_info(&clone, "topic").unwrap().has_upstream);
+        assert!(push_info(&clone, "topic", None).unwrap().has_upstream);
         assert_eq!(push(&clone, "topic", false, false).unwrap(), "already up to date");
         git(&clone, &["commit", "-q", "--amend", "-m", "topic one (rewritten)"]);
         assert!(push(&clone, "topic", false, false).unwrap_err().contains("--force-with-lease"));
@@ -354,7 +377,7 @@ mod tests {
             git(&clone, &["commit", "-qam", "topic two"]);
             let seen = Arc::new(Mutex::new(Vec::<(std::time::Instant, String)>::new()));
             let s2 = seen.clone();
-            push_streaming(&clone, "topic", false, false, &[], Default::default(), move |l| {
+            push_streaming(&clone, "topic", None, false, false, &[], Default::default(), move |l| {
                 s2.lock().unwrap().push((std::time::Instant::now(), l.to_string()))
             })
             .unwrap();
@@ -366,7 +389,7 @@ mod tests {
             git(&clone, &["commit", "-qam", "topic three"]);
             let seen2 = Arc::new(Mutex::new(Vec::<String>::new()));
             let s3 = seen2.clone();
-            push_streaming(&clone, "topic", false, true, &[], Default::default(), move |l| {
+            push_streaming(&clone, "topic", None, false, true, &[], Default::default(), move |l| {
                 s3.lock().unwrap().push(l.into())
             })
             .unwrap();
@@ -375,6 +398,60 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&root);
     }
+    /// The fork workflow: `origin` is the project, `fork` is yours. A push
+    /// goes where git's own settings say, or to the remote picked, under the
+    /// branch's own name unless that remote holds its upstream.
+    #[test]
+    fn push_to_a_fork() {
+        let root = scratch_dir("fork");
+        let (origin, fork) = (root.join("origin.git"), root.join("fork.git"));
+        git(&root, &["init", "-q", "--bare", origin.to_str().unwrap()]);
+        git(&root, &["init", "-q", "--bare", fork.to_str().unwrap()]);
+        let repo = root.join("repo");
+        init_repo(&repo);
+        let g = |args: &[&str]| git(&repo, args);
+        g(&["remote", "add", "origin", origin.to_str().unwrap()]);
+        g(&["remote", "add", "fork", fork.to_str().unwrap()]);
+        g(&["commit", "-q", "--allow-empty", "-m", "one"]);
+        g(&["push", "-q", "-u", "origin", "main"]);
+        g(&["fetch", "-q", "origin"]);
+        // A branch tracking origin/main, as `git switch -c fix origin/main` makes.
+        g(&["switch", "-q", "-c", "fix", "--track", "origin/main"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "fix"]);
+
+        // By default: the upstream, under the upstream's name.
+        let pi = push_info(&repo, "fix", None).unwrap();
+        assert_eq!((pi.remote.as_str(), pi.remote_branch.as_str()), ("origin", "main"));
+        assert_eq!(pi.remotes, ["fork", "origin"]);
+        assert_eq!(pi.upstream_remote.as_deref(), Some("origin"));
+
+        // Picking the fork: the branch's own name, compared with the fork.
+        let pi = push_info(&repo, "fix", Some("fork")).unwrap();
+        assert_eq!((pi.remote.as_str(), pi.remote_branch.as_str(), pi.ahead), ("fork", "fix", 2));
+        assert!(push_info(&repo, "fix", Some("nope")).is_err());
+
+        // remote.pushDefault and branch.<name>.pushRemote choose it too.
+        g(&["config", "remote.pushDefault", "fork"]);
+        assert_eq!(push_info(&repo, "fix", None).unwrap().remote, "fork");
+        g(&["config", "branch.fix.pushRemote", "origin"]);
+        assert_eq!(push_info(&repo, "fix", None).unwrap().remote, "origin");
+        g(&["config", "--unset", "branch.fix.pushRemote"]);
+
+        // Pushing there leaves the upstream alone.
+        let out = push_streaming(&repo, "fix", Some("fork"), false, false, &[], Default::default(), |_| {}).unwrap();
+        assert_eq!(out, "created fork/fix");
+        assert_eq!(g(&["rev-parse", "--abbrev-ref", "fix@{upstream}"]).trim(), "origin/main");
+        assert_eq!(g(&["rev-parse", "origin/main"]), g(&["rev-parse", "main"]));
+        assert_eq!(push_info(&repo, "fix", None).unwrap().ahead, 0);
+
+        // A branch with no upstream gets one on the remote it's pushed to.
+        g(&["switch", "-q", "-c", "new"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "new"]);
+        push_streaming(&repo, "new", Some("fork"), false, false, &[], Default::default(), |_| {}).unwrap();
+        assert_eq!(g(&["rev-parse", "--abbrev-ref", "new@{upstream}"]).trim(), "fork/new");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A fetch from a remote that never answers can be cancelled, and ends at
     /// once with "cancelled". git's transport child (here `sleep`; in real
     /// use, ssh) holds git's output open, so `cancel` must stop the whole
