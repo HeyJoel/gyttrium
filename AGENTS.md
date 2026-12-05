@@ -146,6 +146,10 @@ Svelte 5 frontend renders it.
       list options that can't be picked as `disabled` rather than leaving
       them out, so it's clear why.
   - Destructive actions go through `store.confirm` (`ConfirmDialog`).
+  - Dialogs that edit settings (app Settings, Repository settings) end with
+    Cancel, Apply and Save. Nothing is kept until Apply or Save; Cancel, Esc
+    and closing the dialog drop the rest. Settings that preview live (text
+    size, theme) change as you use them and are put back if not saved.
   - Feedback uses `store.showToast`.
   - Text inputs take `autocapitalize="off" autocorrect="off" spellcheck="false"`:
     they hold names, refs and paths, which macOS would otherwise capitalise

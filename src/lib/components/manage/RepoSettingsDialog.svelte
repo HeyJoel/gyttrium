@@ -10,8 +10,9 @@
   import Icon from "../Icon.svelte";
 
   // A repo's own settings: its remotes, where branches are pushed, and the
-  // identity its commits are made with. Changes are kept here until Save,
-  // which applies them all at once (`save_settings`); Cancel drops them.
+  // identity its commits are made with. Changes are kept here until Apply
+  // or Save, which apply them all at once (`save_settings`); Cancel drops
+  // what hasn't been applied.
   let {
     repo,
     editRemote = null,
@@ -126,7 +127,10 @@
   let complete = $derived(rows.every((r) => r.removed || (r.name.trim() && r.url.trim())));
 
   async function save() {
-    if (!changed || !complete || busy) return;
+    if (await apply()) onclose();
+  }
+  async function apply(): Promise<boolean> {
+    if (!changed || !complete || busy) return false;
     busy = true;
     error = null;
     try {
@@ -139,7 +143,8 @@
       afterSave();
       // A new remote's branches aren't known until it's fetched.
       if (added.length) store.fetchRepo(repo);
-      onclose();
+      await load();
+      return true;
     } catch (e) {
       error = String(e);
       // Part of it was saved: show what the repo has now.
@@ -147,6 +152,7 @@
         afterSave();
         await load().catch(() => {});
       }
+      return false;
     } finally {
       busy = false;
     }
@@ -289,7 +295,8 @@
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>
-    <button class="primary" disabled={busy || !changed || !complete} onclick={save}>
+    <button disabled={busy || !changed || !complete} onclick={apply}>Apply</button>
+    <button class="primary" disabled={busy || !complete} onclick={() => (changed ? save() : onclose())}>
       {busy ? "Saving…" : "Save"}
     </button>
   {/snippet}
