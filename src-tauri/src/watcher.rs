@@ -13,6 +13,7 @@
 //! per directory, so there we walk the tree ourselves, skipping gitignored
 //! and heavy folders, and add watches for new directories as they appear.
 
+use ignore::Match;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
@@ -25,23 +26,13 @@ use tauri::{AppHandle, Emitter, Runtime};
 
 use crate::git::{canonical, run_str};
 
-/// Folders that are almost always build output or dependencies. Changes in
-/// them can't affect `git status` in any useful way and they can be huge.
-const HEAVY_DIRS: &[&str] = &[
-    ".git",
-    "node_modules",
-    "bin",
-    "obj",
-    ".vs",
-    ".idea",
-    "target",
-    ".next",
-    ".turbo",
-    ".nuget",
-    "packages",
-    "__pycache__",
-    ".gradle",
-];
+/// Folders of dependencies and tool caches, never a project's own files:
+/// changes in them are skipped (and Linux doesn't spend watches on them)
+/// even where no .gitignore covers them, as they can be huge. Everything
+/// else follows git's ignore rules (see `Ignores`), so folders that are
+/// often tracked, such as `bin/` or a monorepo's `packages/`, aren't here.
+const HEAVY_DIRS: &[&str] =
+    &[".git", "node_modules", ".vs", ".idea", ".next", ".turbo", ".nuget", "__pycache__", ".gradle"];
 
 /// Quiet period before emitting, and the longest we'll hold events during a
 /// continuous stream (e.g. a build).
@@ -63,7 +54,65 @@ struct Tree {
     root: PathBuf,
     /// This worktree's private git dir (HEAD, index), canonical.
     git_dir: PathBuf,
-    ignore: Gitignore,
+    ignore: Ignores,
+}
+
+/// Which working files git ignores, by git's rules: every folder's own
+/// `.gitignore` (the nearest one with a matching rule decides, so `!` can
+/// re-include), then `.git/info/exclude`, then the global excludes file.
+/// Changes to ignored files (build output, say) don't reach the app, which
+/// would otherwise re-run `git status` for each.
+struct Ignores {
+    root: PathBuf,
+    /// info/exclude and the global excludes file, relative to the worktree root.
+    excludes: Gitignore,
+    /// Each folder's `.gitignore` matcher (None: it has none), by
+    /// repo-relative folder, read when first needed.
+    dirs: Mutex<HashMap<PathBuf, Option<Arc<Gitignore>>>>,
+}
+
+impl Ignores {
+    fn new(root: &Path, common_dir: &Path) -> Self {
+        let mut b = GitignoreBuilder::new(root);
+        if let Some(global) = ignore::gitignore::gitconfig_excludes_path() {
+            b.add(global);
+        }
+        // Added last, so it wins over the global file, as in git.
+        b.add(common_dir.join("info").join("exclude"));
+        let excludes = b.build().unwrap_or_else(|_| Gitignore::empty());
+        Ignores { root: root.to_path_buf(), excludes, dirs: Default::default() }
+    }
+
+    /// The matcher for `dir`'s own `.gitignore` (repo-relative folder).
+    fn for_dir(&self, dir: &Path) -> Option<Arc<Gitignore>> {
+        let mut dirs = self.dirs.lock().unwrap();
+        dirs.entry(dir.to_path_buf())
+            .or_insert_with(|| {
+                let file = self.root.join(dir).join(".gitignore");
+                file.is_file().then(|| Arc::new(Gitignore::new(&file).0))
+            })
+            .clone()
+    }
+
+    /// A `.gitignore` changed: read it again when next needed.
+    fn forget(&self, dir: &Path) {
+        self.dirs.lock().unwrap().remove(dir);
+    }
+
+    /// Whether git ignores `rel` (repo-relative).
+    fn ignored(&self, rel: &Path, is_dir: bool) -> bool {
+        // From the file's own folder up to the root: the nearest rule decides.
+        for dir in rel.ancestors().skip(1) {
+            let Some(gi) = self.for_dir(dir) else { continue };
+            let Ok(under) = rel.strip_prefix(dir) else { continue };
+            match gi.matched_path_or_any_parents(under, is_dir) {
+                Match::Ignore(_) => return true,
+                Match::Whitelist(_) => return false,
+                Match::None => {}
+            }
+        }
+        self.excludes.matched_path_or_any_parents(rel, is_dir).is_ignore()
+    }
 }
 
 struct Layout {
@@ -96,9 +145,7 @@ impl Layout {
             }
             let root = canonical(path);
             let git_dir = git_path(path, "--absolute-git-dir").unwrap_or_else(|| root.join(".git"));
-            let mut gi = GitignoreBuilder::new(&root);
-            gi.add(root.join(".gitignore"));
-            let ignore = gi.build().unwrap_or_else(|_| Gitignore::empty());
+            let ignore = Ignores::new(&root, &common_dir);
             trees.push(Tree { id: id.clone(), root, git_dir, ignore });
         }
         Ok(Self { common_dir, trees })
@@ -142,8 +189,10 @@ impl Layout {
         if rel.components().any(|c| HEAVY_DIRS.contains(&c.as_os_str().to_str().unwrap_or(""))) {
             return None;
         }
-        let is_dir = path.is_dir();
-        if t.ignore.matched_path_or_any_parents(rel, is_dir).is_ignore() {
+        if rel.file_name().is_some_and(|n| n == ".gitignore") {
+            t.ignore.forget(rel.parent().unwrap_or(Path::new("")));
+        }
+        if t.ignore.ignored(rel, path.is_dir()) {
             return None;
         }
         Some((Target::Tree(i), Kind::Files))
@@ -306,6 +355,9 @@ mod tests {
         git(&repo, &["worktree", "add", "-q", "-b", "feat", nested.to_str().unwrap()]);
 
         let ids = vec![repo.to_string_lossy().into_owned(), nested.to_string_lossy().into_owned()];
+        // Read when the watch starts, like the root rules.
+        std::fs::create_dir_all(repo.join(".git/info")).unwrap();
+        std::fs::write(repo.join(".git/info/exclude"), "scratch.txt\n").unwrap();
         let l = Layout::build(&repo, &ids).unwrap();
         let who = |p: PathBuf| match l.classify(&p) {
             None => "ignored".to_string(),
@@ -318,8 +370,27 @@ mod tests {
         assert_eq!(who(repo.join("src/a.cs")), "0:files");
         assert_eq!(who(nested.join("src/a.cs")), "1:files");
         assert_eq!(who(repo.join("node_modules/x/y.js")), "ignored");
+        // Folders that are often tracked are watched unless git ignores them.
+        assert_eq!(who(repo.join("bin/deploy.sh")), "0:files");
+        assert_eq!(who(repo.join("packages/web/src/app.js")), "0:files");
         assert_eq!(who(repo.join("dist/out.js")), "ignored");
         assert_eq!(who(repo.join("debug.log")), "ignored");
+        // Nested .gitignore files and info/exclude count too, and the nearest
+        // rule wins (a deeper `!` re-includes).
+        std::fs::create_dir_all(repo.join("packages/web/build")).unwrap();
+        std::fs::write(repo.join("packages/web/.gitignore"), "build/\n!debug.log\n").unwrap();
+        // The new file's own event, as the watcher would report it, clears the
+        // "no rules here" read for that folder earlier.
+        assert_eq!(who(repo.join("packages/web/.gitignore")), "0:files");
+        assert_eq!(who(repo.join("packages/web/build/out.js")), "ignored");
+        assert_eq!(who(repo.join("packages/web/src/app.js")), "0:files");
+        assert_eq!(who(repo.join("packages/web/debug.log")), "0:files");
+        assert_eq!(who(repo.join("packages/other/debug.log")), "ignored");
+        assert_eq!(who(repo.join("scratch.txt")), "ignored");
+        // Editing a .gitignore takes effect: its own event clears the cached rules.
+        std::fs::write(repo.join("packages/web/.gitignore"), "").unwrap();
+        assert_eq!(who(repo.join("packages/web/.gitignore")), "0:files");
+        assert_eq!(who(repo.join("packages/web/build/out.js")), "0:files");
         assert_eq!(who(gd.join("index")), "0:git");
         assert_eq!(who(gd.join("HEAD")), "0:git");
         assert_eq!(who(gd.join("index.lock")), "ignored");
