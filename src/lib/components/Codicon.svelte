@@ -18,6 +18,7 @@
     linkExternal: 0xeb14,
     markdown: 0xeb1d,
     edit: 0xea73,
+    trash: 0xea81,
     openPreview: 0xeb28,
   } as const;
 </script>

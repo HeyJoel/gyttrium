@@ -212,6 +212,24 @@ export interface PushInfo {
   tags: string[];
 }
 
+export interface Remote {
+  name: string;
+  url: string;
+}
+
+/** A repo's own settings (Repository settings dialog). */
+export interface RepoSettings {
+  remotes: Remote[];
+  /** `remote.pushDefault`: where pushes go when a branch doesn't say. */
+  pushDefault: string | null;
+  /** `user.name` / `user.email` set in the repo itself. */
+  userName: string | null;
+  userEmail: string | null;
+  /** The global (or system) values, used when the repo sets none. */
+  inheritedName: string | null;
+  inheritedEmail: string | null;
+}
+
 export interface TagPushInfo {
   remote: string;
   /** Some branch on the remote already has the tagged commit. */

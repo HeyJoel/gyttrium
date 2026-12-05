@@ -15,6 +15,7 @@ pub mod branches;
 pub mod rebase;
 pub mod remote;
 pub mod repos;
+pub mod settings;
 pub mod tags;
 pub mod worktrees;
 

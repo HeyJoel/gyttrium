@@ -803,6 +803,41 @@ async fn tag_remote(repo: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+async fn repo_settings(repo: String) -> Result<manage::settings::RepoSettings, String> {
+    blocking(move || manage::settings::repo_settings(Path::new(&repo))).await
+}
+
+#[tauri::command]
+async fn add_remote(repo: String, name: String, url: String) -> Result<(), String> {
+    blocking(move || manage::settings::add_remote(Path::new(&repo), &name, &url)).await
+}
+
+#[tauri::command]
+async fn rename_remote(repo: String, old: String, new: String) -> Result<(), String> {
+    blocking(move || manage::settings::rename_remote(Path::new(&repo), &old, &new)).await
+}
+
+#[tauri::command]
+async fn set_remote_url(repo: String, name: String, url: String) -> Result<(), String> {
+    blocking(move || manage::settings::set_remote_url(Path::new(&repo), &name, &url)).await
+}
+
+#[tauri::command]
+async fn remove_remote(repo: String, name: String) -> Result<(), String> {
+    blocking(move || manage::settings::remove_remote(Path::new(&repo), &name)).await
+}
+
+#[tauri::command]
+async fn set_push_default(repo: String, remote: Option<String>) -> Result<(), String> {
+    blocking(move || manage::settings::set_push_default(Path::new(&repo), remote.as_deref())).await
+}
+
+#[tauri::command]
+async fn set_identity(repo: String, name: Option<String>, email: Option<String>) -> Result<(), String> {
+    blocking(move || manage::settings::set_identity(Path::new(&repo), name.as_deref(), email.as_deref())).await
+}
+
+#[tauri::command]
 async fn tag_push_info(worktree: String, name: String) -> Result<manage::tags::TagPushInfo, String> {
     blocking(move || manage::tags::tag_push_info(Path::new(&worktree), &name)).await
 }
@@ -971,6 +1006,13 @@ pub fn run() {
             create_tag,
             push_tag,
             tag_push_info,
+            repo_settings,
+            add_remote,
+            rename_remote,
+            set_remote_url,
+            remove_remote,
+            set_push_default,
+            set_identity,
             tag_remote,
             delete_tag,
             rebase_state,

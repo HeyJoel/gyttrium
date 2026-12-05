@@ -920,11 +920,20 @@ export class View {
     if (this.layout.middle === "files") this.loadDirty();
     this.app.ensureWatch();
     this.loadRebase();
+    this.loadUserEmail();
+    await this.reloadLog();
+  }
+
+  /** The email commits here are made with (to de-emphasise your own commits). */
+  loadUserEmail() {
+    const worktree = this.selectedWorktree;
+    if (!worktree) return;
     api
       .getUserEmail(worktree)
-      .then((e) => (this.userEmail = e))
+      .then((e) => {
+        if (this.selectedWorktree === worktree) this.userEmail = e;
+      })
       .catch(() => (this.userEmail = null));
-    await this.reloadLog();
   }
 
   /** Explore a branch's history without a worktree. */

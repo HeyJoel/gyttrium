@@ -26,6 +26,7 @@
   import SwitchBranchDialog from "./manage/SwitchBranchDialog.svelte";
   import RebaseDialog from "./manage/RebaseDialog.svelte";
   import NewBranchDialog from "./manage/NewBranchDialog.svelte";
+  import RepoSettingsDialog from "./manage/RepoSettingsDialog.svelte";
 
   type Dialog =
     | { kind: "scan" }
@@ -37,7 +38,8 @@
     | { kind: "rename"; repo: string; branch: string }
     | { kind: "switch"; repo: string; worktree: Worktree }
     | { kind: "rebase"; repo: string; worktree: Worktree }
-    | { kind: "newBranch"; repo: string; worktree: Worktree; start: string | null };
+    | { kind: "newBranch"; repo: string; worktree: Worktree; start: string | null }
+    | { kind: "settings"; repo: string; remote?: string };
   let dialog = $state<Dialog | null>(null);
 
   // --- Branches section ---
@@ -219,6 +221,7 @@
     const items: MenuItem[] = [
       { label: "Open in New Tab", action: () => store.openInNewTab({ repo: path }) },
       { label: "Fetch", separator: true, action: () => store.fetchRepo(path) },
+      { label: "Repository settings…", action: () => (dialog = { kind: "settings", repo: path }) },
     ];
     items.push(
       { label: "Copy path", separator: true, action: () => copyText(path, "Copied path") },
@@ -259,6 +262,21 @@
       });
     menu = { x: e.clientX, y: e.clientY, items };
   }
+  /** A remote's group in the branches list (the Local group has none). */
+  function remoteGroupMenu(e: MouseEvent, remote: string) {
+    e.preventDefault();
+    const repo = store.view.selectedRepo;
+    if (!repo) return;
+    menu = {
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "Fetch", action: () => store.fetchRepo(repo) },
+        { label: "Edit remote…", separator: true, action: () => (dialog = { kind: "settings", repo, remote }) },
+        { label: "Repository settings…", action: () => (dialog = { kind: "settings", repo }) },
+      ],
+    };
+  }
   function branchesHeadMenu(e: MouseEvent) {
     e.preventDefault();
     const repoPath = store.view.selectedRepo;
@@ -269,6 +287,7 @@
     items.push(
       { label: "Fetch", separator: items.length > 0, action: () => store.fetchRepo(repoPath) },
       { label: "Reload branches", action: () => store.view.loadBranches() },
+      { label: "Repository settings…", action: () => (dialog = { kind: "settings", repo: repoPath }) },
       {
         label: "Expand all groups",
         separator: true,
@@ -811,7 +830,12 @@
       <div class="list">
         {#each branchGroups as g (g.label)}
           {#if g.total && (!filtering || g.matches)}
-            <button class="bgroup" disabled={filtering} onclick={() => (groupOpen[g.label] = !groupOpen[g.label])}>
+            <button
+              class="bgroup"
+              disabled={filtering}
+              onclick={() => (groupOpen[g.label] = !groupOpen[g.label])}
+              oncontextmenu={g.strip ? (e) => remoteGroupMenu(e, g.label) : undefined}
+            >
               <span class="chev" class:open={g.open}><Icon name="chevron" size={10} /></span>
               {g.label}
               <span class="bcount">
@@ -924,6 +948,8 @@
   <PushDialog repo={dialog.repo} branch={dialog.branch} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "newBranch"}
   <NewBranchDialog repo={dialog.repo} worktree={dialog.worktree} start={dialog.start} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "settings"}
+  <RepoSettingsDialog repo={dialog.repo} editRemote={dialog.remote ?? null} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "removeWorktree"}
   <RemoveWorktreeDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {/if}
