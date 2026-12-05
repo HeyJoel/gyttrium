@@ -604,9 +604,8 @@
       </button>
       <button
         class="fetch"
-        title={`Fetch all remotes for ${repo.name}`}
-        disabled={fetching}
-        onclick={() => store.fetchRepo(repo.path)}
+        title={fetching ? `Fetching ${repo.name}… click to cancel` : `Fetch all remotes for ${repo.name}`}
+        onclick={() => (fetching ? store.cancelNetwork(`fetch:${repo.path}`) : store.fetchRepo(repo.path))}
       >
         <span class="icon" class:spin={fetching}><Icon name="download" /></span>
       </button>

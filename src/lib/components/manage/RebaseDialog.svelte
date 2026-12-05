@@ -69,7 +69,8 @@
     try {
       if (fetchFirst && remoteTarget) {
         log = [...log, `Fetching ${onto.split("/")[0]}…`];
-        await api.fetchRepo(repo);
+        // Its own key, so it can't take over a sidebar fetch's (see cancelNetwork).
+        await api.fetchRepo(repo, `rebase-fetch:${worktree.path}`);
       }
       const r = await api.rebaseStart(worktree.path, onto, autostash, key);
       if (worktree.path !== store.view.selectedWorktree) await store.view.selectWorktree(repo, worktree.path);

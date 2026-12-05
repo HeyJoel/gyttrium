@@ -535,11 +535,15 @@ export class Store {
   confirm = $state<Confirm | null>(null);
 
   toast = $state<string | null>(null);
+  /** A button on the toast, e.g. Cancel on a fetch in progress. */
+  toastAction = $state.raw<{ label: string; run: () => void } | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
-  showToast(msg: string, ms = 1600) {
+  /** `ms` 0: until another toast replaces it. */
+  showToast(msg: string, ms = 1600, action: { label: string; run: () => void } | null = null) {
     this.toast = msg;
+    this.toastAction = action;
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => (this.toast = null), ms);
+    if (ms > 0) this.toastTimer = setTimeout(() => ((this.toast = null), (this.toastAction = null)), ms);
   }
 
   // --- updates ----------------------------------------------------------------
@@ -891,17 +895,27 @@ export class Store {
   /** Operations in progress, keyed by repo/worktree/branch, with a label. */
   busy = $state<Record<string, string>>({});
 
-  async network(key: string, label: string, run: () => Promise<string>, repo: string) {
+  /**
+   * Run a network operation under `key`, with toasts for progress and the
+   * result. `run` gets the key to pass to the backend; with `cancellable`,
+   * the progress toast (shown until the result replaces it) has a Cancel
+   * button, as does the sidebar's Fetch button (see cancelNetwork).
+   */
+  async network(key: string, label: string, run: (key: string) => Promise<string>, repo: string, cancellable = true) {
     if (this.busy[key]) return;
     this.busy[key] = label;
-    this.showToast(`${label}…`, 60000);
+    this.showToast(`${label}…`, 0, cancellable ? { label: "Cancel", run: () => this.cancelNetwork(key) } : null);
     try {
-      const out = await run();
+      const out = await run(key);
       // git's own summary can be long; the first meaningful line is enough.
       const line = out.split("\n").find((l) => l.trim() && !l.startsWith("Fetching")) ?? out;
       this.showToast(`${label}: ${line.length > 120 ? line.slice(0, 117) + "…" : line}`, 3500);
     } catch (e) {
-      this.showToast(`${label} failed: ${errMsg(e)}`, 8000);
+      const msg = errMsg(e);
+      this.showToast(
+        msg === "cancelled" ? `${label}: cancelled` : `${label} failed: ${msg}`,
+        msg === "cancelled" ? 2500 : 8000,
+      );
     } finally {
       delete this.busy[key];
       if (repo === this.view.selectedRepo) await this.view.afterRefsMoved();
@@ -909,22 +923,27 @@ export class Store {
     }
   }
 
+  /** Stop a fetch or pull started through network(). */
+  cancelNetwork(key: string) {
+    api.cancelNetwork(key).catch(() => {});
+  }
+
   fetchRepo(repo: string) {
     const name = this.repos.find((r) => r.path === repo)?.name ?? "repo";
-    return this.network(`fetch:${repo}`, `Fetching ${name}`, () => api.fetchRepo(repo), repo);
+    return this.network(`fetch:${repo}`, `Fetching ${name}`, (key) => api.fetchRepo(repo, key), repo);
   }
 
   fetchRemoteBranch(repo: string, branch: string) {
     return this.network(
       `fetch:${repo}#${branch}`,
       `Fetching ${branch}`,
-      () => api.fetchRemoteBranch(repo, branch),
+      (key) => api.fetchRemoteBranch(repo, branch, key),
       repo,
     );
   }
 
   pullWorktree(repo: string, worktree: string, branch: string) {
-    return this.network(`pull:${worktree}`, `Pulling ${branch}`, () => api.pullWorktree(worktree), repo);
+    return this.network(`pull:${worktree}`, `Pulling ${branch}`, (key) => api.pullWorktree(worktree, key), repo);
   }
 
   /** Pull a branch: in its worktree if it has one, else fast-forward in place. */
@@ -935,7 +954,7 @@ export class Store {
     return this.network(
       `pull:${repo}#${branch}`,
       `Pulling ${branch}`,
-      () => api.updateBranch(main?.path ?? repo, branch),
+      (key) => api.updateBranch(main?.path ?? repo, branch, key),
       repo,
     );
   }

@@ -128,10 +128,14 @@ export const api = {
   deleteRemoteBranch: (repo: string, branch: string) => invoke<void>("delete_remote_branch", { repo, branch }),
 
   // --- fetch, pull, push ---
-  fetchRepo: (repo: string) => invoke<string>("fetch_repo", { repo }),
-  fetchRemoteBranch: (repo: string, branch: string) => invoke<string>("fetch_remote_branch", { repo, branch }),
-  pullWorktree: (worktree: string) => invoke<string>("pull_worktree", { worktree }),
-  updateBranch: (repo: string, branch: string) => invoke<string>("update_branch", { repo, branch }),
+  // `key` names the operation, so `cancelNetwork(key)` can stop it.
+  fetchRepo: (repo: string, key: string) => invoke<string>("fetch_repo", { repo, key }),
+  fetchRemoteBranch: (repo: string, branch: string, key: string) =>
+    invoke<string>("fetch_remote_branch", { repo, branch, key }),
+  pullWorktree: (worktree: string, key: string) => invoke<string>("pull_worktree", { worktree, key }),
+  updateBranch: (repo: string, branch: string, key: string) => invoke<string>("update_branch", { repo, branch, key }),
+  /** Stop a fetch or pull started with this key; it then fails with "cancelled". */
+  cancelNetwork: (key: string) => invoke<void>("cancel_network", { key }),
   pushInfo: (repo: string, branch: string) => invoke<PushInfo>("push_info", { repo, branch }),
   /** Output streams as `push-progress` events tagged with `key`. */
   pushBranch: (repo: string, branch: string, forceWithLease: boolean, noVerify: boolean, tags: string[], key: string) =>

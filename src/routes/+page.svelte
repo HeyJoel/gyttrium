@@ -491,7 +491,15 @@
     {/if}
   {/key}
 
-  {#if store.toast}<div class="toast" role="status">{store.toast}</div>{/if}
+  {#if store.toast}
+    <div class="toast" role="status">
+      {store.toast}
+      {#if store.toastAction}
+        {@const action = store.toastAction}
+        <button onclick={() => action.run()}>{action.label}</button>
+      {/if}
+    </div>
+  {/if}
 
   {#if initError}<div class="error init">{initError}</div>{/if}
 
@@ -623,7 +631,22 @@
     color: var(--bg);
     font-size: 12.5px;
     box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+    /* Clicks pass through, except on its button. */
     pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .toast button {
+    pointer-events: auto;
+    padding: 1px 8px;
+    border-radius: 5px;
+    color: var(--bg);
+    font-weight: 600;
+    background: color-mix(in srgb, var(--bg) 18%, transparent);
+  }
+  .toast button:hover {
+    background: color-mix(in srgb, var(--bg) 30%, transparent);
   }
   .init {
     position: fixed;

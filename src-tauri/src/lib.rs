@@ -60,6 +60,9 @@ struct AppState {
     /// The push or rebase in progress, if any (for cancelling). The UI runs
     /// only one of them at a time, so they share a slot.
     push: manage::ChildSlot,
+    /// Fetches and pulls in progress, by the UI's key for each (several can
+    /// run at once), so `cancel_network` can stop one.
+    network: Mutex<std::collections::HashMap<String, manage::ChildSlot>>,
 }
 
 impl AppState {
@@ -75,6 +78,7 @@ impl AppState {
             roots_watch: Mutex::new(None),
             clone: Default::default(),
             push: Default::default(),
+            network: Default::default(),
         }
     }
 
@@ -537,9 +541,7 @@ async fn init_repo(dest: String, branch: String, remote: String) -> Result<manag
 
 #[tauri::command]
 fn cancel_clone(state: State<'_, AppState>) {
-    if let Some(child) = state.clone.lock().unwrap().as_mut() {
-        let _ = child.kill();
-    }
+    manage::cancel(&state.clone);
 }
 
 #[tauri::command]
@@ -571,24 +573,46 @@ async fn unlock_worktree(repo: String, path: String) -> Result<(), String> {
     blocking(move || manage::worktrees::unlock_worktree(Path::new(&repo), &path)).await
 }
 
-#[tauri::command]
-async fn fetch_repo(repo: String) -> Result<String, String> {
-    blocking(move || manage::remote::fetch_all(Path::new(&repo))).await
+/// Run a fetch or pull under `key`, with its process where `cancel_network`
+/// can find it.
+async fn network_op<F>(app: &AppHandle, key: String, op: F) -> Result<String, String>
+where
+    F: FnOnce(manage::ChildSlot) -> Result<String, String> + Send + 'static,
+{
+    let slot = manage::ChildSlot::default();
+    app.state::<AppState>().network.lock().unwrap().insert(key.clone(), slot.clone());
+    let result = blocking(move || op(slot)).await;
+    app.state::<AppState>().network.lock().unwrap().remove(&key);
+    result
 }
 
 #[tauri::command]
-async fn pull_worktree(worktree: String) -> Result<String, String> {
-    blocking(move || manage::remote::pull_worktree(Path::new(&worktree))).await
+async fn fetch_repo(app: AppHandle, repo: String, key: String) -> Result<String, String> {
+    network_op(&app, key, move |slot| manage::remote::fetch_all(Path::new(&repo), slot)).await
 }
 
 #[tauri::command]
-async fn update_branch(repo: String, branch: String) -> Result<String, String> {
-    blocking(move || manage::remote::update_branch(Path::new(&repo), &branch)).await
+async fn pull_worktree(app: AppHandle, worktree: String, key: String) -> Result<String, String> {
+    network_op(&app, key, move |slot| manage::remote::pull_worktree(Path::new(&worktree), slot)).await
 }
 
 #[tauri::command]
-async fn fetch_remote_branch(repo: String, branch: String) -> Result<String, String> {
-    blocking(move || manage::remote::fetch_remote_branch(Path::new(&repo), &branch)).await
+async fn update_branch(app: AppHandle, repo: String, branch: String, key: String) -> Result<String, String> {
+    network_op(&app, key, move |slot| manage::remote::update_branch(Path::new(&repo), &branch, slot)).await
+}
+
+#[tauri::command]
+async fn fetch_remote_branch(app: AppHandle, repo: String, branch: String, key: String) -> Result<String, String> {
+    network_op(&app, key, move |slot| manage::remote::fetch_remote_branch(Path::new(&repo), &branch, slot)).await
+}
+
+/// Stop the fetch or pull running under `key` (it then ends with "cancelled").
+#[tauri::command]
+fn cancel_network(key: String, state: State<'_, AppState>) {
+    let slot = state.network.lock().unwrap().get(&key).cloned();
+    if let Some(slot) = slot {
+        manage::cancel(&slot);
+    }
 }
 
 #[tauri::command]
@@ -617,9 +641,7 @@ async fn push_branch(
 
 #[tauri::command]
 fn cancel_push(state: State<'_, AppState>) {
-    if let Some(child) = state.push.lock().unwrap().as_mut() {
-        let _ = child.kill();
-    }
+    manage::cancel(&state.push);
 }
 
 #[tauri::command]
@@ -928,6 +950,7 @@ pub fn run() {
             pull_worktree,
             update_branch,
             fetch_remote_branch,
+            cancel_network,
             push_info,
             push_branch,
             cancel_push,

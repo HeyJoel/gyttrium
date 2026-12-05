@@ -1,19 +1,18 @@
 //! Talking to remotes: fetch, pull and push.
 
 use super::tags::check_tag_name;
-use super::{ChildSlot, run_streaming, summarize};
+use super::{ChildSlot, run_streaming};
 use crate::git::{run, run_str};
 use serde::Serialize;
 use std::path::Path;
-use std::process::Stdio;
 
-/// Run a network-touching git command, capturing stderr (where git reports).
-fn run_net(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let mut cmd = crate::git::command_in(dir);
-    cmd.args(args).stdin(Stdio::null());
-    let out = cmd.output().map_err(|e| format!("failed to run git: {e}"))?;
-    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    if out.status.success() { Ok(text) } else { Err(summarize(&text, "git failed")) }
+/// Run a network-touching git command, returning its output (stdout and
+/// stderr, where git reports). The process is held in `slot` while it runs,
+/// so the app can cancel it (`cancel_network`): a fetch from a slow or hung
+/// remote would otherwise run until git gave up. There's no timeout, since a
+/// first fetch of a big repo can rightly take many minutes.
+fn run_net(dir: &Path, args: &[&str], slot: ChildSlot) -> Result<String, String> {
+    run_streaming(dir, args, slot, |_| {})
 }
 
 // ---------------------------------------------------------------------------
@@ -33,8 +32,8 @@ fn fetch_summary(out: &str) -> String {
 }
 
 /// `git fetch --all --prune`.
-pub fn fetch_all(repo: &Path) -> Result<String, String> {
-    run_net(repo, &["fetch", "--all", "--prune"]).map(|o| fetch_summary(&o))
+pub fn fetch_all(repo: &Path, slot: ChildSlot) -> Result<String, String> {
+    run_net(repo, &["fetch", "--all", "--prune"], slot).map(|o| fetch_summary(&o))
 }
 
 /// Turn `git pull` / ref-update output into "up to date" / "fast-forwarded a → b".
@@ -55,8 +54,8 @@ fn pull_summary(out: &str) -> String {
 }
 
 /// Fast-forward-only pull in a worktree.
-pub fn pull_worktree(worktree: &Path) -> Result<String, String> {
-    let out = run_net(worktree, &["pull", "--ff-only"]).map_err(|e| {
+pub fn pull_worktree(worktree: &Path, slot: ChildSlot) -> Result<String, String> {
+    let out = run_net(worktree, &["pull", "--ff-only"], slot).map_err(|e| {
         if e.contains("Not possible to fast-forward") || e.contains("diverging") {
             "This branch and its upstream have diverged, so it can't be fast-forwarded. Merge or rebase it in a terminal.".into()
         } else {
@@ -68,7 +67,7 @@ pub fn pull_worktree(worktree: &Path) -> Result<String, String> {
 
 /// Fast-forward a local branch that isn't checked out to its upstream:
 /// `git fetch <remote> <merge>:refs/heads/<branch>` (refuses non-fast-forward).
-pub fn update_branch(repo: &Path, branch: &str) -> Result<String, String> {
+pub fn update_branch(repo: &Path, branch: &str, slot: ChildSlot) -> Result<String, String> {
     if branch.starts_with('-') {
         return Err("invalid branch".into());
     }
@@ -79,7 +78,7 @@ pub fn update_branch(repo: &Path, branch: &str) -> Result<String, String> {
     };
     let (remote, merge) = (config("remote")?, config("merge")?);
     let spec = format!("{merge}:refs/heads/{branch}");
-    run_net(repo, &["fetch", &remote, &spec]).map(|o| pull_summary(&o)).map_err(|e| {
+    run_net(repo, &["fetch", &remote, &spec], slot).map(|o| pull_summary(&o)).map_err(|e| {
         if e.contains("non-fast-forward") || e.contains("rejected") {
             format!("{branch} has diverged from its upstream, so it can't be fast-forwarded")
         } else {
@@ -89,12 +88,12 @@ pub fn update_branch(repo: &Path, branch: &str) -> Result<String, String> {
 }
 
 /// Fetch a single remote branch, e.g. `origin/feature/x`.
-pub fn fetch_remote_branch(repo: &Path, remote_branch: &str) -> Result<String, String> {
+pub fn fetch_remote_branch(repo: &Path, remote_branch: &str, slot: ChildSlot) -> Result<String, String> {
     let (remote, branch) = remote_branch.split_once('/').ok_or("not a remote branch")?;
     if remote.starts_with('-') || branch.starts_with('-') {
         return Err("invalid branch".into());
     }
-    run_net(repo, &["fetch", remote, &format!("refs/heads/{branch}:refs/remotes/{remote}/{branch}")])
+    run_net(repo, &["fetch", remote, &format!("refs/heads/{branch}:refs/remotes/{remote}/{branch}")], slot)
         .map(|o| fetch_summary(&o))
 }
 
@@ -317,16 +316,16 @@ mod tests {
         git(&up, &["commit", "-qm", "other two"]);
         git(&up, &["checkout", "-q", "main"]);
 
-        assert_eq!(fetch_all(&clone).unwrap(), "2 branches updated");
+        assert_eq!(fetch_all(&clone, Default::default()).unwrap(), "2 branches updated");
         assert_eq!(git(&clone, &["log", "-1", "--format=%s", "origin/main"]).trim(), "two");
-        assert!(pull_worktree(&clone).unwrap().starts_with("fast-forwarded"));
-        assert_eq!(pull_worktree(&clone).unwrap(), "already up to date");
+        assert!(pull_worktree(&clone, Default::default()).unwrap().starts_with("fast-forwarded"));
+        assert_eq!(pull_worktree(&clone, Default::default()).unwrap(), "already up to date");
         assert_eq!(git(&clone, &["log", "-1", "--format=%s", "HEAD"]).trim(), "two");
         // A local branch that isn't checked out fast-forwards in place.
-        assert!(update_branch(&clone, "other").unwrap().starts_with("fast-forwarded"));
+        assert!(update_branch(&clone, "other", Default::default()).unwrap().starts_with("fast-forwarded"));
         assert_eq!(git(&clone, &["log", "-1", "--format=%s", "other"]).trim(), "other two");
-        assert!(update_branch(&clone, "main-nope").is_err());
-        fetch_remote_branch(&clone, "origin/main").unwrap();
+        assert!(update_branch(&clone, "main-nope", Default::default()).is_err());
+        fetch_remote_branch(&clone, "origin/main", Default::default()).unwrap();
 
         // Push: a new branch gets an upstream; a diverged branch is rejected
         // unless forced with lease. (The upstream "up" has main checked out,
@@ -374,6 +373,35 @@ mod tests {
             assert!(!seen2.lock().unwrap().iter().any(|l| l.starts_with("hook:")), "--no-verify skips the hook");
         }
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    /// A fetch from a remote that never answers can be cancelled, and ends at
+    /// once with "cancelled". git's transport child (here `sleep`; in real
+    /// use, ssh) holds git's output open, so `cancel` must stop the whole
+    /// tree. The remote uses git's `ext::` transport, so no network is involved.
+    #[cfg(unix)]
+    #[test]
+    fn a_hung_fetch_can_be_cancelled() {
+        let root = scratch_dir("cancel-fetch");
+        init_repo(&root);
+        git(&root, &["config", "protocol.ext.allow", "always"]);
+        git(&root, &["remote", "add", "slow", "ext::sleep 60"]);
+        let slot: ChildSlot = Default::default();
+        let canceller = slot.clone();
+        std::thread::spawn(move || {
+            // Wait for the fetch to start, then cancel it.
+            for _ in 0..100 {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                if canceller.lock().unwrap().is_some() {
+                    crate::manage::cancel(&canceller);
+                    return;
+                }
+            }
+        });
+        let started = std::time::Instant::now();
+        let err = fetch_all(&root, slot).unwrap_err();
+        assert_eq!(err, "cancelled");
+        assert!(started.elapsed() < std::time::Duration::from_secs(30), "the fetch ran on after cancelling");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

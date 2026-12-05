@@ -39,9 +39,53 @@ pub fn expand_home(p: &str) -> PathBuf {
 // Long-running git commands (clone, push, rebase)
 // ---------------------------------------------------------------------------
 
-/// Holds the running git process of a long command (clone, push, rebase),
-/// so the UI can cancel it by killing the process.
+/// Holds the running git process of a long command (clone, push, rebase,
+/// fetch, pull), so the UI can cancel it (see [`cancel`]).
 pub type ChildSlot = Arc<Mutex<Option<Child>>>;
+
+/// Start a cancellable command in a process group of its own (Unix), so
+/// [`cancel`] can stop git together with what it started.
+fn own_group(cmd: &mut std::process::Command) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    #[cfg(not(unix))]
+    let _ = cmd;
+}
+
+/// Stop the command in `slot`, if one is running, and wait for it to end.
+/// Taking it out of the slot makes the command report "cancelled".
+///
+/// git runs the transfer in a child of its own (ssh, git-remote-https, a
+/// hook), which holds git's output pipes open. Killing only git would leave
+/// that running, and the app waiting for it, so the whole tree is stopped:
+/// git's process group on Unix (see [`own_group`]), `taskkill /T` on Windows.
+pub fn cancel(slot: &ChildSlot) {
+    let Some(mut child) = slot.lock().unwrap().take() else { return };
+    let pid = child.id().to_string();
+    #[cfg(unix)]
+    let _ = std::process::Command::new("kill")
+        .args(["-KILL", "--", &format!("-{pid}")])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &pid])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    // If the tree kill wasn't possible, at least stop git itself.
+    let _ = child.kill();
+    let _ = child.wait();
+}
 
 /// Read `pipe` to the end, calling `on_line` with each non-blank line. Git
 /// redraws progress lines in place with `\r`, so that ends a line too.
@@ -86,6 +130,7 @@ fn run_streaming(
 ) -> Result<String, String> {
     use std::sync::mpsc;
     let mut cmd = crate::git::command_in(dir);
+    own_group(&mut cmd);
     cmd.args(args)
         // Never open an editor (rebase continue, merges): we're not a terminal.
         .env("GIT_EDITOR", "true")

@@ -131,6 +131,7 @@ pub fn clone(url: &str, dest: &Path, slot: ChildSlot, mut progress: impl FnMut(&
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
 
     let mut cmd = crate::git::command_in(parent);
+    super::own_group(&mut cmd);
     cmd.args(["clone", "--progress", "--", url.trim()])
         .arg(dest)
         .stdin(Stdio::null())

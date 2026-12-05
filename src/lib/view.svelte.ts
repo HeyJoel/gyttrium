@@ -774,6 +774,7 @@ export class View {
       `Pushing tag ${name}`,
       async () => `pushed to ${await api.pushTag(wt, name)}`,
       repo,
+      false, // a plain git push, with no process to cancel
     );
   }
 
