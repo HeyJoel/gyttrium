@@ -4,6 +4,8 @@
   import type { Worktree } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import Dropdown from "./Dropdown.svelte";
+  import FilterBar from "./FilterBar.svelte";
+  import OptionsMenu from "./OptionsMenu.svelte";
   import { baseName, tildify } from "#lib/paths.ts";
   import { keys, mac, reviewTip, windows } from "#lib/shortcuts.ts";
   import { compactDate } from "#lib/historyFormat.ts";
@@ -673,22 +675,7 @@
     </div>
 
     <div class="body" class:open={panel === "worktrees"} inert={panel !== "worktrees"}>
-      <div class="branch-filter">
-        <Icon name="search" size={12} />
-        <input
-          autocapitalize="off"
-          autocorrect="off"
-          placeholder="Filter worktrees"
-          spellcheck="false"
-          bind:value={wtFilter}
-          onkeydown={(e) => {
-            if (e.key === "Escape") {
-              wtFilter = "";
-              e.currentTarget.blur();
-            }
-          }}
-        />
-      </div>
+      <FilterBar bind:value={wtFilter} placeholder="Filter worktrees" />
       <div
         class="list"
         class:drop-target={dragFrom === "parked" && dropOver === "main"}
@@ -764,62 +751,37 @@
       {/if}
     </div>
     <div class="body" class:open={panel === "branches"} inert={panel !== "branches"}>
-      <div class="branch-filter">
-        <Icon name="search" size={12} />
-        <input
-          autocapitalize="off"
-          autocorrect="off"
-          placeholder="Filter branches"
-          spellcheck="false"
-          bind:value={branchFilter}
-          onkeydown={(e) => {
-            if (e.key === "Escape") {
-              branchFilter = "";
-              e.currentTarget.blur();
-            }
-          }}
-        />
-        <button
-          class="bopts-btn"
-          class:on={showBranchOpts}
-          title="Which branches to show"
-          onclick={() => (showBranchOpts = !showBranchOpts)}
-        >
-          <Icon name="sliders" size={13} />
-        </button>
-      </div>
-      {#if showBranchOpts}
-        <div class="bopts">
-          <label class="bcheck">
-            <input
-              type="checkbox"
-              checked={store.prefs.branchHideMerged}
-              onchange={(e) => store.setPref("branchHideMerged", e.currentTarget.checked)}
-            />
-            Hide branches merged into {store.view.branchRefs.find((b) => b.isDefault)?.name ?? "main"}
-          </label>
-          <!-- The dropdown sits outside the label: clicks in its menu would
-               otherwise toggle the checkbox. -->
-          <div class="bcheck">
-            <label class="bcheck">
+      <FilterBar bind:value={branchFilter} placeholder="Filter branches">
+        <OptionsMenu bind:open={showBranchOpts} title="Which branches to show" label="Branch options">
+          <div class="group">
+            <div class="label">Hide branches</div>
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={store.prefs.branchHideMerged}
+                onchange={(e) => store.setPref("branchHideMerged", e.currentTarget.checked)}
+              />
+              Merged into {store.view.branchRefs.find((b) => b.isDefault)?.name ?? "main"}
+            </label>
+            <label class="check">
               <input
                 type="checkbox"
                 checked={store.prefs.branchHideStale}
                 onchange={(e) => store.setPref("branchHideStale", e.currentTarget.checked)}
               />
-              Hide branches with no commits for
+              With no commits for
             </label>
             <Dropdown
               label="Months without commits"
-              inline
-              small
+              disabled={!store.prefs.branchHideStale}
               options={[1, 3, 6, 12].map((m) => ({ value: m, label: `${m} month${m === 1 ? "" : "s"}` }))}
               value={store.prefs.branchStaleMonths}
               onchange={(m) => store.setPref("branchStaleMonths", m)}
             />
+            <div class="hint">Filtering still searches hidden branches.</div>
           </div>
-        </div>
-      {/if}
+        </OptionsMenu>
+      </FilterBar>
       <div class="list">
         {#each branchGroups as g (g.label)}
           {#if g.total && (!filtering || g.matches)}
@@ -1223,34 +1185,6 @@
     font-weight: 600;
     text-align: center;
   }
-  .branch-filter {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 6px 8px 2px;
-    padding: 0 8px;
-    height: 26px;
-    border: 1px solid var(--border-control);
-    border-radius: 6px;
-    background: var(--bg-input);
-    color: var(--fg-faint);
-  }
-  .branch-filter:focus-within {
-    border-color: var(--accent);
-  }
-  .branch-filter input {
-    flex: 1;
-    min-width: 0;
-    border: none;
-    outline: none;
-    background: transparent;
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-    user-select: text;
-    -webkit-user-select: text;
-  }
   .bgroup {
     width: 100%;
     justify-content: flex-start;
@@ -1274,35 +1208,6 @@
     to {
       opacity: 0.35;
     }
-  }
-  .bopts-btn {
-    padding: 2px 3px;
-    color: var(--fg-faint);
-  }
-  .bopts-btn.on {
-    color: var(--accent);
-  }
-  .bopts {
-    flex: none;
-    margin: 4px 8px 2px;
-    padding: 7px 9px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--bg);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .bcheck {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    font-size: 12px;
-  }
-  .bcheck input {
-    margin: 0;
-    accent-color: var(--accent);
   }
   .branch-row.dim .branch {
     color: var(--fg-dim);

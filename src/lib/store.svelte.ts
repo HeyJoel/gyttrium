@@ -48,7 +48,7 @@ export const DEFAULT_PREFS = {
   theme: "system" as Theme,
   /** Look for a new release on GitHub when the app starts. */
   checkUpdates: true,
-  /** Header bar colour: graphite | purple | teal | blue | amber. */
+  /** Header bar colour: graphite (default) | amber | blue | purple | teal. */
   barColor: "graphite",
   /** Worktree activity dot: "active" within this many hours… */
   activeHours: 24,

@@ -268,7 +268,7 @@
 
         <div class="label">Theme</div>
         <div class="swatches">
-          {#each [["purple", "Purple"], ["teal", "Teal"], ["blue", "Blue"], ["amber", "Amber"], ["graphite", "Graphite"]] as [id, name]}
+          {#each [["graphite", "Graphite"], ["amber", "Amber"], ["blue", "Blue"], ["purple", "Purple"], ["teal", "Teal"]] as [id, name]}
             <button
               class="swatch"
               class:on={p.barColor === id}
