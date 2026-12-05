@@ -229,17 +229,23 @@
   }
 
   // --- section header menus ---
-  function reposHeadMenu(e: MouseEvent) {
-    e.preventDefault();
-    const items = showRepo && repo ? repoItems(repo.path, false) : [];
-    const add = addItems();
-    if (items.length) add[0] = { ...add[0], separator: true };
-    menu = { x: e.clientX, y: e.clientY, items: [...items, ...add] };
+  /** Right-clicking empty space in a section (not a row, which has its own menu) gives its header's menu. */
+  function bodyMenu(e: MouseEvent, headMenu: (e: MouseEvent) => void) {
+    if (e.defaultPrevented) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea")) return; // keep the text field's own menu
+    headMenu(e);
   }
+  function reposHeadMenu(e: MouseEvent) {
+    // The same menu open or closed: the shown repo has its own menu on the line below.
+    e.preventDefault();
+    menu = { x: e.clientX, y: e.clientY, items: addItems() };
+  }
+  // The Worktrees and Branches headers only have a menu while their section is open.
   function worktreesHeadMenu(e: MouseEvent) {
     e.preventDefault();
     const repoPath = store.view.selectedRepo;
-    if (!repoPath) return;
+    if (!repoPath || panel !== "worktrees") return;
     const items: MenuItem[] = [
       { label: "New worktree…", action: () => (dialog = { kind: "newWorktree", repo: repoPath }) },
       { label: "Fetch", separator: true, action: () => store.fetchRepo(repoPath) },
@@ -256,7 +262,7 @@
   function branchesHeadMenu(e: MouseEvent) {
     e.preventDefault();
     const repoPath = store.view.selectedRepo;
-    if (!repoPath) return;
+    if (!repoPath || panel !== "branches") return;
     const groups = [...branchGroups.map((g) => g.label), "Tags"];
     const items: MenuItem[] = [];
     if (store.view.currentWorktree) items.push({ label: "New branch…", action: () => newBranch() });
@@ -611,7 +617,14 @@
 
   <!-- Both bodies stay mounted; the open one's flex-grow animates from 0 to 1
        so the space (and the header below it) visibly slides across. -->
-  <div class="body" class:open={panel === "repos"} inert={panel !== "repos"}>
+  <div
+    class="body"
+    class:open={panel === "repos"}
+    inert={panel !== "repos"}
+    role="group"
+    aria-label="Repositories"
+    oncontextmenu={(e) => bodyMenu(e, reposHeadMenu)}
+  >
     <div class="list">
       {#if store.repos.length === 0}
         <div class="empty">
@@ -674,7 +687,14 @@
       {/if}
     </div>
 
-    <div class="body" class:open={panel === "worktrees"} inert={panel !== "worktrees"}>
+    <div
+      class="body"
+      class:open={panel === "worktrees"}
+      inert={panel !== "worktrees"}
+      role="group"
+      aria-label="Worktrees"
+      oncontextmenu={(e) => bodyMenu(e, worktreesHeadMenu)}
+    >
       <FilterBar bind:value={wtFilter} placeholder="Filter worktrees" />
       <div
         class="list"
@@ -750,7 +770,14 @@
         <button title="New branch…" onclick={() => newBranch()}><Icon name="plus" /></button>
       {/if}
     </div>
-    <div class="body" class:open={panel === "branches"} inert={panel !== "branches"}>
+    <div
+      class="body"
+      class:open={panel === "branches"}
+      inert={panel !== "branches"}
+      role="group"
+      aria-label="Branches"
+      oncontextmenu={(e) => bodyMenu(e, branchesHeadMenu)}
+    >
       <FilterBar bind:value={branchFilter} placeholder="Filter branches">
         <OptionsMenu bind:open={showBranchOpts} title="Which branches to show" label="Branch options">
           <div class="group">

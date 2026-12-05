@@ -13,6 +13,10 @@
   import FilterBar from "./FilterBar.svelte";
   import PushButton from "./PushButton.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import { middlePaneItems } from "#lib/paneMenu.ts";
+
+  // The header's Push button, whose dialog the header menu's Push opens too.
+  let pushButton = $state<ReturnType<typeof PushButton> | null>(null);
 
   const INDENT = 14;
 
@@ -231,6 +235,10 @@
     else store.view.previewFile(e.path);
   }
 
+  function headMenu(e: MouseEvent) {
+    e.preventDefault();
+    menu = { x: e.clientX, y: e.clientY, items: middlePaneItems(() => pushButton?.push()) };
+  }
   function collapseAll() {
     if (filtering) {
       // Every folder in the filtered tree starts open; close them all.
@@ -288,13 +296,13 @@
 </script>
 
 <section class="browser">
-  <div class="toolbar">
+  <div class="toolbar" role="group" aria-label="Files header" oncontextmenu={headMenu}>
     <span class="lead" title="Files in this worktree"><Icon name="folder" /></span>
     <span class="title">{store.view.viewName ?? "Files"}</span>
     <span class="spacer"></span>
     <!-- Same buttons as the History header, so the header doesn't change
          between views; only History's list can collapse. -->
-    <PushButton />
+    <PushButton bind:this={pushButton} />
     <button class="collapse" title="Only the commit list collapses (switch to History)" disabled>
       <Icon name="up" />
     </button>

@@ -5,6 +5,9 @@
   import Codicon from "./Codicon.svelte";
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import { fileMenuItems } from "#lib/fileMenu.ts";
+  import { WORKTREE } from "#lib/types.ts";
 
   let view = $state<ReturnType<typeof DiffView> | null>(null);
   // Mount Monaco lazily (first time there's text to show), then keep it alive.
@@ -47,6 +50,17 @@
   let original = $derived(pair?.original.text ?? "");
   let modified = $derived(pair?.modified.text ?? "");
 
+  // --- header right-click menu: the shown file's actions (the toolbar has the diff's options) ---
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  function headMenu(e: MouseEvent) {
+    e.preventDefault();
+    if (!file) return;
+    // Uncommitted changes are on disk, except deletions (as in the file list's menu).
+    const canRevert = store.view.comparison?.target === WORKTREE;
+    const onDisk = canRevert && file.status !== "D";
+    menu = { x: e.clientX, y: e.clientY, items: fileMenuItems({ path: file.path, isDir: false, canRevert, onDisk }) };
+  }
+
   function keydown(e: KeyboardEvent) {
     if (store.view.historyTarget) return; // the History dialog's diff has the keys
     // F7 / Shift+F7 like VS Code; Alt+Up/Down as an alternative.
@@ -59,8 +73,12 @@
 
 <svelte:window onkeydown={keydown} />
 
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
+
 <section class="diff">
-  <div class="toolbar">
+  <div class="toolbar" role="group" aria-label="Diff header" oncontextmenu={headMenu}>
     <span class="lead"><Codicon name="compareChanges" size={15} /></span>
     <span class="title selectable" title={file?.path}>
       {#if file}

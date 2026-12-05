@@ -286,6 +286,19 @@
     if (overDiff) store.setDiffFontSize(store.prefs.diffFontSize + dir * 0.5, true);
     else store.setUiScale(store.prefs.uiScale + dir * 0.05, true);
   }
+  // The webview's own right-click menu is a browser's (Reload, Back, Inspect Element), which makes no sense
+  // in the app, and Reload would throw its state away. Keep it only where it helps: text fields (cut, copy,
+  // paste, spelling) and selected text (copy, look up). Our own menus have already called preventDefault.
+  // In dev builds Shift+right-click still gives the full menu, for Inspect Element.
+  function onContextMenu(e: MouseEvent) {
+    if (e.defaultPrevented || (import.meta.env.DEV && e.shiftKey)) return;
+    const target = e.target as Element | null;
+    if (target?.closest?.("input, textarea, [contenteditable]:not([contenteditable='false'])")) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && target && sel.containsNode(target, true)) return;
+    e.preventDefault();
+  }
+
   let wt = $derived(store.view.currentWorktree);
 
   onMount(() => {
@@ -306,6 +319,7 @@
     window.addEventListener("mousedown", onHeaderMouseDown);
     window.addEventListener("mousemove", onHeaderMouseMove);
     window.addEventListener("mouseup", onHeaderMouseUp);
+    window.addEventListener("contextmenu", onContextMenu);
     darkMedia.addEventListener("change", syncTitleBar);
     const unlisten = listen<string>("menu", (e) => onMenu(e.payload));
     // Capture phase so Monaco can't swallow it first; non-passive to block page zoom.
@@ -335,6 +349,7 @@
       window.removeEventListener("mousedown", onHeaderMouseDown);
       window.removeEventListener("mousemove", onHeaderMouseMove);
       window.removeEventListener("mouseup", onHeaderMouseUp);
+      window.removeEventListener("contextmenu", onContextMenu);
       darkMedia.removeEventListener("change", syncTitleBar);
       document.removeEventListener("visibilitychange", onVisible);
       unlistenFs.then((f) => f());

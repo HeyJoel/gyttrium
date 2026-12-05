@@ -36,16 +36,15 @@
         ? "Push: open the branch's worktree to push it"
         : "Push: the worktree isn't on a branch (detached HEAD)",
   );
+
+  /** Open the push dialog; the header menus call this too. */
+  export function push() {
+    if (store.view.selectedRepo && pushBranch) pushing = { repo: store.view.selectedRepo, branch: pushBranch };
+  }
 </script>
 
 <!-- The header's Push button (History and Files). -->
-<button
-  title={pushTitle}
-  disabled={!pushBranch}
-  onmouseenter={loadPushState}
-  onclick={() =>
-    store.view.selectedRepo && pushBranch && (pushing = { repo: store.view.selectedRepo, branch: pushBranch })}
->
+<button title={pushTitle} disabled={!pushBranch} onmouseenter={loadPushState} onclick={push}>
   <Icon name="upload" />
 </button>
 

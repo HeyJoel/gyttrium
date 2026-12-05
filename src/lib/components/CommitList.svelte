@@ -20,6 +20,10 @@
   import ResetDialog from "./ResetDialog.svelte";
   import TagDialog from "./manage/TagDialog.svelte";
   import PushButton from "./PushButton.svelte";
+  import { middlePaneItems } from "#lib/paneMenu.ts";
+
+  // The header's Push button, whose dialog the header menu's Push opens too.
+  let pushButton = $state<ReturnType<typeof PushButton> | null>(null);
 
   // --- right-click menu --------------------------------------------------------
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -58,6 +62,11 @@
       items.push({ label: "Reset to this commit…", separator: true, action: () => (resetTarget = c) });
     }
     menu = { x: e.clientX, y: e.clientY, items };
+  }
+  function headMenu(e: MouseEvent) {
+    e.preventDefault();
+    hoverEnd();
+    menu = { x: e.clientX, y: e.clientY, items: middlePaneItems(() => pushButton?.push()) };
   }
 
   let resetTarget = $state<Commit | null>(null);
@@ -266,7 +275,7 @@
 <section class="history" class:collapsed={store.view.layout.historyCollapsed}>
   <!-- Pane header pattern (shared with Files and Diff): pane icon, bold title,
        dim extras … then the History/Files toggle followed by the pane's actions. -->
-  <div class="toolbar">
+  <div class="toolbar" role="group" aria-label="History header" oncontextmenu={headMenu}>
     <span class="lead" title="Commit history"><Icon name="timeline" /></span>
     <!-- Ahead/behind lives in the tooltip to keep the header uncluttered. -->
     <span
@@ -284,7 +293,7 @@
       <span class="collapsed-sel" title={store.view.comparison.label}>· {store.view.comparison.label}</span>
     {/if}
     <span class="spacer"></span>
-    <PushButton />
+    <PushButton bind:this={pushButton} />
     <button
       class="collapse"
       title={`${store.view.layout.historyCollapsed ? "Show the commit list" : "Collapse the commit list to its header, giving the files and diff more room"}\n${reviewTip}`}

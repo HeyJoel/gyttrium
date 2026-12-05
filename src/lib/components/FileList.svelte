@@ -5,6 +5,7 @@
   import SelectionMark from "./SelectionMark.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { fileMenuItems, multiFileMenuItems } from "#lib/fileMenu.ts";
+  import { copyText } from "#lib/clipboard.ts";
   import { WORKTREE } from "#lib/types.ts";
   import { mac } from "#lib/shortcuts.ts";
   import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
@@ -64,6 +65,24 @@
       ? multiFileMenuItems(store.view.fileSel, canRevert)
       : fileMenuItems({ path, isDir, canRevert, onDisk });
     menu = { x: e.clientX, y: e.clientY, items };
+  }
+
+  // Header right-click: only what the header and filter bar don't already have buttons for.
+  function headMenu(e: MouseEvent) {
+    e.preventDefault();
+    const paths = store.view.visibleFiles.map((f) => f.path);
+    if (!paths.length) return;
+    const one = paths.length === 1;
+    menu = {
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        {
+          label: one ? "Copy file path" : `Copy ${paths.length} file paths`,
+          action: () => copyText(paths.join("\n"), one ? "Copied path" : "Copied paths"),
+        },
+      ],
+    };
   }
 
   let showBody = $state(false);
@@ -127,7 +146,7 @@
 </script>
 
 <section class="files">
-  <div class="toolbar">
+  <div class="toolbar" role="group" aria-label="Changes header" oncontextmenu={headMenu}>
     <SelectionMark />
     <span class="title">
       {#if store.view.comparison}{store.view.comparison.label}{:else}Changes{/if}
