@@ -98,6 +98,134 @@ pub fn fetch_remote_branch(repo: &Path, remote_branch: &str, slot: ChildSlot) ->
 }
 
 // ---------------------------------------------------------------------------
+// Pull requests (through the refs GitHub, GitLab and Gitea publish, no API)
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundPullRequest {
+    pub remote: String,
+    /// The commit the pull request is at.
+    pub sha: String,
+    /// The branch to show: `origin/feature-x` when the pull request's branch is
+    /// in the repo itself, or `pr/<n>` for one from a fork.
+    pub branch: String,
+    /// It came from a fork, so it was fetched into `pr/<n>`.
+    pub from_fork: bool,
+}
+
+/// Find pull request `number` and bring its commits here. The remotes on
+/// sites that publish pull requests are asked in turn, `upstream` (a fork's
+/// project) first, then `origin`.
+pub fn find_pull_request(repo: &Path, number: u64, slot: ChildSlot) -> Result<FoundPullRequest, String> {
+    let mut webs: Vec<(String, String)> = crate::forge::remote_webs(repo)
+        .into_iter()
+        .filter_map(|w| crate::forge::pull_request_ref(&w.kind, number).map(|r| (w.remote, r)))
+        .collect();
+    if webs.is_empty() {
+        return Err(
+            "None of the remotes is on a site that publishes pull requests as git refs (GitHub, GitLab, Gitea, Forgejo)"
+                .into(),
+        );
+    }
+    webs.sort_by_key(|(r, _)| match r.as_str() {
+        "upstream" => 0,
+        "origin" => 1,
+        _ => 2,
+    });
+    find_pr_on(repo, &webs, number, slot)
+}
+
+/// `find_pull_request` on these remotes, each with the ref its site keeps
+/// the pull request under.
+fn find_pr_on(
+    repo: &Path,
+    remotes: &[(String, String)],
+    number: u64,
+    slot: ChildSlot,
+) -> Result<FoundPullRequest, String> {
+    for (remote, pr_ref) in remotes {
+        if remote.starts_with('-') {
+            continue;
+        }
+        // One call lists the pull request and the remote's branches, as they are now.
+        let out = run_net(repo, &["ls-remote", remote, pr_ref, "refs/heads/*"], slot.clone())?;
+        let refs: Vec<(&str, &str)> = out.lines().filter_map(|l| l.split_once('\t')).collect();
+        let Some(sha) = refs.iter().find(|(_, r)| r == pr_ref).map(|(s, _)| s.to_string()) else {
+            continue;
+        };
+        // A branch there at the pull request's commit is its branch (the default
+        // branch only if nothing else is, as a merged one may be).
+        let default = crate::forge::remote_default_branch(repo, remote);
+        let mut heads: Vec<&str> =
+            refs.iter().filter(|(s, _)| *s == sha).filter_map(|(_, r)| r.strip_prefix("refs/heads/")).collect();
+        heads.sort_by_key(|h| Some(*h) == default.as_deref());
+        if let Some(head) = heads.first().filter(|h| !h.starts_with('-')) {
+            let spec = format!("+refs/heads/{head}:refs/remotes/{remote}/{head}");
+            run_net(repo, &["fetch", "--no-tags", remote, &spec], slot)?;
+            return Ok(FoundPullRequest {
+                remote: remote.clone(),
+                sha,
+                branch: format!("{remote}/{head}"),
+                from_fork: false,
+            });
+        }
+        let branch = fetch_pr_ref(repo, remote, number, pr_ref, slot)?;
+        return Ok(FoundPullRequest { remote: remote.clone(), sha, branch, from_fork: true });
+    }
+    let names: Vec<&str> = remotes.iter().map(|(r, _)| r.as_str()).collect();
+    Err(format!("There's no pull request #{number} on {}", names.join(" or ")))
+}
+
+/// Fetch pull request `number` into a local branch `pr/<number>`, whose upstream
+/// is the pull request's ref, so Pull brings in later pushes to it. Returns the
+/// branch name.
+fn fetch_pr_ref(repo: &Path, remote: &str, number: u64, pr_ref: &str, slot: ChildSlot) -> Result<String, String> {
+    if remote.starts_with('-') {
+        return Err("invalid remote".into());
+    }
+    let branch = format!("pr/{number}");
+    let local = format!("refs/heads/{branch}");
+    let checked_out = crate::git::list_worktrees(repo)?.into_iter().find(|w| w.branch.as_deref() == Some(&branch));
+    if let Some(wt) = checked_out {
+        return Err(format!("{branch} is checked out in {}: pull there to update it", wt.path));
+    }
+    run_net(repo, &["fetch", "--no-tags", remote, pr_ref], slot).map_err(|e| {
+        if e.contains("couldn't find remote ref") { format!("{remote} has no pull request #{number}") } else { e }
+    })?;
+    let fetched = run_str(repo, &["rev-parse", "--verify", "FETCH_HEAD^{commit}"])?.trim().to_string();
+    if let Ok(old) = run_str(repo, &["rev-parse", "--verify", "-q", &local]) {
+        let old = old.trim();
+        if run(repo, &["merge-base", "--is-ancestor", old, &fetched]).is_err() {
+            return Err(format!(
+                "{branch} has moved apart from the pull request (it was force-pushed, or {branch} has commits of its own). Rename or delete {branch}, then try again."
+            ));
+        }
+    }
+    run(repo, &["update-ref", "-m", &format!("fetch pull request #{number}"), &local, &fetched])?;
+    run(repo, &["config", &format!("branch.{branch}.remote"), remote])?;
+    run(repo, &["config", &format!("branch.{branch}.merge"), pr_ref])?;
+    Ok(branch)
+}
+
+/// Every open (or recently closed) pull request's number and head commit on
+/// `remote`, from `git ls-remote`. Sites keep the refs of closed ones too, so
+/// this says which commits a pull request had, not whether it's open.
+pub fn pull_request_heads(repo: &Path, remote: &str, slot: ChildSlot) -> Result<Vec<(u64, String)>, String> {
+    if remote.starts_with('-') {
+        return Err("invalid remote".into());
+    }
+    let out = run_net(repo, &["ls-remote", remote, "refs/pull/*/head", "refs/merge-requests/*/head"], slot)?;
+    Ok(out
+        .lines()
+        .filter_map(|l| {
+            let (sha, r) = l.split_once('\t')?;
+            Some((crate::forge::pull_request_number(r.trim())?, sha.trim().to_string()))
+        })
+        .collect())
+}
+
+// ---------------------------------------------------------------------------
 // Push
 // ---------------------------------------------------------------------------
 
@@ -479,6 +607,67 @@ mod tests {
         let err = fetch_all(&root, slot).unwrap_err();
         assert_eq!(err, "cancelled");
         assert!(started.elapsed() < std::time::Duration::from_secs(30), "the fetch ran on after cancelling");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    /// A pull request is fetched by number into pr/<n>, which then fast-forwards
+    /// as the pull request moves and refuses to be overwritten once they part.
+    #[test]
+    fn fetches_pull_requests_by_number() {
+        let root = scratch_dir("pr-fetch");
+        let (up, clone) = (root.join("up"), root.join("clone"));
+        init_repo(&up);
+        let u = |args: &[&str]| git(&up, args);
+        std::fs::write(up.join("f"), "1\n").unwrap();
+        u(&["add", "-A"]);
+        u(&["commit", "-qm", "one"]);
+        git(&root, &["clone", "-q", up.to_str().unwrap(), clone.to_str().unwrap()]);
+        // What a forge does: the PR's commits under refs/pull/7/head, on no branch.
+        u(&["checkout", "-q", "-b", "contrib"]);
+        std::fs::write(up.join("f"), "2\n").unwrap();
+        u(&["commit", "-qam", "pr one"]);
+        u(&["update-ref", "refs/pull/7/head", "HEAD"]);
+
+        let pr = "refs/pull/7/head";
+        assert_eq!(fetch_pr_ref(&clone, "origin", 7, pr, Default::default()).unwrap(), "pr/7");
+        assert_eq!(git(&clone, &["log", "-1", "--format=%s", "pr/7"]).trim(), "pr one");
+        assert_eq!(git(&clone, &["config", "branch.pr/7.merge"]).trim(), pr);
+        let heads = pull_request_heads(&clone, "origin", Default::default()).unwrap();
+        assert_eq!(heads, vec![(7, u(&["rev-parse", "HEAD"]).trim().to_string())]);
+
+        // The PR gains a commit: fetching again fast-forwards.
+        std::fs::write(up.join("f"), "3\n").unwrap();
+        u(&["commit", "-qam", "pr two"]);
+        u(&["update-ref", "refs/pull/7/head", "HEAD"]);
+        fetch_pr_ref(&clone, "origin", 7, pr, Default::default()).unwrap();
+        assert_eq!(git(&clone, &["log", "-1", "--format=%s", "pr/7"]).trim(), "pr two");
+
+        // Force-pushed: the local branch isn't overwritten.
+        u(&["commit", "-q", "--amend", "-m", "pr two (rewritten)"]);
+        u(&["update-ref", "refs/pull/7/head", "HEAD"]);
+        let err = fetch_pr_ref(&clone, "origin", 7, pr, Default::default()).unwrap_err();
+        assert!(err.contains("moved apart"), "{err}");
+        assert_eq!(git(&clone, &["log", "-1", "--format=%s", "pr/7"]).trim(), "pr two");
+
+        let err = fetch_pr_ref(&clone, "origin", 8, "refs/pull/8/head", Default::default()).unwrap_err();
+        assert!(err.contains("no pull request #8"), "{err}");
+        // A path remote isn't a site with pull requests.
+        assert!(find_pull_request(&clone, 7, Default::default()).is_err());
+
+        // Looking one up: a pull request from a branch in the repo itself is that
+        // branch, fetched; one from a fork (no branch there has its commit) goes in pr/<n>.
+        u(&["update-ref", "refs/pull/9/head", "contrib"]);
+        let remotes = |n: u64| vec![("origin".to_string(), format!("refs/pull/{n}/head"))];
+        let found = find_pr_on(&clone, &remotes(9), 9, Default::default()).unwrap();
+        assert_eq!((found.branch.as_str(), found.from_fork), ("origin/contrib", false));
+        assert_eq!(git(&clone, &["rev-parse", "origin/contrib"]).trim(), found.sha);
+        u(&["checkout", "-q", "--detach"]);
+        std::fs::write(up.join("f"), "fork\n").unwrap();
+        u(&["commit", "-qam", "from a fork"]);
+        u(&["update-ref", "refs/pull/10/head", "HEAD"]);
+        let found = find_pr_on(&clone, &remotes(10), 10, Default::default()).unwrap();
+        assert_eq!((found.branch.as_str(), found.from_fork), ("pr/10", true));
+        let err = find_pr_on(&clone, &remotes(11), 11, Default::default()).unwrap_err();
+        assert_eq!(err, "There's no pull request #11 on origin");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

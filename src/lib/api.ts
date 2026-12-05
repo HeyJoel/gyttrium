@@ -15,6 +15,7 @@ import type {
   DirtyPath,
   FileChange,
   FilePair,
+  FoundPullRequest,
   FoundRepo,
   RemoteWeb,
   WebTarget,
@@ -146,6 +147,12 @@ export const api = {
     invoke<string>("fetch_remote_branch", { repo, branch, key }),
   pullWorktree: (worktree: string, key: string) => invoke<string>("pull_worktree", { worktree, key }),
   updateBranch: (repo: string, branch: string, key: string) => invoke<string>("update_branch", { repo, branch, key }),
+  /** Find pull request `number` and fetch its branch (from a fork: its commits, into `pr/<number>`). */
+  findPullRequest: (repo: string, number: number, key: string) =>
+    invoke<FoundPullRequest>("find_pull_request", { repo, number, key }),
+  /** Every pull request's number and head commit on `remote` (`git ls-remote`). */
+  pullRequestHeads: (repo: string, remote: string, key: string) =>
+    invoke<[number, string][]>("pull_request_heads", { repo, remote, key }),
   /** Stop a fetch or pull started with this key; it then fails with "cancelled". */
   cancelNetwork: (key: string) => invoke<void>("cancel_network", { key }),
   /** Where a push would go: `remote`, or where `git push` would send it if null. */

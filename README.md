@@ -23,8 +23,9 @@ see what's changed in each one at a glance. Runs on Windows, macOS and Linux.
   - Rebase onto another branch. Conflicts are resolved in your editor.
 - **Links to GitHub, GitLab, Gitea/Forgejo, Bitbucket and Azure DevOps**,
   worked out from the remote's URL with no sign-in or extra tools. Right-click
-  a file, lines in Blame, a commit, branch or tag to open or copy its link,
-  and open the "create pull request" link a push prints.
+  a file, lines in Blame, a commit, branch or tag to open or copy its link.
+  Fetch a pull request by number into a branch of its own, see which
+  branches have one, and open the "create pull request" link a push prints.
 - **Tabs, if you want them.** Turn them on in Settings, or right-click a
   repository, worktree or branch and choose Open in New Tab. Each tab keeps
   its own repository, selection, layout and scroll positions. Tabs can be

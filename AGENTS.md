@@ -36,7 +36,7 @@ Svelte 5 frontend renders it.
 | `lib.rs` | App state, the persisted config (`repos.json` in the app config dir), and every `#[tauri::command]` (thin wrappers that call into the modules below). Also the `generate_handler!` list. |
 | `git.rs` | `command()` / `run` / `run_with` / `run_str`: the only way to call git. Log, commit details, changed files, file contents, branches, worktree list and status. Git binary selection and version check. |
 | `files.rs` | File browser listing, dirty paths, path history, blame, revert, commit, and finding a repo's icon. |
-| `forge.rs` | Remotes' web pages: works out a remote's site (GitHub, GitLab, Gitea/Forgejo, Bitbucket, Azure DevOps or other) and repo home page from its URL and which remote has a commit (`web_target`). No APIs. A kind can be set by hand per remote (`remote.<name>.gyttriumWeb`). ssh host aliases are resolved with `ssh -G` (which doesn't connect, but does run `Match exec` commands from the user's config, as ssh does on every fetch), so it's skipped for well-known hosts and cached per host for the session. |
+| `forge.rs` | Remotes' web pages: works out a remote's site (GitHub, GitLab, Gitea/Forgejo, Bitbucket, Azure DevOps or other) and repo home page from its URL, which remote has a commit (`web_target`), and the refs pull requests are published under. No APIs. A kind can be set by hand per remote (`remote.<name>.gyttriumWeb`). ssh host aliases are resolved with `ssh -G` (which doesn't connect, but does run `Match exec` commands from the user's config, as ssh does on every fetch), so it's skipped for well-known hosts and cached per host for the session. |
 | `rewrite.rs` | History rewriting: reword, squash and reset. Uses `commit-tree` plus a checked `update-ref`, never an interactive rebase. |
 | `manage/` | Everything that changes repos, worktrees and refs, one file per topic: `repos.rs` (scan folders, clone, create), `worktrees.rs`, `branches.rs`, `tags.rs`, `remote.rs` (fetch/pull/push), `settings.rs` (the Repository settings dialog: remotes, push remote and commit identity, saved together) and `rebase.rs`. `mod.rs` holds what they share: running a long git command with streaming output, and checking new ref names. |
 | `watcher.rs` | File watching (`notify`). Emits debounced `fs-change` events per worktree, classified as git-dir vs working-file changes. |
@@ -398,7 +398,9 @@ Ideas discussed but deliberately left for later. Check with the maintainer
 before starting one:
 
 - custom keybindings
-- GitHub PR integration
+- pull request details from a site's API (titles, status, reviews, CI).
+  Links, finding a pull request's branch by number and the branch badges are built (`forge.rs`),
+  deliberately without APIs, tokens or extra tools
 - staging individual hunks
 - stashes
 - a command palette

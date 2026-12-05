@@ -10,7 +10,7 @@
   import { keys, mac, reviewTip, windows } from "#lib/shortcuts.ts";
   import { compactDate } from "#lib/historyFormat.ts";
   import { untrack } from "svelte";
-  import type { BranchRef, RepoInfo } from "#lib/types.ts";
+  import type { BranchRef, RepoInfo, WebKind } from "#lib/types.ts";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "#lib/clipboard.ts";
   import { api } from "#lib/api.ts";
@@ -27,7 +27,16 @@
   import RebaseDialog from "./manage/RebaseDialog.svelte";
   import NewBranchDialog from "./manage/NewBranchDialog.svelte";
   import RepoSettingsDialog from "./manage/RepoSettingsDialog.svelte";
-  import { branchUrl, compareUrl, pullRequestName, tagUrl } from "#lib/forge.ts";
+  import PullRequestDialog, { foundText } from "./manage/PullRequestDialog.svelte";
+  import {
+    branchUrl,
+    compareUrl,
+    fetchesPullRequests,
+    pullRequestName,
+    pullRequestNumber,
+    pullRequestUrl,
+    tagUrl,
+  } from "#lib/forge.ts";
   import { webItems } from "#lib/webMenu.ts";
 
   type Dialog =
@@ -41,7 +50,8 @@
     | { kind: "switch"; repo: string; worktree: Worktree }
     | { kind: "rebase"; repo: string; worktree: Worktree }
     | { kind: "newBranch"; repo: string; worktree: Worktree; start: string | null }
-    | { kind: "settings"; repo: string; remote?: string };
+    | { kind: "settings"; repo: string; remote?: string }
+    | { kind: "pullRequest"; repo: string; initial?: string };
   let dialog = $state<Dialog | null>(null);
 
   // --- Branches section ---
@@ -57,7 +67,9 @@
 
   let branchGroups = $derived.by(() => {
     const terms = searchTerms(branchFilter);
-    const match = (n: string) => matchesTerms(n.toLowerCase(), terms);
+    const pr = filterPr;
+    // "#123" finds the branches of pull request 123; anything else matches names.
+    const match = (b: BranchRef) => (pr !== null ? prFor(b)?.n === pr : matchesTerms(b.name.toLowerCase(), terms));
     const all = store.view.branchRefs;
     const remotes = [...new Set(all.filter((b) => b.remote).map((b) => b.name.split("/")[0]))];
     const groups = [
@@ -73,7 +85,7 @@
       // Filtering searches hidden (merged/stale) branches too; otherwise
       // they're left out and counted.
       const visible = filtering ? g.refs : g.refs.filter((b) => !hiddenReason(b));
-      const matches = filtering ? g.refs.filter((b) => match(b.name)) : visible;
+      const matches = filtering ? g.refs.filter(match) : visible;
       const open = filtering ? matches.length > 0 : !!groupOpen[g.label];
       const limit = filtering ? Math.max(0, budget) : (groupLimit[g.label] ?? PAGE);
       const items = open ? matches.slice(0, limit) : [];
@@ -107,6 +119,56 @@
     };
   });
   let totalMatches = $derived(branchGroups.reduce((n, g) => n + g.matches, 0) + tagGroup.matches);
+
+  // --- pull requests ---
+  /** The pull request a branch is for: a fetched pr/<n> branch's upstream, or one whose head it is (known after a fetch). */
+  function prFor(b: BranchRef): { n: number; remote: string } | null {
+    const n = b.upstreamRef ? pullRequestNumber(b.upstreamRef) : null;
+    if (n !== null && b.upstreamRemote) return { n, remote: b.upstreamRemote };
+    return store.pullRequests[store.view.selectedRepo ?? ""]?.[b.sha] ?? null;
+  }
+  /** "#123" or "!123" typed in the filter: a pull request to look for, or offer to fetch. */
+  let filterPr = $derived(/^[#!]\d+$/.test(branchFilter.trim()) ? Number(branchFilter.trim().slice(1)) : null);
+  /** The kind of site each remote is on (for naming pull requests: GitLab's are merge requests). */
+  let webKinds = $state<Record<string, WebKind>>({});
+  $effect(() => {
+    const repo = store.view.selectedRepo;
+    void store.webVersion; // look again after the remotes are edited
+    webKinds = {};
+    if (repo)
+      store.remoteWebs(repo).then((ws) => {
+        if (store.view.selectedRepo === repo) webKinds = Object.fromEntries(ws.map((w) => [w.remote, w.kind]));
+      });
+  });
+  const prWebKind = (remote: string): WebKind => webKinds[remote] ?? "github";
+  /** The repo's remotes on sites with pull requests, for the "look it up" offers. */
+  let prWebs = $derived(Object.keys(webKinds).filter((r) => fetchesPullRequests(webKinds[r])));
+  /** Enter on "#123" in the filter: look the pull request up and show its branch (which the filter then lists). */
+  let lookingUp = $state(false);
+  async function lookUpPr() {
+    const repo = store.view.selectedRepo;
+    const n = filterPr;
+    if (!repo || n === null || !prWebs.length || lookingUp) return;
+    lookingUp = true;
+    const what = pullRequestName(prWebKind(prWebs[0]), n);
+    store.showToast(`Looking up ${what}…`, 0);
+    try {
+      const found = await store.findPullRequest(repo, n);
+      await store.view.selectBranch(repo, found.branch);
+      store.showToast(foundText(found.branch, found.fromFork, what), 4000);
+    } catch (e) {
+      store.showToast(String(e), 8000);
+    } finally {
+      lookingUp = false;
+    }
+  }
+  async function openPr(e: MouseEvent, pr: { n: number; remote: string }) {
+    e.stopPropagation();
+    const repo = store.view.selectedRepo;
+    const web = repo ? (await store.remoteWebs(repo)).find((w) => w.remote === pr.remote) : null;
+    const url = web && pullRequestUrl(web, pr.n);
+    if (url) store.openWeb(url);
+  }
 
   // --- hiding merged / stale branches (Branches options) ---
   let hiddenCount = $derived(branchGroups.reduce((n, g) => n + g.filteredOut, 0));
@@ -183,7 +245,7 @@
     items.push(deleteItem);
     menu = { x: e.clientX, y: e.clientY, items };
   }
-  /** "Open on GitHub" and Compare, for the branch as it is on its remote. */
+  /** "Open on GitHub", Compare and the branch's pull request, for the branch as it is on its remote. */
   async function branchWebItems(repo: string, b: BranchRef): Promise<MenuItem[]> {
     const webs = await store.remoteWebs(repo);
     // A remote branch is on its remote; a local one where its upstream is.
@@ -194,6 +256,8 @@
         ? b.upstreamRef.slice("refs/heads/".length)
         : undefined;
     const items: MenuItem[] = [];
+    const pr = prFor(b);
+    const prWeb = pr && webs.find((w) => w.remote === pr.remote);
     if (!web && !b.remote && !b.upstreamRemote) {
       // Not pushed yet: say so, if the repo has a site to push to.
       const main = await store.mainWeb(repo);
@@ -217,6 +281,15 @@
           title: `${there} against ${base}, where a ${pullRequestName(web.kind)} can be opened`,
           action: () => store.openWeb(cmp),
         });
+    }
+    const prUrl = pr && prWeb && pullRequestUrl(prWeb, pr.n);
+    if (pr && prWeb && prUrl) {
+      items.push({
+        label: `Open ${pullRequestName(prWeb.kind, pr.n)}`,
+        separator: !items.length,
+        title: prUrl,
+        action: () => store.openWeb(prUrl),
+      });
     }
     return items;
   }
@@ -319,6 +392,7 @@
     if (!repo) return;
     const web = (await store.remoteWebs(repo)).find((w) => w.remote === remote);
     const items: MenuItem[] = [{ label: "Fetch", action: () => store.fetchRepo(repo) }];
+    if (web && fetchesPullRequests(web.kind)) items.push(pullRequestItem(repo, web.kind));
     if (web) items.push(...webItems(web.site, web.base));
     items.push(
       { label: "Edit remote…", separator: true, action: () => (dialog = { kind: "settings", repo, remote }) },
@@ -326,6 +400,15 @@
     );
     menu = { x: e.clientX, y: e.clientY, items };
   }
+  function pullRequestItem(repo: string, kind: WebKind): MenuItem {
+    const name = pullRequestName(kind);
+    return {
+      label: `Find ${name}…`,
+      title: `Find a ${name} by its number and fetch its branch (tip: type #123 in the branch filter and press Enter)`,
+      action: () => (dialog = { kind: "pullRequest", repo }),
+    };
+  }
+
   function branchesHeadMenu(e: MouseEvent) {
     e.preventDefault();
     const repoPath = store.view.selectedRepo;
@@ -333,6 +416,7 @@
     const groups = [...branchGroups.map((g) => g.label), "Tags"];
     const items: MenuItem[] = [];
     if (store.view.currentWorktree) items.push({ label: "New branch…", action: () => newBranch() });
+    if (prWebs.length) items.push(pullRequestItem(repoPath, prWebKind(prWebs[0])));
     items.push(
       { label: "Fetch", separator: items.length > 0, action: () => store.fetchRepo(repoPath) },
       { label: "Reload branches", action: () => store.view.loadBranches() },
@@ -854,7 +938,11 @@
       aria-label="Branches"
       oncontextmenu={(e) => bodyMenu(e, branchesHeadMenu)}
     >
-      <FilterBar bind:value={branchFilter} placeholder="Filter branches">
+      <FilterBar
+        bind:value={branchFilter}
+        placeholder="Filter branches"
+        onkeydown={(e) => e.key === "Enter" && filterPr !== null && lookUpPr()}
+      >
         <OptionsMenu bind:open={showBranchOpts} title="Which branches to show" label="Branch options">
           <div class="group">
             <div class="label">Hide branches</div>
@@ -902,6 +990,7 @@
             </button>
             {#each g.items as b (b.name)}
               {@const wtFor = worktreeFor(b)}
+              {@const pr = prFor(b)}
               <div
                 class="wt branch-row"
                 data-copy={b.name}
@@ -919,6 +1008,16 @@
                   <span class="branch">{g.strip ? b.name.slice(g.strip.length) : b.name}</span>
                   <span class="folder">{compactDate(b.time)} · {b.author}</span>
                 </span>
+                {#if pr}
+                  <button
+                    class="tag pr"
+                    title="Open {pullRequestName(prWebKind(pr.remote), pr.n)}"
+                    onclick={(e) => openPr(e, pr)}
+                    onkeydown={(e) => e.stopPropagation()}
+                  >
+                    {prWebKind(pr.remote) === "gitlab" ? "!" : "#"}{pr.n}
+                  </button>
+                {/if}
                 {#if wtFor}<span class="tag" title="Checked out in {tildify(wtFor.path)}">worktree</span>
                 {:else if hiddenReason(b)}<span class="tag">{hiddenReason(b)}</span>{/if}
               </div>
@@ -977,6 +1076,18 @@
           <div class="group-empty">
             Showing the first {FILTER_CAP} of {totalMatches.toLocaleString()} matches — type more to narrow it down.
           </div>
+        {:else if filtering && filterPr !== null && prWebs.length}
+          <!-- After a fetch, branches already known to be the pull request's are listed; Enter checks the remote now. -->
+          <div class="group-empty">
+            {#if lookingUp}
+              Looking up {pullRequestName(prWebKind(prWebs[0]), filterPr)}…
+            {:else}
+              <button class="linkish" title="Ask the remote, and fetch its branch as it is now" onclick={lookUpPr}>
+                {totalMatches ? "Fetch its latest commits" : "Look it up on the remote"}
+              </button>
+              (Enter)
+            {/if}
+          </div>
         {:else if filtering && !totalMatches && store.view.branchRefs.length}
           <div class="group-empty">No branches match “{branchFilter}”.</div>
         {/if}
@@ -1008,6 +1119,14 @@
   <NewBranchDialog repo={dialog.repo} worktree={dialog.worktree} start={dialog.start} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "settings"}
   <RepoSettingsDialog repo={dialog.repo} editRemote={dialog.remote ?? null} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "pullRequest"}
+  {@const repo = dialog.repo}
+  <PullRequestDialog
+    {repo}
+    initial={dialog.initial ?? ""}
+    onclose={() => (dialog = null)}
+    onworktree={(branch) => (dialog = { kind: "newWorktree", repo, branch })}
+  />
 {:else if dialog?.kind === "removeWorktree"}
   <RemoveWorktreeDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {/if}
@@ -1280,6 +1399,18 @@
     border-radius: 3px;
     background: var(--bg-hover);
     font-size: 10px;
+  }
+  /* A branch's pull request number, which opens it. */
+  .tag.pr {
+    height: auto;
+    border: none;
+    font: inherit;
+    font-size: 10px;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .tag.pr:hover {
+    text-decoration: underline;
   }
   .main-mark {
     display: inline-flex;

@@ -1,7 +1,8 @@
 //! Web pages for a repo's remotes: where a remote's repo lives on the web
 //! (GitHub, GitLab, Gitea/Forgejo, Bitbucket, Azure DevOps), worked out from
 //! its URL alone. There are no API calls and no tokens: the frontend builds
-//! links from the base URL and the kind (`lib/forge.ts`).
+//! links from the base URL and the kind (`lib/forge.ts`), and pull requests
+//! are fetched by number through the refs these hosts publish.
 //!
 //! A remote's kind can be set by hand for a self-hosted server whose name
 //! doesn't give it away: `remote.<name>.gyttriumWeb` in the repo's config
@@ -337,6 +338,22 @@ pub fn remote_default_branch(worktree: &Path, remote: &str) -> Option<String> {
     head.trim().strip_prefix(&format!("refs/remotes/{remote}/")).map(str::to_string)
 }
 
+/// The ref a pull request's commits are published under on this kind of
+/// site, or None if it doesn't publish them.
+pub fn pull_request_ref(kind: &str, number: u64) -> Option<String> {
+    match kind {
+        "github" | "gitea" => Some(format!("refs/pull/{number}/head")),
+        "gitlab" => Some(format!("refs/merge-requests/{number}/head")),
+        _ => None,
+    }
+}
+
+/// The pull request number in a ref from [`pull_request_ref`].
+pub fn pull_request_number(r: &str) -> Option<u64> {
+    let rest = r.strip_prefix("refs/pull/").or_else(|| r.strip_prefix("refs/merge-requests/"))?;
+    rest.strip_suffix("/head")?.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,6 +453,16 @@ mod tests {
         let w = web_for_with("origin", "git@github-work:me/app.git", None, &lookup).unwrap();
         assert_eq!((w.kind.as_str(), w.base.as_str()), ("github", "https://github.com/me/app"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pull_request_refs() {
+        assert_eq!(pull_request_ref("github", 12).as_deref(), Some("refs/pull/12/head"));
+        assert_eq!(pull_request_ref("gitlab", 3).as_deref(), Some("refs/merge-requests/3/head"));
+        assert_eq!(pull_request_ref("bitbucket", 3), None);
+        assert_eq!(pull_request_number("refs/pull/12/head"), Some(12));
+        assert_eq!(pull_request_number("refs/merge-requests/3/head"), Some(3));
+        assert_eq!(pull_request_number("refs/heads/main"), None);
     }
 
     #[test]

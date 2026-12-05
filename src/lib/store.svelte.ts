@@ -19,8 +19,9 @@ import {
   type TabSnapshot,
   type TitleStyle,
 } from "./view.svelte";
-import type { AppPreset, RemoteWeb, RepoInfo, WatchedRoot, Worktree } from "./types";
+import type { AppPreset, FoundPullRequest, RemoteWeb, RepoInfo, WatchedRoot, Worktree } from "./types";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { fetchesPullRequests } from "./forge";
 
 /** localStorage key for the folder new and cloned repos last went in. */
 const REPO_PARENT = "gw.cloneParent";
@@ -942,6 +943,43 @@ export class Store {
     openUrl(url).catch((e) => this.showToast(`Couldn't open the link: ${errMsg(e)}`, 5000));
   }
 
+  /**
+   * Pull requests by repo: each pull request's head commit → its number and remote. Read with
+   * `git ls-remote` after a fetch (never on its own, so the app only goes online when asked), and
+   * kept for the session. A commit that heads several has the newest.
+   */
+  pullRequests = $state.raw<Record<string, Record<string, { n: number; remote: string }>>>({});
+
+  async loadPullRequests(repo: string) {
+    const webs = (await this.remoteWebs(repo)).filter((w) => fetchesPullRequests(w.kind));
+    if (!webs.length) return;
+    const map: Record<string, { n: number; remote: string }> = {};
+    for (const w of webs) {
+      const heads = await api.pullRequestHeads(repo, w.remote, `prs:${repo}:${w.remote}`).catch(() => null);
+      for (const [n, sha] of heads ?? []) if ((map[sha]?.n ?? 0) < n) map[sha] = { n, remote: w.remote };
+    }
+    this.pullRequests = { ...this.pullRequests, [repo]: map };
+  }
+
+  /**
+   * Find pull request `n` and fetch its branch, as it is now. One from a fork has no branch here, so
+   * its commits go in a local `pr/<n>` branch. Errors are thrown for the caller to show.
+   */
+  async findPullRequest(repo: string, n: number): Promise<FoundPullRequest> {
+    const key = `pr:${repo}#${n}`;
+    this.busy[key] = `Looking up #${n}`;
+    try {
+      const found = await api.findPullRequest(repo, n, key);
+      // Its badge and the #n filter know it from now on.
+      const prs = { ...this.pullRequests[repo], [found.sha]: { n, remote: found.remote } };
+      this.pullRequests = { ...this.pullRequests, [repo]: prs };
+      return found;
+    } finally {
+      delete this.busy[key];
+      if (repo === this.view.selectedRepo) await this.view.afterRefsMoved();
+    }
+  }
+
   // --- branches & network operations -----------------------------------------
   /** Operations in progress, keyed by repo/worktree/branch, with a label. */
   busy = $state<Record<string, string>>({});
@@ -952,8 +990,14 @@ export class Store {
    * the progress toast (shown until the result replaces it) has a Cancel
    * button, as does the sidebar's Fetch button (see cancelNetwork).
    */
-  async network(key: string, label: string, run: (key: string) => Promise<string>, repo: string, cancellable = true) {
-    if (this.busy[key]) return;
+  async network(
+    key: string,
+    label: string,
+    run: (key: string) => Promise<string>,
+    repo: string,
+    cancellable = true,
+  ): Promise<boolean> {
+    if (this.busy[key]) return false;
     this.busy[key] = label;
     this.showToast(`${label}…`, 0, cancellable ? { label: "Cancel", run: () => this.cancelNetwork(key) } : null);
     try {
@@ -961,12 +1005,14 @@ export class Store {
       // git's own summary can be long; the first meaningful line is enough.
       const line = out.split("\n").find((l) => l.trim() && !l.startsWith("Fetching")) ?? out;
       this.showToast(`${label}: ${line.length > 120 ? line.slice(0, 117) + "…" : line}`, 3500);
+      return true;
     } catch (e) {
       const msg = errMsg(e);
       this.showToast(
         msg === "cancelled" ? `${label}: cancelled` : `${label} failed: ${msg}`,
         msg === "cancelled" ? 2500 : 8000,
       );
+      return false;
     } finally {
       delete this.busy[key];
       if (repo === this.view.selectedRepo) await this.view.afterRefsMoved();
@@ -979,9 +1025,12 @@ export class Store {
     api.cancelNetwork(key).catch(() => {});
   }
 
-  fetchRepo(repo: string) {
+  /** Fetch every remote; then, while the network's known to answer, list its pull requests. */
+  async fetchRepo(repo: string) {
     const name = this.repos.find((r) => r.path === repo)?.name ?? "repo";
-    return this.network(`fetch:${repo}`, `Fetching ${name}`, (key) => api.fetchRepo(repo, key), repo);
+    if (await this.network(`fetch:${repo}`, `Fetching ${name}`, (key) => api.fetchRepo(repo, key), repo)) {
+      await this.loadPullRequests(repo);
+    }
   }
 
   fetchRemoteBranch(repo: string, branch: string) {

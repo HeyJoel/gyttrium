@@ -582,9 +582,10 @@ async fn unlock_worktree(repo: String, path: String) -> Result<(), String> {
 
 /// Run a fetch or pull under `key`, with its process where `cancel_network`
 /// can find it.
-async fn network_op<F>(app: &AppHandle, key: String, op: F) -> Result<String, String>
+async fn network_op<T, F>(app: &AppHandle, key: String, op: F) -> Result<T, String>
 where
-    F: FnOnce(manage::ChildSlot) -> Result<String, String> + Send + 'static,
+    T: Send + 'static,
+    F: FnOnce(manage::ChildSlot) -> Result<T, String> + Send + 'static,
 {
     let slot = manage::ChildSlot::default();
     app.state::<AppState>().network.lock().unwrap().insert(key.clone(), slot.clone());
@@ -611,6 +612,28 @@ async fn update_branch(app: AppHandle, repo: String, branch: String, key: String
 #[tauri::command]
 async fn fetch_remote_branch(app: AppHandle, repo: String, branch: String, key: String) -> Result<String, String> {
     network_op(&app, key, move |slot| manage::remote::fetch_remote_branch(Path::new(&repo), &branch, slot)).await
+}
+
+/// Find a pull request by number and fetch its branch (or, from a fork, its commits into `pr/<number>`).
+#[tauri::command]
+async fn find_pull_request(
+    app: AppHandle,
+    repo: String,
+    number: u64,
+    key: String,
+) -> Result<manage::remote::FoundPullRequest, String> {
+    network_op(&app, key, move |slot| manage::remote::find_pull_request(Path::new(&repo), number, slot)).await
+}
+
+/// Pull request numbers and head commits on a remote, as `[number, sha]` pairs.
+#[tauri::command]
+async fn pull_request_heads(
+    app: AppHandle,
+    repo: String,
+    remote: String,
+    key: String,
+) -> Result<Vec<(u64, String)>, String> {
+    network_op(&app, key, move |slot| manage::remote::pull_request_heads(Path::new(&repo), &remote, slot)).await
 }
 
 #[tauri::command]
@@ -990,6 +1013,8 @@ pub fn run() {
             pull_worktree,
             update_branch,
             fetch_remote_branch,
+            find_pull_request,
+            pull_request_heads,
             remote_webs,
             web_target,
             cancel_network,

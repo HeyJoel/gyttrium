@@ -143,6 +143,9 @@ export function pullRequestName(kind: WebKind, n?: number): string {
   return n === undefined ? "pull request" : `pull request #${n}`;
 }
 
+/** Sites that publish pull requests as git refs, so they can be fetched by number (`forge::pull_request_ref`). */
+export const fetchesPullRequests = (kind: WebKind) => kind === "github" || kind === "gitlab" || kind === "gitea";
+
 /**
  * The pull request a commit message says it came from: GitHub's "Merge pull request #12 from …" and
  * squash-merge "Subject (#12)", GitLab's "See merge request group/repo!12", Bitbucket's "(pull
@@ -183,4 +186,18 @@ export function pushLink(lines: string[]): { url: string; label: string } | null
     return { url, label };
   }
   return null;
+}
+
+/** The pull request number in a ref such as `refs/pull/12/head` (GitLab: `refs/merge-requests/12/head`). */
+export function pullRequestNumber(ref: string): number | null {
+  const m = ref.match(/^refs\/(?:pull|merge-requests)\/(\d+)\/head$/);
+  return m ? Number(m[1]) : null;
+}
+
+/** The pull request number a pasted reference names: "123", "#123", "!123" or a pull request's URL. */
+export function parsePullRequest(text: string): number | null {
+  const t = text.trim();
+  const m = t.match(/^[#!]?(\d+)$/) ?? t.match(/\/(?:pull|pulls|merge_requests|pull-requests|pullrequest)\/(\d+)/);
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }

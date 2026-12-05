@@ -241,6 +241,15 @@ export interface RemoteWeb {
   site: string;
 }
 
+/** A pull request found by number (`find_pull_request`). */
+export interface FoundPullRequest {
+  remote: string;
+  sha: string;
+  /** The branch to show: `origin/feature-x`, or `pr/<n>` for one from a fork. */
+  branch: string;
+  fromFork: boolean;
+}
+
 /** Where to link a commit on the web (`forge::web_target`). */
 export interface WebTarget {
   web: RemoteWeb;

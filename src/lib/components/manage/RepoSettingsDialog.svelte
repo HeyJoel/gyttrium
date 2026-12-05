@@ -297,8 +297,8 @@
       {/each}
     </div>
     <p class="note">
-      The kind of site a remote is on, for links to its pages. Set it for a server of your own whose name doesn't give
-      it away.
+      The kind of site a remote is on, for links to its pages and fetching pull requests by number. Set it for a server
+      of your own whose name doesn't give it away.
     </p>
   {/if}
 
