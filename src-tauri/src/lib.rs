@@ -153,6 +153,9 @@ async fn list_repos(app: AppHandle) -> Result<Vec<RepoInfo>, String> {
     .await
 }
 
+/// Re-register the watched folders. This walks each one a few levels deep,
+/// so the commands below run it off the main thread (`blocking`): a large
+/// folder such as ~/dev would otherwise stall the UI.
 fn restart_root_watch(app: &AppHandle) {
     let state = app.state::<AppState>();
     let roots: Vec<_> =
@@ -164,7 +167,7 @@ fn restart_root_watch(app: &AppHandle) {
 
 /// Start watching a folder for repos. `hidden` are found repos to leave out.
 #[tauri::command]
-fn add_root(app: AppHandle, path: String, depth: usize, hidden: Vec<String>) -> Result<(), String> {
+async fn add_root(app: AppHandle, path: String, depth: usize, hidden: Vec<String>) -> Result<(), String> {
     {
         let state = app.state::<AppState>();
         let mut cfg = state.config.lock().unwrap();
@@ -177,20 +180,26 @@ fn add_root(app: AppHandle, path: String, depth: usize, hidden: Vec<String>) -> 
         }
         state.save(&cfg)?;
     }
-    restart_root_watch(&app);
-    Ok(())
+    blocking(move || {
+        restart_root_watch(&app);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-fn remove_root(app: AppHandle, path: String) -> Result<(), String> {
+async fn remove_root(app: AppHandle, path: String) -> Result<(), String> {
     {
         let state = app.state::<AppState>();
         let mut cfg = state.config.lock().unwrap();
         cfg.roots.retain(|r| r.path != path);
         state.save(&cfg)?;
     }
-    restart_root_watch(&app);
-    Ok(())
+    blocking(move || {
+        restart_root_watch(&app);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -200,8 +209,12 @@ fn list_roots(state: State<'_, AppState>) -> Vec<RootCfg> {
 
 /// Re-register folder watches (new sub-folders may have appeared).
 #[tauri::command]
-fn refresh_root_watch(app: AppHandle) {
-    restart_root_watch(&app);
+async fn refresh_root_watch(app: AppHandle) -> Result<(), String> {
+    blocking(move || {
+        restart_root_watch(&app);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
