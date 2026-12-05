@@ -42,14 +42,22 @@
       .catch((e) => (error = String(e)));
     api
       .getBranchInfo(m.path, m.branch, null, null)
-      .then((info) => (start = info.base ?? m.branch ?? "HEAD"))
+      .then((info) => (start = info.base ?? m.branch ?? m.head ?? ""))
       .catch((e) => (error = String(e)));
   });
 
-  // Branches to start a new one from: any of them, or the main worktree's HEAD.
+  // Branches to start a new one from, plus the commit of any worktree on a
+  // detached HEAD (a worktree on a branch is already covered by the branch).
+  // Detached commits go by hash, so the label says exactly what you get.
   let startOptions = $derived<DropdownOption[]>([
     ...(refs ?? []).map((r) => ({ value: r.name, tags: r.remote ? ["remote"] : [] })),
-    { value: "HEAD", label: `HEAD of ${main?.branch ?? "main worktree"}` },
+    ...wts
+      .filter((w) => w.detached && w.head)
+      .map((w) => ({
+        value: w.head!,
+        label: `Detached HEAD ${w.head!.slice(0, 7)}`,
+        tags: [w.isMain ? "main worktree" : (w.path.split(/[\\/]/).pop() ?? w.path)],
+      })),
   ]);
 
   // Branches to check out. Those already in a worktree stay listed but can't
