@@ -188,9 +188,17 @@ fn fsmonitor_running(cwd: &Path) -> bool {
     running
 }
 
-/// Add a hint to errors people hit when git can't sign in to a remote,
-/// since the app can't show git's username / passphrase prompts.
+/// Tidy git's error output for showing to people: drop the `fatal:` and
+/// `error:` labels at the start of lines (the app shows it as an error
+/// already), and add a hint to errors people can't otherwise act on, such as
+/// git not being able to sign in to a remote, since the app can't show git's
+/// username / passphrase prompts.
 pub fn explain_error(err: String) -> String {
+    let err = err
+        .lines()
+        .map(|l| l.strip_prefix("fatal: ").or_else(|| l.strip_prefix("error: ")).unwrap_or(l))
+        .collect::<Vec<_>>()
+        .join("\n");
     let e = err.to_ascii_lowercase();
     let hint = if e.contains("terminal prompts disabled")
         || e.contains("could not read username")
@@ -1393,7 +1401,12 @@ mod tests {
         assert!(casing.contains("differ only in capitals"), "{casing}");
         let long = explain_error("error: unable to create file a/b/c.js: Filename too long".into());
         assert!(long.contains("core.longpaths true"), "{long}");
-        assert_eq!(explain_error("fatal: something else".into()), "fatal: something else");
+        assert_eq!(explain_error("fatal: something else".into()), "something else");
+        // Only the label at the start of a line goes.
+        assert_eq!(
+            explain_error("error: cannot lock ref\nfatal: not an error: really".into()),
+            "cannot lock ref\nnot an error: really"
+        );
     }
 
     #[test]

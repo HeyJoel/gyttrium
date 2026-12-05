@@ -88,7 +88,7 @@
       they'd conflict, in which case git refuses the switch.
     </div>
   {/if}
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<div class="error">Error: {error}</div>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>

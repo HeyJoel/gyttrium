@@ -194,7 +194,7 @@
       <button onclick={browse}>Browse…</button>
     </div>
   </div>
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<div class="error">Error: {error}</div>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>

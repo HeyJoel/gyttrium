@@ -157,7 +157,11 @@ pub fn clone(url: &str, dest: &Path, slot: ChildSlot, mut progress: impl FnMut(&
         let _ = std::fs::remove_dir_all(dest);
     }
     let last = all.lines().rev().find(|l| l.contains("fatal") || l.contains("error")).unwrap_or("");
-    Err(if status.is_none() || last.is_empty() { "clone cancelled or failed".into() } else { last.to_string() })
+    Err(if status.is_none() || last.is_empty() {
+        "clone cancelled or failed".into()
+    } else {
+        crate::git::explain_error(last.to_string())
+    })
 }
 
 // ---------------------------------------------------------------------------
