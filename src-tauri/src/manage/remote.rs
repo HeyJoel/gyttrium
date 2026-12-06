@@ -94,7 +94,7 @@ pub fn pull_worktree(worktree: &Path, autostash: bool, slot: ChildSlot) -> Resul
     }
     let out = run_net(worktree, &args, slot).map_err(|e| {
         if e.contains("Not possible to fast-forward") || e.contains("diverging") {
-            "This branch and its upstream have diverged, so it can't be fast-forwarded. Rebase it onto its upstream instead (Rebase onto…).".into()
+            "This branch and its upstream have diverged, so it can't be fast-forwarded".into()
         } else if e.contains("would be overwritten by") {
             format!("{LOCAL_CHANGES_IN_THE_WAY} by the pull. Commit or stash them first.")
         } else if e.contains("no tracking information") {

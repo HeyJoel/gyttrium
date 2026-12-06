@@ -19,7 +19,16 @@ import {
   type TabSnapshot,
   type TitleStyle,
 } from "./view.svelte";
-import type { AppPreset, FoundPullRequest, OtherCopy, RemoteWeb, RepoInfo, WatchedRoot, Worktree } from "./types";
+import type {
+  AppPreset,
+  FoundPullRequest,
+  OtherCopy,
+  PullInfo,
+  RemoteWeb,
+  RepoInfo,
+  WatchedRoot,
+  Worktree,
+} from "./types";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { fetchesPullRequests } from "./forge";
 
@@ -149,6 +158,9 @@ const DEFAULT_DIFF_OPTIONS: DiffOptions = {
 };
 
 /** Files written as paragraphs rather than lines, where wrapping helps. */
+/** The start of a pull's error when the branch and its upstream have diverged (see `pull_worktree` in remote.rs). */
+const DIVERGED = "This branch and its upstream have diverged";
+
 /** The start of a pull's error when uncommitted changes are in the way (`LOCAL_CHANGES_IN_THE_WAY` in remote.rs). */
 const LOCAL_CHANGES_IN_THE_WAY = "Your uncommitted changes would be overwritten";
 
@@ -1187,9 +1199,31 @@ export class Store {
     );
   }
 
+  /** The Pull dialog, when a pull can't fast-forward (see `pull`). */
+  pullChoice = $state.raw<{ repo: string; worktree: Worktree; info: PullInfo } | null>(null);
+
+  /**
+   * Pull a worktree's branch, as the Pull button and menus do: a fast-forward
+   * if it can, otherwise (diverged, or the upstream was rewritten) the Pull
+   * dialog, to choose how. What's known from the last fetch decides first;
+   * a pull that finds the branch diverged only after fetching opens it too.
+   */
+  async pull(repo: string, worktree: string, branch: string) {
+    const info = await api.pullInfo(worktree, branch).catch(() => null);
+    if (info?.ahead && info.behind && this.openPullChoice(repo, worktree, info)) return;
+    await this.pullWorktree(repo, worktree, branch);
+  }
+
+  private openPullChoice(repo: string, worktree: string, info: PullInfo) {
+    const wt = this.worktrees[repo]?.find((w) => w.path === worktree);
+    if (wt) this.pullChoice = { repo, worktree: wt, info };
+    return !!wt;
+  }
+
   /**
    * Fast-forward-only pull. If uncommitted changes are in the way, a dialog
-   * offers to try again with them stashed (`autostash`) and restored after.
+   * offers to try again with them stashed (`autostash`) and restored after;
+   * if it turns out to have diverged, the Pull dialog opens.
    */
   pullWorktree(repo: string, worktree: string, branch: string, autostash = false) {
     return this.network(
@@ -1199,6 +1233,14 @@ export class Store {
       repo,
       true,
       (msg) => {
+        if (msg.startsWith(DIVERGED)) {
+          // The pull's fetch has brought the upstream up to date: ask how to pull.
+          api
+            .pullInfo(worktree, branch)
+            .then((info) => info && this.openPullChoice(repo, worktree, info))
+            .catch(() => {});
+          return true;
+        }
         if (autostash || !msg.startsWith(LOCAL_CHANGES_IN_THE_WAY)) return false;
         this.confirm = {
           title: `Pull ${branch}?`,
@@ -1221,7 +1263,7 @@ export class Store {
   /** Pull a branch: in its worktree if it has one, else fast-forward in place. */
   pullBranch(repo: string, branch: string) {
     const wt = this.worktrees[repo]?.find((w) => w.branch === branch);
-    if (wt) return this.pullWorktree(repo, wt.path, branch);
+    if (wt) return this.pull(repo, wt.path, branch);
     const main = this.mainWorktree(repo);
     return this.network(
       `pull:${repo}#${branch}`,

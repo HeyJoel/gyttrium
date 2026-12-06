@@ -11,6 +11,7 @@
   import FileBrowser from "#lib/components/FileBrowser.svelte";
   import HistoryModal from "#lib/components/HistoryModal.svelte";
   import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
+  import PullDialog from "#lib/components/manage/PullDialog.svelte";
   import BlameModal from "#lib/components/BlameModal.svelte";
   import EditFileModal from "#lib/components/EditFileModal.svelte";
   import RenameFileDialog from "#lib/components/RenameFileDialog.svelte";
@@ -472,6 +473,10 @@
     {/key}
   {/if}
   {#if store.confirm}<ConfirmDialog />{/if}
+  {#if store.pullChoice}
+    {@const c = store.pullChoice}
+    <PullDialog repo={c.repo} worktree={c.worktree} info={c.info} onclose={() => (store.pullChoice = null)} />
+  {/if}
   {#if store.view.blameTarget}
     {#key store.view.blameTarget}<BlameModal path={store.view.blameTarget} />{/key}
   {/if}

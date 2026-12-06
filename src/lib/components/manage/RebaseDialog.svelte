@@ -1,46 +1,23 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from "svelte";
-  import { listen } from "@tauri-apps/api/event";
+  import { onDestroy, onMount } from "svelte";
   import { api } from "#lib/api.ts";
   import { store } from "#lib/store.svelte.ts";
+  import { GitRun, rebaseWorktree } from "#lib/gitRun.svelte.ts";
   import type { Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import RunProgress from "./RunProgress.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
 
-  let {
-    repo,
-    worktree,
-    initialOnto = null,
-    since = null,
-    onclose,
-  }: {
-    repo: string;
-    worktree: Worktree;
-    /** What to rebase onto to begin with (the base branch if not given). */
-    initialOnto?: string | null;
-    /**
-     * Replay only the commits after this one (`--onto`), when `initialOnto`
-     * is an upstream that was rewritten: the older commits are its old version.
-     * Picking something else to rebase onto drops it.
-     */
-    since?: string | null;
-    onclose: () => void;
-  } = $props();
+  let { repo, worktree, onclose }: { repo: string; worktree: Worktree; onclose: () => void } = $props();
 
   let names = $state<string[] | null>(null);
   let remotes = $state(new Set<string>());
   let onto = $state("");
   let autostash = $state(true);
   let fetchFirst = $state(true);
-  type Phase = "ready" | "running" | "failed";
-  let phase = $state<Phase>("ready");
-  let error = $state<string | null>(null);
-  let log = $state<string[]>([]);
-  let logEl = $state<HTMLPreElement | null>(null);
-  let started = 0;
-  let elapsed = $state(0);
-  let timer: ReturnType<typeof setInterval> | undefined;
-  let unlisten: (() => void) | undefined;
+  let loadError = $state<string | null>(null);
+  const run = new GitRun();
+  onDestroy(() => run.dispose());
 
   onMount(async () => {
     try {
@@ -54,63 +31,24 @@
         .filter((x) => x !== worktree.branch);
       names = n;
       remotes = new Set(refs.filter((r) => r.remote).map((r) => r.name));
-      onto =
-        (initialOnto && n.includes(initialOnto) ? initialOnto : null) ??
-        info.base ??
-        n.find((x) => x === "origin/main" || x === "main") ??
-        n[0] ??
-        "";
+      onto = info.base ?? n.find((x) => x === "origin/main" || x === "main") ?? n[0] ?? "";
     } catch (e) {
-      error = String(e);
+      loadError = String(e);
     }
-  });
-  onDestroy(() => {
-    clearInterval(timer);
-    unlisten?.();
   });
 
   let dirty = $derived(store.dirty[worktree.path] ?? 0);
   let remoteTarget = $derived(remotes.has(onto));
-  let sinceHere = $derived(since && onto === initialOnto ? since : null);
   let options = $derived<DropdownOption[]>(
     (names ?? []).map((n) => ({ value: n, tags: remotes.has(n) ? ["remote"] : [] })),
   );
+  let phase = $derived(run.phase);
 
   async function go() {
     if (!onto || phase === "running") return;
-    const key = `rebase:${worktree.path}`;
-    phase = "running";
-    error = null;
-    log = [];
-    started = Date.now();
-    timer = setInterval(() => (elapsed = Math.floor((Date.now() - started) / 1000)), 250);
-    unlisten = await listen<{ key: string; line: string }>("rebase-progress", async (e) => {
-      if (e.payload.key !== key) return;
-      log = [...log, e.payload.line];
-      await tick();
-      if (logEl) logEl.scrollTop = logEl.scrollHeight;
-    });
-    try {
-      if (fetchFirst && remoteTarget) {
-        log = [...log, `Fetching ${onto.split("/")[0]}…`];
-        // Its own key, so it can't take over a sidebar fetch's (see cancelNetwork).
-        await api.fetchRepo(repo, `rebase-fetch:${worktree.path}`);
-      }
-      const r = await api.rebaseStart(worktree.path, onto, sinceHere, autostash, key);
-      if (worktree.path !== store.view.selectedWorktree) await store.view.selectWorktree(repo, worktree.path);
-      await store.view.afterRebase(r);
-      if (r === "stopped") store.showToast("Rebase stopped on conflicts — see the banner above the history");
-      onclose();
-    } catch (e) {
-      error = String(e);
-      phase = "failed";
-    } finally {
-      clearInterval(timer);
-      unlisten?.();
-      unlisten = undefined;
-    }
+    const r = await rebaseWorktree(run, { repo, worktree, onto, autostash, fetch: fetchFirst && remoteTarget });
+    if (r) onclose();
   }
-  const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 </script>
 
 <Modal title="Rebase {worktree.branch ?? 'HEAD'}" width={520} busy={phase === "running"} {onclose}>
@@ -140,24 +78,13 @@
   {#if dirty && !autostash && phase === "ready"}
     <div class="warn">This worktree has uncommitted changes; git won't rebase without --autostash.</div>
   {/if}
-  {#if sinceHere}
-    <p class="note">
-      {onto} was rewritten since this branch last matched it, so only your commits since then are replayed, not its old version.
-    </p>
-  {/if}
   <p class="note">
     If a commit conflicts, the rebase pauses and a banner above the history lists the files to resolve (in
     {store.editorName}), with Continue / Skip / Abort.
   </p>
 
-  {#if phase !== "ready"}
-    <div class="status" class:bad={phase === "failed"}>
-      {#if phase === "running"}<span class="spinner" aria-hidden="true"></span> Rebasing… {clock(elapsed)}{:else}✕
-        Rebase failed{/if}
-    </div>
-    <pre class="log" bind:this={logEl}>{log.length ? log.join("\n") : "Waiting for output…"}</pre>
-  {/if}
-  {#if error}<div class="error">{error}</div>{/if}
+  <RunProgress {run} doing="Rebasing" failed="Rebase failed" />
+  {#if loadError}<div class="error">{loadError}</div>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={phase === "running"}>{phase === "failed" ? "Close" : "Cancel"}</button>
@@ -172,43 +99,5 @@
     display: flex;
     gap: 18px;
     flex-wrap: wrap;
-  }
-  .status {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12.5px;
-    color: var(--fg-dim);
-  }
-  .status.bad {
-    color: var(--del);
-  }
-  .spinner {
-    width: 13px;
-    height: 13px;
-    border-radius: 50%;
-    border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
-    border-top-color: var(--accent);
-    animation: spin 0.8s linear infinite;
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  .log {
-    margin: 0;
-    height: 180px;
-    overflow: auto;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--bg-input);
-    font-family: var(--mono);
-    font-size: 11.5px;
-    line-height: 1.5;
-    white-space: pre-wrap;
-    user-select: text;
-    -webkit-user-select: text;
   }
 </style>

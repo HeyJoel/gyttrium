@@ -18,7 +18,6 @@
 
   // The header's Push button, whose dialog the header menu's Push opens too.
   let pushButton = $state<ReturnType<typeof PushButton> | null>(null);
-  let pullButton = $state<ReturnType<typeof PullButton> | null>(null);
 
   const INDENT = 14;
 
@@ -264,11 +263,7 @@
     menu = {
       x: e.clientX,
       y: e.clientY,
-      items: middlePaneItems({
-        push: () => pushButton?.push(),
-        rebase: () => pullButton?.rebase(),
-        reset: () => pullButton?.reset(),
-      }),
+      items: middlePaneItems(() => pushButton?.push()),
     };
   }
   function collapseAll() {
@@ -335,7 +330,7 @@
     <span class="spacer"></span>
     <!-- Same buttons as the History header, so the header doesn't change
          between views; only History's list can collapse. -->
-    <PullButton bind:this={pullButton} />
+    <PullButton />
     <PushButton bind:this={pushButton} />
     <button class="collapse" title="Only the commit list collapses (switch to History)" disabled>
       <Icon name="up" />

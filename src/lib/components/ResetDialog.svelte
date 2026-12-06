@@ -4,23 +4,11 @@
   import { store, shortSha } from "#lib/store.svelte.ts";
   import type { Commit, ResetInfo } from "#lib/types.ts";
   import { isSubmitKey } from "#lib/dialogKeys.ts";
-  import { untrack } from "svelte";
+
+  let { commit, onclose }: { commit: Commit; onclose: () => void } = $props();
 
   type Mode = "soft" | "mixed" | "hard";
-  let {
-    commit,
-    name = null,
-    initialMode = "mixed",
-    onclose,
-  }: {
-    commit: Pick<Commit, "sha" | "subject">;
-    /** What the commit is, for the title (`origin/main`), rather than its short sha. */
-    name?: string | null;
-    initialMode?: Mode;
-    onclose: () => void;
-  } = $props();
-
-  let mode = $state<Mode>(untrack(() => initialMode));
+  let mode = $state<Mode>("mixed");
   let confirmHard = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
@@ -84,7 +72,7 @@
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && onclose()}>
   <div class="dialog" role="dialog" aria-modal="true" aria-label="Reset branch">
-    <div class="title">Reset <b>{branch}</b> to {name ?? shortSha(commit.sha)}</div>
+    <div class="title">Reset <b>{branch}</b> to {shortSha(commit.sha)}</div>
     <div class="subject">{commit.subject}</div>
 
     {#if info}

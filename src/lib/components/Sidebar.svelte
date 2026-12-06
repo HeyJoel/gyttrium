@@ -481,9 +481,9 @@
     });
     if (wt.branch && !wt.prunable) {
       items.push({
-        label: "Pull (fast-forward)",
+        label: "Pull",
         separator: true,
-        action: () => store.pullWorktree(repoPath, wt.path, wt.branch!),
+        action: () => store.pull(repoPath, wt.path, wt.branch!),
       });
       items.push(lateTrackItems(repoPath, wt.branch));
       items.push({ label: "Push…", action: () => (dialog = { kind: "push", repo: repoPath, branch: wt.branch! }) });

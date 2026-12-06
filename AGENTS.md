@@ -145,6 +145,9 @@ Svelte 5 frontend renders it.
       `.pick-list` a table of things to tick: a `.row.head`, then a
       `.check.row` per item, in the columns the list sets in `--cols`
       (adding repos from a folder, cleaning up branches).
+    - `GitRun` (`lib/gitRun.svelte.ts`) and `manage/RunProgress.svelte`: a
+      dialog's long git command (rebase, pull, merge), with its spinner, time
+      and output log. `rebaseWorktree` runs a rebase with them.
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.

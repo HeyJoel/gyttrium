@@ -598,19 +598,10 @@ export class View {
   /**
    * What the Pull button and menu item say: the branch to pull, or why it
    * can't be pulled (`blocked`, which disables them), and a line about what a
-   * pull would bring in.
+   * pull would bring in. `choose`: it can't fast-forward, so Pull opens the
+   * Pull dialog to choose how (see `Store.pull`).
    */
-  get pullStatus(): {
-    branch: string | null;
-    blocked: string | null;
-    detail: string | null;
-    /** The branch and its upstream have diverged: rebasing onto this brings them together. */
-    rebaseOnto?: string;
-    /** Rebase only the commits after this one (the upstream was rewritten; the older ones are its old version). */
-    rebaseSince?: string;
-    /** The upstream was rewritten and the branch has nothing of its own: resetting to this matches it. */
-    resetTo?: { name: string; sha: string; subject: string };
-  } {
+  get pullStatus(): { branch: string | null; blocked: string | null; detail: string | null; choose?: boolean } {
     const branch = this.viewRef ? null : (this.currentWorktree?.branch ?? null);
     if (!branch) {
       const blocked = this.viewRef
@@ -630,41 +621,11 @@ export class View {
         blocked: `${branch}'s upstream, ${i.upstream}, was deleted from the remote, so there's nothing to pull from.`,
         detail: null,
       };
-    const rw = i.ahead && i.behind ? i.rewritten : null;
-    if (rw && !rw.own)
-      return {
-        branch,
-        blocked: `${i.upstream} was rewritten (force-pushed), and ${branch} has no commits of its own on top. To match it, right-click › Reset to ${i.upstream}.`,
-        detail: null,
-        resetTo: { name: i.upstream, sha: rw.sha, subject: rw.subject },
-      };
-    if (rw) {
-      const move = `${i.upstream} was rewritten (force-pushed) since ${branch} last matched it`;
-      const status = { branch, rebaseOnto: i.upstream, rebaseSince: rw.forkPoint };
-      return i.rebase
-        ? { ...status, blocked: null, detail: `${move}. Pull rebases your ${n(rw.own)} onto the new version.` }
-        : {
-            ...status,
-            blocked: `${move}. To move your ${n(rw.own)} onto the new version, right-click › Rebase onto ${i.upstream}.`,
-            detail: null,
-          };
-    }
     if (i.ahead && i.behind) {
-      const diverged = `${branch} and ${i.upstream} have diverged (${n(i.ahead)} here, ${n(i.behind)} there)`;
-      // A config that pulls by rebasing makes Pull a rebase (in the Rebase dialog).
-      return i.rebase
-        ? {
-            branch,
-            blocked: null,
-            detail: `${diverged}, and your git config (pull.rebase) pulls by rebasing: Pull opens Rebase onto ${i.upstream}.`,
-            rebaseOnto: i.upstream,
-          }
-        : {
-            branch,
-            blocked: `${diverged}, so it can't be fast-forwarded. To bring them together, right-click › Rebase onto ${i.upstream}.`,
-            detail: null,
-            rebaseOnto: i.upstream,
-          };
+      const why = i.rewritten
+        ? `${i.upstream} was rewritten (force-pushed)`
+        : `Diverged from ${i.upstream} (${n(i.ahead)} here, ${n(i.behind)} there)`;
+      return { branch, blocked: null, detail: `${why}: click to choose how to pull.`, choose: true };
     }
     // One line per copy it could pull from (a fork has two), the tracked one first.
     const state = i.behind === null ? "" : i.behind === 0 ? ": up to date" : `: ${n(i.behind)} to pull`;
@@ -675,13 +636,14 @@ export class View {
     return { branch, blocked: null, detail };
   }
 
-  /** After any rebase step: refresh history, files and the rebase banner. */
-  async afterRebase(result: "done" | "stopped" | null) {
+  /** After any rebase step: refresh history, files, the rebase banner and what Pull says. `done` is the toast when it finished. */
+  async afterRebase(result: "done" | "stopped" | null, done = "Rebase complete") {
     const repo = this.selectedRepo;
     if (repo) await this.app.refreshWorktrees(repo, false);
+    this.loadPullInfo();
     await this.loadRebase();
     await this.reloadLog(true);
-    if (result === "done") this.app.showToast("Rebase complete");
+    if (result === "done") this.app.showToast(done);
   }
 
   async rebaseContinue(key: string) {
