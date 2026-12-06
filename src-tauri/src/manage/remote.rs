@@ -767,7 +767,10 @@ mod tests {
         assert!(std::fs::read_to_string(clone.join("g")).unwrap().contains("<<<<<<<"));
         assert_eq!(git(&clone, &["status", "--porcelain"]).trim(), "M g");
 
-        assert_eq!(pull_info(&clone, "main").unwrap().unwrap().rebase, None);
+        // Unset unless the system config sets it, as the Git for Windows installer does (pull.rebase=false).
+        let system = crate::git::run_str(&clone, &["config", "--get", "pull.rebase"]).ok();
+        let expected = system.map(|v| !matches!(v.trim(), "false" | "no" | "off" | "0"));
+        assert_eq!(pull_info(&clone, "main").unwrap().unwrap().rebase, expected);
         git(&clone, &["config", "pull.rebase", "true"]);
         assert_eq!(pull_info(&clone, "main").unwrap().unwrap().rebase, Some(true));
         git(&clone, &["config", "branch.main.rebase", "no"]);
