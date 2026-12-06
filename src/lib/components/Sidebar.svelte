@@ -250,7 +250,7 @@
     const current = store.view.viewRef ? null : (store.view.currentWorktree?.branch ?? null);
     if (current !== name)
       items.push({
-        label: current ? `Merge into ${current}…` : "Merge…",
+        label: "Merge…",
         separator: !store.view.currentWorktree,
         action: () => (dialog = { kind: "merge", repo, into: current, from: name }),
       });
@@ -499,7 +499,7 @@
       items.push({ label: "Push…", action: () => (dialog = { kind: "push", repo: repoPath, branch: wt.branch! }) });
       items.push({ label: "Rebase onto…", action: () => (dialog = { kind: "rebase", repo: repoPath, worktree: wt }) });
       items.push({
-        label: `Merge into ${wt.branch}…`,
+        label: "Merge…",
         action: () => (dialog = { kind: "merge", repo: repoPath, into: wt.branch, from: null }),
       });
     }

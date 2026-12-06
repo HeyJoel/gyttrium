@@ -97,10 +97,8 @@
       {/each}
     </div>
     <p class="hint">
-      {#if unresolved}{unresolved} file{unresolved === 1 ? "" : "s"} still have conflict markers. Resolve and save them; this
-        updates by itself.{:else}All conflicts resolved. Continue stages them and {r
-          ? "carries on"
-          : "makes the merge commit"}.{/if}
+      {#if unresolved}{unresolved === 1 ? "1 file still has" : `${unresolved} files still have`} conflicts. Resolve them and
+        save.{:else}All conflicts resolved. Continue stages them and {r ? "carries on" : "makes the merge commit"}.{/if}
     </p>
   {:else}
     <p class="hint">No conflicts in this step. Continue to carry on.</p>
