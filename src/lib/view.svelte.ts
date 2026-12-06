@@ -852,11 +852,7 @@ export class View {
     };
   }
 
-  /**
-   * Delete local branches (the clean-up dialog), then offer Undo, which puts
-   * each back at its commit with its upstream. git's -D, so the dialog warns
-   * about unmerged ones first.
-   */
+  /** Delete local branches (the clean-up dialog). git's -D, so the dialog warns about unmerged ones first. */
   async deleteBranches(repo: string, refs: BranchRef[]) {
     const deleted: BranchRef[] = [];
     const failed: string[] = [];
@@ -872,8 +868,7 @@ export class View {
     if (deleted.length) {
       this.app.showToast(
         `Deleted ${what(deleted)}` + (failed.length ? `; couldn't delete ${failed.join("; ")}` : ""),
-        10000,
-        { label: "Undo", run: () => void this.restoreBranches(repo, deleted, what(deleted)) },
+        failed.length ? 8000 : undefined,
       );
     } else if (failed.length) {
       this.app.showToast(`Couldn't delete ${failed.join("; ")}`, 8000);
@@ -882,17 +877,6 @@ export class View {
       repo,
       deleted.map((b) => b.name),
     );
-  }
-
-  private async restoreBranches(repo: string, refs: BranchRef[], what: string) {
-    const failed: string[] = [];
-    for (const b of refs) {
-      await api
-        .restoreBranch(repo, b.name, b.sha, b.upstreamRemote, b.upstreamRef)
-        .catch((e) => failed.push(errMsg(e)));
-    }
-    this.app.showToast(failed.length ? failed.join("; ") : `Restored ${what}`, failed.length ? 8000 : undefined);
-    if (repo === this.selectedRepo) this.loadBranches();
   }
 
   /** Delete a branch from its remote (`origin/feature`), after confirming. */

@@ -111,32 +111,6 @@ pub fn delete_branch(repo: &Path, name: &str, remote_too: bool) -> Result<(), St
     run(repo, &["branch", "-D", "--", name]).map(|_| ())
 }
 
-/// Put back a deleted local branch (Undo after a clean-up): at `sha`, with
-/// the upstream it had. Fails if a branch of that name exists again.
-pub fn restore_branch(
-    repo: &Path,
-    name: &str,
-    sha: &str,
-    upstream_remote: Option<&str>,
-    upstream_ref: Option<&str>,
-) -> Result<(), String> {
-    valid_branch_name(repo, name)?;
-    if !sha.bytes().all(|b| b.is_ascii_hexdigit()) || sha.len() < 40 {
-        return Err("invalid commit".into());
-    }
-    // An empty old value: only if the branch doesn't exist (again).
-    run(repo, &["update-ref", "-m", "branch: restored", &format!("refs/heads/{name}"), sha, ""])
-        .map_err(|_| format!("couldn't restore {name}: a branch of that name exists"))?;
-    if let (Some(remote), Some(merge)) = (upstream_remote, upstream_ref) {
-        if remote.starts_with('-') || merge.starts_with('-') {
-            return Err("invalid upstream".into());
-        }
-        run(repo, &["config", &format!("branch.{name}.remote"), remote])?;
-        run(repo, &["config", &format!("branch.{name}.merge"), merge])?;
-    }
-    Ok(())
-}
-
 /// Delete a branch from its remote: `origin/feature` → push origin --delete.
 pub fn delete_remote_branch(repo: &Path, remote_branch: &str) -> Result<(), String> {
     // Remote names can contain '/', so match against the real remotes.
@@ -267,30 +241,6 @@ mod tests {
         assert!(!ref_exists(&origin, "refs/heads/elsewhere"));
         assert!(!ref_exists(&repo, "refs/remotes/origin/elsewhere"));
         assert!(delete_remote_branch(&repo, "nope/elsewhere").is_err());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// Undo after a clean-up: the branch comes back where it was, with its upstream.
-    #[test]
-    fn restore_deleted_branch() {
-        let root = scratch_dir("restore");
-        let repo = root.join("repo");
-        init_repo(&repo);
-        let g = |args: &[&str]| git(&repo, args);
-        g(&["commit", "-q", "--allow-empty", "-m", "one"]);
-        g(&["branch", "topic"]);
-        g(&["config", "branch.topic.remote", "origin"]);
-        g(&["config", "branch.topic.merge", "refs/heads/topic"]);
-        let sha = g(&["rev-parse", "topic"]).trim().to_string();
-        delete_branch(&repo, "topic", false).unwrap();
-        assert!(!ref_exists(&repo, "refs/heads/topic"));
-
-        restore_branch(&repo, "topic", &sha, Some("origin"), Some("refs/heads/topic")).unwrap();
-        assert_eq!(g(&["rev-parse", "topic"]).trim(), sha);
-        assert_eq!(g(&["config", "branch.topic.merge"]).trim(), "refs/heads/topic");
-        // Not over a branch that's there again.
-        assert!(restore_branch(&repo, "topic", &sha, None, None).is_err());
-        assert!(restore_branch(&repo, "other", "HEAD", None, None).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 }
