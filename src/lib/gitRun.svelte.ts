@@ -83,9 +83,12 @@ export async function rebaseWorktree(
       await api.fetchRepo(o.repo, `rebase-fetch:${o.worktree.path}`);
     }
     const r = await api.rebaseStart(o.worktree.path, o.onto, o.since ?? null, o.autostash, key);
-    if (o.worktree.path !== store.view.selectedWorktree) await store.view.selectWorktree(o.repo, o.worktree.path);
-    await store.view.afterRebase(r, o.done);
-    if (r === "stopped") store.showToast("Stopped on conflicts — see the banner above the history");
+    // Stopped on conflicts: the prompt offers to go there, rather than switching under you.
+    if (r === "done" && o.worktree.path !== store.view.selectedWorktree)
+      await store.view.selectWorktree(o.repo, o.worktree.path);
+    if (o.worktree.path === store.view.selectedWorktree) await store.view.afterRebase(r, o.done);
+    else await store.view.afterRefsMoved();
+    if (r === "stopped") await promptConflicts("rebase", o.repo, o.worktree.path);
     return r;
   });
 }
@@ -118,7 +121,8 @@ export async function mergeBranch(
     }
     const r = await api.mergeStart(o.repo, o.into, o.from, o.mode, o.autostash, key);
     const view = store.view;
-    if (o.worktree && r !== "done" && o.worktree !== view.selectedWorktree)
+    // A squash leaves a commit to make there; conflicts get a prompt that offers to go there.
+    if (o.worktree && r === "squashed" && o.worktree !== view.selectedWorktree)
       await view.selectWorktree(o.repo, o.worktree);
     if (o.worktree && o.worktree === view.selectedWorktree)
       await view.afterRebase(r === "squashed" ? null : r, o.done ?? `Merged ${o.from} into ${o.into}`);
@@ -126,9 +130,47 @@ export async function mergeBranch(
       await view.afterRefsMoved();
       if (r === "done") store.showToast(o.done ?? `Merged ${o.from} into ${o.into}`);
     }
-    if (r === "stopped") store.showToast("Stopped on conflicts — see the banner above the history");
+    if (r === "stopped" && o.worktree) await promptConflicts("merge", o.repo, o.worktree);
     if (r === "squashed")
       store.showToast(`${o.from}'s changes are staged as one commit: write a message and commit them`, 8000);
     return r;
   });
+}
+
+/**
+ * A rebase or merge in `worktree` stopped on conflicts: say so, list the
+ * files, and offer to go there (where the banner has Continue) or abort.
+ * Dismissed, the banner stays on that worktree's history.
+ */
+export async function promptConflicts(kind: "rebase" | "merge", repo: string, worktree: string) {
+  const [rebase, merge] = await Promise.all([
+    kind === "rebase" ? api.rebaseState(worktree).catch(() => null) : null,
+    kind === "merge" ? api.mergeState(worktree).catch(() => null) : null,
+  ]);
+  const state = rebase ?? merge;
+  if (!state) return;
+  const what = merge ? `Merging ${merge.from} into ${merge.branch}` : `Rebasing ${state.branch} onto ${rebase!.onto}`;
+  const here = () => store.view.selectedWorktree === worktree && !store.view.viewRef;
+  store.confirm = {
+    title: "Conflicts",
+    message: `${what} stopped on conflicts. Resolve them, then click Continue in the banner above ${state.branch}'s history.`,
+    items: state.conflicts.map((c) => c.path),
+    confirmLabel: here() ? "OK" : `Go to ${state.branch}`,
+    cancelLabel: "Later",
+    safe: true,
+    alt: {
+      label: `Abort ${kind}`,
+      run: async () => {
+        await (kind === "merge" ? api.mergeAbort(worktree) : api.rebaseAbort(worktree));
+        store.confirm = null;
+        if (here()) await store.view.afterRebase(null);
+        else await store.refreshWorktrees(repo, false);
+        store.showToast(`${kind === "merge" ? "Merge" : "Rebase"} aborted`);
+      },
+    },
+    run: async () => {
+      store.confirm = null;
+      if (!here()) await store.view.selectWorktree(repo, worktree);
+    },
+  };
 }

@@ -20,38 +20,21 @@
 
   let summary = $derived(
     rw
-      ? `${info.upstream} was rewritten (force-pushed) since ${branch} last matched it.` +
-          (rw.own ? "" : ` ${branch} has no commits of its own on top, so nothing of yours is lost.`)
+      ? rw.own
+        ? `${info.upstream} was force-pushed. ${branch} has ${n(rw.own)} of its own on the old version, which can be rebased onto the new one.`
+        : `${info.upstream} was force-pushed. ${branch} has no commits of its own, so it can be reset to the new version.`
       : `${branch} and ${info.upstream} have diverged: ${n(info.ahead ?? 0)} here, ${n(info.behind ?? 0)} there.`,
   );
 
   type Way = "rebase" | "merge";
-  // After a force-push only rebasing makes sense (a merge would bring the old version back).
-  let choices = $derived<Choice<Way>[]>([
-    rw
-      ? rw.own
-        ? {
-            value: "rebase",
-            title: "Rebase onto the new version",
-            detail: `Replay your ${n(rw.own)} on top of ${info.upstream}, leaving out its old version.`,
-          }
-        : { value: "rebase", title: `Update to ${info.upstream}`, detail: `Move ${branch} to the new version.` }
-      : {
-          value: "rebase",
-          title: "Rebase",
-          detail: `Replay your ${n(info.ahead ?? 0)} on top of ${info.upstream}. History stays a straight line.`,
-        },
-    ...(rw
-      ? []
-      : [
-          {
-            value: "merge" as const,
-            title: "Merge",
-            detail: `Add a merge commit joining ${info.upstream}'s ${n(info.behind ?? 0)} with yours. Nothing is rewritten.`,
-          },
-        ]),
-  ]);
   let way = $state<Way>("rebase");
+  // After a force-push only a rebase makes sense (a merge would bring the old version back),
+  // so there's no choice to show, just the button.
+  let choices = $derived<Choice<Way>[]>([
+    { value: "rebase", title: "Rebase", detail: `Replay your ${n(info.ahead ?? 0)} on top of ${info.upstream}.` },
+    { value: "merge", title: "Merge", detail: `Merge ${info.upstream} into ${branch} with a merge commit.` },
+  ]);
+  let action = $derived(rw ? (rw.own ? "Rebase" : `Reset to ${info.upstream}`) : way === "merge" ? "Merge" : "Rebase");
   let fetchFirst = $state(true);
   let stash = $state(true);
   let dirty = $derived(store.dirty[worktree.path] ?? 0);
@@ -88,14 +71,7 @@
 
 <Modal title="Pull {branch}" width={520} busy={run.phase === "running"} {onclose}>
   <p class="summary">{summary}</p>
-  {#if choices.length > 1}
-    <ChoiceList {choices} bind:value={way} label="How to pull" />
-  {:else}
-    <div class="only">
-      <b>{choices[0].title}</b>
-      <span>{choices[0].detail}</span>
-    </div>
-  {/if}
+  {#if !rw}<ChoiceList {choices} bind:value={way} label="How to pull" />{/if}
   <div class="opts">
     <label class="check" title="Fetch {info.upstream.split('/')[0]} first, so you get its latest commits">
       <input type="checkbox" bind:checked={fetchFirst} disabled={run.phase === "running"} />
@@ -111,18 +87,13 @@
   {#if dirty && !stash && run.phase === "ready"}
     <div class="warn">You have uncommitted changes, so git won't pull without stashing them.</div>
   {/if}
-  {#if !rw || rw.own}
-    <p class="note">
-      If a commit conflicts, the pull pauses and a banner above the history lists the files to resolve.
-    </p>
-  {/if}
 
   <RunProgress {run} doing="Pulling" failed="Pull failed" />
 
   {#snippet actions()}
     <button onclick={onclose} disabled={run.phase === "running"}>{run.phase === "failed" ? "Close" : "Cancel"}</button>
     <button class="primary" disabled={run.phase === "running"} onclick={go}>
-      {run.phase === "running" ? "Pulling…" : run.phase === "failed" ? "Try again" : "Pull"}
+      {run.phase === "running" ? "Pulling…" : run.phase === "failed" ? "Try again" : action}
     </button>
   {/snippet}
 </Modal>
@@ -130,18 +101,6 @@
 <style>
   .summary {
     margin: 0;
-  }
-  .only {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-  .only span {
-    color: var(--fg-dim);
-    font-size: 12px;
   }
   .opts {
     display: flex;

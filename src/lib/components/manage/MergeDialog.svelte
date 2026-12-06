@@ -12,7 +12,7 @@
 
   // Merge one branch into another. `into` must be a local branch; it's
   // merged in its worktree, or with none only fast-forwarded. Conflicts stop
-  // the merge for the banner, as a rebase's do.
+  // the merge (`promptConflicts`, then the banner), as a rebase's do.
   let {
     repo,
     into: initialInto = null,
@@ -73,8 +73,8 @@
       ? null
       : preview.incoming === 0
         ? `${into} already has everything in ${from}.`
-        : `Brings in ${n(preview.incoming)} from ${from}. ` +
-          (canFf ? `${into} has nothing new, so it can fast-forward.` : `${into} has ${n(preview.own)} of its own.`),
+        : `${from} has ${n(preview.incoming)} that ${into} doesn't` +
+          (canFf ? `, so ${into} can fast-forward.` : `, and ${into} has ${n(preview.own)} of its own.`),
   );
   // Without a worktree there's nowhere to merge, so only a fast-forward.
   let noWorktree = $derived(!!preview && !preview.worktree);
@@ -85,23 +85,28 @@
         ? `${into} isn't checked out in a worktree, so it can only be fast-forwarded, and it has commits of its own. Open it in a worktree to merge.`
         : false,
   );
+  // "ff" is git's default: a fast-forward when it can, else a merge commit. "no-ff" is
+  // only worth offering when it differs, i.e. when a fast-forward is possible.
   let choices = $derived<Choice<MergeMode>[]>([
-    canFf
-      ? { value: "ff", title: "Fast-forward", detail: `Move ${into} up to ${from}. No merge commit.` }
-      : { value: "ff", title: "Merge commit", detail: `Add a commit joining ${from} into ${into}.` },
-    {
-      value: "no-ff",
-      title: "Always a merge commit",
-      detail: canFf
-        ? `Add a merge commit even though it could fast-forward, so the history shows ${from} was merged.`
-        : `The same here: ${into} can't fast-forward.`,
-    },
+    ...(canFf
+      ? [
+          { value: "ff" as const, title: "Fast-forward", detail: `Move ${into} to ${from}.` },
+          {
+            value: "no-ff" as const,
+            title: "Merge commit",
+            detail: `Create a merge commit, even though ${into} could fast-forward.`,
+          },
+        ]
+      : [{ value: "ff" as const, title: "Merge commit", detail: `Merge ${from} into ${into} with a merge commit.` }]),
     {
       value: "squash",
-      title: "Squash into one commit",
-      detail: `Stage ${from}'s changes on ${into} as one new commit, for you to write the message and commit.`,
+      title: "Squash",
+      detail: `Stage ${from}'s changes on ${into} as one commit, for you to commit.`,
     },
   ]);
+  $effect(() => {
+    if (!canFf && mode === "no-ff") mode = "ff";
+  });
   $effect(() => {
     if (noWorktree) mode = "ff";
   });
@@ -170,9 +175,6 @@
       </label>
     {/if}
   </div>
-  {#if preview?.incoming && !noWorktree && mode !== "squash"}
-    <p class="note">If files conflict, the merge pauses and a banner above the history lists them to resolve.</p>
-  {/if}
   {#if previewError}<div class="error">{previewError}</div>{/if}
 
   <RunProgress {run} doing="Merging" failed="Merge failed" />
