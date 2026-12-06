@@ -106,11 +106,11 @@ pub fn pull_worktree(worktree: &Path, autostash: bool, slot: ChildSlot) -> Resul
         }
     })?;
     let summary = pull_summary(&out);
-    if !out.contains("Applying autostash resulted in conflicts") {
-        return Ok(summary);
+    // git refuses to pull with unmerged files, so any now are from putting the stashed changes back.
+    match autostash.then(|| super::unstage_autostash_conflicts(worktree)).flatten() {
+        Some(clash) => Ok(format!("{summary}, but {clash}")),
+        None => Ok(summary),
     }
-    // Putting the stashed changes back conflicted.
-    Ok(format!("{summary}, but {}", super::unstage_autostash_conflicts(worktree)))
 }
 
 #[derive(Serialize)]

@@ -335,8 +335,7 @@ pub fn squash_commit(worktree: &Path, message: &str) -> Result<Option<String>, S
     }
     crate::git::run_with(worktree, &["commit", "-q", "-F", "-"], &[], Some(message.as_bytes()))?;
     // Nothing is unmerged after a commit unless putting the stashed changes back conflicted.
-    let unmerged = conflicts(worktree);
-    Ok((!unmerged.is_empty()).then(|| super::unstage_autostash_conflicts(worktree)))
+    Ok(super::unstage_autostash_conflicts(worktree))
 }
 
 #[cfg(test)]

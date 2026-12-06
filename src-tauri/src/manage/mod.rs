@@ -26,30 +26,32 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 
-/// Expand a leading `~` to the home folder (paths typed into dialogs).
-/// After stashed changes were put back with conflicts (`Applying autostash resulted in conflicts`): the app shows
-/// edited files but not git's unmerged ones, so unstage those, leaving ordinary edits with conflict markers to
-/// resolve. git keeps the stash too. Returns a note naming them for the result message.
-fn unstage_autostash_conflicts(worktree: &Path) -> String {
+/// After git puts stashed changes back (autostash), checks for conflicts. The app shows edited files but not git's
+/// unmerged ones, so unstage those, leaving ordinary edits with conflict markers to resolve. git keeps the stash
+/// too. Returns a note naming them for the result message, or `None` if nothing conflicted. Callers check this
+/// only where nothing else can have left files unmerged: git's own message for it changed in 2.56.
+fn unstage_autostash_conflicts(worktree: &Path) -> Option<String> {
     let conflicted: Vec<String> = run_str(worktree, &["diff", "--name-only", "--diff-filter=U"])
         .unwrap_or_default()
         .lines()
         .map(str::to_string)
         .collect();
-    if !conflicted.is_empty() {
-        let mut args = vec!["reset", "-q", "--"];
-        args.extend(conflicted.iter().map(String::as_str));
-        let _ = crate::git::run(worktree, &args);
+    if conflicted.is_empty() {
+        return None;
     }
+    let mut args = vec!["reset", "-q", "--"];
+    args.extend(conflicted.iter().map(String::as_str));
+    let _ = crate::git::run(worktree, &args);
     let which = match conflicted.as_slice() {
         [one] => one.clone(),
         files => format!("{} files", files.len()),
     };
-    format!(
+    Some(format!(
         "your changes clash with it in {which}: resolve the conflict markers there (your changes are also kept as a git stash)"
-    )
+    ))
 }
 
+/// Expand a leading `~` to the home folder (paths typed into dialogs).
 pub fn expand_home(p: &str) -> PathBuf {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
     match (p.strip_prefix('~'), home) {
