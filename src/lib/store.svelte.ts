@@ -1047,6 +1047,7 @@ export class Store {
       this.fetchedAt.set(repo, Date.now());
       // Fetching by hand restarts automatic fetching paused by failures.
       this.autoFetchFailures.delete(repo);
+      delete this.autoFetchPaused[repo];
       await this.loadPullRequests(repo);
     }
   }
@@ -1059,11 +1060,22 @@ export class Store {
    * errors make a toast. It never asks for credentials (the backend's
    * `unattended`), and gives up after AUTO_FETCH_TIMEOUT, since an ssh key
    * waiting for a touch would otherwise hang it. After AUTO_FETCH_MAX_FAILURES
-   * failures in a row a repo is left alone until it's fetched by hand.
+   * failures in a row a repo is paused until it's fetched by hand or resumed
+   * (Settings › Fetching lists the paused repos).
    */
   private fetchedAt = new Map<string, number>();
   private autoFetchFailures = new Map<string, number>();
+  /** Repos automatic fetching has given up on, with the last error. */
+  autoFetchPaused = $state<Record<string, string>>({});
   private autoFetching = false;
+
+  /** Start automatically fetching a paused repo again, now. */
+  resumeAutoFetch(repo: string) {
+    this.autoFetchFailures.delete(repo);
+    delete this.autoFetchPaused[repo];
+    this.fetchedAt.delete(repo);
+    this.autoFetch();
+  }
 
   /** Check every minute, and when the window comes back (see onActivate). */
   startAutoFetch() {
@@ -1079,7 +1091,7 @@ export class Store {
       const open = new Set([this.view, ...this.views].map((v) => v.selectedRepo).filter((r) => r !== null));
       for (const repo of open) {
         if (!this.repos.some((r) => r.path === repo)) continue;
-        if ((this.autoFetchFailures.get(repo) ?? 0) >= AUTO_FETCH_MAX_FAILURES) continue;
+        if (this.autoFetchPaused[repo] !== undefined) continue;
         if (Date.now() - (this.fetchedAt.get(repo) ?? 0) < minutes * 60_000) continue;
         if (this.networkBusy(repo)) continue;
         await this.autoFetchRepo(repo);
@@ -1112,6 +1124,7 @@ export class Store {
       await api.fetchRepo(repo, key, true);
       this.fetchedAt.set(repo, Date.now());
       this.autoFetchFailures.delete(repo);
+      delete this.autoFetchPaused[repo];
       await this.loadPullRequests(repo);
     } catch (e) {
       // Try again at the next interval, not the next minute.
@@ -1120,10 +1133,10 @@ export class Store {
       const failures = (this.autoFetchFailures.get(repo) ?? 0) + 1;
       this.autoFetchFailures.set(repo, failures);
       const msg = timedOut ? "it took too long" : errMsg(e);
+      if (failures >= AUTO_FETCH_MAX_FAILURES) this.autoFetchPaused[repo] = msg;
       this.showToast(
         failures >= AUTO_FETCH_MAX_FAILURES
-          ? `Automatic fetch of ${name} failed ${failures} times in a row, so it's paused until you fetch it ` +
-              `yourself: ${msg}`
+          ? `Automatic fetching of ${name} is paused after ${failures} failures in a row: ${msg}`
           : `Automatic fetch of ${name} failed: ${msg}`,
         10000,
       );

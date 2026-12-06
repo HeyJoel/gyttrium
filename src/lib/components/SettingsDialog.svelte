@@ -494,11 +494,16 @@
             value={p.autoFetchMinutes}
             onchange={(v) => set("autoFetchMinutes", v)}
           />
-          <p class="hint">
-            Fetches the repositories open in the window (the one on screen and any in tabs), while the window isn't
-            minimised. It never asks for a password or passphrase, so a remote that needs one is skipped with an error.
-            After 3 failures in a row a repository isn't fetched automatically again until you fetch it yourself.
-          </p>
+          <p class="hint">Fetches the repositories open in the window, in the background.</p>
+          {#each p.autoFetchMinutes ? Object.entries(store.autoFetchPaused) : [] as [repo, error] (repo)}
+            <div class="paused">
+              <p class="hint">
+                <b>{store.repoName(repo)}</b> is paused after failing 3 times in a row:
+                <span title={error}>{error.split("\n")[0]}</span>
+              </p>
+              <button onclick={() => store.resumeAutoFetch(repo)}>Resume</button>
+            </div>
+          {/each}
         {:else if category === "updates"}
           <h2>Updates</h2>
           <p class="hint top">You have Gyttrium {version}. New versions come from the project's GitHub releases.</p>
@@ -771,6 +776,19 @@
     color: var(--fg-faint);
     margin: 8px 0 0;
     line-height: 1.45;
+  }
+  .paused {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .paused .hint {
+    flex: 1;
+    margin: 8px 0 0;
+    color: var(--mod);
+  }
+  .paused button {
+    margin-top: 8px;
   }
   .hint.top {
     margin: 0 0 4px;
