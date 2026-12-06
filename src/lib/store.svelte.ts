@@ -149,6 +149,9 @@ const DEFAULT_DIFF_OPTIONS: DiffOptions = {
 };
 
 /** Files written as paragraphs rather than lines, where wrapping helps. */
+/** The start of a pull's error when uncommitted changes are in the way (`LOCAL_CHANGES_IN_THE_WAY` in remote.rs). */
+const LOCAL_CHANGES_IN_THE_WAY = "Your uncommitted changes would be overwritten";
+
 const PROSE = /\.(md|markdown|mdx|txt|text|rst|adoc|asciidoc|org)$/i;
 export const isProse = (path: string) => PROSE.test(path);
 
@@ -1013,6 +1016,8 @@ export class Store {
     run: (key: string) => Promise<string>,
     repo: string,
     cancellable = true,
+    /** A button for the failure toast, such as "try again another way". */
+    failAction?: (msg: string) => { label: string; run: () => void } | null,
   ): Promise<boolean> {
     if (this.busy[key]) return false;
     this.busy[key] = label;
@@ -1021,13 +1026,19 @@ export class Store {
       const out = await run(key);
       // git's own summary can be long; the first meaningful line is enough.
       const line = out.split("\n").find((l) => l.trim() && !l.startsWith("Fetching")) ?? out;
-      this.showToast(`${label}: ${line.length > 120 ? line.slice(0, 117) + "…" : line}`, 3500);
+      // A long result is more than "done": give it time to be read.
+      this.showToast(
+        `${label}: ${line.length > 240 ? line.slice(0, 237) + "…" : line}`,
+        line.length > 80 ? 10000 : 3500,
+      );
       return true;
     } catch (e) {
       const msg = errMsg(e);
+      const action = msg === "cancelled" ? null : (failAction?.(msg) ?? null);
       this.showToast(
         msg === "cancelled" ? `${label}: cancelled` : `${label} failed: ${msg}`,
-        msg === "cancelled" ? 2500 : 8000,
+        msg === "cancelled" ? 2500 : action ? 12000 : 8000,
+        action,
       );
       return false;
     } finally {
@@ -1164,8 +1175,22 @@ export class Store {
     );
   }
 
-  pullWorktree(repo: string, worktree: string, branch: string) {
-    return this.network(`pull:${worktree}`, `Pulling ${branch}`, (key) => api.pullWorktree(worktree, key), repo);
+  /**
+   * Fast-forward-only pull. If uncommitted changes are in the way, the toast
+   * offers to try again with them stashed (`autostash`) and put back after.
+   */
+  pullWorktree(repo: string, worktree: string, branch: string, autostash = false) {
+    return this.network(
+      `pull:${worktree}`,
+      `Pulling ${branch}`,
+      (key) => api.pullWorktree(worktree, autostash, key),
+      repo,
+      true,
+      (msg) =>
+        !autostash && msg.startsWith(LOCAL_CHANGES_IN_THE_WAY)
+          ? { label: "Stash, pull, unstash", run: () => this.pullWorktree(repo, worktree, branch, true) }
+          : null,
+    );
   }
 
   /** Pull a branch: in its worktree if it has one, else fast-forward in place. */

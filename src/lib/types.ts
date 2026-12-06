@@ -217,6 +217,8 @@ export interface PullInfo {
   project: string | null;
   /** Commits on `project` the branch doesn't have, as of the last fetch. */
   projectAhead: number | null;
+  /** The git config asks for pulls to rebase (`pull.rebase` / `branch.<name>.rebase`). */
+  rebase: boolean;
 }
 
 export interface PushInfo {

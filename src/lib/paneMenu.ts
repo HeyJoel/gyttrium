@@ -7,9 +7,10 @@ import { store } from "./store.svelte";
  * Right-click menu for the History and Files headers (the middle pane): the
  * network actions (Push is also a header button, but sits with Fetch here),
  * Refresh, and copying. Other header and filter-bar buttons aren't repeated.
- * `push` opens the header Push button's dialog.
+ * `push` opens the header Push button's dialog, and `rebase` the Pull
+ * button's Rebase dialog, onto the upstream.
  */
-export function middlePaneItems(push: () => void): MenuItem[] {
+export function middlePaneItems({ push, rebase }: { push: () => void; rebase: () => void }): MenuItem[] {
   const view = store.view;
   const items: MenuItem[] = [];
   const repo = view.selectedRepo;
@@ -19,12 +20,20 @@ export function middlePaneItems(push: () => void): MenuItem[] {
   const pushBranch = wt?.branch;
   // Same rule as the header's Pull button (`View.pullStatus`).
   const pull = view.pullStatus;
+  const byRebase = !pull.blocked && !!pull.rebaseOnto;
   items.push({
-    label: pull.branch ? `Pull ${pull.branch}` : "Pull",
+    label: !pull.branch ? "Pull" : byRebase ? `Pull ${pull.branch} by rebasing…` : `Pull ${pull.branch}`,
     disabled: !!pull.blocked,
     title: pull.blocked ? `Can't pull: ${pull.blocked}` : (pull.detail ?? "Fast-forward only"),
-    action: () => repo && wt && pull.branch && store.pullWorktree(repo, wt.path, pull.branch),
+    action: () => (byRebase ? rebase() : repo && wt && pull.branch && store.pullWorktree(repo, wt.path, pull.branch)),
   });
+  // Diverged from its upstream (and the config doesn't make Pull rebase): rebasing onto it is the way to pull.
+  if (pull.rebaseOnto && !byRebase)
+    items.push({
+      label: `Rebase onto ${pull.rebaseOnto}…`,
+      title: `Replay ${pull.branch}'s own commits on top of ${pull.rebaseOnto}, so it has both`,
+      action: rebase,
+    });
   // In a fork, a branch tracking the fork's copy can switch to the project's.
   const info = pull.branch && view.pullInfo?.branch === pull.branch ? view.pullInfo.info : null;
   if (repo && pull.branch && info?.project) {

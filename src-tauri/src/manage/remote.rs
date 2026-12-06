@@ -66,11 +66,35 @@ fn pull_summary(out: &str) -> String {
         .unwrap_or_else(|| "updated".into())
 }
 
-/// Fast-forward-only pull in a worktree.
-pub fn pull_worktree(worktree: &Path, slot: ChildSlot) -> Result<String, String> {
-    let out = run_net(worktree, &["pull", "--ff-only"], slot).map_err(|e| {
+/// The start of pull's error when uncommitted changes are in the way, which
+/// the app recognises to offer pulling with `autostash`.
+pub const LOCAL_CHANGES_IN_THE_WAY: &str = "Your uncommitted changes would be overwritten";
+
+/// Fast-forward-only pull in a worktree. With `autostash`, uncommitted
+/// changes are stashed first and put back after.
+pub fn pull_worktree(worktree: &Path, autostash: bool, slot: ChildSlot) -> Result<String, String> {
+    let mut args = vec!["pull", "--ff-only"];
+    if autostash {
+        args.push("--autostash");
+    }
+    let out = run_net(worktree, &args, slot).map_err(|e| {
         if e.contains("Not possible to fast-forward") || e.contains("diverging") {
-            "This branch and its upstream have diverged, so it can't be fast-forwarded. Merge or rebase it in a terminal.".into()
+            "This branch and its upstream have diverged, so it can't be fast-forwarded. Rebase it onto its upstream instead (Rebase onto…).".into()
+        } else if e.contains("would be overwritten by") {
+            let files: Vec<&str> = e
+                .lines()
+                .skip_while(|l| !l.contains("would be overwritten by"))
+                .skip(1)
+                .take_while(|l| !l.starts_with("Please ") && !l.starts_with("Aborting"))
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .collect();
+            let which = match files.as_slice() {
+                [] => String::new(),
+                [one] => format!(" ({one})"),
+                [one, rest @ ..] => format!(" ({one} and {} more)", rest.len()),
+            };
+            format!("{LOCAL_CHANGES_IN_THE_WAY} by the pull{which}. Commit or stash them first.")
         } else if e.contains("no tracking information") {
             "This branch has no upstream branch to pull from (push it to set one)".into()
         } else if e.contains("no such ref was fetched") {
@@ -79,7 +103,30 @@ pub fn pull_worktree(worktree: &Path, slot: ChildSlot) -> Result<String, String>
             e
         }
     })?;
-    Ok(pull_summary(&out))
+    let summary = pull_summary(&out);
+    if !out.contains("Applying autostash resulted in conflicts") {
+        return Ok(summary);
+    }
+    // Putting the stashed changes back conflicted. The app shows edited files
+    // but not git's unmerged ones, so unstage those: they're then ordinary
+    // edits with conflict markers to resolve. git keeps the stash too.
+    let conflicted: Vec<String> = run_str(worktree, &["diff", "--name-only", "--diff-filter=U"])
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    if !conflicted.is_empty() {
+        let mut args = vec!["reset", "-q", "--"];
+        args.extend(conflicted.iter().map(String::as_str));
+        let _ = run(worktree, &args);
+    }
+    let which = match conflicted.as_slice() {
+        [one] => one.clone(),
+        files => format!("{} files", files.len()),
+    };
+    Ok(format!(
+        "{summary}, but your changes clash with it in {which}: resolve the conflict markers there (your changes are also kept as a git stash)"
+    ))
 }
 
 #[derive(Serialize)]
@@ -100,6 +147,9 @@ pub struct PullInfo {
     pub project: Option<String>,
     /// Commits on `project` that the branch doesn't have, as of the last fetch.
     pub project_ahead: Option<usize>,
+    /// The user's git config asks for pulls to rebase (`pull.rebase`, or the
+    /// branch's `branch.<name>.rebase`), so a diverged branch is rebased.
+    pub rebase: bool,
 }
 
 /// What pulling `branch` would bring in, from what was last fetched (no
@@ -129,7 +179,10 @@ pub fn pull_info(repo: &Path, branch: &str) -> Result<Option<PullInfo>, String> 
         } else {
             (None, None)
         };
-    let mut info = PullInfo { upstream, gone: false, behind: None, ahead: None, project, project_ahead };
+    let rebase = cfg(&format!("branch.{branch}.rebase"))
+        .or_else(|| cfg("pull.rebase"))
+        .is_some_and(|v| !matches!(v.to_ascii_lowercase().as_str(), "false" | "no" | "off" | "0"));
+    let mut info = PullInfo { upstream, gone: false, behind: None, ahead: None, project, project_ahead, rebase };
     if !tracking.starts_with("refs/remotes/") {
         return Ok(Some(info));
     }
@@ -627,6 +680,45 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Pull with uncommitted changes in the way: a plain error naming the
+    /// file, then success with autostash, keeping the changes. And whether
+    /// the config asks for pulls to rebase.
+    #[test]
+    fn pull_with_local_changes_and_rebase_config() {
+        let root = scratch_dir("pull-local");
+        let (up, clone) = (root.join("up"), root.join("clone"));
+        init_repo(&up);
+        std::fs::write(up.join("f"), "1\n").unwrap();
+        std::fs::write(up.join("g"), "1\n").unwrap();
+        git(&up, &["add", "-A"]);
+        git(&up, &["commit", "-qm", "one"]);
+        git(&root, &["clone", "-q", up.to_str().unwrap(), clone.to_str().unwrap()]);
+        std::fs::write(up.join("f"), "2\n").unwrap();
+        git(&up, &["commit", "-qam", "two"]);
+        std::fs::write(clone.join("f"), "mine\n").unwrap();
+        let e = pull_worktree(&clone, false, Default::default()).unwrap_err();
+        assert!(e.starts_with(LOCAL_CHANGES_IN_THE_WAY) && e.contains("(f)"), "{e}");
+        // Edits to another file: autostash pulls and puts them back.
+        git(&clone, &["checkout", "--", "f"]);
+        std::fs::write(clone.join("g"), "mine\n").unwrap();
+        assert!(pull_worktree(&clone, true, Default::default()).unwrap().starts_with("fast-forwarded"));
+        assert_eq!(std::fs::read_to_string(clone.join("g")).unwrap(), "mine\n");
+        // Changes that clash with the pull: pulled, and left as an edit with markers.
+        std::fs::write(up.join("g"), "theirs\n").unwrap();
+        git(&up, &["commit", "-qam", "three"]);
+        let out = pull_worktree(&clone, true, Default::default()).unwrap();
+        assert!(out.starts_with("fast-forwarded") && out.contains("clash with it in g"), "{out}");
+        assert!(std::fs::read_to_string(clone.join("g")).unwrap().contains("<<<<<<<"));
+        assert_eq!(git(&clone, &["status", "--porcelain"]).trim(), "M g");
+
+        assert!(!pull_info(&clone, "main").unwrap().unwrap().rebase);
+        git(&clone, &["config", "pull.rebase", "true"]);
+        assert!(pull_info(&clone, "main").unwrap().unwrap().rebase);
+        git(&clone, &["config", "branch.main.rebase", "no"]);
+        assert!(!pull_info(&clone, "main").unwrap().unwrap().rebase);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// In a fork, a branch tracking the fork's copy is told about the
     /// project's, and can switch to it while still pushing to the fork.
     #[test]
@@ -684,8 +776,8 @@ mod tests {
         assert_eq!(git(&clone, &["log", "-1", "--format=%s", "origin/main"]).trim(), "two");
         let pi = pull_info(&clone, "main").unwrap().unwrap();
         assert_eq!((pi.upstream.as_str(), pi.gone, pi.behind, pi.ahead), ("origin/main", false, Some(1), Some(0)));
-        assert!(pull_worktree(&clone, Default::default()).unwrap().starts_with("fast-forwarded"));
-        assert_eq!(pull_worktree(&clone, Default::default()).unwrap(), "already up to date");
+        assert!(pull_worktree(&clone, false, Default::default()).unwrap().starts_with("fast-forwarded"));
+        assert_eq!(pull_worktree(&clone, false, Default::default()).unwrap(), "already up to date");
         assert_eq!(pull_info(&clone, "main").unwrap().unwrap().behind, Some(0));
         assert_eq!(git(&clone, &["log", "-1", "--format=%s", "HEAD"]).trim(), "two");
         // A local branch that isn't checked out fast-forwards in place.

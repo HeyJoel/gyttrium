@@ -26,6 +26,7 @@
 
   // The header's Push button, whose dialog the header menu's Push opens too.
   let pushButton = $state<ReturnType<typeof PushButton> | null>(null);
+  let pullButton = $state<ReturnType<typeof PullButton> | null>(null);
 
   // --- right-click menu --------------------------------------------------------
   let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
@@ -70,7 +71,11 @@
   function headMenu(e: MouseEvent) {
     e.preventDefault();
     hoverEnd();
-    menu = { x: e.clientX, y: e.clientY, items: middlePaneItems(() => pushButton?.push()) };
+    menu = {
+      x: e.clientX,
+      y: e.clientY,
+      items: middlePaneItems({ push: () => pushButton?.push(), rebase: () => pullButton?.rebase() }),
+    };
   }
 
   let resetTarget = $state<Commit | null>(null);
@@ -297,7 +302,7 @@
       <span class="collapsed-sel" title={store.view.comparison.label}>· {store.view.comparison.label}</span>
     {/if}
     <span class="spacer"></span>
-    <PullButton />
+    <PullButton bind:this={pullButton} />
     <PushButton bind:this={pushButton} />
     <button
       class="collapse"

@@ -600,7 +600,13 @@ export class View {
    * can't be pulled (`blocked`, which disables them), and a line about what a
    * pull would bring in.
    */
-  get pullStatus(): { branch: string | null; blocked: string | null; detail: string | null } {
+  get pullStatus(): {
+    branch: string | null;
+    blocked: string | null;
+    detail: string | null;
+    /** The branch and its upstream have diverged: rebasing onto this brings them together. */
+    rebaseOnto?: string;
+  } {
     const branch = this.viewRef ? null : (this.currentWorktree?.branch ?? null);
     if (!branch) {
       const blocked = this.viewRef
@@ -620,12 +626,23 @@ export class View {
         blocked: `${branch}'s upstream, ${i.upstream}, was deleted from the remote, so there's nothing to pull from.`,
         detail: null,
       };
-    if (i.ahead && i.behind)
-      return {
-        branch,
-        blocked: `${branch} and ${i.upstream} have diverged (${n(i.ahead)} here, ${n(i.behind)} there), so it can't be fast-forwarded. Rebase it onto ${i.upstream} instead.`,
-        detail: null,
-      };
+    if (i.ahead && i.behind) {
+      const diverged = `${branch} and ${i.upstream} have diverged (${n(i.ahead)} here, ${n(i.behind)} there)`;
+      // A config that pulls by rebasing makes Pull a rebase (in the Rebase dialog).
+      return i.rebase
+        ? {
+            branch,
+            blocked: null,
+            detail: `${diverged}, and your git config (pull.rebase) pulls by rebasing: Pull opens Rebase onto ${i.upstream}.`,
+            rebaseOnto: i.upstream,
+          }
+        : {
+            branch,
+            blocked: `${diverged}, so it can't be fast-forwarded. To bring them together, right-click › Rebase onto ${i.upstream}.`,
+            detail: null,
+            rebaseOnto: i.upstream,
+          };
+    }
     let detail =
       i.behind === null
         ? `From ${i.upstream}`

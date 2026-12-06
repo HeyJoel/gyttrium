@@ -7,7 +7,18 @@
   import Modal from "./Modal.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
 
-  let { repo, worktree, onclose }: { repo: string; worktree: Worktree; onclose: () => void } = $props();
+  let {
+    repo,
+    worktree,
+    initialOnto = null,
+    onclose,
+  }: {
+    repo: string;
+    worktree: Worktree;
+    /** What to rebase onto to begin with (the base branch if not given). */
+    initialOnto?: string | null;
+    onclose: () => void;
+  } = $props();
 
   let names = $state<string[] | null>(null);
   let remotes = $state(new Set<string>());
@@ -36,7 +47,12 @@
         .filter((x) => x !== worktree.branch);
       names = n;
       remotes = new Set(refs.filter((r) => r.remote).map((r) => r.name));
-      onto = info.base ?? n.find((x) => x === "origin/main" || x === "main") ?? n[0] ?? "";
+      onto =
+        (initialOnto && n.includes(initialOnto) ? initialOnto : null) ??
+        info.base ??
+        n.find((x) => x === "origin/main" || x === "main") ??
+        n[0] ??
+        "";
     } catch (e) {
       error = String(e);
     }

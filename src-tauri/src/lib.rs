@@ -606,8 +606,8 @@ async fn fetch_repo(app: AppHandle, repo: String, key: String, unattended: bool)
 }
 
 #[tauri::command]
-async fn pull_worktree(app: AppHandle, worktree: String, key: String) -> Result<String, String> {
-    network_op(&app, key, move |slot| manage::remote::pull_worktree(Path::new(&worktree), slot)).await
+async fn pull_worktree(app: AppHandle, worktree: String, autostash: bool, key: String) -> Result<String, String> {
+    network_op(&app, key, move |slot| manage::remote::pull_worktree(Path::new(&worktree), autostash, slot)).await
 }
 
 #[tauri::command]

@@ -149,7 +149,8 @@ export const api = {
   fetchRepo: (repo: string, key: string, unattended = false) => invoke<string>("fetch_repo", { repo, key, unattended }),
   fetchRemoteBranch: (repo: string, branch: string, key: string) =>
     invoke<string>("fetch_remote_branch", { repo, branch, key }),
-  pullWorktree: (worktree: string, key: string) => invoke<string>("pull_worktree", { worktree, key }),
+  pullWorktree: (worktree: string, autostash: boolean, key: string) =>
+    invoke<string>("pull_worktree", { worktree, autostash, key }),
   pullInfo: (repo: string, branch: string) => invoke<PullInfo | null>("pull_info", { repo, branch }),
   trackProject: (repo: string, branch: string) => invoke<string>("track_project", { repo, branch }),
   updateBranch: (repo: string, branch: string, key: string) => invoke<string>("update_branch", { repo, branch, key }),
