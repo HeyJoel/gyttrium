@@ -433,11 +433,11 @@
       { label: "Fetch", separator: items.length > 0, action: () => store.fetchRepo(repoPath) },
       { label: "Reload branches", action: () => store.view.loadBranches() },
       {
-        label: "Delete branches whose upstream is gone…",
+        label: "Delete gone branches…",
         disabled: !goneCount,
         title: goneCount
           ? undefined
-          : "No local branch's upstream has been deleted from its remote (branches marked “gone” after a fetch)",
+          : "No branches are marked “gone”: a branch is gone when its remote branch has been deleted",
         action: () => store.view.requestDeleteGoneBranches(),
       },
       { label: "Settings…", action: () => (dialog = { kind: "settings", repo: repoPath }) },
@@ -1045,9 +1045,7 @@
                 {#if b.upstreamGone}
                   <span
                     class="tag gone"
-                    title="Its upstream, {upstreamName(
-                      b,
-                    )}, was deleted from the remote (usually because its pull request was merged)"
+                    title="Its upstream, {upstreamName(b)}, was deleted from the remote (usually because it was merged)"
                   >
                     gone
                   </span>

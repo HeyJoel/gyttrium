@@ -829,8 +829,8 @@ export class View {
           : `It isn't merged into ${base}. Commits that are only on this branch won't be on any branch any more` +
             (upstream ? ` (unless they're on ${upstream}).` : ".") +
             (gone
-              ? ` Its upstream, ${gone}, was deleted from the remote, which usually means its pull request was` +
-                ` merged: a squash or rebase merge leaves the branch looking unmerged.`
+              ? ` Its upstream, ${gone}, was deleted from the remote, which usually means it was merged:` +
+                ` a squash or rebase merge leaves the branch looking unmerged.`
               : ""),
       items: [name],
       confirmLabel: "Delete branch",
@@ -866,9 +866,9 @@ export class View {
     const includeUnmerged = { value: false };
     const count = (n: number) => (n === 1 ? "1 branch" : `${n} branches`);
     this.app.confirm = {
-      title: "Delete branches whose upstream is gone?",
+      title: "Delete gone branches?",
       message:
-        "Their remote branches were deleted, usually because their pull requests were merged." +
+        "Their remote branches were deleted, usually because they were merged." +
         (unmerged.length
           ? ` ${count(unmerged.length)} marked “not merged” ${unmerged.length === 1 ? "isn't" : "aren't"} merged` +
             ` into ${base}: a squash or rebase merge looks like that, but commits only on ${unmerged.length === 1 ? "it" : "them"}` +
