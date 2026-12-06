@@ -744,7 +744,7 @@
   }
   .keys {
     font-size: 11px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     font-weight: 400;
   }
   .control {
@@ -774,7 +774,7 @@
   }
   .hint {
     font-size: 11.5px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     margin: 8px 0 0;
     line-height: 1.45;
   }
