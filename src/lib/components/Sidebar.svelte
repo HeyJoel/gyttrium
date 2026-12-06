@@ -13,6 +13,7 @@
   import type { BranchRef, RepoInfo, WebKind } from "#lib/types.ts";
   import ContextMenu, { type MenuEntry, type MenuItem } from "./ContextMenu.svelte";
   import { copyText } from "#lib/clipboard.ts";
+  import { upstreamName } from "#lib/helpers.ts";
   import { api } from "#lib/api.ts";
   import { matchesTerms, searchTerms } from "#lib/search.ts";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -418,6 +419,8 @@
     };
   }
 
+  /** Local branches whose upstream is gone and that can be deleted (not checked out). */
+  let goneCount = $derived(store.view.branchRefs.filter((b) => !b.remote && b.upstreamGone && !worktreeFor(b)).length);
   function branchesHeadMenu(e: MouseEvent) {
     e.preventDefault();
     const repoPath = store.view.selectedRepo;
@@ -429,6 +432,14 @@
     items.push(
       { label: "Fetch", separator: items.length > 0, action: () => store.fetchRepo(repoPath) },
       { label: "Reload branches", action: () => store.view.loadBranches() },
+      {
+        label: "Delete branches whose upstream is gone…",
+        disabled: !goneCount,
+        title: goneCount
+          ? undefined
+          : "No local branch's upstream has been deleted from its remote (branches marked “gone” after a fetch)",
+        action: () => store.view.requestDeleteGoneBranches(),
+      },
       { label: "Settings…", action: () => (dialog = { kind: "settings", repo: repoPath }) },
       {
         label: "Expand all groups",
@@ -1027,6 +1038,16 @@
                     {prWebKind(pr.remote) === "gitlab" ? "!" : "#"}{pr.n}
                   </button>
                 {/if}
+                {#if b.upstreamGone}
+                  <span
+                    class="tag gone"
+                    title="Its upstream, {upstreamName(
+                      b,
+                    )}, was deleted from the remote (usually because its pull request was merged)"
+                  >
+                    gone
+                  </span>
+                {/if}
                 {#if wtFor}<span class="tag" title="Checked out in {tildify(wtFor.path)}">worktree</span>
                 {:else if hiddenReason(b)}<span class="tag">{hiddenReason(b)}</span>{/if}
               </div>
@@ -1408,6 +1429,10 @@
     border-radius: 3px;
     background: var(--bg-hover);
     font-size: 10px;
+  }
+  /* Its upstream was deleted from the remote. */
+  .tag.gone {
+    color: var(--fg-dim);
   }
   /* A branch's pull request number, which opens it. */
   .tag.pr {

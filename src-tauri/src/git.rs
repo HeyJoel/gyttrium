@@ -982,6 +982,10 @@ pub struct BranchRef {
     /// `refs/heads/<name>`; `refs/pull/<n>/head` for a fetched pull request).
     pub upstream_remote: Option<String>,
     pub upstream_ref: Option<String>,
+    /// A local branch whose upstream remote branch no longer exists here: the
+    /// remote deleted it and a fetch pruned it (git's "gone"), as happens
+    /// when a pull request is merged.
+    pub upstream_gone: bool,
 }
 
 /// When a local branch was made, if it has never moved since, read from its
@@ -1043,7 +1047,7 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
         &[
             "for-each-ref",
             "--sort=-committerdate",
-            "--format=%(refname)%1f%(committerdate:unix)%1f%(authorname)%1f%(objectname)%1f%(subject)",
+            "--format=%(refname)%1f%(committerdate:unix)%1f%(authorname)%1f%(objectname)%1f%(upstream)%1f%(subject)",
             "refs/heads",
             "refs/remotes",
         ],
@@ -1062,10 +1066,14 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
     let common = run_str(worktree, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
         .map(|c| PathBuf::from(c.trim()))
         .ok();
+    // `%(upstream)` names the remote branch even once it's gone, so compare
+    // it with the refs that exist (git's own "[gone]" also counts ahead and
+    // behind for every branch, which is slow with many).
+    let existing: std::collections::HashSet<&str> = out.lines().filter_map(|l| l.split('\x1f').next()).collect();
     let mut refs = Vec::new();
     for line in out.lines() {
-        let f: Vec<&str> = line.splitn(5, '\x1f').collect();
-        if f.len() < 5 || f[0].ends_with("/HEAD") {
+        let f: Vec<&str> = line.splitn(6, '\x1f').collect();
+        if f.len() < 6 || f[0].ends_with("/HEAD") {
             continue;
         }
         let (name, remote) = if let Some(n) = f[0].strip_prefix("refs/heads/") {
@@ -1094,7 +1102,8 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
             sha: f[3].to_string(),
             upstream_remote: if remote { None } else { upstreams.get(&(name, "remote")).cloned() },
             upstream_ref: if remote { None } else { upstreams.get(&(name, "merge")).cloned() },
-            subject: f[4].to_string(),
+            upstream_gone: !remote && f[4].starts_with("refs/remotes/") && !existing.contains(f[4]),
+            subject: f[5].to_string(),
         });
     }
     Ok(refs)

@@ -19,6 +19,12 @@ export function saveJson(key: string, value: unknown) {
 }
 
 /** An error's message, for toasts and dialogs. */
+/** A local branch's upstream as it's shown: `origin/feature`. */
+export function upstreamName(b: { upstreamRemote: string | null; upstreamRef: string | null }): string | null {
+  if (!b.upstreamRemote || !b.upstreamRef) return null;
+  return `${b.upstreamRemote}/${b.upstreamRef.replace(/^refs\/heads\//, "")}`;
+}
+
 export function errMsg(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
 }

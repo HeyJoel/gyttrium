@@ -21,6 +21,8 @@ export interface BranchRef {
   /** A local branch's upstream: the remote, and the ref there (`refs/heads/x`, or `refs/pull/7/head`). */
   upstreamRemote: string | null;
   upstreamRef: string | null;
+  /** A local branch whose upstream was deleted from the remote and pruned by a fetch (git's "gone"). */
+  upstreamGone: boolean;
 }
 
 export interface GitInfo {

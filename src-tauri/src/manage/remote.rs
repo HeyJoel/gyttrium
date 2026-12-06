@@ -494,10 +494,18 @@ mod tests {
                 .any(|l| l == format!("refs/remotes/origin/{b}"))
         };
 
-        // Nothing configured: pruned.
+        // Nothing configured: pruned. A local branch tracking it is then
+        // "gone"; one tracking a branch that's still there, or nothing, isn't.
+        git(&clone, &["branch", "--track", "a", "origin/a"]);
+        git(&clone, &["branch", "--no-track", "own", "main"]);
         git(&up, &["branch", "-D", "a"]);
         assert_eq!(fetch_all(&clone, Default::default()).unwrap(), "1 deleted branch removed");
         assert!(!has("a"));
+        let gone = |b: &str| {
+            let refs = crate::git::branch_refs(&clone).unwrap();
+            refs.iter().find(|r| r.name == b && !r.remote).unwrap().upstream_gone
+        };
+        assert!(gone("a") && !gone("main") && !gone("own"));
 
         // The remote's own setting wins over our default.
         git(&clone, &["config", "remote.origin.prune", "false"]);

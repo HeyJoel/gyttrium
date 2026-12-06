@@ -1,6 +1,6 @@
 import { api } from "./api";
 import { buildFileRows, buildGroupedRows, type FileRow } from "./filetree";
-import { errMsg, saveJson } from "./helpers";
+import { errMsg, saveJson, upstreamName } from "./helpers";
 import type { Store } from "./store.svelte";
 import {
   EMPTY_TREE,
@@ -816,7 +816,9 @@ export class View {
     const ref = this.branchRefs.find((r) => !r.remote && r.name === name);
     const base = this.branchRefs.find((r) => r.isDefault)?.name ?? "the default branch";
     const info = await api.pushInfo(repo, name).catch(() => null);
-    const upstream = info?.hasUpstream ? `${info.remote}/${info.remoteBranch}` : null;
+    // A gone upstream was already deleted from the remote: nothing to offer to delete there.
+    const gone = ref?.upstreamGone ? upstreamName(ref) : null;
+    const upstream = info?.hasUpstream && !gone ? `${info.remote}/${info.remoteBranch}` : null;
     const remoteToo = { value: false };
     this.app.confirm = {
       title: `Delete branch ${name}?`,
@@ -825,7 +827,11 @@ export class View {
         : ref?.merged
           ? `It's merged into ${base}, so no commits are lost.`
           : `It isn't merged into ${base}. Commits that are only on this branch won't be on any branch any more` +
-            (upstream ? ` (unless they're on ${upstream}).` : "."),
+            (upstream ? ` (unless they're on ${upstream}).` : ".") +
+            (gone
+              ? ` Its upstream, ${gone}, was deleted from the remote, which usually means its pull request was` +
+                ` merged: a squash or rebase merge leaves the branch looking unmerged.`
+              : ""),
       items: [name],
       confirmLabel: "Delete branch",
       option: upstream
@@ -836,6 +842,69 @@ export class View {
         this.app.confirm = null;
         this.app.showToast(remoteToo.value ? `Deleted ${name} and ${upstream}` : `Deleted branch ${name}`);
         await this.afterBranchDeleted(repo, [name, ...(remoteToo.value && upstream ? [upstream] : [])]);
+      },
+    };
+  }
+
+  /**
+   * Delete the local branches whose upstream is gone (deleted from the remote
+   * and pruned by a fetch), after confirming. Branches checked out in a
+   * worktree are left alone. When some are merged into the default branch and
+   * some aren't, the unmerged ones are deleted only when ticked: squash and
+   * rebase merges leave a finished branch looking unmerged, but so does
+   * unpushed work.
+   */
+  requestDeleteGoneBranches() {
+    const repo = this.selectedRepo!;
+    const checkedOut = new Set((this.app.worktrees[repo] ?? []).map((w) => w.branch));
+    const gone = this.branchRefs.filter((b) => !b.remote && b.upstreamGone && !checkedOut.has(b.name));
+    if (!gone.length) return;
+    const skipped = this.branchRefs.filter((b) => !b.remote && b.upstreamGone && checkedOut.has(b.name)).length;
+    const merged = gone.filter((b) => b.merged).map((b) => b.name);
+    const unmerged = gone.filter((b) => !b.merged).map((b) => b.name);
+    const base = this.branchRefs.find((r) => r.isDefault)?.name ?? "the default branch";
+    const includeUnmerged = { value: false };
+    const count = (n: number) => (n === 1 ? "1 branch" : `${n} branches`);
+    this.app.confirm = {
+      title: "Delete branches whose upstream is gone?",
+      message:
+        "Their remote branches were deleted, usually because their pull requests were merged." +
+        (unmerged.length
+          ? ` ${count(unmerged.length)} marked “not merged” ${unmerged.length === 1 ? "isn't" : "aren't"} merged` +
+            ` into ${base}: a squash or rebase merge looks like that, but commits only on ${unmerged.length === 1 ? "it" : "them"}` +
+            " won't be on any branch any more."
+          : "") +
+        (skipped ? ` ${count(skipped)} checked out in a worktree ${skipped === 1 ? "is" : "are"} left alone.` : ""),
+      items: [...merged, ...unmerged.map((n) => `${n} — not merged`)],
+      confirmLabel: "Delete branches",
+      option:
+        unmerged.length && merged.length
+          ? {
+              label: `Also delete the ${unmerged.length === 1 ? "one" : unmerged.length} not merged into ${base}`,
+              get: () => includeUnmerged.value,
+              set: (v) => (includeUnmerged.value = v),
+            }
+          : undefined,
+      run: async () => {
+        const names = includeUnmerged.value || !merged.length ? [...merged, ...unmerged] : merged;
+        const deleted: string[] = [];
+        const failed: string[] = [];
+        for (const name of names) {
+          try {
+            await api.deleteBranch(repo, name, false);
+            deleted.push(name);
+          } catch (e) {
+            failed.push(`${name}: ${errMsg(e)}`);
+          }
+        }
+        this.app.confirm = null;
+        this.app.showToast(
+          failed.length
+            ? `Deleted ${count(deleted.length)}; couldn't delete ${failed.join("; ")}`
+            : `Deleted ${count(deleted.length)}`,
+          failed.length ? 8000 : undefined,
+        );
+        await this.afterBranchDeleted(repo, deleted);
       },
     };
   }
