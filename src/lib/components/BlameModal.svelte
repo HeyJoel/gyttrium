@@ -95,7 +95,7 @@
   }
 
   /** The message after its subject line. */
-  let body = $derived((details?.message ?? "").replace(/\r\n?/g, "\n").split("\n").slice(1).join("\n").trim());
+  let body = $derived((details?.message ?? "").split("\n").slice(1).join("\n").trim());
 
   function close() {
     store.view.blameTarget = null;

@@ -23,10 +23,7 @@
   });
 
   let body = $derived.by(() => {
-    // Messages written on Windows may end lines with \r\n (or an old Mac's bare \r);
-    // CSS renders a carriage return as a space, so normalise to \n.
-    const msg = (details?.message ?? "").replace(/\r\n?/g, "\n");
-    const lines = msg.split("\n").slice(1).join("\n").trim().split("\n");
+    const lines = (details?.message ?? "").split("\n").slice(1).join("\n").trim().split("\n");
     const clipped = lines.slice(0, 14).join("\n");
     return lines.length > 14 ? clipped + "\n…" : clipped;
   });

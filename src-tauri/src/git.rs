@@ -1215,7 +1215,9 @@ pub fn commit_details(worktree: &Path, sha: &str) -> Result<CommitDetails, Strin
         committer: f[4].to_string(),
         committer_email: f[5].to_string(),
         commit_time: f[6].parse().unwrap_or(0),
-        message: f[7].trim_end().to_string(),
+        // Messages written on Windows may end lines with \r\n (or an old Mac's bare \r),
+        // which the page would show as stray spaces; every view wants plain \n.
+        message: f[7].trim_end().replace("\r\n", "\n").replace('\r', "\n"),
     })
 }
 
@@ -1939,6 +1941,14 @@ mod tests {
 
         let d = commit_details(&repo, &commits[0].sha).unwrap();
         assert_eq!(d.message, "rename");
+
+        // Windows and old-Mac line endings come back as \n.
+        let tree = git(&repo, &["rev-parse", "HEAD^{tree}"]).trim().to_string();
+        let msg = "Subject\r\n\r\nWindows line\r\nOld Mac line\rlast\r\n";
+        let out = run_with(&repo, &["commit-tree", &tree, "-F", "-"], &[], Some(msg.as_bytes())).unwrap();
+        let sha = String::from_utf8(out).unwrap().trim().to_string();
+        let d = commit_details(&repo, &sha).unwrap();
+        assert_eq!(d.message, "Subject\n\nWindows line\nOld Mac line\nlast");
 
         let _ = std::fs::remove_dir_all(&root);
     }
