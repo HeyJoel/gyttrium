@@ -403,11 +403,10 @@
         ...(fetchesPullRequests(w.kind) ? [{ ...pullRequestItem(repo, w.kind), separator: true }] : []),
       ];
     });
-    const items: MenuEntry[] = [{ label: "Fetch", action: () => store.fetchRepo(repo) }, lateWebItems(repo, web)];
-    items.push(
-      { label: "Edit remote…", separator: true, action: () => (dialog = { kind: "settings", repo, remote }) },
-      { label: "Settings…", action: () => (dialog = { kind: "settings", repo }) },
-    );
+    const items: MenuEntry[] = [
+      { label: "Edit remote…", action: () => (dialog = { kind: "settings", repo, remote }) },
+      lateWebItems(repo, web),
+    ];
     menu = { x: e.clientX, y: e.clientY, items };
   }
   function pullRequestItem(repo: string, kind: WebKind): MenuItem {
@@ -440,7 +439,6 @@
           : "No branches are marked “gone”: a branch is gone when its remote branch has been deleted",
         action: () => store.view.requestDeleteGoneBranches(),
       },
-      { label: "Settings…", action: () => (dialog = { kind: "settings", repo: repoPath }) },
       {
         label: "Expand all groups",
         separator: true,
