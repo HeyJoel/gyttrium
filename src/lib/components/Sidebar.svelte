@@ -29,6 +29,7 @@
   import NewBranchDialog from "./manage/NewBranchDialog.svelte";
   import RepoSettingsDialog from "./manage/RepoSettingsDialog.svelte";
   import PullRequestDialog, { foundText } from "./manage/PullRequestDialog.svelte";
+  import CleanUpBranchesDialog from "./manage/CleanUpBranchesDialog.svelte";
   import {
     branchUrl,
     compareUrl,
@@ -52,7 +53,8 @@
     | { kind: "rebase"; repo: string; worktree: Worktree }
     | { kind: "newBranch"; repo: string; worktree: Worktree; start: string | null }
     | { kind: "settings"; repo: string; remote?: string }
-    | { kind: "pullRequest"; repo: string; initial?: string };
+    | { kind: "pullRequest"; repo: string; initial?: string }
+    | { kind: "cleanUp"; repo: string };
   let dialog = $state<Dialog | null>(null);
 
   // --- Branches section ---
@@ -418,8 +420,12 @@
     };
   }
 
-  /** Local branches whose upstream is gone and that can be deleted (not checked out). */
-  let goneCount = $derived(store.view.branchRefs.filter((b) => !b.remote && b.upstreamGone && !worktreeFor(b)).length);
+  /** Whether "Clean up branches…" has anything to offer: local branches that are gone or merged. */
+  let canCleanUp = $derived(
+    store.view.branchRefs.some(
+      (b) => !b.remote && !b.isDefault && (b.upstreamGone || (b.merged && b.freshSince === null)),
+    ),
+  );
   function branchesHeadMenu(e: MouseEvent) {
     e.preventDefault();
     const repoPath = store.view.selectedRepo;
@@ -429,14 +435,14 @@
     if (store.view.currentWorktree) items.push({ label: "New branch…", action: () => newBranch() });
     if (prWebs.length) items.push(pullRequestItem(repoPath, prWebKind(prWebs[0])));
     items.push(
-      { label: "Reload branches", separator: items.length > 0, action: () => store.view.loadBranches() },
       {
-        label: "Delete gone branches…",
-        disabled: !goneCount,
-        title: goneCount
-          ? undefined
-          : "No branches are marked “gone”: a branch is gone when its remote branch has been deleted",
-        action: () => store.view.requestDeleteGoneBranches(),
+        label: "Clean up branches…",
+        separator: items.length > 0,
+        disabled: !canCleanUp,
+        title: canCleanUp
+          ? "Delete branches that are gone (their remote branch was deleted) or merged"
+          : "Nothing to clean up: no local branches are gone (their remote branch was deleted) or merged",
+        action: () => (dialog = { kind: "cleanUp", repo: repoPath }),
       },
       {
         label: "Expand all groups",
@@ -1158,6 +1164,8 @@
   />
 {:else if dialog?.kind === "removeWorktree"}
   <RemoveWorktreeDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "cleanUp"}
+  <CleanUpBranchesDialog repo={dialog.repo} onclose={() => (dialog = null)} />
 {/if}
 
 <style>

@@ -847,66 +847,46 @@ export class View {
   }
 
   /**
-   * Delete the local branches whose upstream is gone (deleted from the remote
-   * and pruned by a fetch), after confirming. Branches checked out in a
-   * worktree are left alone. When some are merged into the default branch and
-   * some aren't, the unmerged ones are deleted only when ticked: squash and
-   * rebase merges leave a finished branch looking unmerged, but so does
-   * unpushed work.
+   * Delete local branches (the clean-up dialog), then offer Undo, which puts
+   * each back at its commit with its upstream. git's -D, so the dialog warns
+   * about unmerged ones first.
    */
-  requestDeleteGoneBranches() {
-    const repo = this.selectedRepo!;
-    const checkedOut = new Set((this.app.worktrees[repo] ?? []).map((w) => w.branch));
-    const gone = this.branchRefs.filter((b) => !b.remote && b.upstreamGone && !checkedOut.has(b.name));
-    if (!gone.length) return;
-    const skipped = this.branchRefs.filter((b) => !b.remote && b.upstreamGone && checkedOut.has(b.name)).length;
-    const merged = gone.filter((b) => b.merged).map((b) => b.name);
-    const unmerged = gone.filter((b) => !b.merged).map((b) => b.name);
-    const base = this.branchRefs.find((r) => r.isDefault)?.name ?? "the default branch";
-    const includeUnmerged = { value: false };
-    const count = (n: number) => (n === 1 ? "1 branch" : `${n} branches`);
-    this.app.confirm = {
-      title: "Delete gone branches?",
-      message:
-        "Their remote branches were deleted, usually because they were merged." +
-        (unmerged.length
-          ? ` ${count(unmerged.length)} marked “not merged” ${unmerged.length === 1 ? "isn't" : "aren't"} merged` +
-            ` into ${base}: a squash or rebase merge looks like that, but commits only on ${unmerged.length === 1 ? "it" : "them"}` +
-            " won't be on any branch any more."
-          : "") +
-        (skipped ? ` ${count(skipped)} checked out in a worktree ${skipped === 1 ? "is" : "are"} left alone.` : ""),
-      items: [...merged, ...unmerged.map((n) => `${n} — not merged`)],
-      confirmLabel: "Delete branches",
-      option:
-        unmerged.length && merged.length
-          ? {
-              label: `Also delete the ${unmerged.length === 1 ? "one" : unmerged.length} not merged into ${base}`,
-              get: () => includeUnmerged.value,
-              set: (v) => (includeUnmerged.value = v),
-            }
-          : undefined,
-      run: async () => {
-        const names = includeUnmerged.value || !merged.length ? [...merged, ...unmerged] : merged;
-        const deleted: string[] = [];
-        const failed: string[] = [];
-        for (const name of names) {
-          try {
-            await api.deleteBranch(repo, name, false);
-            deleted.push(name);
-          } catch (e) {
-            failed.push(`${name}: ${errMsg(e)}`);
-          }
-        }
-        this.app.confirm = null;
-        this.app.showToast(
-          failed.length
-            ? `Deleted ${count(deleted.length)}; couldn't delete ${failed.join("; ")}`
-            : `Deleted ${count(deleted.length)}`,
-          failed.length ? 8000 : undefined,
-        );
-        await this.afterBranchDeleted(repo, deleted);
-      },
-    };
+  async deleteBranches(repo: string, refs: BranchRef[]) {
+    const deleted: BranchRef[] = [];
+    const failed: string[] = [];
+    for (const b of refs) {
+      try {
+        await api.deleteBranch(repo, b.name, false);
+        deleted.push(b);
+      } catch (e) {
+        failed.push(`${b.name}: ${errMsg(e)}`);
+      }
+    }
+    const what = (list: BranchRef[]) => (list.length === 1 ? list[0].name : `${list.length} branches`);
+    if (deleted.length) {
+      this.app.showToast(
+        `Deleted ${what(deleted)}` + (failed.length ? `; couldn't delete ${failed.join("; ")}` : ""),
+        10000,
+        { label: "Undo", run: () => void this.restoreBranches(repo, deleted, what(deleted)) },
+      );
+    } else if (failed.length) {
+      this.app.showToast(`Couldn't delete ${failed.join("; ")}`, 8000);
+    }
+    await this.afterBranchDeleted(
+      repo,
+      deleted.map((b) => b.name),
+    );
+  }
+
+  private async restoreBranches(repo: string, refs: BranchRef[], what: string) {
+    const failed: string[] = [];
+    for (const b of refs) {
+      await api
+        .restoreBranch(repo, b.name, b.sha, b.upstreamRemote, b.upstreamRef)
+        .catch((e) => failed.push(errMsg(e)));
+    }
+    this.app.showToast(failed.length ? failed.join("; ") : `Restored ${what}`, failed.length ? 8000 : undefined);
+    if (repo === this.selectedRepo) this.loadBranches();
   }
 
   /** Delete a branch from its remote (`origin/feature`), after confirming. */

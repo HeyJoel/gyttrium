@@ -140,6 +140,9 @@ Svelte 5 frontend renders it.
     - `webItems` and friends (`lib/webMenu.ts`): "Open on <site>" and
       "Copy <site> link" in a right-click menu. Add new kinds of page to
       `lib/forge.ts` as URL patterns.
+    - `.pick-list` (styled by `manage/Modal.svelte`): a dialog's list of
+      things to tick, one `.check` row each with `.pick-name`, `.pick-detail`
+      and `.pick-tag` (adding repos from a folder, cleaning up branches).
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.

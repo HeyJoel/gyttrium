@@ -711,6 +711,26 @@ async fn delete_branch(repo: String, name: String, remote_too: bool) -> Result<(
 }
 
 #[tauri::command]
+async fn restore_branch(
+    repo: String,
+    name: String,
+    sha: String,
+    upstream_remote: Option<String>,
+    upstream_ref: Option<String>,
+) -> Result<(), String> {
+    blocking(move || {
+        manage::branches::restore_branch(
+            Path::new(&repo),
+            &name,
+            &sha,
+            upstream_remote.as_deref(),
+            upstream_ref.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
 async fn delete_remote_branch(repo: String, branch: String) -> Result<(), String> {
     blocking(move || manage::branches::delete_remote_branch(Path::new(&repo), &branch)).await
 }
@@ -1041,6 +1061,7 @@ pub fn run() {
             switch_branch,
             create_branch,
             delete_branch,
+            restore_branch,
             delete_remote_branch,
             clipboard_git_url,
             open_terminal,

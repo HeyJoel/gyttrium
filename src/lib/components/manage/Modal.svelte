@@ -130,6 +130,44 @@
     color: var(--mod);
     line-height: 1.4;
   }
+  /* A list of things to tick (repos to add, branches to delete): one .check
+     row each, with a .pick-name, a dim .pick-detail and .pick-tag tags. */
+  .dialog :global(.pick-list) {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    max-height: 320px;
+    overflow-y: auto;
+    flex: none;
+  }
+  .dialog :global(.pick-list > .check) {
+    padding: 5px 9px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  }
+  .dialog :global(.pick-list > .check:last-child) {
+    border-bottom: none;
+  }
+  .dialog :global(.pick-list > .check.off) {
+    color: var(--fg-faint);
+  }
+  .dialog :global(.pick-name) {
+    font-weight: 500;
+  }
+  .dialog :global(.pick-detail) {
+    font-size: 11px;
+    color: var(--fg-faint);
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dialog :global(.pick-tag) {
+    font-size: 10px;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: var(--bg-hover);
+  }
   .dialog :global(.danger-text) {
     color: var(--del);
   }

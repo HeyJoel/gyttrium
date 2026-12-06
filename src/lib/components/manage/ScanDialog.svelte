@@ -118,19 +118,19 @@
         No repositories found {depth === 1 ? "directly inside this folder" : `within ${depth} levels`}.
       </p>
     {:else}
-      <div class="results">
+      <div class="pick-list">
         {#each found as f (f.path)}
           {@const isKnown = known.has(f.path)}
-          <label class="check result" class:known={isKnown} title={tildify(f.path)}>
+          <label class="check" class:off={isKnown} title={tildify(f.path)}>
             <input
               type="checkbox"
               disabled={isKnown}
               checked={isKnown || !!picked[f.path]}
               onchange={(e) => (picked[f.path] = e.currentTarget.checked)}
             />
-            <span class="rname">{f.name}</span>
-            <span class="rpath mono">{rel(f.path)}</span>
-            {#if isKnown}<span class="tag">added</span>{/if}
+            <span class="pick-name">{f.name}</span>
+            <span class="pick-detail mono">{rel(f.path)}</span>
+            {#if isKnown}<span class="pick-tag">added</span>{/if}
           </label>
         {/each}
       </div>
@@ -154,41 +154,3 @@
     </button>
   {/snippet}
 </Modal>
-
-<style>
-  .results {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    max-height: 320px;
-    overflow-y: auto;
-  }
-  .result {
-    padding: 5px 9px;
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
-  }
-  .result:last-child {
-    border-bottom: none;
-  }
-  .result.known {
-    color: var(--fg-faint);
-  }
-  .rname {
-    font-weight: 500;
-  }
-  .rpath {
-    font-size: 11px;
-    color: var(--fg-faint);
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .tag {
-    font-size: 10px;
-    padding: 0 5px;
-    border-radius: 3px;
-    background: var(--bg-hover);
-  }
-</style>

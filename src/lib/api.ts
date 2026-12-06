@@ -138,6 +138,8 @@ export const api = {
     invoke<void>("rename_branch", { repo, old, new: newName, unsetUpstream }),
   deleteBranch: (repo: string, name: string, remoteToo: boolean) =>
     invoke<void>("delete_branch", { repo, name, remoteToo }),
+  restoreBranch: (repo: string, name: string, sha: string, upstreamRemote: string | null, upstreamRef: string | null) =>
+    invoke<void>("restore_branch", { repo, name, sha, upstreamRemote, upstreamRef }),
   deleteRemoteBranch: (repo: string, branch: string) => invoke<void>("delete_remote_branch", { repo, branch }),
 
   // --- fetch, pull, push ---
