@@ -15,9 +15,9 @@
   //
   // Gone branches git doesn't count as merged are checked in the background
   // for a squash or rebase merge (all their changes already on the default
-  // branch), and move to "Gone, squash-merged" as the answers come in. Only
-  // the gone categories that are merged one way or the other start ticked:
-  // a merged branch that's still on its remote may still be in use.
+  // branch), and move to "Gone and merged" as the answers come in. Only that
+  // category starts ticked: a merged branch that's still on its remote may
+  // still be in use.
   let { repo, onclose }: { repo: string; onclose: () => void } = $props();
 
   type Row = { b: BranchRef; worktree: string | null };
@@ -49,16 +49,8 @@
     {
       id: "gone-merged",
       title: "Gone and merged",
-      note: `Their remote branch was deleted, and all their commits are on ${base}.`,
-      rows: local.filter((r) => r.b.upstreamGone && r.b.merged),
-    },
-    {
-      id: "gone-squashed",
-      title: "Gone, squash-merged",
-      note:
-        `Their remote branch was deleted, and everything they change is already on ${base}, ` +
-        "from a squash or rebase merge.",
-      rows: goneUnmerged.filter((r) => onBase[r.b.name] === true),
+      note: `Their remote branch was deleted, and everything they change is on ${base} (merged, or squash- or rebase-merged).`,
+      rows: local.filter((r) => r.b.upstreamGone && (r.b.merged || onBase[r.b.name] === true)),
     },
     {
       id: "gone-unmerged",
@@ -132,7 +124,7 @@
 </script>
 
 {#snippet rows(list: Row[])}
-  <div class="pick-list">
+  <div class="list-box pick-list">
     {#each list as r (r.b.name)}
       {@const up = r.b.upstreamGone ? upstreamName(r.b) : null}
       <label

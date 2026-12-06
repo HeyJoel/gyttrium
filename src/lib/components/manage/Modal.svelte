@@ -130,23 +130,30 @@
     color: var(--mod);
     line-height: 1.4;
   }
-  /* A list of things to tick (repos to add, branches to delete): one .check
-     row each, with a .pick-name, a dim .pick-detail and .pick-tag tags. */
-  .dialog :global(.pick-list) {
+  /* A bordered box of rows, like a table (Remotes, and the .pick-list below). */
+  .dialog :global(.list-box) {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: 6px;
+    overflow: hidden;
+  }
+  .dialog :global(.list-box > *) {
+    border-bottom: 1px solid var(--border-raised);
+  }
+  .dialog :global(.list-box > :last-child) {
+    border-bottom: none;
+  }
+  /* A list of things to tick (repos to add, branches to delete), with
+     .list-box: one .check row each, with a .pick-name, a dim .pick-detail
+     and .pick-tag tags. */
+  .dialog :global(.pick-list) {
     max-height: 320px;
     overflow-y: auto;
     flex: none;
   }
   .dialog :global(.pick-list > .check) {
     padding: 5px 9px;
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
-  }
-  .dialog :global(.pick-list > .check:last-child) {
-    border-bottom: none;
   }
   .dialog :global(.pick-list > .check.off) {
     color: var(--fg-faint);

@@ -199,7 +199,7 @@
   <div class="heading">Remotes</div>
   {#if settings}
     {#if rows.length}
-      <div class="remotes" role="table" aria-label="Remotes" bind:this={tableEl}>
+      <div class="list-box" role="table" aria-label="Remotes" bind:this={tableEl}>
         <div class="remote head" role="row">
           <span role="columnheader">Name</span>
           <span role="columnheader">URL</span>
@@ -354,14 +354,7 @@
   .heading:first-child {
     margin-top: 0;
   }
-  /* A table: the name column has a fixed width, so the URLs line up. */
-  .remotes {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--border-control);
-    border-radius: 6px;
-    overflow: hidden;
-  }
+  /* A table (.list-box): the name column has a fixed width, so the URLs line up. */
   .remote {
     display: grid;
     grid-template-columns: 130px minmax(0, 1fr) auto;
@@ -369,10 +362,6 @@
     column-gap: 10px;
     padding: 4px 6px 4px 10px;
     min-height: 34px;
-    border-bottom: 1px solid var(--border-raised);
-  }
-  .remote:last-child {
-    border-bottom: none;
   }
   .remote.head {
     min-height: 0;

@@ -118,7 +118,7 @@
         No repositories found {depth === 1 ? "directly inside this folder" : `within ${depth} levels`}.
       </p>
     {:else}
-      <div class="pick-list">
+      <div class="list-box pick-list">
         {#each found as f (f.path)}
           {@const isKnown = known.has(f.path)}
           <label class="check" class:off={isKnown} title={tildify(f.path)}>
