@@ -5,43 +5,69 @@
   import { upstreamName } from "#lib/helpers.ts";
   import { compactDate } from "#lib/historyFormat.ts";
   import { tildify } from "#lib/paths.ts";
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
+  import { api } from "#lib/api.ts";
 
   // Local branches that look finished, in categories to tick, each with a
   // count and its branches on demand (a long-lived clone can have hundreds).
   // Every category is shown, even when empty, so it's clear what was checked.
-  // Only "gone and merged" starts ticked: a squash or rebase merge looks
-  // unmerged, but so does unfinished work, and a merged branch that's still
-  // on its remote may still be in use. Branches checked out in a worktree
-  // are listed but can't be ticked.
+  // Branches checked out in a worktree are listed but can't be ticked.
+  //
+  // Gone branches git doesn't count as merged are checked in the background
+  // for a squash or rebase merge (all their changes already on the default
+  // branch), and move to "Gone, squash-merged" as the answers come in. Only
+  // the gone categories that are merged one way or the other start ticked:
+  // a merged branch that's still on its remote may still be in use.
   let { repo, onclose }: { repo: string; onclose: () => void } = $props();
 
   type Row = { b: BranchRef; worktree: string | null };
-  type Category = { id: string; title: string; note: string; rows: Row[]; ticked: boolean };
+  type Category = { id: string; title: string; note: string; rows: Row[] };
 
   // What the list showed when the dialog opened; it doesn't change underneath.
   const refs = store.view.branchRefs;
-  const base =
-    (refs.find((r) => r.isDefault && !r.remote) ?? refs.find((r) => r.isDefault))?.name ?? "the default branch";
+  const localDefault = refs.find((r) => r.isDefault && !r.remote);
+  const base = (localDefault ?? refs.find((r) => r.isDefault))?.name ?? "the default branch";
+  // Checked against the same branch git's "merged" uses: origin's copy if there is one.
+  const remoteDefault =
+    refs.find((r) => r.remote && localDefault && r.name === `origin/${localDefault.name}`) ??
+    refs.find((r) => r.isDefault && r.remote && r.name.startsWith("origin/"));
+  const baseRef = remoteDefault
+    ? `refs/remotes/${remoteDefault.name}`
+    : localDefault
+      ? `refs/heads/${localDefault.name}`
+      : null;
   const worktrees = untrack(() => store.worktrees[repo]) ?? [];
   const row = (b: BranchRef): Row => ({ b, worktree: worktrees.find((w) => w.branch === b.name)?.path ?? null });
   const local = refs.filter((b) => !b.remote && !b.isDefault).map(row);
-  const categories: Category[] = [
+  const goneUnmerged = local.filter((r) => r.b.upstreamGone && !r.b.merged);
+
+  /** Squash-merge checks: true (all its changes are on base), false, or null (couldn't tell). */
+  let onBase = $state<Record<string, boolean | null>>({});
+  let checking = $derived(goneUnmerged.filter((r) => !(r.b.name in onBase)).length);
+
+  let categories = $derived<Category[]>([
     {
       id: "gone-merged",
       title: "Gone and merged",
       note: `Their remote branch was deleted, and all their commits are on ${base}.`,
       rows: local.filter((r) => r.b.upstreamGone && r.b.merged),
-      ticked: true,
+    },
+    {
+      id: "gone-squashed",
+      title: "Gone, squash-merged",
+      note:
+        `Their remote branch was deleted, and everything they change is already on ${base}, ` +
+        "from a squash or rebase merge.",
+      rows: goneUnmerged.filter((r) => onBase[r.b.name] === true),
     },
     {
       id: "gone-unmerged",
       title: "Gone, not merged",
       note:
-        `Their remote branch was deleted, but some of their commits aren't on ${base}. ` +
-        "Usually that's a squash or rebase merge, but it could be unfinished work.",
-      rows: local.filter((r) => r.b.upstreamGone && !r.b.merged),
-      ticked: false,
+        `Their remote branch was deleted, but some of what they change isn't on ${base}: ` +
+        "perhaps unfinished work, or changed since it was merged." +
+        (checking ? ` Checking ${checking} for squash merges…` : ""),
+      rows: goneUnmerged.filter((r) => onBase[r.b.name] !== true),
     },
     {
       id: "merged",
@@ -49,17 +75,35 @@
       note: `All their commits are on ${base}, but they're not gone: never pushed, or still on their remote.`,
       // A branch just made from main has main's commit, so git counts it merged; it isn't finished.
       rows: local.filter((r) => !r.b.upstreamGone && r.b.merged && r.b.freshSince === null),
-      ticked: false,
     },
-  ];
+  ]);
   const deletable = (c: Category) => c.rows.filter((r) => !r.worktree);
-  const inWorktrees = categories.reduce((n, c) => n + c.rows.length - deletable(c).length, 0);
+  const inWorktrees = local.filter(
+    (r) => r.worktree && (r.b.upstreamGone || (r.b.merged && r.b.freshSince === null)),
+  ).length;
 
   let picked = $state<Record<string, boolean>>(
-    Object.fromEntries(categories.flatMap((c) => deletable(c).map((r) => [r.b.name, c.ticked]))),
+    Object.fromEntries(local.filter((r) => !r.worktree && r.b.upstreamGone && r.b.merged).map((r) => [r.b.name, true])),
   );
+  /** Branches the user has ticked or unticked, which a check result then leaves alone. */
+  const touched = new Set<string>();
   let open = $state<Record<string, boolean>>({});
   let busy = $state(false);
+
+  // One branch at a time, newest first (the list's order); stops when the dialog closes.
+  let closed = false;
+  onDestroy(() => (closed = true));
+  (async () => {
+    for (const r of goneUnmerged) {
+      if (closed) return;
+      const result = baseRef
+        ? await api.changesOnBase(repo, baseRef, `refs/heads/${r.b.name}`).catch(() => null)
+        : null;
+      if (closed) return;
+      onBase[r.b.name] = result;
+      if (result && !r.worktree && !touched.has(r.b.name)) picked[r.b.name] = true;
+    }
+  })();
 
   let selected = $derived(
     categories.flatMap((c) =>
@@ -68,11 +112,15 @@
         .map((r) => r.b),
     ),
   );
-  let unmerged = $derived(selected.filter((b) => !b.merged));
+  let unmerged = $derived(selected.filter((b) => !b.merged && onBase[b.name] !== true));
 
   const pickedIn = (c: Category) => deletable(c).filter((r) => picked[r.b.name]).length;
+  function pick(name: string, on: boolean) {
+    touched.add(name);
+    picked[name] = on;
+  }
   function setCategory(c: Category, on: boolean) {
-    for (const r of deletable(c)) picked[r.b.name] = on;
+    for (const r of deletable(c)) pick(r.b.name, on);
   }
 
   async function run() {
@@ -96,7 +144,7 @@
           type="checkbox"
           disabled={!!r.worktree || busy}
           checked={!r.worktree && !!picked[r.b.name]}
-          onchange={(e) => (picked[r.b.name] = e.currentTarget.checked)}
+          onchange={(e) => pick(r.b.name, e.currentTarget.checked)}
         />
         <span class="pick-name mono">{r.b.name}</span>
         <span class="pick-detail">{compactDate(r.b.time)} · {r.b.author}</span>
@@ -145,9 +193,10 @@
   {/if}
   {#if unmerged.length}
     <div class="warn danger-text">
-      {unmerged.length === 1 ? `${unmerged[0].name} isn't` : `${unmerged.length} of these aren't`} merged into {base}.
-      If {unmerged.length === 1 ? "it was" : "they were"} squash- or rebase-merged that's expected; otherwise, commits only
-      on {unmerged.length === 1 ? "it" : "them"} won't be on any branch.
+      {unmerged.length === 1 ? unmerged[0].name : `${unmerged.length} of these`}
+      {unmerged.length === 1 ? "has" : "have"}
+      changes that aren't on {base}{checking ? " (or haven't been checked yet)" : ""}. Deleting
+      {unmerged.length === 1 ? "it" : "them"} leaves those changes on no branch.
     </div>
   {/if}
 

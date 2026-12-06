@@ -332,6 +332,12 @@ async fn get_branch_info(
     .await
 }
 
+/// Whether all of a branch's changes are already on base (see git::changes_on_base).
+#[tauri::command]
+async fn changes_on_base(worktree: String, base: String, branch: String) -> Result<Option<bool>, String> {
+    blocking(move || git::changes_on_base(Path::new(&worktree), &base, &branch)).await
+}
+
 #[tauri::command]
 async fn list_branch_refs(worktree: String) -> Result<Vec<git::BranchRef>, String> {
     blocking(move || git::branch_refs(Path::new(&worktree))).await
@@ -993,6 +999,7 @@ pub fn run() {
             get_branch_info,
             refs_fingerprint,
             list_branch_refs,
+            changes_on_base,
             list_branch_names,
             get_commit_details,
             get_changes,

@@ -130,6 +130,9 @@ export const api = {
   // --- branches ---
   listBranchNames: (worktree: string) => invoke<string[]>("list_branch_names", { worktree }),
   listBranchRefs: (worktree: string) => invoke<BranchRef[]>("list_branch_refs", { worktree }),
+  /** Whether all of `branch`'s changes are on `base` (full ref names); null if it can't tell. */
+  changesOnBase: (worktree: string, base: string, branch: string) =>
+    invoke<boolean | null>("changes_on_base", { worktree, base, branch }),
   createBranch: (worktree: string, name: string, start: string | null, doSwitch: boolean) =>
     invoke<void>("create_branch", { worktree, name, start, switch: doSwitch }),
   switchBranch: (worktree: string, branch: string | null, create: string | null) =>

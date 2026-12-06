@@ -1119,6 +1119,39 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
     Ok(refs)
 }
 
+/// Whether everything `branch` changes is already on `base`, however it got
+/// there (a squash or rebase merge, cherry-picks), which git's "merged" can't
+/// see. Merges the branch into base in memory (`merge-tree --write-tree`,
+/// which writes no files and moves no refs) and checks the result is base's
+/// own tree: merging it would add nothing. A conflict, or main having since
+/// reverted or rewritten the same lines, counts as not merged. This also
+/// matches a local branch that's behind what was squash-merged (a reviewer's
+/// suggestion committed on the site and never pulled), which comparing
+/// patches would miss, and it's one merge rather than a comparison with
+/// every commit on base since the branch started. None if it can't tell,
+/// such as with git older than 2.38.
+pub fn changes_on_base(worktree: &Path, base: &str, branch: &str) -> Result<Option<bool>, String> {
+    for r in [base, branch] {
+        if !r.starts_with("refs/") {
+            return Err(format!("invalid ref “{r}”"));
+        }
+    }
+    let base_tree = run_str(worktree, &["rev-parse", "--verify", "--end-of-options", &format!("{base}^{{tree}}")])?;
+    let out = command_in(worktree)
+        .args(["merge-tree", "--write-tree", "--no-messages", base, branch])
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| spawn_error(worktree, e))?;
+    // 0: a clean merge, its tree on the first line; 1: conflicts; anything else
+    // (git too old to know --write-tree, a missing ref): can't tell.
+    Ok(match out.status.code() {
+        Some(0) => String::from_utf8_lossy(&out.stdout).lines().next().map(|t| t.trim() == base_tree.trim()),
+        Some(1) => Some(false),
+        _ => None,
+    })
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitDetails {
@@ -1420,6 +1453,64 @@ pub fn image_side(bytes: Option<Vec<u8>>, file: &str) -> ImageSide {
 mod tests {
     use super::*;
     use crate::testutil::{git, init_repo, scratch_dir};
+
+    /// Squash-merged branches have all their changes on main, though git
+    /// doesn't count them merged; unfinished or since-reverted ones don't.
+    #[test]
+    fn changes_already_on_base() {
+        let root = scratch_dir("onbase");
+        let repo = root.join("repo");
+        init_repo(&repo);
+        let g = |args: &[&str]| git(&repo, args);
+        let write = |name: &str, text: &str| std::fs::write(repo.join(name), text).unwrap();
+        write("a.txt", "one\n");
+        g(&["add", "-A"]);
+        g(&["commit", "-qm", "start"]);
+        let branch = |name: &str, files: &[(&str, &str)]| {
+            g(&["switch", "-qc", name, "main"]);
+            for (f, t) in files {
+                write(f, t);
+                g(&["add", "-A"]);
+                g(&["commit", "-qm", f]);
+            }
+            g(&["switch", "-q", "main"]);
+        };
+        let squash = |name: &str| {
+            g(&["merge", "-q", "--squash", name]);
+            g(&["commit", "-qm", &format!("squash {name}")]);
+        };
+        let check = |name: &str| changes_on_base(&repo, "refs/heads/main", &format!("refs/heads/{name}")).unwrap();
+
+        // Squash-merged, in two commits.
+        branch("squashed", &[("b.txt", "b\n"), ("c.txt", "c\n")]);
+        squash("squashed");
+        // The local branch is behind what was squashed: a later commit (made on
+        // the site, say) went into the squash, but not into this branch.
+        branch("behind", &[("d.txt", "d\n")]);
+        g(&["switch", "-qc", "behind-remote", "behind"]);
+        write("e.txt", "e\n");
+        g(&["add", "-A"]);
+        g(&["commit", "-qm", "suggestion"]);
+        g(&["switch", "-q", "main"]);
+        squash("behind-remote");
+        // Unfinished work.
+        branch("open", &[("f.txt", "f\n")]);
+        // Squash-merged, then reverted on main: merging it again would bring it back.
+        branch("reverted", &[("g.txt", "g\n")]);
+        squash("reverted");
+        g(&["rm", "-q", "g.txt"]);
+        g(&["commit", "-qm", "revert g"]);
+        // More work on main since doesn't matter.
+        write("a.txt", "two\n");
+        g(&["commit", "-qam", "later"]);
+
+        assert_eq!(check("squashed"), Some(true));
+        assert_eq!(check("behind"), Some(true));
+        assert_eq!(check("open"), Some(false));
+        assert_eq!(check("reverted"), Some(false));
+        assert!(changes_on_base(&repo, "main", "refs/heads/open").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// A repo whose folder has gone says so, rather than the OS's bare error.
     #[test]
