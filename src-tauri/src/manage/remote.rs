@@ -109,26 +109,8 @@ pub fn pull_worktree(worktree: &Path, autostash: bool, slot: ChildSlot) -> Resul
     if !out.contains("Applying autostash resulted in conflicts") {
         return Ok(summary);
     }
-    // Putting the stashed changes back conflicted. The app shows edited files
-    // but not git's unmerged ones, so unstage those: they're then ordinary
-    // edits with conflict markers to resolve. git keeps the stash too.
-    let conflicted: Vec<String> = run_str(worktree, &["diff", "--name-only", "--diff-filter=U"])
-        .unwrap_or_default()
-        .lines()
-        .map(str::to_string)
-        .collect();
-    if !conflicted.is_empty() {
-        let mut args = vec!["reset", "-q", "--"];
-        args.extend(conflicted.iter().map(String::as_str));
-        let _ = run(worktree, &args);
-    }
-    let which = match conflicted.as_slice() {
-        [one] => one.clone(),
-        files => format!("{} files", files.len()),
-    };
-    Ok(format!(
-        "{summary}, but your changes clash with it in {which}: resolve the conflict markers there (your changes are also kept as a git stash)"
-    ))
+    // Putting the stashed changes back conflicted.
+    Ok(format!("{summary}, but {}", super::unstage_autostash_conflicts(worktree)))
 }
 
 #[derive(Serialize)]

@@ -207,7 +207,7 @@ export const api = {
   mergeContinue: (worktree: string) => invoke<"done" | "squashed">("merge_continue", { worktree }),
   squashMessage: (worktree: string, from: string, into: string) =>
     invoke<string>("squash_message", { worktree, from, into }),
-  squashCommit: (worktree: string, message: string) => invoke<void>("squash_commit", { worktree, message }),
+  squashCommit: (worktree: string, message: string) => invoke<string | null>("squash_commit", { worktree, message }),
   squashAbort: (worktree: string) => invoke<void>("squash_abort", { worktree }),
   mergedBranchDeletable: (repo: string, branch: string) =>
     invoke<{ upstream: string | null } | null>("merged_branch_deletable", { repo, branch }),

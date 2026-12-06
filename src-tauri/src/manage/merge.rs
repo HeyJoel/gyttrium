@@ -103,20 +103,35 @@ pub fn merge_start(
         return Ok("done".into());
     };
     let wt = Path::new(&wt);
+    let squash = mode == MergeMode::Squash;
+    // A squash stashes the changes itself (see `stash_aside`); a merge leaves it to git.
+    let aside = if squash && autostash { stash_aside(wt)? } else { None };
     let mut args = vec!["merge", "--no-edit"];
     args.push(match mode {
         MergeMode::Ff => "--ff",
         MergeMode::NoFf => "--no-ff",
         MergeMode::Squash => "--squash",
     });
-    if autostash {
+    if autostash && !squash {
         args.push("--autostash");
     }
     args.push(from);
-    match run_streaming(wt, &args, &[], slot, on_line) {
-        Ok(_) if mode == MergeMode::Squash => Ok("squashed".into()),
+    let result = run_streaming(wt, &args, &[], slot, on_line);
+    // Stopped on conflicts (a staged squash with none is only a stop if this one made it, which `result` says).
+    let stopped = || merge_state(wt).is_some_and(|s| !s.squash || !s.conflicts.is_empty());
+    if let Some(sha) = &aside {
+        if result.is_ok() || stopped() {
+            // Kept until the squash is committed (git applies it then) or cancelled (`squash_abort`).
+            run(wt, &["update-ref", "-m", "autostash", AUTOSTASH_REF, sha])?;
+        } else {
+            // Nothing was merged: put the changes straight back.
+            restore_aside(wt, sha)?;
+        }
+    }
+    match result {
+        Ok(_) if squash => Ok("squashed".into()),
         Ok(_) => Ok("done".into()),
-        Err(_) if merge_state(wt).is_some() => Ok("stopped".into()),
+        Err(_) if stopped() => Ok("stopped".into()),
         Err(e) if e.contains("would be overwritten by merge") => {
             Err(format!("{into} has uncommitted changes to files the merge changes. Commit or stash them first."))
         }
@@ -226,14 +241,55 @@ pub fn merge_abort(worktree: &Path) -> Result<(), String> {
     run(worktree, &["merge", "--abort"]).map(|_| ())
 }
 
-/// Undo a squash, staged or stopped on conflicts. Other uncommitted changes
+/// Where a squash keeps the changes it stashed: the ref `git merge --autostash` uses, which `git commit` applies
+/// once the squash is committed.
+const AUTOSTASH_REF: &str = "MERGE_AUTOSTASH";
+
+/// Stash the worktree's uncommitted changes to tracked files for a squash, as `git merge --autostash` does, but
+/// without git's own autostash. That puts the changes back as soon as a clean squash is staged, mixed in with
+/// it, so cancelling it (`reset --merge`) fails on any file both touch. Kept aside, they come back when the squash
+/// is committed or cancelled. Returns the stash commit, or `None` if there was nothing to stash.
+fn stash_aside(worktree: &Path) -> Result<Option<String>, String> {
+    let sha = run_str(worktree, &["stash", "create", "autostash"])?.trim().to_string();
+    if sha.is_empty() {
+        return Ok(None);
+    }
+    run(worktree, &["reset", "-q", "--hard"])?;
+    Ok(Some(sha))
+}
+
+/// Put stashed changes back on the worktree. If they don't apply, keep them in the stash list rather than lose them.
+fn restore_aside(worktree: &Path, sha: &str) -> Result<(), String> {
+    if run(worktree, &["stash", "apply", "-q", sha]).is_ok() {
+        return Ok(());
+    }
+    run(worktree, &["stash", "store", "-m", "autostash", sha])?;
+    Err("Your uncommitted changes couldn't be put back, so they're kept in the git stash (git stash pop)".into())
+}
+
+/// Undo a squash, staged or stopped on conflicts. Changes it stashed are put back; other uncommitted changes
 /// are kept, as `merge --abort` keeps them.
 pub fn squash_abort(worktree: &Path) -> Result<(), String> {
-    run(worktree, &["reset", "-q", "--merge"])?;
+    // Taken off the ref first: the reset would otherwise move it to the stash list without applying it.
+    let aside = run_str(worktree, &["rev-parse", "-q", "--verify", AUTOSTASH_REF]).ok().map(|s| s.trim().to_string());
+    if aside.is_some() {
+        run(worktree, &["update-ref", "-d", AUTOSTASH_REF])?;
+    }
+    let reset = run(worktree, &["reset", "-q", "--merge"]);
+    if let Err(e) = reset {
+        // Leave things as they were, stash included.
+        if let Some(sha) = &aside {
+            let _ = run(worktree, &["update-ref", "-m", "autostash", AUTOSTASH_REF, sha]);
+        }
+        return Err(e);
+    }
     if let Some(gd) = crate::git::worktree_git_dir(worktree) {
         let _ = std::fs::remove_file(gd.join("SQUASH_MSG"));
     }
-    Ok(())
+    match aside {
+        Some(sha) => restore_aside(worktree, &sha),
+        None => Ok(()),
+    }
 }
 
 /// A message for a squash's commit: the squashed commits' messages, oldest
@@ -268,12 +324,16 @@ pub fn squash_message(worktree: &Path, from: &str, into: &str) -> String {
     messages.join("\n\n")
 }
 
-/// Commit a staged squash with `message`, finishing it.
-pub fn squash_commit(worktree: &Path, message: &str) -> Result<(), String> {
+/// Commit a staged squash with `message`, finishing it. git then puts back changes it stashed; if they clash,
+/// returns a note saying where (otherwise `None`).
+pub fn squash_commit(worktree: &Path, message: &str) -> Result<Option<String>, String> {
     if message.trim().is_empty() {
         return Err("Write a commit message".into());
     }
-    crate::git::run_with(worktree, &["commit", "-q", "-F", "-"], &[], Some(message.as_bytes())).map(|_| ())
+    crate::git::run_with(worktree, &["commit", "-q", "-F", "-"], &[], Some(message.as_bytes()))?;
+    // Nothing is unmerged after a commit unless putting the stashed changes back conflicted.
+    let unmerged = conflicts(worktree);
+    Ok((!unmerged.is_empty()).then(|| super::unstage_autostash_conflicts(worktree)))
 }
 
 #[cfg(test)]
@@ -398,6 +458,66 @@ mod tests {
         delete_merged(&root, "feat2", "sq", true, false).unwrap();
         delete_merged(&root, "feat", "main", false, false).unwrap();
         assert!(g(&["branch", "--list", "feat"]).trim().is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A squash over uncommitted changes keeps them aside until it's finished: cancelling puts them back even
+    /// when they touch the same file as the squash, or it stopped on conflicts, and committing restores them.
+    #[test]
+    fn squash_keeps_uncommitted_changes() {
+        let root = scratch_dir("merge-squash-stash");
+        init_repo(&root);
+        let g = |args: &[&str]| git(&root, args);
+        let read = |f: &str| std::fs::read_to_string(root.join(f)).unwrap();
+        std::fs::write(root.join("a"), "1\n2\n3\n4\n5\n").unwrap();
+        std::fs::write(root.join("b"), "1\n").unwrap();
+        g(&["add", "-A"]);
+        g(&["commit", "-qm", "base"]);
+        g(&["checkout", "-q", "-b", "feat"]);
+        std::fs::write(root.join("a"), "1\n2\n3\n4\nfeat\n").unwrap();
+        g(&["commit", "-qam", "feat"]);
+        g(&["checkout", "-q", "main"]);
+        let squash = || merge_start(&root, "main", "feat", MergeMode::Squash, true, Default::default(), |_| {});
+        let mine = "mine\n2\n3\n4\n5\n";
+
+        // Staged cleanly, with your edit to the same file aside: only the squash is staged, and cancelling
+        // gives the edit back.
+        std::fs::write(root.join("a"), mine).unwrap();
+        std::fs::write(root.join("b"), "mine\n").unwrap();
+        assert_eq!(squash().unwrap(), "squashed");
+        assert_eq!(read("a"), "1\n2\n3\n4\nfeat\n");
+        squash_abort(&root).unwrap();
+        assert_eq!((read("a").as_str(), read("b").as_str()), (mine, "mine\n"));
+        assert_eq!(g(&["stash", "list"]).trim(), "");
+
+        // Stopped on conflicts: aborting from the banner gives it back too.
+        let main_a = "1\n2\n3\n4\nmain\n";
+        std::fs::write(root.join("a"), main_a).unwrap();
+        g(&["commit", "-qam", "main edits a and b"]);
+        std::fs::write(root.join("b"), "mine again\n").unwrap();
+        assert_eq!(squash().unwrap(), "stopped");
+        assert!(merge_state(&root).unwrap().squash);
+        merge_abort(&root).unwrap();
+        assert!(merge_state(&root).is_none());
+        assert_eq!((read("a").as_str(), read("b").as_str()), (main_a, "mine again\n"));
+        assert_eq!(g(&["status", "--porcelain"]).trim(), "M b");
+
+        // Committed: git puts the changes back.
+        g(&["reset", "-q", "--hard", "HEAD~1"]);
+        std::fs::write(root.join("b"), "mine\n").unwrap();
+        assert_eq!(squash().unwrap(), "squashed");
+        assert_eq!(squash_commit(&root, "squash feat").unwrap(), None);
+        assert_eq!(read("b"), "mine\n");
+        assert_eq!(read("a"), "1\n2\n3\n4\nfeat\n");
+
+        // Changes that clash with what was squashed: committed, and left as an edit with markers.
+        g(&["reset", "-q", "--hard", "HEAD~1"]);
+        std::fs::write(root.join("a"), "1\n2\n3\n4\nmine\n").unwrap();
+        assert_eq!(squash().unwrap(), "squashed");
+        let note = squash_commit(&root, "squash feat").unwrap().expect("a clash");
+        assert!(note.contains("clash with it in a"), "{note}");
+        assert!(read("a").contains("<<<<<<<"));
+        assert_eq!(g(&["status", "--porcelain"]).trim(), "M a");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

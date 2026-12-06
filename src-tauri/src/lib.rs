@@ -967,7 +967,7 @@ async fn squash_message(worktree: String, from: String, into: String) -> Result<
 }
 
 #[tauri::command]
-async fn squash_commit(worktree: String, message: String) -> Result<(), String> {
+async fn squash_commit(worktree: String, message: String) -> Result<Option<String>, String> {
     blocking(move || manage::merge::squash_commit(Path::new(&worktree), &message)).await
 }
 

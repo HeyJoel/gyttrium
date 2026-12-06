@@ -44,10 +44,12 @@
   const commit = () =>
     act(async () => {
       const [r, wt, f, i] = [repo, worktree, from, into];
-      await api.squashCommit(wt, message);
+      const clash = await api.squashCommit(wt, message);
       onclose();
       await refreshAfter(wt).catch((e) => console.error("squash: refresh failed", e));
       await mergeFinished(r, f, i, true);
+      // Your stashed changes came back with conflicts: say where, after anything mergeFinished said.
+      if (clash) store.showToast(`Squash committed, but ${clash}`, 10000);
     });
 
   const cancel = () =>
