@@ -229,7 +229,6 @@ pub fn explain_error(err: String) -> String {
     }
 }
 
-/// Run git in `cwd`, returning raw stdout bytes or stderr as the error.
 /// Why git couldn't be started in `cwd`. A missing folder (a repo moved or
 /// deleted) gives the OS's bare "No such file or directory", so say which.
 pub fn spawn_error(cwd: &Path, e: std::io::Error) -> String {
@@ -240,6 +239,7 @@ pub fn spawn_error(cwd: &Path, e: std::io::Error) -> String {
     }
 }
 
+/// Run git in `cwd`, returning raw stdout bytes or stderr as the error.
 pub fn run(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     run_with(cwd, args, &[], None)
 }
@@ -1122,7 +1122,8 @@ pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
 /// Whether everything `branch` changes is already on `base`, however it got
 /// there (a squash or rebase merge, cherry-picks), which git's "merged" can't
 /// see. Merges the branch into base in memory (`merge-tree --write-tree`,
-/// which writes no files and moves no refs) and checks the result is base's
+/// which leaves the working tree and refs alone, adding only loose objects
+/// that `gc` clears) and checks the result is base's
 /// own tree: merging it would add nothing. A conflict, or main having since
 /// reverted or rewritten the same lines, counts as not merged. This also
 /// matches a local branch that's behind what was squash-merged (a reviewer's

@@ -20,7 +20,6 @@ export function saveJson(key: string, value: unknown) {
   }
 }
 
-/** An error's message, for toasts and dialogs. */
 /**
  * The repo's default branch, as shown (`main`), and the full ref that
  * branches are compared with: origin's copy if there is one, as git's
@@ -43,6 +42,7 @@ export function upstreamName(b: { upstreamRemote: string | null; upstreamRef: st
   return `${b.upstreamRemote}/${b.upstreamRef.replace(/^refs\/heads\//, "")}`;
 }
 
+/** An error's message, for toasts and dialogs. */
 export function errMsg(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
 }

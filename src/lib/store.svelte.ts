@@ -1108,9 +1108,10 @@ export class Store {
   /** Whether a fetch, pull or push is running in the repo or one of its worktrees. */
   private networkBusy(repo: string) {
     const places = [repo, ...(this.worktrees[repo] ?? []).map((w) => w.path)];
+    // Keys are `<op>:<path>`, or `<op>:<path>#<branch>`; a path may itself contain '#'.
     return Object.keys(this.busy).some((key) => {
-      const where = key.slice(key.indexOf(":") + 1).split("#")[0];
-      return places.includes(where);
+      const where = key.slice(key.indexOf(":") + 1);
+      return places.some((p) => where === p || where.startsWith(`${p}#`));
     });
   }
 
