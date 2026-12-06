@@ -495,8 +495,14 @@ async fn write_text_file(
 }
 
 #[tauri::command]
-async fn image_data_url(worktree: String, path: String) -> Result<String, String> {
-    blocking(move || files::image_data_url(Path::new(&worktree), &path)).await
+async fn image_data_url(worktree: String, path: String, rev: Option<String>) -> Result<String, String> {
+    blocking(move || files::image_data_url(Path::new(&worktree), &path, rev.as_deref())).await
+}
+
+/// A text file as committed at `rev` (for previewing a file that isn't on disk).
+#[tauri::command]
+async fn read_text_at(worktree: String, rev: String, path: String) -> Result<String, String> {
+    blocking(move || files::text_at(Path::new(&worktree), &rev, &path)).await
 }
 
 #[tauri::command]
@@ -1108,6 +1114,7 @@ pub fn run() {
             text_edit_refusal,
             write_text_file,
             image_data_url,
+            read_text_at,
             commit_paths,
             scan_repos,
             repo_name_from_url,

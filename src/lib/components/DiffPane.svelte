@@ -6,7 +6,7 @@
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
-  import { fileMenu, webRev } from "#lib/fileMenu.ts";
+  import { fileMenu, mdPreviewSource, webRev } from "#lib/fileMenu.ts";
   import { WORKTREE } from "#lib/types.ts";
 
   let view = $state<ReturnType<typeof DiffView> | null>(null);
@@ -50,19 +50,29 @@
   let original = $derived(pair?.original.text ?? "");
   let modified = $derived(pair?.modified.text ?? "");
 
+  // What the shown diff was loaded against: the selection's comparison, or the working copy for a file
+  // previewed from the browser (which may have no changes to revert). Working files are on disk, except
+  // deletions (as in the file list's menu).
+  let shown = $derived.by(() => {
+    if (!file) return null;
+    const cmp = store.view.pairCmp;
+    return {
+      path: file.path,
+      isDir: false,
+      canRevert: cmp?.target === WORKTREE && file.status !== "",
+      onDisk: store.view.showsWorkingFiles(cmp) && file.status !== "D",
+      rev: webRev(cmp, file.status),
+    };
+  });
+  // A Markdown file gets a Preview button: of the working copy, or the version in the commit shown.
+  let preview = $derived(shown && mdPreviewSource(shown));
+
   // --- header right-click menu: the shown file's actions (the toolbar has the diff's options) ---
   let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
   async function headMenu(e: MouseEvent) {
     e.preventDefault();
-    if (!file) return;
-    // What the shown diff was loaded against: the selection's comparison, or the working copy for a file
-    // previewed from the browser (which may have no changes to revert). Working files are on disk, except
-    // deletions (as in the file list's menu).
-    const cmp = store.view.pairCmp;
-    const canRevert = cmp?.target === WORKTREE && file.status !== "";
-    const onDisk = store.view.showsWorkingFiles(cmp) && file.status !== "D";
-    const rev = webRev(cmp, file.status);
-    const items = await fileMenu({ path: file.path, isDir: false, canRevert, onDisk, rev });
+    if (!shown) return;
+    const items = await fileMenu(shown);
     menu = { x: e.clientX, y: e.clientY, items };
   }
 
@@ -93,6 +103,12 @@
       {:else}Diff{/if}
     </span>
     <span class="spacer"></span>
+    {#if preview}
+      <button title="Preview Markdown" onclick={() => (store.view.mdPreviewTarget = preview)}>
+        <Codicon name="markdown" />
+      </button>
+      <span class="sep" role="separator"></span>
+    {/if}
     <DiffControls {view} {showText} {wrapPath} />
   </div>
 

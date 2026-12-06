@@ -124,8 +124,11 @@ export const api = {
   /** Save a quick edit; `expected` is the version read (null overwrites). Returns the new version. */
   writeTextFile: (worktree: string, path: string, text: string, bom: boolean, expected: string | null) =>
     invoke<string>("write_text_file", { worktree, path, text, bom, expected }),
-  /** An image in the worktree as a data URL (for Markdown previews). */
-  imageDataUrl: (worktree: string, path: string) => invoke<string>("image_data_url", { worktree, path }),
+  /** An image in the worktree, or as committed at `rev`, as a data URL (for Markdown previews). */
+  imageDataUrl: (worktree: string, path: string, rev: string | null = null) =>
+    invoke<string>("image_data_url", { worktree, path, rev }),
+  /** A text file as committed at `rev` (a Markdown preview of a file that isn't on disk). */
+  readTextAt: (worktree: string, rev: string, path: string) => invoke<string>("read_text_at", { worktree, rev, path }),
   revertPaths: (worktree: string, paths: string[]) => invoke<number>("revert_paths", { worktree, paths }),
   /** Rename or move a file or folder (repo-relative paths). Returns the new path. */
   renamePath: (worktree: string, path: string, newPath: string) =>

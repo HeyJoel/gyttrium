@@ -24,7 +24,7 @@
 <button title="Next change (F7)" disabled={!showText} onclick={() => view?.navigate("next")}>
   <Codicon name="arrowDown" />
 </button>
-<span class="sep"></span>
+<span class="sep" role="separator"></span>
 <button
   class:on={store.diffOptions.hideUnchanged}
   title="Collapse unchanged regions"
@@ -58,13 +58,3 @@
   <span class:on={store.diffOptions.sideBySide}><Codicon name="diffSideBySide" /></span>
   <span class:on={!store.diffOptions.sideBySide}><Codicon name="diffSingle" /></span>
 </button>
-
-<style>
-  .sep {
-    flex: none;
-    width: 1px;
-    height: 18px;
-    background: var(--border);
-    margin: 0 2px;
-  }
-</style>

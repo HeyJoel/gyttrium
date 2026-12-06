@@ -507,7 +507,10 @@
       {/key}
     {/if}
     {#if store.view.mdPreviewTarget}
-      {#key store.view.mdPreviewTarget}<MarkdownPreviewModal path={store.view.mdPreviewTarget} />{/key}
+      {#key store.view.mdPreviewTarget}<MarkdownPreviewModal
+          path={store.view.mdPreviewTarget.path}
+          rev={store.view.mdPreviewTarget.rev}
+        />{/key}
     {/if}
   {/key}
 

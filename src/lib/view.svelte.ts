@@ -43,6 +43,12 @@ export interface Layout {
 
 export type SidebarPanel = "repos" | "worktrees" | "branches";
 
+/** A Markdown file to preview: the working copy (`rev` null), or as committed at `rev`. */
+export interface MdPreviewTarget {
+  path: string;
+  rev: string | null;
+}
+
 /** Where review mode goes back to. */
 export type ReviewBackup = Pick<Layout, "sidebarDocked" | "historyCollapsed">;
 
@@ -474,8 +480,8 @@ export class View {
   previewPath = $state<string | null>(null);
   /** Open the blame window for this (repo-relative) file. */
   blameTarget = $state<string | null>(null);
-  /** The Markdown file shown in the preview window (repo-relative). */
-  mdPreviewTarget = $state<string | null>(null);
+  /** The Markdown file shown in the preview window (repo-relative), from disk or as committed at `rev`. */
+  mdPreviewTarget = $state<MdPreviewTarget | null>(null);
   /** The working file open in the quick editor (repo-relative). */
   editTarget = $state<string | null>(null);
   /**

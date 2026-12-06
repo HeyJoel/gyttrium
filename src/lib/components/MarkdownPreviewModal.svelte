@@ -1,14 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
-  import { store } from "#lib/store.svelte.ts";
+  import { shortSha, store } from "#lib/store.svelte.ts";
   import { errMsg } from "#lib/helpers.ts";
   import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";
   import MarkdownView from "./MarkdownView.svelte";
 
-  // A rendered Markdown file from the working copy. It follows changes on disk.
-  let { path }: { path: string } = $props();
+  // A rendered Markdown file: from the working copy, following changes on disk, or as committed at
+  // `rev`, which can't change and can't be edited.
+  let { path, rev = null }: { path: string; rev?: string | null } = $props();
 
   const view = store.view;
   const wt = view.selectedWorktree;
@@ -18,8 +19,8 @@
   async function load() {
     if (!wt) return;
     try {
-      const file = await api.readTextFile(wt, path);
-      if (file.text !== text) text = file.text;
+      const next = rev ? await api.readTextAt(wt, rev, path) : (await api.readTextFile(wt, path)).text;
+      if (next !== text) text = next;
       error = null;
     } catch (e) {
       error = errMsg(e);
@@ -30,7 +31,7 @@
   let lastTick = view.fsTick;
   $effect(() => {
     const tick = view.fsTick;
-    if (tick === lastTick) return;
+    if (tick === lastTick || rev) return;
     lastTick = tick;
     load();
   });
@@ -54,15 +55,28 @@
     <div class="head toolbar">
       <Codicon name="markdown" />
       <span class="title selectable" title={path}>Preview: {path}</span>
+      {#if rev}<span class="dim selectable" title={rev}>at {shortSha(rev)}</span>{/if}
       <span class="spacer"></span>
-      <button title="Edit" onclick={edit} disabled={!wt}><Codicon name="edit" /></button>
+      <button
+        title={rev ? "Edit (only the working copy can be edited)" : "Edit"}
+        onclick={edit}
+        disabled={!wt || !!rev}
+      >
+        <Codicon name="edit" />
+      </button>
       <button title="Close (Esc)" onclick={close}><Icon name="close" /></button>
     </div>
     <div class="body">
       {#if error}
         <div class="error">{error}</div>
       {:else if text !== null && wt}
-        {#key path}<MarkdownView {text} {path} worktree={wt} onopen={(p) => (view.mdPreviewTarget = p)} />{/key}
+        {#key path}<MarkdownView
+            {text}
+            {path}
+            {rev}
+            worktree={wt}
+            onopen={(p) => (view.mdPreviewTarget = { path: p, rev })}
+          />{/key}
       {/if}
     </div>
   </div>
@@ -96,5 +110,9 @@
   }
   .error {
     margin: 12px;
+  }
+  .dim {
+    color: var(--fg-dim);
+    flex: none;
   }
 </style>

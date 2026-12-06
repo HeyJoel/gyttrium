@@ -195,7 +195,7 @@ Svelte 5 frontend renders it.
   - Header bars are `--bar-h` tall, and their buttons are 26px with 15px
     icons. Give every header bar (pane, sidebar section, dialog title bar)
     the `toolbar` class: `app.css` styles its buttons, icons, two-way toggles
-    (`.seg`) and colours, so a component only adds its own layout.
+    (`.seg`), dividers between groups of buttons (`.sep`) and colours, so a component only adds its own layout.
   - A header reads: icon, bold `.title`, dim extras, `.spacer`, then actions.
     A dialog about a path is titled "History: path" in its `.title`, not a
     boxed `<code>` that looks like an input. Usage hints go in tooltips, not

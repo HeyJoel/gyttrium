@@ -1,7 +1,7 @@
 //! Per-path operations: browsing the worktree, a path's history, quick edits,
 //! and reverting uncommitted changes.
 
-use crate::git::{Commit, parse_refs, run, run_str, run_with};
+use crate::git::{self, Commit, parse_refs, run, run_str, run_with};
 use serde::Serialize;
 use std::path::{Component, Path};
 
@@ -171,17 +171,62 @@ const PREVIEW_IMAGE_MAX_BYTES: u64 = 10 * 1024 * 1024;
 /// An image in the worktree as a data URL, for a Markdown preview (the page
 /// can't load files from disk itself). Only image files are read, and not
 /// through symlinks.
-pub fn image_data_url(worktree: &Path, path: &str) -> Result<String, String> {
+/// With `rev`, the image is read as it was in that commit instead.
+pub fn image_data_url(worktree: &Path, path: &str, rev: Option<&str>) -> Result<String, String> {
     use base64::Engine;
     let mime = image_mime(path).ok_or_else(|| format!("{path} isn't an image"))?;
-    let full = editable_path(worktree, path)?;
-    let len = std::fs::metadata(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?.len();
-    if len > PREVIEW_IMAGE_MAX_BYTES {
-        return Err(format!("{path} is too large to preview"));
-    }
-    let bytes = std::fs::read(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?;
+    let too_large = || format!("{path} is too large to preview");
+    let bytes = if let Some(rev) = rev {
+        check_rel(path)?;
+        check_commit_rev(rev)?;
+        let bytes = git::read_many(worktree, &[(rev, path)]).pop().flatten();
+        let bytes = bytes.ok_or_else(|| format!("{path} isn't in {}", short_rev(rev)))?;
+        if bytes.len() as u64 > PREVIEW_IMAGE_MAX_BYTES {
+            return Err(too_large());
+        }
+        bytes
+    } else {
+        let full = editable_path(worktree, path)?;
+        let len = std::fs::metadata(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?.len();
+        if len > PREVIEW_IMAGE_MAX_BYTES {
+            return Err(too_large());
+        }
+        std::fs::read(&full).map_err(|e| format!("Couldn't read {path}: {e}"))?
+    };
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     Ok(format!("data:{mime};base64,{b64}"))
+}
+
+/// A revision for reading a file as committed: not an option, and not the
+/// working copy (which `git::read_many` would read from disk unchecked).
+fn check_commit_rev(rev: &str) -> Result<(), String> {
+    if rev.is_empty() || rev.starts_with('-') || rev == git::WORKTREE {
+        return Err(format!("invalid revision: {rev}"));
+    }
+    Ok(())
+}
+
+/// A commit id shortened for messages; names such as HEAD are kept.
+fn short_rev(rev: &str) -> &str {
+    if rev.len() == 40 && rev.bytes().all(|b| b.is_ascii_hexdigit()) { &rev[..8] } else { rev }
+}
+
+/// A text file as it was in commit `rev`, for a Markdown preview of a file
+/// that isn't on disk (or not in that version).
+pub fn text_at(worktree: &Path, rev: &str, path: &str) -> Result<String, String> {
+    check_rel(path)?;
+    check_commit_rev(rev)?;
+    let blob = git::read_blob(worktree, rev, path);
+    if blob.missing {
+        return Err(format!("{path} isn't in {}", short_rev(rev)));
+    }
+    if blob.binary {
+        return Err(binary_file(path));
+    }
+    if blob.too_large {
+        return Err(format!("{path} is too large to preview"));
+    }
+    Ok(blob.text.unwrap_or_default())
 }
 
 #[derive(Serialize)]
@@ -997,9 +1042,9 @@ mod tests {
 
         // Images for a Markdown preview come back as data URLs; other files don't.
         std::fs::write(root.join("pic.PNG"), "png!").unwrap();
-        assert_eq!(image_data_url(&root, "pic.PNG").unwrap(), "data:image/png;base64,cG5nIQ==");
-        assert!(image_data_url(&root, "a.md").is_err());
-        assert!(image_data_url(&root, "../pic.png").is_err());
+        assert_eq!(image_data_url(&root, "pic.PNG", None).unwrap(), "data:image/png;base64,cG5nIQ==");
+        assert!(image_data_url(&root, "a.md", None).is_err());
+        assert!(image_data_url(&root, "../pic.png", None).is_err());
 
         #[cfg(unix)]
         {
@@ -1014,10 +1059,44 @@ mod tests {
             std::os::unix::fs::symlink(&outside, root.join("out")).unwrap();
             assert!(read_text(&root, "out/secret.txt").is_err());
             assert!(write_text(&root, "out/secret.txt", "x", false, None).is_err());
-            assert!(image_data_url(&root, "out/pic.png").is_err());
+            assert!(image_data_url(&root, "out/pic.png", None).is_err());
             assert_eq!(std::fs::read_to_string(outside.join("secret.txt")).unwrap(), "keep\n");
             let _ = std::fs::remove_dir_all(&outside);
         }
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn markdown_preview_reads_committed_versions() {
+        let root = scratch_dir("text-at");
+        init_repo(&root);
+        std::fs::write(root.join("README.md"), "# Old\n").unwrap();
+        std::fs::write(root.join("pic.png"), "old!").unwrap();
+        git(&root, &["add", "."]);
+        git(&root, &["commit", "-qm", "first"]);
+        let first = git(&root, &["rev-parse", "HEAD"]);
+        let first = first.trim();
+        std::fs::write(root.join("README.md"), "# New\n").unwrap();
+        std::fs::write(root.join("pic.png"), "new!").unwrap();
+        git(&root, &["commit", "-qam", "second"]);
+        git(&root, &["rm", "-q", "README.md"]);
+        git(&root, &["commit", "-qm", "third"]);
+
+        assert_eq!(text_at(&root, first, "README.md").unwrap(), "# Old\n");
+        assert_eq!(text_at(&root, "HEAD~1", "README.md").unwrap(), "# New\n");
+        let err = text_at(&root, "HEAD", "README.md").unwrap_err();
+        assert!(err.contains("isn't in HEAD"), "{err}");
+        let err = text_at(&root, first, "gone.md").unwrap_err();
+        assert!(err.contains(&first[..8]) && !err.contains(first), "{err}");
+        assert_eq!(image_data_url(&root, "pic.png", Some(first)).unwrap(), "data:image/png;base64,b2xkIQ==");
+        assert_eq!(image_data_url(&root, "pic.png", None).unwrap(), "data:image/png;base64,bmV3IQ==");
+
+        // Never the working copy, an option, or a path out of the repo.
+        assert!(text_at(&root, git::WORKTREE, "pic.png").is_err());
+        assert!(text_at(&root, "--output=x", "README.md").is_err());
+        assert!(text_at(&root, "HEAD", "../README.md").is_err());
+        assert!(image_data_url(&root, "pic.png", Some(git::WORKTREE)).is_err());
 
         let _ = std::fs::remove_dir_all(&root);
     }

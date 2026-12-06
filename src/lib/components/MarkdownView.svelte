@@ -6,8 +6,9 @@
   import { loadMonaco } from "#lib/monaco.ts";
   import { isMarkdown, renderMarkdown, resolveRelative, slug } from "#lib/markdown.ts";
 
-  // Rendered Markdown for one file in the working copy (repo-relative
-  // `path`, which relative links and images are resolved against).
+  // Rendered Markdown for one file (repo-relative `path`, which relative
+  // links and images are resolved against). Images come from the working
+  // copy, or from commit `rev` when the text is that commit's version.
   // `onopen` follows a link to another Markdown file; without it, such links
   // aren't followed (the quick editor's preview, which mustn't stack a
   // preview window over unsaved edits).
@@ -15,20 +16,27 @@
     text,
     path,
     worktree,
+    rev = null,
     onopen,
-  }: { text: string; path: string; worktree: string; onopen?: (path: string) => void } = $props();
+  }: {
+    text: string;
+    path: string;
+    worktree: string;
+    rev?: string | null;
+    onopen?: (path: string) => void;
+  } = $props();
 
   let el: HTMLDivElement;
   let html = $derived(renderMarkdown(text));
 
-  // Images read from the worktree, by repo-relative path, for this view's
+  // Images read from the worktree (or `rev`), by repo-relative path, for this view's
   // life: being read, and read (so a re-render shows them at once).
   const images = new Map<string, Promise<string | null>>();
   const imageUrls = new Map<string, string | null>();
   function image(rel: string) {
     let p = images.get(rel);
     if (!p) {
-      p = api.imageDataUrl(worktree, rel).catch(() => null);
+      p = api.imageDataUrl(worktree, rel, rev).catch(() => null);
       p.then((url) => imageUrls.set(rel, url));
       images.set(rel, p);
     }

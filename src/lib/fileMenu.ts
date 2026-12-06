@@ -27,6 +27,16 @@ export function webRev(cmp: Comparison | null, status: string | undefined): stri
 }
 
 /**
+ * The version of a Markdown file to preview: the working copy if it's on disk, otherwise as committed
+ * at `rev` (see `webRev`). Null if it isn't Markdown or there's no version to read.
+ */
+export function mdPreviewSource(opts: { path: string; isDir: boolean; onDisk: boolean; rev: string | null }) {
+  if (opts.isDir || !isMarkdown(opts.path)) return null;
+  if (opts.onDisk) return { path: opts.path, rev: null };
+  return opts.rev ? { path: opts.path, rev: opts.rev } : null;
+}
+
+/**
  * `fileMenuItems`, after asking the backend whether the file can be quick-edited, so a binary or
  * oversized file shows the item greyed out with the reason. The check reads only the file's start.
  * The web links follow without being waited for.
@@ -63,9 +73,8 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
       action: () => (store.view.editTarget = path),
     });
   }
-  if (onDisk && !isDir && isMarkdown(path)) {
-    items.push({ label: "Preview…", action: () => (store.view.mdPreviewTarget = path) });
-  }
+  const preview = mdPreviewSource(opts);
+  if (preview) items.push({ label: "Preview…", action: () => (store.view.mdPreviewTarget = preview) });
   if (onDisk) items.push({ label: "Rename…", action: () => (store.view.renameTarget = { path, isDir }) });
   // Files open in whatever app the OS associates with them.
   if (!isDir) items.push({ label: "Open", action: () => store.openFile(store.view.absolutePath(path)) });

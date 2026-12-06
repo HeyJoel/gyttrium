@@ -1377,7 +1377,6 @@ fn to_blob(bytes: Vec<u8>) -> Blob {
 }
 
 /// Read `file` (repo-relative) at `rev`, or from disk when rev is WORKTREE.
-#[cfg_attr(not(test), allow(dead_code))] // the app reads both sides at once with read_blobs
 pub fn read_blob(worktree: &Path, rev: &str, file: &str) -> Blob {
     read_blobs(worktree, &[(rev, file)]).pop().unwrap_or_default()
 }
