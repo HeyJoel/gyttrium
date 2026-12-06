@@ -400,18 +400,3 @@ Notes:
   they open windows on the user's screen.
 - A Rust change rebuilds and relaunches the app, so wait for the new
   `Running target/debug/gyttrium` line before reading results.
-
-## Not built yet
-
-Ideas discussed but deliberately left for later. Check with the maintainer
-before starting one:
-
-- custom keybindings
-- pull request details from a site's API (titles, status, reviews, CI).
-  Links, finding a pull request's branch by number and the branch badges are built (`forge.rs`),
-  deliberately without APIs, tokens or extra tools
-- staging individual hunks
-- stashes
-- a command palette
-- cherry-pick / revert / drop
-- code-signed installers (Apple Developer ID, Windows signing)
