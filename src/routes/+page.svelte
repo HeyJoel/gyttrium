@@ -52,8 +52,8 @@
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
   const RAIL = 34;
-  /** Width of the seams between panes (keep in step with Splitter.svelte). */
-  const SEP = 1;
+  /** Width of the seams between panes (`--seam` in app.css). */
+  const SEP = "var(--seam)";
   let docked = $derived(store.view.layout.sidebarDocked);
   let browsing = $derived(store.view.layout.middle === "files" && !store.view.viewRef);
   let collapsedHistory = $derived(store.view.layout.historyCollapsed && !browsing);
@@ -397,10 +397,7 @@
     {:else}
       <!-- Each tab gets fresh components (scroll positions, local state). -->
       {#key store.view}
-        <main
-          class="app"
-          style="grid-template-columns: {docked ? left : RAIL}px {SEP}px {middle}px {SEP}px minmax(0, 1fr)"
-        >
+        <main class="app" style="grid-template-columns: {docked ? left : RAIL}px {SEP} {middle}px {SEP} minmax(0, 1fr)">
           {#if docked}
             <Sidebar />
             <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
@@ -424,8 +421,8 @@
             style="grid-template-rows: {browsing
               ? 'minmax(0, 1fr)'
               : collapsedHistory
-                ? `auto ${SEP}px minmax(0, 1fr)`
-                : `minmax(0, ${history}fr) ${SEP}px minmax(0, ${1 - history}fr)`}"
+                ? `auto ${SEP} minmax(0, 1fr)`
+                : `minmax(0, ${history}fr) ${SEP} minmax(0, ${1 - history}fr)`}"
           >
             {#if browsing}
               <!-- Browsing shows the branch's current files: no changed-files list. -->

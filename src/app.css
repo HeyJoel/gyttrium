@@ -35,6 +35,8 @@
   --shadow-pop: 0 10px 32px rgb(15 20 30 / 0.16), 0 1px 3px rgb(15 20 30 / 0.08);
   --backdrop: rgb(20 24 32 / 0.28);
   --bar-h: 38px;
+  /* Width of the seams between the main panes (sidebar, history, diff). */
+  --seam: 2px;
   --bar-pad: 10px;
   --bg-hover: #eceef1;
   --bg-sel: #d6e6fb;

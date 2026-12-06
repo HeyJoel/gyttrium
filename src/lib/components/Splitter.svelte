@@ -55,14 +55,14 @@
     position: absolute;
   }
   .vertical {
-    width: 1px;
+    width: var(--seam);
     cursor: col-resize;
   }
   .vertical::after {
     inset: 0 -3px;
   }
   .horizontal {
-    height: 1px;
+    height: var(--seam);
     cursor: row-resize;
   }
   .horizontal::after {
