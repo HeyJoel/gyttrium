@@ -218,18 +218,61 @@ pub fn merge_continue(worktree: &Path) -> Result<String, String> {
     run(worktree, &["commit", "--no-edit"]).map(|_| "done".into())
 }
 
-/// Undo the merge. A squash has no merge to abort: put back what it changed
-/// (other uncommitted changes are kept, as `merge --abort` keeps them).
+/// Undo the merge. A squash has no merge to abort: put back what it changed.
 pub fn merge_abort(worktree: &Path) -> Result<(), String> {
-    let squash = merge_state(worktree).is_some_and(|s| s.squash);
-    if !squash {
-        return run(worktree, &["merge", "--abort"]).map(|_| ());
+    if merge_state(worktree).is_some_and(|s| s.squash) {
+        return squash_abort(worktree);
     }
+    run(worktree, &["merge", "--abort"]).map(|_| ())
+}
+
+/// Undo a squash, staged or stopped on conflicts. Other uncommitted changes
+/// are kept, as `merge --abort` keeps them.
+pub fn squash_abort(worktree: &Path) -> Result<(), String> {
     run(worktree, &["reset", "-q", "--merge"])?;
     if let Some(gd) = crate::git::worktree_git_dir(worktree) {
         let _ = std::fs::remove_file(gd.join("SQUASH_MSG"));
     }
     Ok(())
+}
+
+/// A message for a squash's commit: "Squash <from> into <into>" and the
+/// squashed commits' subjects, oldest first, from the list git wrote to
+/// SQUASH_MSG. With one commit, its own message.
+pub fn squash_message(worktree: &Path, from: &str, into: &str) -> String {
+    let msg = crate::git::worktree_git_dir(worktree)
+        .and_then(|gd| std::fs::read_to_string(gd.join("SQUASH_MSG")).ok())
+        .unwrap_or_default();
+    // Each commit is "commit <sha>", headers, a blank line, then the message indented 4 spaces.
+    let mut commits: Vec<Vec<&str>> = Vec::new();
+    let mut in_body = false;
+    for line in msg.lines() {
+        if line.starts_with("commit ") {
+            commits.push(Vec::new());
+            in_body = false;
+        } else if line.is_empty() && !commits.is_empty() {
+            in_body = true;
+            if let Some(c) = commits.last_mut().filter(|c| !c.is_empty()) {
+                c.push("");
+            }
+        } else if let (true, Some(c), Some(text)) = (in_body, commits.last_mut(), line.strip_prefix("    ")) {
+            c.push(text);
+        }
+    }
+    commits.reverse();
+    if let [only] = commits.as_slice() {
+        return only.join("\n").trim().to_string();
+    }
+    let subjects: Vec<String> = commits.iter().filter_map(|c| c.first()).map(|s| format!("* {s}")).collect();
+    format!("Squash {from} into {into}\n\n{}", subjects.join("\n")).trim().to_string()
+}
+
+/// Commit a staged squash with `message`, finishing it.
+pub fn squash_commit(worktree: &Path, message: &str) -> Result<(), String> {
+    if message.trim().is_empty() {
+        return Err("Write a commit message".into());
+    }
+    crate::git::run_with(worktree, &["commit", "-q", "-F", "-"], &[], Some(message.as_bytes())).map(|_| ())
 }
 
 #[cfg(test)]
@@ -317,11 +360,28 @@ mod tests {
         assert!(merge_state(&root).is_none());
         assert_eq!(g(&["rev-parse", "HEAD"]), head);
         assert_eq!(g(&["diff", "--cached", "--name-only"]).trim(), "a");
-        g(&["commit", "-qm", "squash left"]);
+        assert_eq!(squash_message(&root, "left", "sq2"), "left a");
+        assert!(squash_commit(&root, "  ").is_err());
+        squash_commit(&root, "squash left").unwrap();
+        assert_eq!(g(&["log", "-1", "--format=%s"]).trim(), "squash left");
+
+        // A staged squash can be cancelled; its message lists the commits.
+        g(&["checkout", "-q", "-b", "sq3", "main~1"]);
+        g(&["checkout", "-q", "-b", "two", "main~1"]);
+        std::fs::write(root.join("c"), "1\n").unwrap();
+        g(&["add", "-A"]);
+        g(&["commit", "-qm", "first"]);
+        std::fs::write(root.join("c"), "2\n").unwrap();
+        g(&["commit", "-qam", "second"]);
+        g(&["checkout", "-q", "sq3"]);
+        assert_eq!(start(&root, "sq3", "two", MergeMode::Squash).unwrap(), "squashed");
+        assert_eq!(squash_message(&root, "two", "sq3"), "Squash two into sq3\n\n* first\n* second");
+        squash_abort(&root).unwrap();
+        assert_eq!(g(&["status", "--porcelain"]).trim(), "");
 
         // Uncommitted changes in the way: a plain message, and the preview knows.
         std::fs::write(root.join("a"), "edit\n").unwrap();
-        assert!(merge_preview(&root, "sq2", "feat").unwrap().dirty);
+        assert!(merge_preview(&root, "sq3", "feat").unwrap().dirty);
         g(&["checkout", "-q", "--", "a"]);
         g(&["checkout", "-q", "-b", "edits", "left"]);
         std::fs::write(root.join("a"), "edit\n").unwrap();

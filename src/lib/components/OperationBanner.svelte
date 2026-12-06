@@ -1,6 +1,6 @@
 <script lang="ts">
   import { store } from "#lib/store.svelte.ts";
-  import { mergeFinished } from "#lib/gitRun.svelte.ts";
+  import { mergeFinished, squashStaged } from "#lib/gitRun.svelte.ts";
   import Icon from "./Icon.svelte";
 
   // A rebase or merge in progress in the selected worktree (stopped on
@@ -72,13 +72,19 @@
           : r
             ? "Stage the resolved files and continue"
             : m?.squash
-              ? "Stage the resolved files, for you to commit"
+              ? "Stage the resolved files and write the commit message"
               : "Stage the resolved files and make the merge commit"}
         onclick={() =>
           run(() =>
             r
               ? store.view.rebaseContinue(`rebase:${store.view.selectedWorktree}`)
-              : store.view.mergeContinue().then((d) => d && mergeFinished(d.repo, d.from, d.into, d.squashed)),
+              : store.view
+                  .mergeContinue()
+                  .then((d) =>
+                    d?.squashed
+                      ? squashStaged(d.repo, store.view.selectedWorktree!, d.from, d.into)
+                      : d && mergeFinished(d.repo, d.from, d.into, false),
+                  ),
           )}
       >
         {busy ? "Working…" : "Continue"}
@@ -106,7 +112,7 @@
         save.{:else}All conflicts resolved. Continue stages them{r
           ? " and carries on"
           : m?.squash
-            ? ", for you to commit"
+            ? " and asks for the commit message"
             : " and makes the merge commit"}.{/if}
     </p>
   {:else}

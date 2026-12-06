@@ -231,14 +231,26 @@
     e.preventDefault();
     const { name, remote } = b;
     const repo = store.view.selectedRepo!;
+    // Merge this branch into the one checked out in the selected worktree; on that
+    // branch itself, merge something into it. Either can be changed in the dialog.
+    const current = store.view.viewRef ? null : (store.view.currentWorktree?.branch ?? null);
+    const mergeItem: MenuItem = {
+      label: "Merge…",
+      action: () =>
+        (dialog =
+          current === name && !remote
+            ? { kind: "merge", repo, into: name, from: null }
+            : { kind: "merge", repo, into: current, from: name }),
+    };
     const items: MenuEntry[] = [
       { label: "Open in New Tab", action: () => openBranchInTab(repo, name) },
       ...(remote
-        ? [{ label: "Fetch", separator: true, action: () => store.fetchRemoteBranch(repo, name) }]
+        ? [{ label: "Fetch", separator: true, action: () => store.fetchRemoteBranch(repo, name) }, mergeItem]
         : [
             { label: "Pull (fast-forward)", separator: true, action: () => store.pullBranch(repo, name) },
             lateTrackItems(repo, name),
             { label: "Push…", action: () => (dialog = { kind: "push", repo, branch: name }) },
+            mergeItem,
             { label: "Rename…", action: () => (dialog = { kind: "rename", repo, branch: name }) },
           ]),
       { label: "Copy branch name", separator: true, action: () => copyText(name, "Copied branch name") },
@@ -246,18 +258,6 @@
     if (store.view.currentWorktree) {
       items.push({ label: "New branch from here…", separator: true, action: () => newBranch(name) });
     }
-    // Merge this branch into the one checked out in the selected worktree; on that
-    // branch itself, merge something into it. Either can be changed in the dialog.
-    const current = store.view.viewRef ? null : (store.view.currentWorktree?.branch ?? null);
-    items.push({
-      label: "Merge…",
-      separator: !store.view.currentWorktree,
-      action: () =>
-        (dialog =
-          current === name && !remote
-            ? { kind: "merge", repo, into: name, from: null }
-            : { kind: "merge", repo, into: current, from: name }),
-    });
     const deleteItem: MenuItem = remote
       ? { label: "Delete from remote…", separator: true, action: () => store.view.requestDeleteRemoteBranch(name) }
       : {
@@ -501,11 +501,11 @@
       });
       items.push(lateTrackItems(repoPath, wt.branch));
       items.push({ label: "Push…", action: () => (dialog = { kind: "push", repo: repoPath, branch: wt.branch! }) });
-      items.push({ label: "Rebase onto…", action: () => (dialog = { kind: "rebase", repo: repoPath, worktree: wt }) });
       items.push({
         label: "Merge…",
         action: () => (dialog = { kind: "merge", repo: repoPath, into: wt.branch, from: null }),
       });
+      items.push({ label: "Rebase onto…", action: () => (dialog = { kind: "rebase", repo: repoPath, worktree: wt }) });
     }
     if (!wt.prunable && !wt.bare) {
       items.push({

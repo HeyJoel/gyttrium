@@ -121,13 +121,12 @@ export async function mergeBranch(
     }
     const r = await api.mergeStart(o.repo, o.into, o.from, o.mode, o.autostash, key);
     const view = store.view;
-    // A squash leaves a commit to make there; conflicts get a prompt that offers to go there.
-    if (o.worktree && r === "squashed" && o.worktree !== view.selectedWorktree)
-      await view.selectWorktree(o.repo, o.worktree);
+    // Conflicts get a prompt that offers to go there; a squash, its commit message.
     if (o.worktree && o.worktree === view.selectedWorktree) await view.afterRebase(r === "stopped" ? r : null);
     else await view.afterRefsMoved();
     if (r === "stopped" && o.worktree) await promptConflicts("merge", o.repo, o.worktree);
-    else await mergeFinished(o.repo, o.from, o.into, r === "squashed", o.done);
+    else if (r === "squashed" && o.worktree) squashStaged(o.repo, o.worktree, o.from, o.into);
+    else await mergeFinished(o.repo, o.from, o.into, false, o.done);
     return r;
   });
 }
@@ -172,18 +171,21 @@ export async function promptConflicts(kind: "rebase" | "merge", repo: string, wo
   };
 }
 
+/** A squash's changes are staged in `worktree`: ask for its commit message. */
+export function squashStaged(repo: string, worktree: string, from: string, into: string) {
+  store.squashCommit = { repo, worktree, from, into };
+}
+
 /**
- * A merge of `from` into `into` finished (or a squash's changes are staged).
+ * A merge of `from` into `into` finished (`squashed`: a squash, committed).
  * If `from` is a local branch that isn't checked out, ask whether to delete
  * it (and its remote copy); otherwise just say so in a toast.
  */
 export async function mergeFinished(repo: string, from: string, into: string, squashed: boolean, done?: string) {
-  const message = squashed
-    ? `${from}'s changes are staged on ${into} as one commit: write a message and commit them.`
-    : (done ?? `Merged ${from} into ${into}.`);
+  const message = squashed ? `Squashed ${from} into ${into}.` : (done ?? `Merged ${from} into ${into}.`);
   const d = await api.mergedBranchDeletable(repo, from).catch(() => null);
   if (!d) {
-    store.showToast(message, squashed ? 8000 : undefined);
+    store.showToast(message);
     return;
   }
   let remoteToo = false;

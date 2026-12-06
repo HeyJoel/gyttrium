@@ -12,6 +12,7 @@
   import HistoryModal from "#lib/components/HistoryModal.svelte";
   import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
   import PullDialog from "#lib/components/manage/PullDialog.svelte";
+  import SquashCommitDialog from "#lib/components/manage/SquashCommitDialog.svelte";
   import BlameModal from "#lib/components/BlameModal.svelte";
   import EditFileModal from "#lib/components/EditFileModal.svelte";
   import RenameFileDialog from "#lib/components/RenameFileDialog.svelte";
@@ -473,6 +474,16 @@
     {/key}
   {/if}
   {#if store.confirm}<ConfirmDialog />{/if}
+  {#if store.squashCommit}
+    {@const c = store.squashCommit}
+    <SquashCommitDialog
+      repo={c.repo}
+      worktree={c.worktree}
+      from={c.from}
+      into={c.into}
+      onclose={() => (store.squashCommit = null)}
+    />
+  {/if}
   {#if store.pullChoice}
     {@const c = store.pullChoice}
     <PullDialog repo={c.repo} worktree={c.worktree} info={c.info} onclose={() => (store.pullChoice = null)} />

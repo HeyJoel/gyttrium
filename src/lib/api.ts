@@ -203,6 +203,10 @@ export const api = {
     invoke<"done" | "stopped" | "squashed">("merge_start", { repo, into, from, mode, autostash, key }),
   mergeState: (worktree: string) => invoke<MergeState | null>("merge_state", { worktree }),
   mergeContinue: (worktree: string) => invoke<"done" | "squashed">("merge_continue", { worktree }),
+  squashMessage: (worktree: string, from: string, into: string) =>
+    invoke<string>("squash_message", { worktree, from, into }),
+  squashCommit: (worktree: string, message: string) => invoke<void>("squash_commit", { worktree, message }),
+  squashAbort: (worktree: string) => invoke<void>("squash_abort", { worktree }),
   mergedBranchDeletable: (repo: string, branch: string) =>
     invoke<{ upstream: string | null } | null>("merged_branch_deletable", { repo, branch }),
   deleteMergedBranch: (repo: string, branch: string, into: string, squashed: boolean, remoteToo: boolean) =>

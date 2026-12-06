@@ -1200,6 +1200,9 @@ export class Store {
   }
 
   /** The Pull dialog, when a pull can't fast-forward (see `pull`). */
+  /** A squash whose changes are staged, waiting for its commit message (SquashCommitDialog). */
+  squashCommit = $state.raw<{ repo: string; worktree: string; from: string; into: string } | null>(null);
+
   pullChoice = $state.raw<{ repo: string; worktree: Worktree; info: PullInfo } | null>(null);
 
   /**

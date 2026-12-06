@@ -101,7 +101,7 @@
     {
       value: "squash",
       title: "Squash",
-      detail: `Stage ${from}'s changes on ${into} as one commit, for you to commit.`,
+      detail: `Combine ${from}'s changes into one new commit on ${into}. You write its message.`,
     },
   ]);
   $effect(() => {

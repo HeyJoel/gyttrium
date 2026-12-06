@@ -943,6 +943,21 @@ async fn delete_merged_branch(
 }
 
 #[tauri::command]
+async fn squash_message(worktree: String, from: String, into: String) -> Result<String, String> {
+    blocking(move || Ok(manage::merge::squash_message(Path::new(&worktree), &from, &into))).await
+}
+
+#[tauri::command]
+async fn squash_commit(worktree: String, message: String) -> Result<(), String> {
+    blocking(move || manage::merge::squash_commit(Path::new(&worktree), &message)).await
+}
+
+#[tauri::command]
+async fn squash_abort(worktree: String) -> Result<(), String> {
+    blocking(move || manage::merge::squash_abort(Path::new(&worktree))).await
+}
+
+#[tauri::command]
 async fn merge_abort(worktree: String) -> Result<(), String> {
     blocking(move || manage::merge::merge_abort(Path::new(&worktree))).await
 }
@@ -1121,6 +1136,9 @@ pub fn run() {
             merge_abort,
             delete_merged_branch,
             merged_branch_deletable,
+            squash_message,
+            squash_commit,
+            squash_abort,
             rebase_start,
             rebase_continue,
             rebase_skip,
