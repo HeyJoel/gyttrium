@@ -1181,6 +1181,33 @@ export class Store {
     );
   }
 
+  /**
+   * In a fork, make `branch` pull from the project's copy (`project`, e.g.
+   * `upstream/main`) instead of the fork's `upstream`, after confirming.
+   * Pushes still go to the fork.
+   */
+  trackProject(repo: string, branch: string, upstream: string, project: string) {
+    this.confirm = {
+      title: `Track ${project}?`,
+      message:
+        `${branch} pulls from ${upstream}, your fork's copy, so Pull doesn't bring in the project's changes. ` +
+        `Track ${project} instead: Pull then brings them in, and Push still sends ${branch} to your fork.`,
+      items: [],
+      confirmLabel: `Track ${project}`,
+      safe: true,
+      run: async () => {
+        // An error stays in the dialog.
+        const done = await api.trackProject(repo, branch);
+        this.confirm = null;
+        this.showToast(done, 5000);
+        if (repo === this.view.selectedRepo) {
+          await this.view.loadPullInfo();
+          this.view.loadBranches();
+        }
+      },
+    };
+  }
+
   /** Push a branch (errors are thrown so the push dialog can show them). */
   async pushBranch(
     repo: string,

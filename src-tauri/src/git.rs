@@ -754,7 +754,10 @@ const DEFAULT_NAMES: [&str; 4] = ["main", "master", "develop", "trunk"];
 /// `upstream` is the project and `origin` is your fork (as `gh repo fork` and
 /// most guides set it up), so the project's copy comes first: it's the one
 /// that's up to date, and the one work gets merged into.
-const BASE_REMOTES: [&str; 2] = ["upstream", "origin"];
+const BASE_REMOTES: [&str; 2] = [PROJECT_REMOTE, "origin"];
+
+/// The remote that is the project, in a fork (see [`BASE_REMOTES`]).
+pub const PROJECT_REMOTE: &str = "upstream";
 
 /// Local and remote-tracking branches read with one `for-each-ref`, so
 /// questions like "does origin/main exist?" don't each start a git process

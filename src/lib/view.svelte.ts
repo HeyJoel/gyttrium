@@ -626,12 +626,14 @@ export class View {
         blocked: `${branch} and ${i.upstream} have diverged (${n(i.ahead)} here, ${n(i.behind)} there), so it can't be fast-forwarded. Rebase it onto ${i.upstream} instead.`,
         detail: null,
       };
-    const detail =
+    let detail =
       i.behind === null
         ? `From ${i.upstream}`
         : i.behind === 0
           ? `From ${i.upstream}: up to date as of the last fetch`
           : `From ${i.upstream}: ${n(i.behind)} to bring in`;
+    if (i.project && i.projectAhead)
+      detail += `\n${i.project}, the project's copy, has ${n(i.projectAhead)} that ${branch} doesn't. To pull from it, right-click › Track ${i.project}.`;
     return { branch, blocked: null, detail };
   }
 

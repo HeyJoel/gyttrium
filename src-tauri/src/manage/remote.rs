@@ -2,7 +2,7 @@
 
 use super::tags::check_tag_name;
 use super::{ChildSlot, run_streaming};
-use crate::git::{run, run_str};
+use crate::git::{PROJECT_REMOTE, run, run_str};
 use serde::Serialize;
 use std::path::Path;
 
@@ -94,6 +94,12 @@ pub struct PullInfo {
     /// and the reverse. `None` when there's no remote-tracking ref to count against.
     pub behind: Option<usize>,
     pub ahead: Option<usize>,
+    /// In a fork, the project's copy of the branch (`upstream/main`) when the
+    /// branch tracks another remote's (your fork's) instead, so Pull doesn't
+    /// bring in the project's changes. `track_project` switches it over.
+    pub project: Option<String>,
+    /// Commits on `project` that the branch doesn't have, as of the last fetch.
+    pub project_ahead: Option<usize>,
 }
 
 /// What pulling `branch` would bring in, from what was last fetched (no
@@ -115,19 +121,50 @@ pub fn pull_info(repo: &Path, branch: &str) -> Result<Option<PullInfo>, String> 
         Some(b) => format!("{remote}/{b}"),
         None => format!("{remote} {merge}"),
     };
+    let local = format!("refs/heads/{branch}");
+    let project_ref = format!("refs/remotes/{PROJECT_REMOTE}/{branch}");
+    let (project, project_ahead) =
+        if remote != PROJECT_REMOTE && run(repo, &["rev-parse", "--verify", "-q", &project_ref]).is_ok() {
+            (Some(format!("{PROJECT_REMOTE}/{branch}")), Some(count_range(repo, &format!("{local}..{project_ref}"))))
+        } else {
+            (None, None)
+        };
+    let mut info = PullInfo { upstream, gone: false, behind: None, ahead: None, project, project_ahead };
     if !tracking.starts_with("refs/remotes/") {
-        return Ok(Some(PullInfo { upstream, gone: false, behind: None, ahead: None }));
+        return Ok(Some(info));
     }
     if run(repo, &["rev-parse", "--verify", "-q", &tracking]).is_err() {
-        return Ok(Some(PullInfo { upstream, gone: true, behind: None, ahead: None }));
+        info.gone = true;
+        return Ok(Some(info));
     }
-    let local = format!("refs/heads/{branch}");
-    Ok(Some(PullInfo {
-        upstream,
-        gone: false,
-        behind: Some(count_range(repo, &format!("{local}..{tracking}"))),
-        ahead: Some(count_range(repo, &format!("{tracking}..{local}"))),
-    }))
+    info.behind = Some(count_range(repo, &format!("{local}..{tracking}")));
+    info.ahead = Some(count_range(repo, &format!("{tracking}..{local}")));
+    Ok(Some(info))
+}
+
+/// In a fork, make `branch` pull from the project's copy (`upstream/main`)
+/// rather than your fork's, as `pull_info`'s `project` suggests. Pushes keep
+/// going where they went: to the remote it tracked before, set as its
+/// `pushRemote` unless a pushRemote or the repo's `remote.pushDefault`
+/// already says where. Then Pull brings in the project's changes and Push
+/// sends them on to the fork.
+pub fn track_project(repo: &Path, branch: &str) -> Result<String, String> {
+    if branch.starts_with('-') {
+        return Err("invalid branch".into());
+    }
+    let project = format!("{PROJECT_REMOTE}/{branch}");
+    if run(repo, &["rev-parse", "--verify", "-q", &format!("refs/remotes/{project}")]).is_err() {
+        return Err(format!("There's no {project} to track. Fetch {PROJECT_REMOTE} first."));
+    }
+    let cfg = |k: &str| run_str(repo, &["config", k]).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let before = cfg(&format!("branch.{branch}.remote")).filter(|r| r != PROJECT_REMOTE);
+    let push_set = cfg(&format!("branch.{branch}.pushRemote")).or_else(|| cfg("remote.pushDefault"));
+    if let (Some(old), None) = (&before, &push_set) {
+        run(repo, &["config", &format!("branch.{branch}.pushRemote"), old])?;
+    }
+    run(repo, &["branch", &format!("--set-upstream-to={project}"), "--", branch])?;
+    let remotes: Vec<String> = run_str(repo, &["remote"]).unwrap_or_default().lines().map(str::to_string).collect();
+    Ok(format!("{branch} now pulls from {project} and pushes to {}", push_remote_of(repo, branch, &remotes)))
 }
 
 /// Fast-forward a local branch that isn't checked out to its upstream:
@@ -587,6 +624,36 @@ mod tests {
         git(&up, &["branch", "-D", "d"]);
         assert_eq!(fetch_all(&clone, false, Default::default()).unwrap(), "3 deleted branches removed");
         assert!(!has("b") && !has("c") && !has("d"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// In a fork, a branch tracking the fork's copy is told about the
+    /// project's, and can switch to it while still pushing to the fork.
+    #[test]
+    fn track_the_project_in_a_fork() {
+        let root = scratch_dir("track-project");
+        let (project, fork, work) = (root.join("project.git"), root.join("fork.git"), root.join("work"));
+        init_repo(&work);
+        git(&work, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        for (name, dir) in [("upstream", &project), ("origin", &fork)] {
+            git(&root, &["init", "-q", "--bare", dir.to_str().unwrap()]);
+            git(&work, &["remote", "add", name, dir.to_str().unwrap()]);
+            git(&work, &["push", "-q", name, "main"]);
+        }
+        git(&work, &["branch", "-q", "-u", "origin/main"]);
+        // The project moves on.
+        git(&work, &["commit", "-q", "--allow-empty", "-m", "two"]);
+        git(&work, &["push", "-q", "upstream", "main"]);
+        git(&work, &["reset", "-q", "--hard", "HEAD~1"]);
+
+        let pi = pull_info(&work, "main").unwrap().unwrap();
+        assert_eq!(pi.upstream, "origin/main");
+        assert_eq!((pi.project.as_deref(), pi.project_ahead), (Some("upstream/main"), Some(1)));
+        assert_eq!(track_project(&work, "main").unwrap(), "main now pulls from upstream/main and pushes to origin");
+        let pi = pull_info(&work, "main").unwrap().unwrap();
+        assert_eq!((pi.upstream.as_str(), pi.behind, pi.project), ("upstream/main", Some(1), None));
+        assert_eq!(push_info(&work, "main", None).unwrap().remote, "origin");
+        assert!(track_project(&work, "nope").is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -213,6 +213,10 @@ export interface PullInfo {
   /** Against what was last fetched; null with no remote-tracking ref to count against. */
   behind: number | null;
   ahead: number | null;
+  /** In a fork, the project's copy (`upstream/main`) when the branch tracks another remote's instead. */
+  project: string | null;
+  /** Commits on `project` the branch doesn't have, as of the last fetch. */
+  projectAhead: number | null;
 }
 
 export interface PushInfo {

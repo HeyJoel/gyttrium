@@ -25,6 +25,16 @@ export function middlePaneItems(push: () => void): MenuItem[] {
     title: pull.blocked ? `Can't pull: ${pull.blocked}` : (pull.detail ?? "Fast-forward only"),
     action: () => repo && wt && pull.branch && store.pullWorktree(repo, wt.path, pull.branch),
   });
+  // In a fork, a branch tracking the fork's copy can switch to the project's.
+  const info = pull.branch && view.pullInfo?.branch === pull.branch ? view.pullInfo.info : null;
+  if (repo && pull.branch && info?.project) {
+    const { upstream, project } = info;
+    items.push({
+      label: `Track ${project}…`,
+      title: `Pull ${pull.branch} from the project's copy instead of ${upstream}; Push still goes to your fork`,
+      action: () => store.trackProject(repo, pull.branch!, upstream, project!),
+    });
+  }
   items.push({
     label: pushBranch ? `Push ${pushBranch}…` : "Push…",
     disabled: !pushBranch,
