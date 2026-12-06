@@ -1,6 +1,6 @@
 import { api } from "./api";
 import { buildFileRows, buildGroupedRows, type FileRow } from "./filetree";
-import { errMsg, saveJson, upstreamName } from "./helpers";
+import { defaultBase, errMsg, saveJson, upstreamName } from "./helpers";
 import type { Store } from "./store.svelte";
 import {
   EMPTY_TREE,
@@ -814,8 +814,14 @@ export class View {
   async requestDeleteBranch(name: string) {
     const repo = this.selectedRepo!;
     const ref = this.branchRefs.find((r) => !r.remote && r.name === name);
-    const base = this.branchRefs.find((r) => r.isDefault)?.name ?? "the default branch";
-    const info = await api.pushInfo(repo, name).catch(() => null);
+    const base = defaultBase(this.branchRefs);
+    // A branch git doesn't count as merged may still be squash- or rebase-merged (see changesOnBase).
+    const [info, onBase] = await Promise.all([
+      api.pushInfo(repo, name).catch(() => null),
+      ref && !ref.merged && !ref.isDefault && base.ref
+        ? api.changesOnBase(repo, base.ref, `refs/heads/${name}`).catch(() => null)
+        : null,
+    ]);
     // A gone upstream was already deleted from the remote: nothing to offer to delete there.
     const gone = ref?.upstreamGone ? upstreamName(ref) : null;
     const upstream = info?.hasUpstream && !gone ? `${info.remote}/${info.remoteBranch}` : null;
@@ -825,13 +831,13 @@ export class View {
       message: ref?.isDefault
         ? "This is the repository's default branch."
         : ref?.merged
-          ? `It's merged into ${base}, so no commits are lost.`
-          : `It isn't merged into ${base}. Commits that are only on this branch won't be on any branch any more` +
-            (upstream ? ` (unless they're on ${upstream}).` : ".") +
-            (gone
-              ? ` Its upstream, ${gone}, was deleted from the remote, which usually means it was merged:` +
-                ` a squash or rebase merge leaves the branch looking unmerged.`
-              : ""),
+          ? `It's merged into ${base.name}, so no commits are lost.`
+          : onBase
+            ? `Everything it changes is on ${base.name} (squash- or rebase-merged), so nothing is lost.`
+            : (gone ? `Its remote branch, ${gone}, was deleted, but it` : "It") +
+              ` has work that isn't on ${base.name}` +
+              (upstream ? ` (unless it's on ${upstream})` : "") +
+              ". That work is lost if you delete it.",
       items: [name],
       confirmLabel: "Delete branch",
       option: upstream

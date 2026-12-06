@@ -2,7 +2,7 @@
   import { store } from "#lib/store.svelte.ts";
   import type { BranchRef } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
-  import { upstreamName } from "#lib/helpers.ts";
+  import { defaultBase, upstreamName } from "#lib/helpers.ts";
   import { compactDate } from "#lib/historyFormat.ts";
   import { tildify } from "#lib/paths.ts";
   import { onDestroy, untrack } from "svelte";
@@ -25,17 +25,7 @@
 
   // What the list showed when the dialog opened; it doesn't change underneath.
   const refs = store.view.branchRefs;
-  const localDefault = refs.find((r) => r.isDefault && !r.remote);
-  const base = (localDefault ?? refs.find((r) => r.isDefault))?.name ?? "the default branch";
-  // Checked against the same branch git's "merged" uses: origin's copy if there is one.
-  const remoteDefault =
-    refs.find((r) => r.remote && localDefault && r.name === `origin/${localDefault.name}`) ??
-    refs.find((r) => r.isDefault && r.remote && r.name.startsWith("origin/"));
-  const baseRef = remoteDefault
-    ? `refs/remotes/${remoteDefault.name}`
-    : localDefault
-      ? `refs/heads/${localDefault.name}`
-      : null;
+  const { name: base, ref: baseRef } = defaultBase(refs);
   const worktrees = untrack(() => store.worktrees[repo]) ?? [];
   const row = (b: BranchRef): Row => ({ b, worktree: worktrees.find((w) => w.branch === b.name)?.path ?? null });
   const local = refs.filter((b) => !b.remote && !b.isDefault).map(row);
