@@ -63,11 +63,13 @@ pub fn rebase_state(worktree: &Path) -> Option<RebaseState> {
     Some(RebaseState { branch, onto, step, total, conflicts })
 }
 
-/// Start `git rebase [--autostash] <onto>`, streaming its output. Returns
-/// "done" when it completes, or "stopped" when it stops on conflicts.
+/// Start `git rebase [--autostash] <onto>` (or `--onto <onto> <since>`),
+/// streaming its output. Returns "done" when it completes, or "stopped" when
+/// it stops on conflicts.
 pub fn rebase_start(
     worktree: &Path,
     onto: &str,
+    since: Option<&str>,
     autostash: bool,
     slot: ChildSlot,
     on_line: impl Fn(&str) + Send + Sync + 'static,
@@ -75,11 +77,19 @@ pub fn rebase_start(
     if onto.starts_with('-') || onto.is_empty() {
         return Err("choose a branch to rebase onto".into());
     }
+    if since.is_some_and(|s| s.starts_with('-') || s.is_empty()) {
+        return Err("invalid commit".into());
+    }
     let mut args = vec!["rebase"];
     if autostash {
         args.push("--autostash");
     }
-    args.push(onto);
+    // `since`: replay only the commits after it (`--onto onto since`), as
+    // after the upstream was rewritten, when the older ones are its old version.
+    match since {
+        Some(s) => args.extend(["--onto", onto, s]),
+        None => args.push(onto),
+    }
     match run_streaming(worktree, &args, &[], slot, on_line) {
         Ok(_) => Ok("done".into()),
         Err(_) if rebase_state(worktree).is_some() => Ok("stopped".into()),
@@ -149,7 +159,7 @@ mod tests {
 
         // Conflict on the first commit: state shows step 1/2 and the file.
         std::fs::write(root.join("b"), "dirty\n").unwrap(); // autostash keeps this safe
-        assert_eq!(rebase_start(&root, "main", true, Default::default(), |_| {}).unwrap(), "stopped");
+        assert_eq!(rebase_start(&root, "main", None, true, Default::default(), |_| {}).unwrap(), "stopped");
         let st = rebase_state(&root).unwrap();
         assert_eq!((st.branch.as_str(), st.onto.as_str(), st.step, st.total), ("feat", "main", 1, 2));
         assert_eq!(st.conflicts.len(), 1);
@@ -169,7 +179,7 @@ mod tests {
         std::fs::write(root.join("a"), "again\n").unwrap();
         g(&["commit", "-qam", "feat2 change a"]);
         let before = g(&["rev-parse", "HEAD"]);
-        assert_eq!(rebase_start(&root, "main", false, Default::default(), |_| {}).unwrap(), "stopped");
+        assert_eq!(rebase_start(&root, "main", None, false, Default::default(), |_| {}).unwrap(), "stopped");
         rebase_abort(&root).unwrap();
         assert!(rebase_state(&root).is_none());
         assert_eq!(g(&["rev-parse", "HEAD"]), before);

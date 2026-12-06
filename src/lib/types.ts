@@ -225,6 +225,18 @@ export interface PullInfo {
   others: OtherCopy[];
   /** The git config asks for pulls to rebase (`pull.rebase` / `branch.<name>.rebase`). */
   rebase: boolean;
+  /** Diverged because the upstream was rewritten (force-pushed), not because both sides added commits. */
+  rewritten: Rewritten | null;
+}
+
+export interface Rewritten {
+  /** Where the branch last matched the upstream, before it was rewritten. */
+  forkPoint: string;
+  /** The branch's own commits since then. */
+  own: number;
+  /** The upstream's commit now. */
+  sha: string;
+  subject: string;
 }
 
 export interface PushInfo {

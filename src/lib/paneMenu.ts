@@ -8,10 +8,18 @@ import { store } from "./store.svelte";
  * Right-click menu for the History and Files headers (the middle pane): the
  * network actions (Push is also a header button, but sits with Fetch here),
  * Refresh, and copying. Other header and filter-bar buttons aren't repeated.
- * `push` opens the header Push button's dialog, and `rebase` the Pull
- * button's Rebase dialog, onto the upstream.
+ * `push` opens the header Push button's dialog, and `rebase` and `reset` the
+ * Pull button's Rebase and Reset dialogs, onto or to the upstream.
  */
-export function middlePaneItems({ push, rebase }: { push: () => void; rebase: () => void }): MenuItem[] {
+export function middlePaneItems({
+  push,
+  rebase,
+  reset,
+}: {
+  push: () => void;
+  rebase: () => void;
+  reset: () => void;
+}): MenuItem[] {
   const view = store.view;
   const items: MenuItem[] = [];
   const repo = view.selectedRepo;
@@ -28,6 +36,13 @@ export function middlePaneItems({ push, rebase }: { push: () => void; rebase: ()
     title: pull.blocked ? `Can't pull: ${pull.blocked}` : (pull.detail ?? "Fast-forward only"),
     action: () => (byRebase ? rebase() : repo && wt && pull.branch && store.pullWorktree(repo, wt.path, pull.branch)),
   });
+  // The upstream was rewritten under a branch with nothing of its own: resetting to it is the way to pull.
+  if (pull.resetTo)
+    items.push({
+      label: `Reset to ${pull.resetTo.name}…`,
+      title: `Move ${pull.branch} to ${pull.resetTo.name}, dropping its old version`,
+      action: reset,
+    });
   // Diverged from its upstream (and the config doesn't make Pull rebase): rebasing onto it is the way to pull.
   if (pull.rebaseOnto && !byRebase)
     items.push({

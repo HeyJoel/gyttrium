@@ -160,6 +160,24 @@ pub struct PullInfo {
     /// The user's git config asks for pulls to rebase (`pull.rebase`, or the
     /// branch's `branch.<name>.rebase`), so a diverged branch is rebased.
     pub rebase: bool,
+    /// Diverged because the upstream was rewritten (force-pushed) since the
+    /// branch last matched it, not because both sides added commits.
+    pub rewritten: Option<Rewritten>,
+}
+
+/// How an upstream that was rewritten relates to the branch (see `PullInfo`).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rewritten {
+    /// Where the branch last matched the upstream, before it was rewritten
+    /// (from the upstream's reflog, as `git merge-base --fork-point` finds it).
+    pub fork_point: String,
+    /// The branch's own commits since then; with none, it can simply be reset
+    /// to the upstream, and otherwise only these need rebasing.
+    pub own: usize,
+    /// The upstream's commit and subject now, for resetting to it.
+    pub sha: String,
+    pub subject: String,
 }
 
 /// What pulling `branch` would bring in, from what was last fetched (no
@@ -196,7 +214,7 @@ pub fn pull_info(repo: &Path, branch: &str) -> Result<Option<PullInfo>, String> 
     let rebase = cfg(&format!("branch.{branch}.rebase"))
         .or_else(|| cfg("pull.rebase"))
         .is_some_and(|v| !matches!(v.to_ascii_lowercase().as_str(), "false" | "no" | "off" | "0"));
-    let mut info = PullInfo { upstream, gone: false, behind: None, ahead: None, others, rebase };
+    let mut info = PullInfo { upstream, gone: false, behind: None, ahead: None, others, rebase, rewritten: None };
     if !tracking.starts_with("refs/remotes/") {
         return Ok(Some(info));
     }
@@ -204,9 +222,31 @@ pub fn pull_info(repo: &Path, branch: &str) -> Result<Option<PullInfo>, String> 
         info.gone = true;
         return Ok(Some(info));
     }
-    info.behind = Some(count_range(repo, &format!("{local}..{tracking}")));
-    info.ahead = Some(count_range(repo, &format!("{tracking}..{local}")));
+    let (behind, ahead) =
+        (count_range(repo, &format!("{local}..{tracking}")), count_range(repo, &format!("{tracking}..{local}")));
+    (info.behind, info.ahead) = (Some(behind), Some(ahead));
+    if ahead > 0 && behind > 0 {
+        info.rewritten = rewritten(repo, &tracking, &local);
+    }
     Ok(Some(info))
+}
+
+/// If `tracking` was rewritten since `local` last matched it: the point where
+/// they last matched (from the reflog) is no longer in its history.
+fn rewritten(repo: &Path, tracking: &str, local: &str) -> Option<Rewritten> {
+    let fork_point = run_str(repo, &["merge-base", "--fork-point", tracking, local]).ok()?.trim().to_string();
+    // Still in the upstream's history: an ordinary divergence.
+    if run(repo, &["merge-base", "--is-ancestor", &fork_point, tracking]).is_ok() {
+        return None;
+    }
+    let now = run_str(repo, &["log", "-1", "--format=%H%x1f%s", tracking, "--"]).ok()?;
+    let (sha, subject) = now.trim().split_once('\x1f')?;
+    Some(Rewritten {
+        own: count_range(repo, &format!("{fork_point}..{local}")),
+        fork_point,
+        sha: sha.to_string(),
+        subject: subject.to_string(),
+    })
 }
 
 /// Make `branch` pull from `remote`'s copy of it: in a fork, the project's
@@ -746,6 +786,50 @@ mod tests {
         assert!(pull_info(&clone, "main").unwrap().unwrap().rebase);
         git(&clone, &["config", "branch.main.rebase", "no"]);
         assert!(!pull_info(&clone, "main").unwrap().unwrap().rebase);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// An upstream that was force-pushed is told apart from an ordinary
+    /// divergence, with the branch's own commits since, which a rebase from
+    /// the fork point replays without the upstream's old version.
+    #[test]
+    fn rewritten_upstream() {
+        let root = scratch_dir("rewritten");
+        let (up, clone) = (root.join("up"), root.join("clone"));
+        init_repo(&up);
+        git(&up, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        git(&up, &["commit", "-q", "--allow-empty", "-m", "two"]);
+        git(&root, &["clone", "-q", up.to_str().unwrap(), clone.to_str().unwrap()]);
+        let info = || pull_info(&clone, "main").unwrap().unwrap();
+        let subjects = || git(&clone, &["log", "--format=%s", "main"]);
+
+        // Someone rewrites "two" and force-pushes; you have nothing of your own.
+        git(&up, &["commit", "-q", "--amend", "--allow-empty", "-m", "two (rewritten)"]);
+        fetch_all(&clone, false, Default::default()).unwrap();
+        let r = info().rewritten.expect("rewritten");
+        assert_eq!((r.own, r.subject.as_str()), (0, "two (rewritten)"));
+
+        // Now with a commit of your own: only that one is replayed onto the new version.
+        git(&clone, &["commit", "-q", "--allow-empty", "-m", "mine"]);
+        let r = info().rewritten.expect("rewritten");
+        assert_eq!(r.own, 1);
+        let done = crate::manage::rebase::rebase_start(
+            &clone,
+            "origin/main",
+            Some(&r.fork_point),
+            false,
+            Default::default(),
+            |_| {},
+        );
+        assert_eq!(done.unwrap(), "done");
+        assert_eq!(subjects().lines().collect::<Vec<_>>(), ["mine", "two (rewritten)", "one"]);
+
+        // An ordinary divergence (both sides added commits) isn't a rewrite.
+        git(&up, &["commit", "-q", "--allow-empty", "-m", "three"]);
+        git(&clone, &["commit", "-q", "--allow-empty", "-m", "mine 2"]);
+        fetch_all(&clone, false, Default::default()).unwrap();
+        let i = info();
+        assert!(i.ahead == Some(2) && i.behind == Some(1) && i.rewritten.is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 

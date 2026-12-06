@@ -196,8 +196,8 @@ export const api = {
   // --- rebase ---
   rebaseState: (worktree: string) => invoke<RebaseState | null>("rebase_state", { worktree }),
   /** Output streams as `rebase-progress` events tagged with `key`. */
-  rebaseStart: (worktree: string, onto: string, autostash: boolean, key: string) =>
-    invoke<"done" | "stopped">("rebase_start", { worktree, onto, autostash, key }),
+  rebaseStart: (worktree: string, onto: string, since: string | null, autostash: boolean, key: string) =>
+    invoke<"done" | "stopped">("rebase_start", { worktree, onto, since, autostash, key }),
   rebaseContinue: (worktree: string, key: string) => invoke<"done" | "stopped">("rebase_continue", { worktree, key }),
   rebaseSkip: (worktree: string) => invoke<"done" | "stopped">("rebase_skip", { worktree }),
   rebaseAbort: (worktree: string) => invoke<void>("rebase_abort", { worktree }),

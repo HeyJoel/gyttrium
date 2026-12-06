@@ -11,12 +11,19 @@
     repo,
     worktree,
     initialOnto = null,
+    since = null,
     onclose,
   }: {
     repo: string;
     worktree: Worktree;
     /** What to rebase onto to begin with (the base branch if not given). */
     initialOnto?: string | null;
+    /**
+     * Replay only the commits after this one (`--onto`), when `initialOnto`
+     * is an upstream that was rewritten: the older commits are its old version.
+     * Picking something else to rebase onto drops it.
+     */
+    since?: string | null;
     onclose: () => void;
   } = $props();
 
@@ -64,6 +71,7 @@
 
   let dirty = $derived(store.dirty[worktree.path] ?? 0);
   let remoteTarget = $derived(remotes.has(onto));
+  let sinceHere = $derived(since && onto === initialOnto ? since : null);
   let options = $derived<DropdownOption[]>(
     (names ?? []).map((n) => ({ value: n, tags: remotes.has(n) ? ["remote"] : [] })),
   );
@@ -88,7 +96,7 @@
         // Its own key, so it can't take over a sidebar fetch's (see cancelNetwork).
         await api.fetchRepo(repo, `rebase-fetch:${worktree.path}`);
       }
-      const r = await api.rebaseStart(worktree.path, onto, autostash, key);
+      const r = await api.rebaseStart(worktree.path, onto, sinceHere, autostash, key);
       if (worktree.path !== store.view.selectedWorktree) await store.view.selectWorktree(repo, worktree.path);
       await store.view.afterRebase(r);
       if (r === "stopped") store.showToast("Rebase stopped on conflicts — see the banner above the history");
@@ -131,6 +139,11 @@
   </div>
   {#if dirty && !autostash && phase === "ready"}
     <div class="warn">This worktree has uncommitted changes; git won't rebase without --autostash.</div>
+  {/if}
+  {#if sinceHere}
+    <p class="note">
+      {onto} was rewritten since this branch last matched it, so only your commits since then are replayed, not its old version.
+    </p>
   {/if}
   <p class="note">
     If a commit conflicts, the rebase pauses and a banner above the history lists the files to resolve (in

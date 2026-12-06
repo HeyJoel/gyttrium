@@ -264,7 +264,11 @@
     menu = {
       x: e.clientX,
       y: e.clientY,
-      items: middlePaneItems({ push: () => pushButton?.push(), rebase: () => pullButton?.rebase() }),
+      items: middlePaneItems({
+        push: () => pushButton?.push(),
+        rebase: () => pullButton?.rebase(),
+        reset: () => pullButton?.reset(),
+      }),
     };
   }
   function collapseAll() {

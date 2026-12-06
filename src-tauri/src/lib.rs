@@ -901,12 +901,16 @@ async fn rebase_start(
     app: AppHandle,
     worktree: String,
     onto: String,
+    since: Option<String>,
     autostash: bool,
     key: String,
 ) -> Result<String, String> {
     let slot = app.state::<AppState>().push.clone();
     let on_line = progress_emitter(&app, "rebase-progress", key);
-    blocking(move || manage::rebase::rebase_start(Path::new(&worktree), &onto, autostash, slot, on_line)).await
+    blocking(move || {
+        manage::rebase::rebase_start(Path::new(&worktree), &onto, since.as_deref(), autostash, slot, on_line)
+    })
+    .await
 }
 
 #[tauri::command]

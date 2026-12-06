@@ -606,6 +606,10 @@ export class View {
     detail: string | null;
     /** The branch and its upstream have diverged: rebasing onto this brings them together. */
     rebaseOnto?: string;
+    /** Rebase only the commits after this one (the upstream was rewritten; the older ones are its old version). */
+    rebaseSince?: string;
+    /** The upstream was rewritten and the branch has nothing of its own: resetting to this matches it. */
+    resetTo?: { name: string; sha: string; subject: string };
   } {
     const branch = this.viewRef ? null : (this.currentWorktree?.branch ?? null);
     if (!branch) {
@@ -626,6 +630,25 @@ export class View {
         blocked: `${branch}'s upstream, ${i.upstream}, was deleted from the remote, so there's nothing to pull from.`,
         detail: null,
       };
+    const rw = i.ahead && i.behind ? i.rewritten : null;
+    if (rw && !rw.own)
+      return {
+        branch,
+        blocked: `${i.upstream} was rewritten (force-pushed), and ${branch} has no commits of its own on top. To match it, right-click › Reset to ${i.upstream}.`,
+        detail: null,
+        resetTo: { name: i.upstream, sha: rw.sha, subject: rw.subject },
+      };
+    if (rw) {
+      const move = `${i.upstream} was rewritten (force-pushed) since ${branch} last matched it`;
+      const status = { branch, rebaseOnto: i.upstream, rebaseSince: rw.forkPoint };
+      return i.rebase
+        ? { ...status, blocked: null, detail: `${move}. Pull rebases your ${n(rw.own)} onto the new version.` }
+        : {
+            ...status,
+            blocked: `${move}. To move your ${n(rw.own)} onto the new version, right-click › Rebase onto ${i.upstream}.`,
+            detail: null,
+          };
+    }
     if (i.ahead && i.behind) {
       const diverged = `${branch} and ${i.upstream} have diverged (${n(i.ahead)} here, ${n(i.behind)} there)`;
       // A config that pulls by rebasing makes Pull a rebase (in the Rebase dialog).

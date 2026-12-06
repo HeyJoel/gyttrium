@@ -3,6 +3,7 @@
   import type { Worktree } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import RebaseDialog from "./manage/RebaseDialog.svelte";
+  import ResetDialog from "./ResetDialog.svelte";
 
   // Pulls (fast-forward only) the selected worktree's branch, like Push: not
   // a branch being viewed without a worktree. The view knows the branch's
@@ -23,13 +24,20 @@
           (status.detail ? `\n${status.detail}` : ""),
   );
 
-  let rebasing = $state<{ repo: string; worktree: Worktree; onto: string } | null>(null);
+  let rebasing = $state<{ repo: string; worktree: Worktree; onto: string; since: string | null } | null>(null);
+  let resetting = $state<{ name: string; sha: string; subject: string } | null>(null);
 
   /** Open the Rebase dialog onto the branch's upstream (when they've diverged); the header menu calls this. */
   export function rebase() {
     const repo = store.view.selectedRepo;
     const wt = store.view.currentWorktree;
-    if (repo && wt && status.rebaseOnto) rebasing = { repo, worktree: wt, onto: status.rebaseOnto };
+    if (repo && wt && status.rebaseOnto)
+      rebasing = { repo, worktree: wt, onto: status.rebaseOnto, since: status.rebaseSince ?? null };
+  }
+
+  /** Open the Reset dialog to the upstream (when it was rewritten under the branch); the header menu calls this. */
+  export function reset() {
+    if (status.resetTo) resetting = status.resetTo;
   }
 
   /** Pull, or cancel a pull under way. */
@@ -52,8 +60,13 @@
     repo={rebasing.repo}
     worktree={rebasing.worktree}
     initialOnto={rebasing.onto}
+    since={rebasing.since}
     onclose={() => (rebasing = null)}
   />
+{/if}
+{#if resetting}
+  <!-- Hard: the commits it drops are the upstream's old version (the dialog still asks to confirm). -->
+  <ResetDialog commit={resetting} name={resetting.name} initialMode="hard" onclose={() => (resetting = null)} />
 {/if}
 
 <style>
