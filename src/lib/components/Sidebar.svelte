@@ -429,8 +429,7 @@
     if (store.view.currentWorktree) items.push({ label: "New branch…", action: () => newBranch() });
     if (prWebs.length) items.push(pullRequestItem(repoPath, prWebKind(prWebs[0])));
     items.push(
-      { label: "Fetch", separator: items.length > 0, action: () => store.fetchRepo(repoPath) },
-      { label: "Reload branches", action: () => store.view.loadBranches() },
+      { label: "Reload branches", separator: items.length > 0, action: () => store.view.loadBranches() },
       {
         label: "Delete gone branches…",
         disabled: !goneCount,
