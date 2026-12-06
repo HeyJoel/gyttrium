@@ -1179,8 +1179,7 @@ export class Store {
 
   /**
    * Fast-forward-only pull. If uncommitted changes are in the way, a dialog
-   * lists them and offers to try again with them stashed (`autostash`) and
-   * put back after.
+   * offers to try again with them stashed (`autostash`) and restored after.
    */
   pullWorktree(repo: string, worktree: string, branch: string, autostash = false) {
     return this.network(
@@ -1194,11 +1193,10 @@ export class Store {
         this.confirm = {
           title: `Pull ${branch}?`,
           message:
-            `Your uncommitted changes to these files would be overwritten by the pull. ` +
-            `Set them aside, pull, then put them back? Where they clash with what's pulled, ` +
-            `the file gets conflict markers to resolve.`,
-          items: msg.split("\n").slice(1),
-          confirmLabel: "Set aside, pull, put back",
+            "Your uncommitted changes would be overwritten. Stash them, pull, then restore them? " +
+            "Any that clash get conflict markers to resolve.",
+          items: [],
+          confirmLabel: "Stash and pull",
           safe: true,
           run: async () => {
             this.confirm = null;
@@ -1229,12 +1227,10 @@ export class Store {
    * after confirming. Pushes still go where they did.
    */
   trackRemote(repo: string, branch: string, current: string, target: OtherCopy) {
-    const n = target.ahead;
-    const fresh = n ? ` (it has ${n} commit${n === 1 ? "" : "s"} ${branch} doesn't)` : "";
     this.confirm = {
       title: `Pull ${branch} from ${target.name}?`,
       message:
-        `${branch} pulls from ${current}. Switch it to ${target.name}${fresh}? ` +
+        `Local branch ${branch} currently pulls from ${current}. Switch it to ${target.name}? ` +
         `Push isn't affected, and you can switch back the same way.`,
       items: [],
       confirmLabel: `Track ${target.name}`,

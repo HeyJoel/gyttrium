@@ -67,8 +67,7 @@ fn pull_summary(out: &str) -> String {
 }
 
 /// The start of pull's error when uncommitted changes are in the way, which
-/// the app recognises to offer pulling with `autostash`. The files in the
-/// way follow, one per line.
+/// the app recognises to offer pulling with `autostash`.
 pub const LOCAL_CHANGES_IN_THE_WAY: &str = "Your uncommitted changes would be overwritten";
 
 /// Fast-forward-only pull in a worktree. With `autostash`, uncommitted
@@ -82,21 +81,7 @@ pub fn pull_worktree(worktree: &Path, autostash: bool, slot: ChildSlot) -> Resul
         if e.contains("Not possible to fast-forward") || e.contains("diverging") {
             "This branch and its upstream have diverged, so it can't be fast-forwarded. Rebase it onto its upstream instead (Rebase onto…).".into()
         } else if e.contains("would be overwritten by") {
-            let files: Vec<&str> = e
-                .lines()
-                .skip_while(|l| !l.contains("would be overwritten by"))
-                .skip(1)
-                .take_while(|l| !l.starts_with("Please ") && !l.starts_with("Aborting"))
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .collect();
-            // The files follow, one per line, for the app to list.
-            let mut msg = format!("{LOCAL_CHANGES_IN_THE_WAY} by the pull. Commit or stash them first.");
-            for f in files {
-                msg.push('\n');
-                msg.push_str(f);
-            }
-            msg
+            format!("{LOCAL_CHANGES_IN_THE_WAY} by the pull. Commit or stash them first.")
         } else if e.contains("no tracking information") {
             "This branch has no upstream branch to pull from (push it to set one)".into()
         } else if e.contains("no such ref was fetched") {
@@ -717,7 +702,7 @@ mod tests {
         git(&up, &["commit", "-qam", "two"]);
         std::fs::write(clone.join("f"), "mine\n").unwrap();
         let e = pull_worktree(&clone, false, Default::default()).unwrap_err();
-        assert!(e.starts_with(LOCAL_CHANGES_IN_THE_WAY) && e.ends_with("\nf"), "{e}");
+        assert!(e.starts_with(LOCAL_CHANGES_IN_THE_WAY), "{e}");
         // Edits to another file: autostash pulls and puts them back.
         git(&clone, &["checkout", "--", "f"]);
         std::fs::write(clone.join("g"), "mine\n").unwrap();
