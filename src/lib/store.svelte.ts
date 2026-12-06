@@ -178,6 +178,8 @@ const WARM_TABS = 3;
 /** Automatic fetching: failures in a row before a repo is paused, and how long one fetch may take. */
 const AUTO_FETCH_MAX_FAILURES = 3;
 const AUTO_FETCH_TIMEOUT = 3 * 60_000;
+/** How often a paused repo is tried again. */
+const AUTO_FETCH_PAUSED_RETRY = 12 * 3600_000;
 
 /**
  * App-wide state: the repos and their worktrees, preferences, dialogs and
@@ -1060,8 +1062,9 @@ export class Store {
    * errors make a toast. It never asks for credentials (the backend's
    * `unattended`), and gives up after AUTO_FETCH_TIMEOUT, since an ssh key
    * waiting for a touch would otherwise hang it. After AUTO_FETCH_MAX_FAILURES
-   * failures in a row a repo is paused until it's fetched by hand or resumed
-   * (Settings › Fetching lists the paused repos).
+   * failures in a row a repo is paused: it's tried only every
+   * AUTO_FETCH_PAUSED_RETRY (a site that was down comes back by itself) until
+   * a fetch works, by hand, by Resume (Settings › Fetching) or by that retry.
    */
   private fetchedAt = new Map<string, number>();
   private autoFetchFailures = new Map<string, number>();
@@ -1091,8 +1094,8 @@ export class Store {
       const open = new Set([this.view, ...this.views].map((v) => v.selectedRepo).filter((r) => r !== null));
       for (const repo of open) {
         if (!this.repos.some((r) => r.path === repo)) continue;
-        if (this.autoFetchPaused[repo] !== undefined) continue;
-        if (Date.now() - (this.fetchedAt.get(repo) ?? 0) < minutes * 60_000) continue;
+        const wait = this.autoFetchPaused[repo] !== undefined ? AUTO_FETCH_PAUSED_RETRY : minutes * 60_000;
+        if (Date.now() - (this.fetchedAt.get(repo) ?? 0) < wait) continue;
         if (this.networkBusy(repo)) continue;
         await this.autoFetchRepo(repo);
         if (!this.prefs.autoFetchMinutes || document.hidden) break;
@@ -1133,11 +1136,14 @@ export class Store {
       const failures = (this.autoFetchFailures.get(repo) ?? 0) + 1;
       this.autoFetchFailures.set(repo, failures);
       const msg = timedOut ? "it took too long" : errMsg(e);
+      const wasPaused = this.autoFetchPaused[repo] !== undefined;
       if (failures >= AUTO_FETCH_MAX_FAILURES) this.autoFetchPaused[repo] = msg;
       this.showToast(
-        failures >= AUTO_FETCH_MAX_FAILURES
-          ? `Automatic fetching of ${name} is paused after ${failures} failures in a row: ${msg}`
-          : `Automatic fetch of ${name} failed: ${msg}`,
+        wasPaused
+          ? `Automatic fetch of ${name} is still failing, so it'll try again in 12 hours: ${msg}`
+          : failures >= AUTO_FETCH_MAX_FAILURES
+            ? `Automatic fetching of ${name} is paused after ${failures} failures in a row (it'll try again in 12 hours): ${msg}`
+            : `Automatic fetch of ${name} failed: ${msg}`,
         10000,
       );
     } finally {

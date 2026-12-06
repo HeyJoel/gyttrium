@@ -498,7 +498,8 @@
           {#each p.autoFetchMinutes ? Object.entries(store.autoFetchPaused) : [] as [repo, error] (repo)}
             <div class="paused">
               <p class="hint">
-                <b>{store.repoName(repo)}</b> is paused after failing 3 times in a row:
+                <b>{store.repoName(repo)}</b> is paused after failing 3 times in a row, and is tried again every 12
+                hours:
                 <span title={error}>{error.split("\n")[0]}</span>
               </p>
               <button onclick={() => store.resumeAutoFetch(repo)}>Resume</button>
