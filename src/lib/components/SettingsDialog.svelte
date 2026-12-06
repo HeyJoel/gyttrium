@@ -518,11 +518,11 @@
           </label>
           {#if store.updateReady}
             <p class="hint top">{store.updateReadyText}</p>
-            <button disabled={store.updateBusy} onclick={() => store.restartIntoUpdate()}>
+            <button class="test" disabled={store.updateBusy} onclick={() => store.restartIntoUpdate()}>
               {windows ? "Install and restart now" : "Restart now"}
             </button>
           {:else}
-            <button disabled={store.updateBusy} onclick={() => store.checkForUpdates(true)}>
+            <button class="test" disabled={store.updateBusy} onclick={() => store.checkForUpdates(true)}>
               {store.updateBusy ? "Checking…" : "Check now"}
             </button>
           {/if}
@@ -821,6 +821,9 @@
   .check input {
     margin: 0;
     accent-color: var(--accent);
+  }
+  .check + .test {
+    margin-top: 10px;
   }
   .patterns {
     margin-top: 10px;
