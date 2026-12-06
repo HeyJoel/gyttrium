@@ -183,7 +183,10 @@ export function squashStaged(repo: string, worktree: string, from: string, into:
  */
 export async function mergeFinished(repo: string, from: string, into: string, squashed: boolean, done?: string) {
   const message = squashed ? `Squashed ${from} into ${into}.` : (done ?? `Merged ${from} into ${into}.`);
-  const d = await api.mergedBranchDeletable(repo, from).catch(() => null);
+  const d = await api.mergedBranchDeletable(repo, from).catch((e) => {
+    console.error("mergedBranchDeletable failed", e);
+    return null;
+  });
   if (!d) {
     store.showToast(message);
     return;

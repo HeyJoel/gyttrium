@@ -47,9 +47,14 @@
   const commit = () =>
     act(async () => {
       await api.squashCommit(worktree, message);
+      // The dialog is gone from here on, so a failure can't show in it: say it in a toast,
+      // and offer to delete the branch even if refreshing the view failed.
       onclose();
-      await refresh();
-      await mergeFinished(repo, from, into, true);
+      await refresh().catch((e) => console.error("squash: refresh failed", e));
+      await mergeFinished(repo, from, into, true).catch((e) => {
+        console.error("squash: mergeFinished failed", e);
+        store.showToast(String(e), 6000);
+      });
     });
 
   const cancel = () =>
