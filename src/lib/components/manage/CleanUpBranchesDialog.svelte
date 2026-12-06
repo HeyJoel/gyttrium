@@ -192,10 +192,11 @@
   {/if}
   {#if unmerged.length}
     <div class="warn danger-text">
-      {unmerged.length === 1 ? unmerged[0].name : `${unmerged.length} of these`}
-      {unmerged.length === 1 ? "has" : "have"}
-      changes that aren't on {base}{checking ? " (or haven't been checked yet)" : ""}. Deleting
-      {unmerged.length === 1 ? "it" : "them"} leaves those changes on no branch.
+      {unmerged.length === 1
+        ? `${unmerged[0].name} has work that isn't on ${base}`
+        : `${unmerged.length} of the ticked branches have work that isn't on ${base}`}{checking
+        ? " (some are still being checked)"
+        : ""}. That work is lost if you delete {unmerged.length === 1 ? "it" : "them"}.
     </div>
   {/if}
 
