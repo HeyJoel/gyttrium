@@ -750,6 +750,12 @@ fn left_right(worktree: &Path, a: &str, b: &str) -> (usize, usize) {
 /// Branch names tried, in order, when `origin/HEAD` doesn't name the default.
 const DEFAULT_NAMES: [&str; 4] = ["main", "master", "develop", "trunk"];
 
+/// The remotes whose copy of the default branch can be a base. In a fork,
+/// `upstream` is the project and `origin` is your fork (as `gh repo fork` and
+/// most guides set it up), so the project's copy comes first: it's the one
+/// that's up to date, and the one work gets merged into.
+const BASE_REMOTES: [&str; 2] = ["upstream", "origin"];
+
 /// Local and remote-tracking branches read with one `for-each-ref`, so
 /// questions like "does origin/main exist?" don't each start a git process
 /// (slow on Windows). It holds only the branches it was asked about, which
@@ -759,8 +765,9 @@ struct RefMap {
     branches: std::collections::HashMap<String, String>,
     /// Remotes seen among the branches read (`origin`).
     remotes: std::collections::HashSet<String>,
-    /// What `origin/HEAD` points at, e.g. `origin/main`.
-    origin_head: Option<String>,
+    /// What each of [`BASE_REMOTES`]' HEAD points at (`origin` → `origin/main`),
+    /// in that order.
+    remote_heads: Vec<(String, String)>,
 }
 
 impl RefMap {
@@ -772,7 +779,7 @@ impl RefMap {
     /// Only the refs matching `patterns` (`for-each-ref` patterns, such as
     /// `refs/heads/main`).
     fn load(worktree: &Path, patterns: &[String]) -> Self {
-        let mut map = RefMap { branches: Default::default(), remotes: Default::default(), origin_head: None };
+        let mut map = RefMap { branches: Default::default(), remotes: Default::default(), remote_heads: Vec::new() };
         map.add(worktree, patterns);
         map
     }
@@ -792,12 +799,13 @@ impl RefMap {
                 if let Some((remote, _)) = r.split_once('/') {
                     self.remotes.insert(remote.to_string());
                 }
-                if r == "origin/HEAD" {
+                if let Some(remote) = r.strip_suffix("/HEAD").filter(|rm| BASE_REMOTES.contains(rm)) {
                     // for-each-ref leaves out an origin/HEAD whose target is
                     // gone, so the target exists, at the commit shown.
-                    self.origin_head = symref.strip_prefix("refs/remotes/").map(String::from);
-                    if let Some(target) = &self.origin_head {
-                        self.branches.insert(target.clone(), sha.to_string());
+                    if let Some(target) = symref.strip_prefix("refs/remotes/") {
+                        self.branches.insert(target.to_string(), sha.to_string());
+                        self.remote_heads.push((remote.to_string(), target.to_string()));
+                        self.remote_heads.sort_by_key(|(rm, _)| BASE_REMOTES.iter().position(|b| b == rm));
                     }
                 } else if !r.ends_with("/HEAD") {
                     self.branches.insert(r.to_string(), sha.to_string());
@@ -812,17 +820,22 @@ impl RefMap {
 
     /// The repo's default branch name (`main`, `master`, ...).
     ///
-    /// `origin/HEAD` is preferred but only if it still resolves: it's set at
-    /// clone time and goes stale when the default branch is renamed (e.g.
-    /// master → main).
+    /// What `upstream/HEAD` or `origin/HEAD` names is preferred, but only if
+    /// it still resolves: it's set at clone time and goes stale when the
+    /// default branch is renamed (e.g. master → main).
     fn default_branch(&self) -> Option<String> {
-        let exists = |b: &str| self.has(b) || self.has(&format!("origin/{b}"));
-        if let Some(name) = self.origin_head.as_deref().and_then(|h| h.strip_prefix("origin/"))
-            && exists(name)
-        {
-            return Some(name.to_string());
-        }
-        DEFAULT_NAMES.into_iter().find(|b| exists(b)).map(String::from)
+        let exists = |b: &str| self.has(b) || BASE_REMOTES.iter().any(|r| self.has(&format!("{r}/{b}")));
+        let named = self.remote_heads.iter().filter_map(|(r, h)| h.strip_prefix(r.as_str())?.strip_prefix('/'));
+        named.chain(DEFAULT_NAMES).find(|b| exists(b)).map(String::from)
+    }
+
+    /// The copies of default branch `d` that can be a base, in order of
+    /// preference: the local one, then each of [`BASE_REMOTES`]'.
+    fn base_copies(&self, d: &str) -> Vec<String> {
+        std::iter::once(d.to_string())
+            .chain(BASE_REMOTES.iter().map(|r| format!("{r}/{d}")))
+            .filter(|b| self.has(b))
+            .collect()
     }
 
     /// Strip a remote prefix for comparing branch names (`origin/main` → `main`).
@@ -854,8 +867,8 @@ pub fn list_branches(worktree: &Path) -> Vec<String> {
 
 /// Work out what HEAD should be compared against. `requested` is a
 /// user-chosen base; otherwise we use the default branch, picking whichever of
-/// the local and `origin/` copies forked most recently (fewest commits ahead),
-/// since either may be stale.
+/// the local, `upstream/` and `origin/` copies forked most recently (fewest
+/// commits ahead), since any may be stale (in a fork, `origin`'s usually is).
 #[cfg_attr(not(test), allow(dead_code))] // the app uses branch_info_at; kept for tests
 pub fn branch_info(worktree: &Path, current: Option<&str>, requested: Option<&str>) -> BranchInfo {
     branch_info_at(worktree, "HEAD", current, requested)
@@ -867,8 +880,8 @@ pub fn branch_info(worktree: &Path, current: Option<&str>, requested: Option<&st
 /// This runs before any history can be shown, so it keeps git calls to a
 /// minimum: one to read the branches involved, one to check `head` (skipped
 /// when it's a branch), one per candidate base for ahead/behind (run at the
-/// same time, and only once when the local and origin copies are the same
-/// commit), and one for the merge base.
+/// same time, and only once per commit when copies are at the same one), and
+/// one for the merge base.
 pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, requested: Option<&str>) -> BranchInfo {
     // The picker's branch list is fetched separately (`branch_refs`), only
     // when it's opened: listing every ref on each refresh is wasted work in
@@ -878,10 +891,12 @@ pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, reques
         return info;
     }
     // Read only the branches this needs: the usual default branches (local
-    // and on origin), origin/HEAD, and whatever names were passed in.
-    let mut patterns = vec!["refs/remotes/origin/HEAD".to_string()];
+    // and on the base remotes), those remotes' HEADs, and whatever names were
+    // passed in.
+    let mut patterns: Vec<String> = BASE_REMOTES.iter().map(|r| format!("refs/remotes/{r}/HEAD")).collect();
     for d in DEFAULT_NAMES {
-        patterns.extend([format!("refs/heads/{d}"), format!("refs/remotes/origin/{d}")]);
+        patterns.push(format!("refs/heads/{d}"));
+        patterns.extend(BASE_REMOTES.iter().map(|r| format!("refs/remotes/{r}/{d}")));
     }
     for name in [Some(head), current, requested].into_iter().flatten() {
         if name.is_empty() || name == "HEAD" || name.starts_with('-') {
@@ -895,11 +910,22 @@ pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, reques
         }
     }
     let mut refs = RefMap::load(worktree, &patterns);
-    // origin/HEAD may name some other default (e.g. `release`); its origin
-    // copy is read with it, so only the local one is missing.
-    let unusual = refs.origin_head.as_deref().and_then(|h| h.strip_prefix("origin/")).map(String::from);
-    if let Some(d) = unusual.filter(|d| !DEFAULT_NAMES.contains(&d.as_str()) && !refs.has(d)) {
-        refs.add(worktree, &[format!("refs/heads/{d}")]);
+    // A remote's HEAD may name some other default (e.g. `release`); that
+    // remote's copy is read with it, so read the local and other remotes' ones.
+    let unusual: Vec<String> = refs
+        .remote_heads
+        .iter()
+        .filter_map(|(r, h)| Some(h.strip_prefix(r.as_str())?.strip_prefix('/')?.to_string()))
+        .filter(|d| !DEFAULT_NAMES.contains(&d.as_str()))
+        .collect();
+    for d in unusual {
+        let more: Vec<String> = std::iter::once(format!("refs/heads/{d}"))
+            .chain(BASE_REMOTES.iter().map(|r| format!("refs/remotes/{r}/{d}")))
+            .filter(|p| !refs.has(p.trim_start_matches("refs/heads/").trim_start_matches("refs/remotes/")))
+            .collect();
+        if !more.is_empty() {
+            refs.add(worktree, &more);
+        }
     }
     let refs = refs;
     if !refs.has(head) && !rev_exists(worktree, head) {
@@ -917,24 +943,27 @@ pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, reques
                     info.base = Some(d);
                     return info;
                 }
-                vec![d.clone(), format!("origin/{d}")].into_iter().filter(|b| refs.has(b)).collect()
+                refs.base_copies(&d)
             }
             None => return info,
         },
     };
 
-    // (behind, ahead) for each option: both at once when they differ, once
-    // when the local and origin copies are the same commit.
-    let same_commit =
-        |a: &str, b: &str| matches!((refs.branches.get(a), refs.branches.get(b)), (Some(x), Some(y)) if x == y);
-    let counts: Vec<(usize, usize)> = match options.as_slice() {
-        [a, b] if !same_commit(a, b) => {
-            let (x, y) = both(|| left_right(worktree, a, head), || left_right(worktree, b, head));
-            vec![x, y]
+    // (behind, ahead) for each option, counted once per distinct commit, and
+    // those at the same time.
+    let key = |b: &str| refs.branches.get(b).cloned().unwrap_or_else(|| b.to_string());
+    let mut distinct: Vec<&str> = Vec::new();
+    for o in &options {
+        if !distinct.iter().any(|d| key(d) == key(o)) {
+            distinct.push(o);
         }
-        [a, ..] => vec![left_right(worktree, a, head); options.len()],
-        [] => Vec::new(),
-    };
+    }
+    let found: Vec<(String, (usize, usize))> = std::thread::scope(|s| {
+        let jobs: Vec<_> = distinct.iter().map(|d| (key(d), s.spawn(move || left_right(worktree, d, head)))).collect();
+        jobs.into_iter().map(|(k, j)| (k, j.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))).collect()
+    });
+    let counts: Vec<(usize, usize)> =
+        options.iter().map(|o| found.iter().find(|(k, _)| *k == key(o)).map(|(_, c)| *c).unwrap_or((0, 0))).collect();
     // Pick whichever forked most recently (fewest commits ahead); the first on a tie.
     let best = options
         .into_iter()
@@ -1030,18 +1059,13 @@ fn fresh_since(common: &Path, name: &str, upstream_merge: Option<&str>) -> Optio
 /// All local and remote branches, most recently committed first.
 pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
     // What counts as "merged": reachable from the default branch, preferring
-    // its origin/ copy (usually the most up to date).
+    // a remote's copy (usually the most up to date), the project's
+    // (`upstream`) in a fork.
     let refs = RefMap::load_all(worktree);
     let default = refs.default_branch();
     let base = default.as_ref().and_then(|d| {
-        let remote = format!("origin/{d}");
-        if refs.has(&remote) {
-            Some(remote)
-        } else if refs.has(d) {
-            Some(d.clone())
-        } else {
-            None
-        }
+        let copies = refs.base_copies(d);
+        copies.iter().find(|b| *b != d).or(copies.first()).cloned()
     });
     let merged: std::collections::HashSet<String> = match &base {
         Some(b) => run_str(
@@ -1968,6 +1992,48 @@ mod tests {
         // A stale origin/HEAD falls back to the usual names.
         g(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gone"]);
         assert_eq!(branch_info(&repo, Some("feat"), None).base.as_deref(), Some("main"));
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    /// In a fork, `upstream` (the project) is the base when it's the closer
+    /// copy, and what counts as merged, while `origin` (the fork) is stale.
+    #[test]
+    fn chooses_upstream_base_in_a_fork() {
+        let repo = scratch_dir("fork-base");
+        init_repo(&repo);
+        let g = |args: &[&str]| git(&repo, args);
+        g(&["commit", "-q", "--allow-empty", "-m", "first"]);
+        let first = g(&["rev-parse", "HEAD"]).trim().to_string();
+        // The fork's main (and the local one) stopped at `first`; the project moved on.
+        g(&["update-ref", "refs/remotes/origin/main", &first]);
+        g(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+        g(&["checkout", "-q", "--detach"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "landed upstream"]);
+        g(&["branch", "landed"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "upstream 2"]);
+        let up = g(&["rev-parse", "HEAD"]).trim().to_string();
+        g(&["update-ref", "refs/remotes/upstream/main", &up]);
+        g(&["checkout", "-qb", "feat", "upstream/main"]);
+        g(&["commit", "-q", "--allow-empty", "-m", "feat 1"]);
+
+        let info = branch_info(&repo, Some("feat"), None);
+        assert_eq!(info.base.as_deref(), Some("upstream/main"));
+        assert_eq!((info.ahead, info.behind), (1, 0));
+        assert!(branch_info_at(&repo, "upstream/main", Some("upstream/main"), None).on_base);
+
+        // `landed` is in the project's main, not the fork's: it counts as merged.
+        let refs = branch_refs(&repo).unwrap();
+        let get = |n: &str, remote: bool| refs.iter().find(|r| r.name == n && r.remote == remote).unwrap();
+        assert!(get("landed", false).merged);
+        assert!(!get("feat", false).merged);
+        assert!(get("upstream/main", true).is_default && get("origin/main", true).is_default);
+
+        // A fork whose own HEAD names a branch the project doesn't use still
+        // takes the project's default from `upstream/HEAD`.
+        g(&["symbolic-ref", "refs/remotes/upstream/HEAD", "refs/remotes/upstream/main"]);
+        g(&["update-ref", "refs/remotes/origin/master", &first]);
+        g(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"]);
+        assert_eq!(branch_info(&repo, Some("feat"), None).base.as_deref(), Some("upstream/main"));
         let _ = std::fs::remove_dir_all(&repo);
     }
 

@@ -20,16 +20,23 @@ export function saveJson(key: string, value: unknown) {
   }
 }
 
+/** The remotes whose copy of the default branch is a base: in a fork, `upstream` is the project and `origin` yours. */
+export const BASE_REMOTES = ["upstream", "origin"];
+
 /**
  * The repo's default branch, as shown (`main`), and the full ref that
- * branches are compared with: origin's copy if there is one, as git's
- * "merged" (BranchRef.merged) uses. `ref` is null if there's no default branch.
+ * branches are compared with: a remote's copy if there is one (`upstream`'s,
+ * then `origin`'s), as git's "merged" (BranchRef.merged) uses. `ref` is null
+ * if there's no default branch.
  */
 export function defaultBase(refs: BranchRef[]): { name: string; ref: string | null } {
   const local = refs.find((r) => r.isDefault && !r.remote);
-  const remote =
-    refs.find((r) => r.remote && local && r.name === `origin/${local.name}`) ??
-    refs.find((r) => r.isDefault && r.remote && r.name.startsWith("origin/"));
+  // A remote's copy, the project's (`upstream`) first in a fork, as the backend's BASE_REMOTES.
+  const remote = BASE_REMOTES.map(
+    (rm) =>
+      refs.find((r) => r.remote && local && r.name === `${rm}/${local.name}`) ??
+      refs.find((r) => r.isDefault && r.remote && r.name.startsWith(`${rm}/`)),
+  ).find((r) => r);
   return {
     name: (local ?? refs.find((r) => r.isDefault))?.name ?? "the default branch",
     ref: remote ? `refs/remotes/${remote.name}` : local ? `refs/heads/${local.name}` : null,
