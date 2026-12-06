@@ -80,7 +80,7 @@ pub fn rebase_start(
         args.push("--autostash");
     }
     args.push(onto);
-    match run_streaming(worktree, &args, slot, on_line) {
+    match run_streaming(worktree, &args, &[], slot, on_line) {
         Ok(_) => Ok("done".into()),
         Err(_) if rebase_state(worktree).is_some() => Ok("stopped".into()),
         Err(e) => Err(e),
@@ -102,7 +102,7 @@ pub fn rebase_continue(
         args.extend(chunk.iter().map(|c| c.path.as_str()));
         run(worktree, &args)?;
     }
-    match run_streaming(worktree, &["rebase", "--continue"], slot, on_line) {
+    match run_streaming(worktree, &["rebase", "--continue"], &[], slot, on_line) {
         Ok(_) if rebase_state(worktree).is_none() => Ok("done".into()),
         Ok(_) => Ok("stopped".into()),
         Err(_) if rebase_state(worktree).is_some() => Ok("stopped".into()),

@@ -354,12 +354,14 @@
       await store.reloadRepos();
       api.refreshRootWatch();
     });
+    const stopAutoFetch = store.startAutoFetch();
     const onFocus = () => store.onActivate();
     const onVisible = () => document.visibilityState === "visible" && store.onActivate();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearTimeout(updateTimer);
+      stopAutoFetch();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("copy", onCopy);
       window.removeEventListener("keydown", onMenuKey, { capture: true });

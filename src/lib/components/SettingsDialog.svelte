@@ -48,12 +48,13 @@
     { value: "custom", label: "Custom command…", separator: true },
   ];
 
-  type Category = "appearance" | "tabs" | "files" | "worktrees" | "apps" | "keyboard" | "updates";
+  type Category = "appearance" | "tabs" | "files" | "worktrees" | "fetching" | "apps" | "keyboard" | "updates";
   const CATEGORIES: { id: Category; label: string; icon: string }[] = [
     { id: "appearance", label: "Appearance", icon: "sliders" },
     { id: "tabs", label: "Tabs", icon: "split" },
     { id: "files", label: "Files", icon: "file" },
     { id: "worktrees", label: "Worktrees", icon: "branch" },
+    { id: "fetching", label: "Fetching", icon: "refresh" },
     { id: "apps", label: "Apps", icon: "terminal" },
     { id: "keyboard", label: "Keyboard", icon: "keyboard" },
     { id: "updates", label: "Updates", icon: "download" },
@@ -478,6 +479,26 @@
               Reset to default
             </button>
           </div>
+        {:else if category === "fetching"}
+          <h2>Fetching</h2>
+          <div class="label">Fetch automatically</div>
+          <Dropdown
+            label="Fetch automatically"
+            options={[
+              { value: 0, label: "Off" },
+              { value: 5, label: "Every 5 minutes" },
+              { value: 15, label: "Every 15 minutes" },
+              { value: 30, label: "Every 30 minutes" },
+              { value: 60, label: "Every hour" },
+            ]}
+            value={p.autoFetchMinutes}
+            onchange={(v) => set("autoFetchMinutes", v)}
+          />
+          <p class="hint">
+            Fetches the repositories open in the window (the one on screen and any in tabs), while the window isn't
+            minimised. It never asks for a password or passphrase, so a remote that needs one is skipped with an error.
+            After 3 failures in a row a repository isn't fetched automatically again until you fetch it yourself.
+          </p>
         {:else if category === "updates"}
           <h2>Updates</h2>
           <p class="hint top">You have Gyttrium {version}. New versions come from the project's GitHub releases.</p>

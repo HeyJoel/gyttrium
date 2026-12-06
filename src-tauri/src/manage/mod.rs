@@ -122,10 +122,12 @@ fn summarize(out: &str, fallback: &str) -> String {
 
 /// Run a long git command, calling `on_line` with every line it prints on
 /// stdout or stderr as it arrives (hook output included). `slot` holds the
-/// child so it can be cancelled. Returns all output, or an error summary.
+/// child so it can be cancelled. `env` adds environment variables. Returns
+/// all output, or an error summary.
 fn run_streaming(
     dir: &Path,
     args: &[&str],
+    env: &[(&str, &str)],
     slot: ChildSlot,
     on_line: impl Fn(&str) + Send + Sync + 'static,
 ) -> Result<String, String> {
@@ -135,6 +137,7 @@ fn run_streaming(
     cmd.args(args)
         // Never open an editor (rebase continue, merges): we're not a terminal.
         .env("GIT_EDITOR", "true")
+        .envs(env.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

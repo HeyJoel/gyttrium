@@ -595,8 +595,8 @@ where
 }
 
 #[tauri::command]
-async fn fetch_repo(app: AppHandle, repo: String, key: String) -> Result<String, String> {
-    network_op(&app, key, move |slot| manage::remote::fetch_all(Path::new(&repo), slot)).await
+async fn fetch_repo(app: AppHandle, repo: String, key: String, unattended: bool) -> Result<String, String> {
+    network_op(&app, key, move |slot| manage::remote::fetch_all(Path::new(&repo), unattended, slot)).await
 }
 
 #[tauri::command]

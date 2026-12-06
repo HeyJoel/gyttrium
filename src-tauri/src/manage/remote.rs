@@ -12,8 +12,14 @@ use std::path::Path;
 /// remote would otherwise run until git gave up. There's no timeout, since a
 /// first fetch of a big repo can rightly take many minutes.
 fn run_net(dir: &Path, args: &[&str], slot: ChildSlot) -> Result<String, String> {
-    run_streaming(dir, args, slot, |_| {})
+    run_streaming(dir, args, &[], slot, |_| {})
 }
+
+/// For a fetch nobody asked for (automatic fetching): fail rather than open
+/// a window asking for credentials. Git's own terminal prompts are already
+/// off (`git::command`); these stop Git Credential Manager's sign-in window
+/// and ssh's passphrase dialog (OpenSSH 8.4 and later).
+const UNATTENDED: &[(&str, &str)] = &[("GCM_INTERACTIVE", "never"), ("SSH_ASKPASS_REQUIRE", "never")];
 
 // ---------------------------------------------------------------------------
 // Fetch / pull
@@ -35,10 +41,12 @@ fn fetch_summary(out: &str) -> String {
 /// Pruning is on unless the user's git config turns it off: with `fetch.prune`
 /// unset it's turned on for this run only (`-c`, which a `remote.<name>.prune`
 /// still overrides), and a `fetch.prune` the user has set is left to git.
-pub fn fetch_all(repo: &Path, slot: ChildSlot) -> Result<String, String> {
+/// `unattended` (automatic fetching) never asks for credentials.
+pub fn fetch_all(repo: &Path, unattended: bool, slot: ChildSlot) -> Result<String, String> {
     let configured = run_str(repo, &["config", "--get", "fetch.prune"]).is_ok();
     let args: &[&str] = if configured { &["fetch", "--all"] } else { &["-c", "fetch.prune=true", "fetch", "--all"] };
-    run_net(repo, args, slot).map(|o| fetch_summary(&o))
+    let env = if unattended { UNATTENDED } else { &[] };
+    run_streaming(repo, args, env, slot, |_| {}).map(|o| fetch_summary(&o))
 }
 
 /// Turn `git pull` / ref-update output into "up to date" / "fast-forwarded a → b".
@@ -384,7 +392,7 @@ pub fn push_streaming(
     }
     args.extend([info.remote.as_str(), spec.as_str()]);
     args.extend(tag_specs.iter().map(String::as_str));
-    let out = run_streaming(repo, &args, slot, on_line).map_err(|e| {
+    let out = run_streaming(repo, &args, &[], slot, on_line).map_err(|e| {
         if e.contains("[rejected]") || e.contains("non-fast-forward") || e.contains("fetch first") {
             "The remote has commits you don't have. Pull first, or push with --force-with-lease to overwrite them."
                 .into()
@@ -499,7 +507,7 @@ mod tests {
         git(&clone, &["branch", "--track", "a", "origin/a"]);
         git(&clone, &["branch", "--no-track", "own", "main"]);
         git(&up, &["branch", "-D", "a"]);
-        assert_eq!(fetch_all(&clone, Default::default()).unwrap(), "1 deleted branch removed");
+        assert_eq!(fetch_all(&clone, false, Default::default()).unwrap(), "1 deleted branch removed");
         assert!(!has("a"));
         let gone = |b: &str| {
             let refs = crate::git::branch_refs(&clone).unwrap();
@@ -510,20 +518,20 @@ mod tests {
         // The remote's own setting wins over our default.
         git(&clone, &["config", "remote.origin.prune", "false"]);
         git(&up, &["branch", "-D", "b"]);
-        fetch_all(&clone, Default::default()).unwrap();
+        fetch_all(&clone, false, Default::default()).unwrap();
         assert!(has("b"));
         git(&clone, &["config", "--unset", "remote.origin.prune"]);
 
         // fetch.prune=false is respected.
         git(&clone, &["config", "fetch.prune", "false"]);
         git(&up, &["branch", "-D", "c"]);
-        fetch_all(&clone, Default::default()).unwrap();
+        fetch_all(&clone, false, Default::default()).unwrap();
         assert!(has("b") && has("c"));
 
         // fetch.prune=true prunes, as git would.
         git(&clone, &["config", "fetch.prune", "true"]);
         git(&up, &["branch", "-D", "d"]);
-        assert_eq!(fetch_all(&clone, Default::default()).unwrap(), "3 deleted branches removed");
+        assert_eq!(fetch_all(&clone, false, Default::default()).unwrap(), "3 deleted branches removed");
         assert!(!has("b") && !has("c") && !has("d"));
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -551,7 +559,7 @@ mod tests {
         git(&up, &["commit", "-qm", "other two"]);
         git(&up, &["checkout", "-q", "main"]);
 
-        assert_eq!(fetch_all(&clone, Default::default()).unwrap(), "2 branches updated");
+        assert_eq!(fetch_all(&clone, false, Default::default()).unwrap(), "2 branches updated");
         assert_eq!(git(&clone, &["log", "-1", "--format=%s", "origin/main"]).trim(), "two");
         assert!(pull_worktree(&clone, Default::default()).unwrap().starts_with("fast-forwarded"));
         assert_eq!(pull_worktree(&clone, Default::default()).unwrap(), "already up to date");
@@ -688,7 +696,7 @@ mod tests {
             }
         });
         let started = std::time::Instant::now();
-        let err = fetch_all(&root, slot).unwrap_err();
+        let err = fetch_all(&root, false, slot).unwrap_err();
         assert_eq!(err, "cancelled");
         assert!(started.elapsed() < std::time::Duration::from_secs(30), "the fetch ran on after cancelling");
         let _ = std::fs::remove_dir_all(&root);

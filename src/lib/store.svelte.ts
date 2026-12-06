@@ -67,6 +67,8 @@ export const DEFAULT_PREFS = {
   tabTitle: "branch" as TitleStyle,
   /** The icon new tabs get; "color" picks one no other tab has. */
   tabIcon: "none" as TabIconDefault,
+  /** Fetch the open repos every this many minutes; 0 is off (see Store.autoFetch). */
+  autoFetchMinutes: 0,
 };
 export type Prefs = typeof DEFAULT_PREFS;
 
@@ -172,6 +174,10 @@ export interface Confirm {
  * free their file lists and diffs until shown again (View.sleep).
  */
 const WARM_TABS = 3;
+
+/** Automatic fetching: failures in a row before a repo is paused, and how long one fetch may take. */
+const AUTO_FETCH_MAX_FAILURES = 3;
+const AUTO_FETCH_TIMEOUT = 3 * 60_000;
 
 /**
  * App-wide state: the repos and their worktrees, preferences, dialogs and
@@ -1038,7 +1044,94 @@ export class Store {
   async fetchRepo(repo: string) {
     const name = this.repos.find((r) => r.path === repo)?.name ?? "repo";
     if (await this.network(`fetch:${repo}`, `Fetching ${name}`, (key) => api.fetchRepo(repo, key), repo)) {
+      this.fetchedAt.set(repo, Date.now());
+      // Fetching by hand restarts automatic fetching paused by failures.
+      this.autoFetchFailures.delete(repo);
       await this.loadPullRequests(repo);
+    }
+  }
+
+  // --- automatic fetching ---
+  /**
+   * With `prefs.autoFetchMinutes` set, the repos open in the window (the one
+   * on screen and those in tabs) are fetched that often, one at a time, while
+   * the window isn't hidden. It's quiet: the Fetch button spins, and only
+   * errors make a toast. It never asks for credentials (the backend's
+   * `unattended`), and gives up after AUTO_FETCH_TIMEOUT, since an ssh key
+   * waiting for a touch would otherwise hang it. After AUTO_FETCH_MAX_FAILURES
+   * failures in a row a repo is left alone until it's fetched by hand.
+   */
+  private fetchedAt = new Map<string, number>();
+  private autoFetchFailures = new Map<string, number>();
+  private autoFetching = false;
+
+  /** Check every minute, and when the window comes back (see onActivate). */
+  startAutoFetch() {
+    const timer = setInterval(() => this.autoFetch(), 60_000);
+    return () => clearInterval(timer);
+  }
+
+  private async autoFetch() {
+    const minutes = this.prefs.autoFetchMinutes;
+    if (!minutes || document.hidden || this.autoFetching) return;
+    this.autoFetching = true;
+    try {
+      const open = new Set([this.view, ...this.views].map((v) => v.selectedRepo).filter((r) => r !== null));
+      for (const repo of open) {
+        if (!this.repos.some((r) => r.path === repo)) continue;
+        if ((this.autoFetchFailures.get(repo) ?? 0) >= AUTO_FETCH_MAX_FAILURES) continue;
+        if (Date.now() - (this.fetchedAt.get(repo) ?? 0) < minutes * 60_000) continue;
+        if (this.networkBusy(repo)) continue;
+        await this.autoFetchRepo(repo);
+        if (!this.prefs.autoFetchMinutes || document.hidden) break;
+      }
+    } finally {
+      this.autoFetching = false;
+    }
+  }
+
+  /** Whether a fetch, pull or push is running in the repo or one of its worktrees. */
+  private networkBusy(repo: string) {
+    const places = [repo, ...(this.worktrees[repo] ?? []).map((w) => w.path)];
+    return Object.keys(this.busy).some((key) => {
+      const where = key.slice(key.indexOf(":") + 1).split("#")[0];
+      return places.includes(where);
+    });
+  }
+
+  private async autoFetchRepo(repo: string) {
+    const key = `fetch:${repo}`;
+    const name = this.repoName(repo);
+    this.busy[key] = `Fetching ${name}`;
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      this.cancelNetwork(key);
+    }, AUTO_FETCH_TIMEOUT);
+    try {
+      await api.fetchRepo(repo, key, true);
+      this.fetchedAt.set(repo, Date.now());
+      this.autoFetchFailures.delete(repo);
+      await this.loadPullRequests(repo);
+    } catch (e) {
+      // Try again at the next interval, not the next minute.
+      this.fetchedAt.set(repo, Date.now());
+      if (errMsg(e) === "cancelled" && !timedOut) return; // cancelled with the Fetch button
+      const failures = (this.autoFetchFailures.get(repo) ?? 0) + 1;
+      this.autoFetchFailures.set(repo, failures);
+      const msg = timedOut ? "it took too long" : errMsg(e);
+      this.showToast(
+        failures >= AUTO_FETCH_MAX_FAILURES
+          ? `Automatic fetch of ${name} failed ${failures} times in a row, so it's paused until you fetch it ` +
+              `yourself: ${msg}`
+          : `Automatic fetch of ${name} failed: ${msg}`,
+        10000,
+      );
+    } finally {
+      clearTimeout(timeout);
+      delete this.busy[key];
+      if (repo === this.view.selectedRepo) await this.view.afterRefsMoved();
+      else this.refreshWorktrees(repo, false);
     }
   }
 
@@ -1230,9 +1323,10 @@ export class Store {
     this.showToast("Refreshed");
   }
 
-  /** Window became visible/focused: catch up on queued changes. */
+  /** Window became visible/focused: catch up on queued changes, and on fetching. */
   async onActivate() {
     this.recountOtherRepos();
+    this.autoFetch();
     if (this.pending.size) await this.flush();
     else if (!this.liveFiles) await this.view.refreshFiles();
   }

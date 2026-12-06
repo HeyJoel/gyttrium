@@ -144,7 +144,7 @@ export const api = {
 
   // --- fetch, pull, push ---
   // `key` names the operation, so `cancelNetwork(key)` can stop it.
-  fetchRepo: (repo: string, key: string) => invoke<string>("fetch_repo", { repo, key }),
+  fetchRepo: (repo: string, key: string, unattended = false) => invoke<string>("fetch_repo", { repo, key, unattended }),
   fetchRemoteBranch: (repo: string, branch: string, key: string) =>
     invoke<string>("fetch_remote_branch", { repo, branch, key }),
   pullWorktree: (worktree: string, key: string) => invoke<string>("pull_worktree", { worktree, key }),
