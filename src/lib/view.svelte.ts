@@ -588,20 +588,15 @@ export class View {
     const wt = this.selectedWorktree!;
     const m = this.merge;
     const r = await api.mergeContinue(wt);
-    const del = this.app.mergeDeletes.get(wt);
-    this.app.mergeDeletes.delete(wt);
-    if (r === "squashed") {
-      await this.afterRebase(null);
-      this.app.showToast("The squashed changes are staged: write a message and commit them", 8000);
-      return;
-    }
-    if (del && this.selectedRepo) await this.app.deleteMerged(this.selectedRepo, del.branch, del.into);
-    await this.afterRebase(del ? null : "done", m ? `Merged ${m.from} into ${m.branch}` : "Merged");
+    await this.afterRebase(null);
+    // The caller says it's done (mergeFinished), which may offer to delete the branch.
+    return m && this.selectedRepo
+      ? { repo: this.selectedRepo, from: m.from, into: m.branch, squashed: r === "squashed" }
+      : null;
   }
 
   async mergeAbort() {
     await api.mergeAbort(this.selectedWorktree!);
-    this.app.mergeDeletes.delete(this.selectedWorktree!);
     await this.afterRebase(null);
     this.app.showToast("Merge aborted");
   }

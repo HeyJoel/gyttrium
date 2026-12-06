@@ -28,7 +28,6 @@
   let mode = $state<MergeMode>("ff");
   let fetchFirst = $state(true);
   let stash = $state(true);
-  let deleteAfter = $state(false);
   let preview = $state<MergePreview | null>(null);
   let previewError = $state<string | null>(null);
   const run = new GitRun();
@@ -68,8 +67,6 @@
     all.map((b) => ({ value: b, tags: remotes.has(b) ? ["remote"] : [], disabled: b === into })),
   );
   let dirty = $derived(!!preview?.dirty);
-  // A local branch not checked out anywhere, merged (not squashed: its commits wouldn't be in the target).
-  let canDelete = $derived(!!preview && !remotes.has(from) && !preview.fromWorktree && mode !== "squash");
   let canFf = $derived(!!preview && preview.own === 0);
   let summary = $derived(
     !preview
@@ -124,7 +121,6 @@
       mode,
       autostash: dirty && stash,
       fetch: fetchFirst && remotes.has(from),
-      deleteAfter: canDelete && deleteAfter,
     });
     if (r) onclose();
   }
@@ -176,12 +172,6 @@
       <label class="check" title="Stash {into}'s uncommitted changes, merge, then restore them">
         <input type="checkbox" bind:checked={stash} disabled={run.phase === "running"} />
         Stash uncommitted changes first
-      </label>
-    {/if}
-    {#if canDelete && preview?.incoming}
-      <label class="check" title="Delete {from} once it's merged (after Continue, if there are conflicts)">
-        <input type="checkbox" bind:checked={deleteAfter} disabled={run.phase === "running"} />
-        Delete {from} after merging
       </label>
     {/if}
   </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from "#lib/store.svelte.ts";
+  import { mergeFinished } from "#lib/gitRun.svelte.ts";
   import Icon from "./Icon.svelte";
 
   // A rebase or merge in progress in the selected worktree (stopped on
@@ -75,7 +76,9 @@
               : "Stage the resolved files and make the merge commit"}
         onclick={() =>
           run(() =>
-            r ? store.view.rebaseContinue(`rebase:${store.view.selectedWorktree}`) : store.view.mergeContinue(),
+            r
+              ? store.view.rebaseContinue(`rebase:${store.view.selectedWorktree}`)
+              : store.view.mergeContinue().then((d) => d && mergeFinished(d.repo, d.from, d.into, d.squashed)),
           )}
       >
         {busy ? "Working…" : "Continue"}

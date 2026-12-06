@@ -109,8 +109,6 @@ export async function mergeBranch(
     mode: MergeMode;
     autostash: boolean;
     fetch: boolean;
-    /** Delete `from` (a local branch) once merged, after Continue if it stops on conflicts. */
-    deleteAfter?: boolean;
     /** The toast when it completes. */
     done?: string;
   },
@@ -123,22 +121,13 @@ export async function mergeBranch(
     }
     const r = await api.mergeStart(o.repo, o.into, o.from, o.mode, o.autostash, key);
     const view = store.view;
-    const deleting = o.deleteAfter && r === "done";
-    if (deleting) await store.deleteMerged(o.repo, o.from, o.into);
-    if (o.deleteAfter && r === "stopped" && o.worktree)
-      store.mergeDeletes.set(o.worktree, { branch: o.from, into: o.into });
     // A squash leaves a commit to make there; conflicts get a prompt that offers to go there.
     if (o.worktree && r === "squashed" && o.worktree !== view.selectedWorktree)
       await view.selectWorktree(o.repo, o.worktree);
-    if (o.worktree && o.worktree === view.selectedWorktree)
-      await view.afterRebase(r === "squashed" || deleting ? null : r, o.done ?? `Merged ${o.from} into ${o.into}`);
-    else {
-      await view.afterRefsMoved();
-      if (r === "done" && !deleting) store.showToast(o.done ?? `Merged ${o.from} into ${o.into}`);
-    }
+    if (o.worktree && o.worktree === view.selectedWorktree) await view.afterRebase(r === "stopped" ? r : null);
+    else await view.afterRefsMoved();
     if (r === "stopped" && o.worktree) await promptConflicts("merge", o.repo, o.worktree);
-    if (r === "squashed")
-      store.showToast(`${o.from}'s changes are staged as one commit: write a message and commit them`, 8000);
+    else await mergeFinished(o.repo, o.from, o.into, r === "squashed", o.done);
     return r;
   });
 }
@@ -170,7 +159,6 @@ export async function promptConflicts(kind: "rebase" | "merge", repo: string, wo
       label: `Abort ${kind}`,
       run: async () => {
         await (kind === "merge" ? api.mergeAbort(worktree) : api.rebaseAbort(worktree));
-        store.mergeDeletes.delete(worktree);
         store.confirm = null;
         if (here()) await store.view.afterRebase(null);
         else await store.refreshWorktrees(repo, false);
@@ -180,6 +168,41 @@ export async function promptConflicts(kind: "rebase" | "merge", repo: string, wo
     run: async () => {
       store.confirm = null;
       if (!here()) await store.view.selectWorktree(repo, worktree);
+    },
+  };
+}
+
+/**
+ * A merge of `from` into `into` finished (or a squash's changes are staged).
+ * If `from` is a local branch that isn't checked out, ask whether to delete
+ * it (and its remote copy); otherwise just say so in a toast.
+ */
+export async function mergeFinished(repo: string, from: string, into: string, squashed: boolean, done?: string) {
+  const message = squashed
+    ? `${from}'s changes are staged on ${into} as one commit: write a message and commit them.`
+    : (done ?? `Merged ${from} into ${into}.`);
+  const d = await api.mergedBranchDeletable(repo, from).catch(() => null);
+  if (!d) {
+    store.showToast(message, squashed ? 8000 : undefined);
+    return;
+  }
+  let remoteToo = false;
+  store.confirm = {
+    title: squashed ? "Squashed" : "Merged",
+    message: squashed
+      ? `${message} Deleting ${from} is a force delete, since its own commits aren't in ${into}.`
+      : message,
+    items: [],
+    confirmLabel: `Delete ${from}`,
+    cancelLabel: "Keep it",
+    option: d.upstream
+      ? { label: `Also delete ${d.upstream}`, get: () => remoteToo, set: (v) => (remoteToo = v) }
+      : undefined,
+    run: async () => {
+      await api.deleteMergedBranch(repo, from, into, squashed, remoteToo);
+      store.confirm = null;
+      await store.view.afterRefsMoved();
+      store.showToast(`Deleted ${from}${remoteToo ? ` and ${d.upstream}` : ""}`);
     },
   };
 }

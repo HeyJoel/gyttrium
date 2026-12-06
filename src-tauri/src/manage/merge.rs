@@ -127,15 +127,39 @@ pub fn merge_start(
     }
 }
 
-/// Delete local branch `branch` once it's merged into `into` (checked, so
-/// nothing is lost), after "Delete … after merging".
-pub fn delete_merged(repo: &Path, branch: &str, into: &str) -> Result<(), String> {
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Deletable {
+    /// Its remote copy (`origin/feature`), to offer deleting too.
+    pub upstream: Option<String>,
+}
+
+/// Whether `branch` can be deleted after a merge: a local branch that isn't
+/// checked out in any worktree.
+pub fn deletable(repo: &Path, branch: &str) -> Option<Deletable> {
+    commit_of(repo, &format!("refs/heads/{branch}")).ok()?;
+    if list_worktrees(repo).ok()?.iter().any(|w| w.branch.as_deref() == Some(branch)) {
+        return None;
+    }
+    let up = run_str(
+        repo,
+        &["for-each-ref", "--format=%(upstream:short)%00%(upstream:track)", &format!("refs/heads/{branch}")],
+    )
+    .unwrap_or_default();
+    let (name, track) = up.trim().split_once('\0').unwrap_or_default();
+    let upstream = (!name.is_empty() && track != "[gone]").then(|| name.to_string());
+    Some(Deletable { upstream })
+}
+
+/// Delete `branch` after merging it into `into`, and its remote copy if
+/// asked. Unless `squashed` (whose commits never reach `into`), only if it's
+/// fully merged, so nothing is lost.
+pub fn delete_merged(repo: &Path, branch: &str, into: &str, squashed: bool, remote_too: bool) -> Result<(), String> {
     let (b, i) = (commit_of(repo, &format!("refs/heads/{branch}"))?, commit_of(repo, &format!("refs/heads/{into}"))?);
-    if run(repo, &["merge-base", "--is-ancestor", &b, &i]).is_err() {
+    if !squashed && run(repo, &["merge-base", "--is-ancestor", &b, &i]).is_err() {
         return Err(format!("{branch} isn't fully merged into {into}, so it was kept"));
     }
-    // With the commit checked, so a commit made meanwhile isn't lost.
-    run(repo, &["update-ref", "-d", &format!("refs/heads/{branch}"), &b]).map(|_| ())
+    super::branches::delete_branch(repo, branch, remote_too)
 }
 
 #[derive(Serialize)]
@@ -305,10 +329,13 @@ mod tests {
         assert!(e.contains("uncommitted changes"), "{e}");
         g(&["checkout", "-q", "--", "a"]);
 
-        // Deleting afterwards only once it's merged.
-        assert!(delete_merged(&root, "feat", "sq").is_err()); // squashed in, not merged
-        assert!(merge_preview(&root, "main", "feat").unwrap().from_worktree.is_none());
-        delete_merged(&root, "feat", "main").unwrap();
+        // Deleting afterwards: only once it's merged, unless it was squashed.
+        assert!(deletable(&root, "edits").is_none()); // checked out here
+        assert!(deletable(&root, "feat").unwrap().upstream.is_none());
+        assert!(delete_merged(&root, "feat", "sq", false, false).is_err()); // squashed in, not merged
+        g(&["branch", "feat2", "feat"]);
+        delete_merged(&root, "feat2", "sq", true, false).unwrap();
+        delete_merged(&root, "feat", "main", false, false).unwrap();
         assert!(g(&["branch", "--list", "feat"]).trim().is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -927,8 +927,19 @@ async fn merge_continue(worktree: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn delete_merged_branch(repo: String, branch: String, into: String) -> Result<(), String> {
-    blocking(move || manage::merge::delete_merged(Path::new(&repo), &branch, &into)).await
+async fn merged_branch_deletable(repo: String, branch: String) -> Result<Option<manage::merge::Deletable>, String> {
+    blocking(move || Ok(manage::merge::deletable(Path::new(&repo), &branch))).await
+}
+
+#[tauri::command]
+async fn delete_merged_branch(
+    repo: String,
+    branch: String,
+    into: String,
+    squashed: bool,
+    remote_too: bool,
+) -> Result<(), String> {
+    blocking(move || manage::merge::delete_merged(Path::new(&repo), &branch, &into, squashed, remote_too)).await
 }
 
 #[tauri::command]
@@ -1109,6 +1120,7 @@ pub fn run() {
             merge_continue,
             merge_abort,
             delete_merged_branch,
+            merged_branch_deletable,
             rebase_start,
             rebase_continue,
             rebase_skip,
