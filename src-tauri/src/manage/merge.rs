@@ -1,6 +1,8 @@
 //! Merging one branch into another: a fast-forward, a merge commit, or a
 //! squash left staged for the commit box. Conflicts are resolved outside the
-//! app (in the user's editor), as for rebase; `merge_state` feeds the banner.
+//! app (in the user's editor), as for rebase; `merge_state` feeds the banner,
+//! for a squash too (git leaves no MERGE_HEAD then, but does leave SQUASH_MSG
+//! and the unmerged files).
 
 use super::rebase::{Conflict, conflicts, stage};
 use super::{ChildSlot, run_streaming};
@@ -18,6 +20,12 @@ pub struct MergePreview {
     /// The worktree `into` is checked out in. Without one, only a
     /// fast-forward can be done (there's nowhere to make a merge commit).
     pub worktree: Option<String>,
+    /// Whether that worktree has uncommitted changes to tracked files, which
+    /// git won't merge over (unless stashed).
+    pub dirty: bool,
+    /// The worktree `from` is checked out in, if it's a local branch: it
+    /// can't be deleted afterwards while it is.
+    pub from_worktree: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Deserialize)]
@@ -48,12 +56,19 @@ fn commit_of(repo: &Path, rev: &str) -> Result<String, String> {
 /// What merging `from` (any branch, local or remote) into local branch `into` would do.
 pub fn merge_preview(repo: &Path, into: &str, from: &str) -> Result<MergePreview, String> {
     let (into_sha, from_sha) = (commit_of(repo, &format!("refs/heads/{into}"))?, commit_of(repo, from)?);
-    let worktree =
-        list_worktrees(repo)?.into_iter().find(|w| w.branch.as_deref() == Some(into) && !w.prunable).map(|w| w.path);
+    let wts = list_worktrees(repo)?;
+    let checked_out =
+        |b: &str| wts.iter().find(|w| w.branch.as_deref() == Some(b) && !w.prunable).map(|w| w.path.clone());
+    let worktree = checked_out(into);
+    let dirty = worktree.as_ref().is_some_and(|w| {
+        run_str(Path::new(w), &["status", "--porcelain", "--untracked-files=no"]).is_ok_and(|s| !s.trim().is_empty())
+    });
     Ok(MergePreview {
         incoming: count(repo, &format!("{into_sha}..{from_sha}")),
         own: count(repo, &format!("{from_sha}..{into_sha}")),
         worktree,
+        dirty,
+        from_worktree: checked_out(from),
     })
 }
 
@@ -61,8 +76,7 @@ pub fn merge_preview(repo: &Path, into: &str, from: &str) -> Result<MergePreview
 /// (`autostash` stashes uncommitted changes there first); with no worktree
 /// only a fast-forward is possible, done by moving the branch. Returns
 /// "done", "stopped" (conflicts, for the banner) or "squashed" (the changes
-/// are staged for the commit box; any conflicting files are left as edits
-/// with conflict markers, since a squash isn't a merge in progress).
+/// are staged for the commit box).
 pub fn merge_start(
     repo: &Path,
     into: &str,
@@ -99,21 +113,29 @@ pub fn merge_start(
         args.push("--autostash");
     }
     args.push(from);
-    let result = run_streaming(wt, &args, &[], slot, on_line);
-    let conflicted = conflicts(wt);
-    match result {
+    match run_streaming(wt, &args, &[], slot, on_line) {
         Ok(_) if mode == MergeMode::Squash => Ok("squashed".into()),
         Ok(_) => Ok("done".into()),
         Err(_) if merge_state(wt).is_some() => Ok("stopped".into()),
-        Err(_) if mode == MergeMode::Squash && !conflicted.is_empty() => {
-            // No merge in progress to continue: leave the files as edits with markers.
-            let mut args = vec!["reset", "-q", "--"];
-            args.extend(conflicted.iter().map(|c| c.path.as_str()));
-            run(wt, &args)?;
-            Ok("squashed".into())
+        Err(e) if e.contains("would be overwritten by merge") => {
+            Err(format!("{into} has uncommitted changes to files the merge changes. Commit or stash them first."))
+        }
+        Err(e) if e.contains("untracked working tree files would be") => {
+            Err(format!("{into} has untracked files the merge would overwrite. Move or delete them first."))
         }
         Err(e) => Err(e),
     }
+}
+
+/// Delete local branch `branch` once it's merged into `into` (checked, so
+/// nothing is lost), after "Delete … after merging".
+pub fn delete_merged(repo: &Path, branch: &str, into: &str) -> Result<(), String> {
+    let (b, i) = (commit_of(repo, &format!("refs/heads/{branch}"))?, commit_of(repo, &format!("refs/heads/{into}"))?);
+    if run(repo, &["merge-base", "--is-ancestor", &b, &i]).is_err() {
+        return Err(format!("{branch} isn't fully merged into {into}, so it was kept"));
+    }
+    // With the commit checked, so a commit made meanwhile isn't lost.
+    run(repo, &["update-ref", "-d", &format!("refs/heads/{branch}"), &b]).map(|_| ())
 }
 
 #[derive(Serialize)]
@@ -123,36 +145,67 @@ pub struct MergeState {
     pub branch: String,
     /// What's being merged, as git's merge message names it (`feature`, `origin/main`).
     pub from: String,
+    /// A squash: Continue stages the files and leaves the commit to the commit box.
+    pub squash: bool,
     pub conflicts: Vec<Conflict>,
 }
 
 /// The merge in progress in `worktree` (stopped on conflicts), if any.
 pub fn merge_state(worktree: &Path) -> Option<MergeState> {
     let gd = crate::git::worktree_git_dir(worktree)?;
+    let branch =
+        || run_str(worktree, &["symbolic-ref", "--short", "-q", "HEAD"]).unwrap_or_default().trim().to_string();
     if !gd.join("MERGE_HEAD").exists() {
-        return None;
+        // A squash that stopped: SQUASH_MSG (also left by one that didn't, until
+        // it's committed) and unmerged files. Its message lists the commits, not
+        // the branch, so name the first commit's branch.
+        let msg = std::fs::read_to_string(gd.join("SQUASH_MSG")).ok()?;
+        let conflicts = conflicts(worktree);
+        if conflicts.is_empty() {
+            return None;
+        }
+        let sha = msg.lines().find_map(|l| l.strip_prefix("commit ")).unwrap_or_default().trim().to_string();
+        let from =
+            run_str(worktree, &["name-rev", "--name-only", "--no-undefined", "--exclude=refs/tags/*", "--", &sha])
+                .map(|n| n.trim().split(['~', '^']).next().unwrap_or_default().to_string())
+                .unwrap_or_else(|_| sha.chars().take(8).collect());
+        return Some(MergeState { branch: branch(), from, squash: true, conflicts });
     }
     // "Merge branch 'feature' into main", "Merge remote-tracking branch 'origin/x'".
     let msg = std::fs::read_to_string(gd.join("MERGE_MSG")).unwrap_or_default();
     let from = msg.lines().next().and_then(|l| l.split('\'').nth(1)).map(String::from).unwrap_or_else(|| {
         std::fs::read_to_string(gd.join("MERGE_HEAD")).unwrap_or_default().chars().take(8).collect()
     });
-    let branch = run_str(worktree, &["symbolic-ref", "--short", "-q", "HEAD"]).unwrap_or_default().trim().to_string();
-    Some(MergeState { branch, from, conflicts: conflicts(worktree) })
+    Some(MergeState { branch: branch(), from, squash: false, conflicts: conflicts(worktree) })
 }
 
 /// Stage the resolved files and make the merge commit, with git's message.
-pub fn merge_continue(worktree: &Path) -> Result<(), String> {
+/// For a squash, just stage them: the commit is made in the commit box.
+/// Returns "done" or "squashed".
+pub fn merge_continue(worktree: &Path) -> Result<String, String> {
     let state = merge_state(worktree).ok_or("no merge in progress")?;
     if let Some(c) = state.conflicts.iter().find(|c| !c.resolved) {
         return Err(format!("{} still has conflict markers", c.path));
     }
     stage(worktree, &state.conflicts)?;
-    run(worktree, &["commit", "--no-edit"]).map(|_| ())
+    if state.squash {
+        return Ok("squashed".into());
+    }
+    run(worktree, &["commit", "--no-edit"]).map(|_| "done".into())
 }
 
+/// Undo the merge. A squash has no merge to abort: put back what it changed
+/// (other uncommitted changes are kept, as `merge --abort` keeps them).
 pub fn merge_abort(worktree: &Path) -> Result<(), String> {
-    run(worktree, &["merge", "--abort"]).map(|_| ())
+    let squash = merge_state(worktree).is_some_and(|s| s.squash);
+    if !squash {
+        return run(worktree, &["merge", "--abort"]).map(|_| ());
+    }
+    run(worktree, &["reset", "-q", "--merge"])?;
+    if let Some(gd) = crate::git::worktree_git_dir(worktree) {
+        let _ = std::fs::remove_file(gd.join("SQUASH_MSG"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -223,6 +276,40 @@ mod tests {
         merge_continue(&root).unwrap();
         assert!(merge_state(&root).is_none());
         assert_eq!(parents("right"), 2);
+
+        // A squash that conflicts stops too, and the banner sees it; abort undoes it.
+        g(&["checkout", "-q", "-b", "sq2", "right~1"]);
+        let head = g(&["rev-parse", "HEAD"]);
+        assert_eq!(start(&root, "sq2", "left", MergeMode::Squash).unwrap(), "stopped");
+        let st = merge_state(&root).unwrap();
+        assert!(st.squash && st.from == "left" && st.conflicts.len() == 1);
+        merge_abort(&root).unwrap();
+        assert!(merge_state(&root).is_none());
+        assert_eq!(g(&["status", "--porcelain"]).trim(), "");
+        // Resolved, Continue stages it and leaves the commit to the user.
+        assert_eq!(start(&root, "sq2", "left", MergeMode::Squash).unwrap(), "stopped");
+        std::fs::write(root.join("a"), "both\n").unwrap();
+        assert_eq!(merge_continue(&root).unwrap(), "squashed");
+        assert!(merge_state(&root).is_none());
+        assert_eq!(g(&["rev-parse", "HEAD"]), head);
+        assert_eq!(g(&["diff", "--cached", "--name-only"]).trim(), "a");
+        g(&["commit", "-qm", "squash left"]);
+
+        // Uncommitted changes in the way: a plain message, and the preview knows.
+        std::fs::write(root.join("a"), "edit\n").unwrap();
+        assert!(merge_preview(&root, "sq2", "feat").unwrap().dirty);
+        g(&["checkout", "-q", "--", "a"]);
+        g(&["checkout", "-q", "-b", "edits", "left"]);
+        std::fs::write(root.join("a"), "edit\n").unwrap();
+        let e = start(&root, "edits", "right", MergeMode::Ff).unwrap_err();
+        assert!(e.contains("uncommitted changes"), "{e}");
+        g(&["checkout", "-q", "--", "a"]);
+
+        // Deleting afterwards only once it's merged.
+        assert!(delete_merged(&root, "feat", "sq").is_err()); // squashed in, not merged
+        assert!(merge_preview(&root, "main", "feat").unwrap().from_worktree.is_none());
+        delete_merged(&root, "feat", "main").unwrap();
+        assert!(g(&["branch", "--list", "feat"]).trim().is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

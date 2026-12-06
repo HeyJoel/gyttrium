@@ -33,7 +33,7 @@
         Rebasing <b>{r.branch}</b> onto <b>{r.onto}</b>
         {#if r.total}<span class="step">· commit {r.step} of {r.total}</span>{/if}
       {:else if m}
-        Merging <b>{m.from}</b> into <b>{m.branch}</b>
+        {m.squash ? "Squashing" : "Merging"} <b>{m.from}</b> into <b>{m.branch}</b>
       {/if}
     </span>
     <span class="spacer"></span>
@@ -70,7 +70,9 @@
           ? "Resolve every file first (no conflict markers left)"
           : r
             ? "Stage the resolved files and continue"
-            : "Stage the resolved files and make the merge commit"}
+            : m?.squash
+              ? "Stage the resolved files, for you to commit"
+              : "Stage the resolved files and make the merge commit"}
         onclick={() =>
           run(() =>
             r ? store.view.rebaseContinue(`rebase:${store.view.selectedWorktree}`) : store.view.mergeContinue(),
@@ -98,7 +100,11 @@
     </div>
     <p class="hint">
       {#if unresolved}{unresolved === 1 ? "1 file still has" : `${unresolved} files still have`} conflicts. Resolve them and
-        save.{:else}All conflicts resolved. Continue stages them and {r ? "carries on" : "makes the merge commit"}.{/if}
+        save.{:else}All conflicts resolved. Continue stages them{r
+          ? " and carries on"
+          : m?.squash
+            ? ", for you to commit"
+            : " and makes the merge commit"}.{/if}
     </p>
   {:else}
     <p class="hint">No conflicts in this step. Continue to carry on.</p>

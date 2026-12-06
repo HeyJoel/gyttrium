@@ -585,12 +585,23 @@ export class View {
 
   /** Stage the resolved files and make the merge commit. */
   async mergeContinue() {
-    await api.mergeContinue(this.selectedWorktree!);
-    await this.afterRebase("done", "Merged");
+    const wt = this.selectedWorktree!;
+    const m = this.merge;
+    const r = await api.mergeContinue(wt);
+    const del = this.app.mergeDeletes.get(wt);
+    this.app.mergeDeletes.delete(wt);
+    if (r === "squashed") {
+      await this.afterRebase(null);
+      this.app.showToast("The squashed changes are staged: write a message and commit them", 8000);
+      return;
+    }
+    if (del && this.selectedRepo) await this.app.deleteMerged(this.selectedRepo, del.branch, del.into);
+    await this.afterRebase(del ? null : "done", m ? `Merged ${m.from} into ${m.branch}` : "Merged");
   }
 
   async mergeAbort() {
     await api.mergeAbort(this.selectedWorktree!);
+    this.app.mergeDeletes.delete(this.selectedWorktree!);
     await this.afterRebase(null);
     this.app.showToast("Merge aborted");
   }

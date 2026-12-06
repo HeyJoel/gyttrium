@@ -202,7 +202,9 @@ export const api = {
   mergeStart: (repo: string, into: string, from: string, mode: MergeMode, autostash: boolean, key: string) =>
     invoke<"done" | "stopped" | "squashed">("merge_start", { repo, into, from, mode, autostash, key }),
   mergeState: (worktree: string) => invoke<MergeState | null>("merge_state", { worktree }),
-  mergeContinue: (worktree: string) => invoke<void>("merge_continue", { worktree }),
+  mergeContinue: (worktree: string) => invoke<"done" | "squashed">("merge_continue", { worktree }),
+  deleteMergedBranch: (repo: string, branch: string, into: string) =>
+    invoke<void>("delete_merged_branch", { repo, branch, into }),
   mergeAbort: (worktree: string) => invoke<void>("merge_abort", { worktree }),
   rebaseState: (worktree: string) => invoke<RebaseState | null>("rebase_state", { worktree }),
   /** Output streams as `rebase-progress` events tagged with `key`. */

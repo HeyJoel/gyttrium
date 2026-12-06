@@ -246,14 +246,18 @@
     if (store.view.currentWorktree) {
       items.push({ label: "New branch from here…", separator: true, action: () => newBranch(name) });
     }
-    // Merge this branch into the one checked out in the selected worktree (or pick where).
+    // Merge this branch into the one checked out in the selected worktree; on that
+    // branch itself, merge something into it. Either can be changed in the dialog.
     const current = store.view.viewRef ? null : (store.view.currentWorktree?.branch ?? null);
-    if (current !== name)
-      items.push({
-        label: "Merge…",
-        separator: !store.view.currentWorktree,
-        action: () => (dialog = { kind: "merge", repo, into: current, from: name }),
-      });
+    items.push({
+      label: "Merge…",
+      separator: !store.view.currentWorktree,
+      action: () =>
+        (dialog =
+          current === name && !remote
+            ? { kind: "merge", repo, into: name, from: null }
+            : { kind: "merge", repo, into: current, from: name }),
+    });
     const deleteItem: MenuItem = remote
       ? { label: "Delete from remote…", separator: true, action: () => store.view.requestDeleteRemoteBranch(name) }
       : {

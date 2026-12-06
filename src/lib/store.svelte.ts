@@ -1200,6 +1200,19 @@ export class Store {
   }
 
   /** The Pull dialog, when a pull can't fast-forward (see `pull`). */
+  /** "Delete <branch> after merging" for merges stopped on conflicts, by worktree: done after Continue. */
+  mergeDeletes = new Map<string, { branch: string; into: string }>();
+
+  /** Delete a branch just merged, if it's fully merged; says so either way. */
+  async deleteMerged(repo: string, branch: string, into: string) {
+    try {
+      await api.deleteMergedBranch(repo, branch, into);
+      this.showToast(`Merged ${branch} into ${into}, and deleted ${branch}`);
+    } catch (e) {
+      this.showToast(String(e), 6000);
+    }
+  }
+
   pullChoice = $state.raw<{ repo: string; worktree: Worktree; info: PullInfo } | null>(null);
 
   /**

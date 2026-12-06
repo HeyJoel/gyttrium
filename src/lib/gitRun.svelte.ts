@@ -109,6 +109,8 @@ export async function mergeBranch(
     mode: MergeMode;
     autostash: boolean;
     fetch: boolean;
+    /** Delete `from` (a local branch) once merged, after Continue if it stops on conflicts. */
+    deleteAfter?: boolean;
     /** The toast when it completes. */
     done?: string;
   },
@@ -121,14 +123,18 @@ export async function mergeBranch(
     }
     const r = await api.mergeStart(o.repo, o.into, o.from, o.mode, o.autostash, key);
     const view = store.view;
+    const deleting = o.deleteAfter && r === "done";
+    if (deleting) await store.deleteMerged(o.repo, o.from, o.into);
+    if (o.deleteAfter && r === "stopped" && o.worktree)
+      store.mergeDeletes.set(o.worktree, { branch: o.from, into: o.into });
     // A squash leaves a commit to make there; conflicts get a prompt that offers to go there.
     if (o.worktree && r === "squashed" && o.worktree !== view.selectedWorktree)
       await view.selectWorktree(o.repo, o.worktree);
     if (o.worktree && o.worktree === view.selectedWorktree)
-      await view.afterRebase(r === "squashed" ? null : r, o.done ?? `Merged ${o.from} into ${o.into}`);
+      await view.afterRebase(r === "squashed" || deleting ? null : r, o.done ?? `Merged ${o.from} into ${o.into}`);
     else {
       await view.afterRefsMoved();
-      if (r === "done") store.showToast(o.done ?? `Merged ${o.from} into ${o.into}`);
+      if (r === "done" && !deleting) store.showToast(o.done ?? `Merged ${o.from} into ${o.into}`);
     }
     if (r === "stopped" && o.worktree) await promptConflicts("merge", o.repo, o.worktree);
     if (r === "squashed")
@@ -149,7 +155,9 @@ export async function promptConflicts(kind: "rebase" | "merge", repo: string, wo
   ]);
   const state = rebase ?? merge;
   if (!state) return;
-  const what = merge ? `Merging ${merge.from} into ${merge.branch}` : `Rebasing ${state.branch} onto ${rebase!.onto}`;
+  const what = merge
+    ? `${merge.squash ? "Squashing" : "Merging"} ${merge.from} into ${merge.branch}`
+    : `Rebasing ${state.branch} onto ${rebase!.onto}`;
   const here = () => store.view.selectedWorktree === worktree && !store.view.viewRef;
   store.confirm = {
     title: "Conflicts",
@@ -162,6 +170,7 @@ export async function promptConflicts(kind: "rebase" | "merge", repo: string, wo
       label: `Abort ${kind}`,
       run: async () => {
         await (kind === "merge" ? api.mergeAbort(worktree) : api.rebaseAbort(worktree));
+        store.mergeDeletes.delete(worktree);
         store.confirm = null;
         if (here()) await store.view.afterRebase(null);
         else await store.refreshWorktrees(repo, false);

@@ -28,6 +28,7 @@
   let mode = $state<MergeMode>("ff");
   let fetchFirst = $state(true);
   let stash = $state(true);
+  let deleteAfter = $state(false);
   let preview = $state<MergePreview | null>(null);
   let previewError = $state<string | null>(null);
   const run = new GitRun();
@@ -40,10 +41,10 @@
       all = [...locals, ...refs.filter((r) => r.remote).map((r) => r.name)];
       remotes = new Set(refs.filter((r) => r.remote).map((r) => r.name));
       into = initialInto ?? store.view.currentWorktree?.branch ?? locals[0] ?? "";
-      // By default, bring in the default branch (its remote copy if there is one), unless that's the target.
+      // By default, bring in the default branch (its remote copy if there is one: origin/main into main).
       const base = defaultBase(refs);
       const baseName = base.ref?.replace(/^refs\/(heads|remotes)\//, "") ?? base.name;
-      from = initialFrom ?? (baseName !== into && base.name !== into ? baseName : (all.find((b) => b !== into) ?? ""));
+      from = initialFrom ?? (baseName !== into ? baseName : (all.find((b) => b !== into) ?? ""));
     } catch (e) {
       previewError = String(e);
     }
@@ -66,7 +67,9 @@
   let fromOptions = $derived<DropdownOption[]>(
     all.map((b) => ({ value: b, tags: remotes.has(b) ? ["remote"] : [], disabled: b === into })),
   );
-  let dirty = $derived(preview?.worktree ? (store.dirty[preview.worktree] ?? 0) : 0);
+  let dirty = $derived(!!preview?.dirty);
+  // A local branch not checked out anywhere, merged (not squashed: its commits wouldn't be in the target).
+  let canDelete = $derived(!!preview && !remotes.has(from) && !preview.fromWorktree && mode !== "squash");
   let canFf = $derived(!!preview && preview.own === 0);
   let summary = $derived(
     !preview
@@ -119,8 +122,9 @@
       from,
       worktree: preview.worktree,
       mode,
-      autostash: !!dirty && stash,
+      autostash: dirty && stash,
       fetch: fetchFirst && remotes.has(from),
+      deleteAfter: canDelete && deleteAfter,
     });
     if (r) onclose();
   }
@@ -172,6 +176,12 @@
       <label class="check" title="Stash {into}'s uncommitted changes, merge, then restore them">
         <input type="checkbox" bind:checked={stash} disabled={run.phase === "running"} />
         Stash uncommitted changes first
+      </label>
+    {/if}
+    {#if canDelete && preview?.incoming}
+      <label class="check" title="Delete {from} once it's merged (after Continue, if there are conflicts)">
+        <input type="checkbox" bind:checked={deleteAfter} disabled={run.phase === "running"} />
+        Delete {from} after merging
       </label>
     {/if}
   </div>

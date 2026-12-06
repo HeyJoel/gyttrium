@@ -53,12 +53,18 @@ export interface MergePreview {
   own: number;
   /** The target's worktree; without one, only a fast-forward is possible. */
   worktree: string | null;
+  /** That worktree has uncommitted changes to tracked files (git won't merge over them). */
+  dirty: boolean;
+  /** Where the merged branch is checked out, if anywhere: then it can't be deleted afterwards. */
+  fromWorktree: string | null;
 }
 
 /** A merge stopped on conflicts. */
 export interface MergeState {
   branch: string;
   from: string;
+  /** A squash: Continue stages the resolved files, and the commit is made in the commit box. */
+  squash: boolean;
   conflicts: { path: string; resolved: boolean }[];
 }
 
