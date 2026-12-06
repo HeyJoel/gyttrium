@@ -8,6 +8,7 @@
   import { keys, mac, mod, windows, reviewTip } from "#lib/shortcuts.ts";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import SettingsDialog from "#lib/components/SettingsDialog.svelte";
+  import AboutDialog from "#lib/components/AboutDialog.svelte";
   import FileBrowser from "#lib/components/FileBrowser.svelte";
   import HistoryModal from "#lib/components/HistoryModal.svelte";
   import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
@@ -66,6 +67,9 @@
     switch (id) {
       case "settings":
         store.showSettings = true;
+        break;
+      case "about":
+        store.showAbout = true;
         break;
       case "check_updates":
         store.checkForUpdates(true);
@@ -464,6 +468,7 @@
   {/if}
 
   {#if store.showSettings}<SettingsDialog />{/if}
+  {#if store.showAbout}<AboutDialog onclose={() => (store.showAbout = false)} />{/if}
   {#if store.view.historyTarget}
     {#key store.view.historyTarget}
       <HistoryModal

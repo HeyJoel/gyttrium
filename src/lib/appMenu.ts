@@ -31,6 +31,7 @@ export const APP_MENU: AppCommand[] = [
   { id: "next_tab", label: "Show Next Tab", shortcut: { key: "pagedown" } },
   { id: "settings", label: "Settings…", shortcut: { key: "," }, separator: true },
   { id: "check_updates", label: "Check for Updates…" },
+  { id: "about", label: "About Gyttrium" },
   { id: "refresh", label: "Refresh", shortcut: { key: "r" }, separator: true },
   { id: "reload", label: "Reload Interface", shortcut: { key: "r", shift: true } },
   { id: "toggle_sidebar", label: "Toggle Sidebar", shortcut: { key: "b" }, separator: true },

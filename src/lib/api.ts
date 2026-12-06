@@ -21,6 +21,7 @@ import type {
   WebTarget,
   InitResult,
   InitTarget,
+  AppInfo,
   GitInfo,
   HistoryEntry,
   ImagePair,
@@ -37,6 +38,7 @@ import type {
   ResetInfo,
   Tag,
   TagPushInfo,
+  Usage,
   WatchedRoot,
   Worktree,
   WorktreeStatus,
@@ -233,6 +235,8 @@ export const api = {
   relaunchAfterUpdate: () => invoke<void>("relaunch_after_update"),
 
   // --- git program ---
+  appInfo: () => invoke<AppInfo>("app_info"),
+  appUsage: () => invoke<Usage>("app_usage"),
   gitInfo: () => invoke<GitInfo>("git_info"),
   checkGit: (path: string) => invoke<GitInfo>("check_git", { path }),
   setGitPath: (path: string) => invoke<GitInfo>("set_git_path", { path }),

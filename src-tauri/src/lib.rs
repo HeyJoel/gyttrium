@@ -1,3 +1,4 @@
+mod diagnostics;
 mod editor;
 mod files;
 mod forge;
@@ -16,8 +17,8 @@ mod watcher;
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 // ---------------------------------------------------------------------------
@@ -64,6 +65,8 @@ struct AppState {
     /// Fetches and pulls in progress, by the UI's key for each (several can
     /// run at once), so `cancel_network` can stop one.
     network: Mutex<std::collections::HashMap<String, manage::ChildSlot>>,
+    /// Kept between the About dialog's samples, because CPU use is measured as a change.
+    sysinfo: Arc<Mutex<sysinfo::System>>,
 }
 
 impl AppState {
@@ -80,6 +83,7 @@ impl AppState {
             clone: Default::default(),
             push: Default::default(),
             network: Default::default(),
+            sysinfo: Default::default(),
         }
     }
 
@@ -815,6 +819,21 @@ async fn open_editor(path: String, preset: String, custom: String) -> Result<(),
     blocking(move || editor::open(&manage::expand_home(&path), &preset, &custom)).await
 }
 
+/// The About dialog's facts about the app and its surroundings.
+#[tauri::command]
+fn app_info(app: AppHandle, state: State<'_, AppState>) -> diagnostics::AppInfo {
+    let dir = state.config_path.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    diagnostics::info(app.package_info().version.to_string(), dir)
+}
+
+/// What the app (and the processes that work for it) is using now. Polled while the About dialog is open.
+#[tauri::command]
+async fn app_usage(state: State<'_, AppState>) -> Result<diagnostics::Usage, String> {
+    let sys = state.sysinfo.clone();
+    // Reading every process takes a few milliseconds, so it stays off the UI thread like the rest.
+    blocking(move || Ok(diagnostics::usage(&mut sys.lock().unwrap()))).await
+}
+
 #[tauri::command]
 async fn git_info() -> Result<git::GitInfo, String> {
     blocking(|| Ok(git::info_for(&git::binary()))).await
@@ -1117,6 +1136,8 @@ pub fn run() {
             push_info,
             push_branch,
             cancel_push,
+            app_info,
+            app_usage,
             git_info,
             check_git,
             set_git_path,

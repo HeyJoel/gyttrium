@@ -499,6 +499,7 @@ export class Store {
   // --- preferences ----------------------------------------------------------
   prefs = $state(loadJson("gw.prefs", DEFAULT_PREFS));
   showSettings = $state(false);
+  showAbout = $state(false);
 
   /** Matches test files per the configured patterns (Settings > Files). */
   isTestPath = $derived(compileGlobs(this.prefs.testPatterns));

@@ -7,6 +7,8 @@ use tauri::{App, Emitter, Runtime};
 pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
     let item = |id: &str, text: &str, accel: &str| MenuItemBuilder::with_id(id, text).accelerator(accel).build(app);
 
+    // Our own About dialog, which also shows what the app is using (the system's panel can't).
+    let about = MenuItemBuilder::with_id("about", "About Gyttrium").build(app)?;
     let updates = MenuItemBuilder::with_id("check_updates", "Check for Updates…").build(app)?;
     let settings =
         item("settings", if cfg!(target_os = "macos") { "Settings…" } else { "Preferences…" }, "CmdOrCtrl+,")?;
@@ -45,7 +47,7 @@ pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     let menu = {
         let app_menu = SubmenuBuilder::new(app, "Gyttrium")
-            .about(None)
+            .item(&about)
             .item(&updates)
             .separator()
             .item(&settings)
@@ -87,6 +89,7 @@ pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
             .separator()
             .item(&settings)
             .item(&updates)
+            .item(&about)
             .separator()
             .quit()
             .build()?;

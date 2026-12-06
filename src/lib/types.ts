@@ -35,6 +35,35 @@ export interface GitInfo {
   error: string | null;
 }
 
+/** The About dialog's facts about the app. */
+export interface AppInfo {
+  version: string;
+  /** "debug" or "release". */
+  build: string;
+  os: string;
+  arch: string;
+  tauri: string;
+  webview: string | null;
+  configDir: string;
+}
+
+export interface ProcUsage {
+  pid: number;
+  name: string;
+  kind: "app" | "webview" | "git" | "other";
+  /** Percent of one core. */
+  cpu: number;
+  /** Resident bytes. */
+  memory: number;
+}
+
+export interface Usage {
+  processes: ProcUsage[];
+  cpu: number;
+  memory: number;
+  cores: number;
+}
+
 export interface Tag {
   name: string;
   sha: string;
