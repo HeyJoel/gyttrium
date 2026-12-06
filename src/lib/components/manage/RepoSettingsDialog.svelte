@@ -366,11 +366,6 @@
   .remote.head {
     min-height: 0;
     padding-block: 5px;
-    font-size: 11.5px;
-    font-weight: 600;
-    color: var(--fg-dim);
-    background: color-mix(in srgb, var(--fg) 5%, transparent);
-    border-bottom-color: var(--border-control);
   }
   .rname,
   .rurl {

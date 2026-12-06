@@ -144,6 +144,17 @@
   .dialog :global(.list-box > :last-child) {
     border-bottom: none;
   }
+  /* Its header row, which stays put when the box scrolls. */
+  .dialog :global(.list-box > .head) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--fg-dim);
+    background: color-mix(in srgb, var(--fg) 5%, var(--bg-raised));
+    border-bottom-color: var(--border-control);
+  }
   /* A list of things to tick (repos to add, branches to delete), with
      .list-box: one .check row each, with a .pick-name, a dim .pick-detail
      and .pick-tag tags. */

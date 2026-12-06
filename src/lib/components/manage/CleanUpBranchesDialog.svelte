@@ -125,26 +125,31 @@
 
 {#snippet rows(list: Row[])}
   <div class="list-box pick-list">
+    <div class="row head" aria-hidden="true">
+      <span></span>
+      <span>Branch</span>
+      <span>Last commit</span>
+      <span>Author</span>
+    </div>
     {#each list as r (r.b.name)}
       {@const up = r.b.upstreamGone ? upstreamName(r.b) : null}
-      <label
-        class="check"
-        class:off={!!r.worktree}
-        title="{r.b.subject}\n{r.b.author} · {compactDate(r.b.time)}{up ? `\nWas tracking ${up}` : ''}"
-      >
+      <label class="check row" class:off={!!r.worktree} title="{r.b.subject}{up ? `\nWas tracking ${up}` : ''}">
         <input
           type="checkbox"
           disabled={!!r.worktree || busy}
           checked={!r.worktree && !!picked[r.b.name]}
           onchange={(e) => pick(r.b.name, e.currentTarget.checked)}
         />
-        <span class="pick-name mono">{r.b.name}</span>
-        <span class="pick-detail">{compactDate(r.b.time)} · {r.b.author}</span>
-        {#if r.worktree}
-          <span class="pick-tag" title="Checked out in {tildify(r.worktree)}: remove the worktree or switch it first">
-            in worktree
-          </span>
-        {/if}
+        <span class="name">
+          <span class="pick-name mono">{r.b.name}</span>
+          {#if r.worktree}
+            <span class="pick-tag" title="Checked out in {tildify(r.worktree)}: remove the worktree or switch it first">
+              in worktree
+            </span>
+          {/if}
+        </span>
+        <span class="pick-detail">{compactDate(r.b.time)}</span>
+        <span class="pick-detail">{r.b.author}</span>
       </label>
     {/each}
   </div>
@@ -167,12 +172,14 @@
           <b>{c.title}</b>
           <span class="count">{count && n && n < count ? `${n} of ${count}` : count}</span>
         </label>
-        {#if c.rows.length}
-          <button class="linkish" onclick={() => (open[c.id] = !open[c.id])}>{open[c.id] ? "Hide" : "Show"}</button>
-        {/if}
       </div>
       <p class="note">{c.note}</p>
       {#if open[c.id] && c.rows.length}{@render rows(c.rows)}{/if}
+      {#if c.rows.length}
+        <button class="linkish" onclick={() => (open[c.id] = !open[c.id])}>
+          {open[c.id] ? "Hide branches" : c.rows.length === 1 ? "Show the branch" : `Show ${c.rows.length} branches`}
+        </button>
+      {/if}
     </div>
   {/each}
   {#if inWorktrees}
@@ -225,7 +232,8 @@
     padding-left: 20px;
   }
   .linkish {
-    margin-left: auto;
+    align-self: flex-start;
+    margin-left: 20px;
     height: auto;
     padding: 0;
     border: none;
@@ -238,5 +246,31 @@
   }
   .category .pick-list {
     margin-left: 20px;
+  }
+  /* Checkbox, branch, last commit, author. (Two classes, to outrank Modal's
+     flex .check rows.) */
+  .pick-list > .row {
+    display: grid;
+    grid-template-columns: 13px minmax(0, 1fr) 88px 96px;
+    align-items: center;
+    column-gap: 9px;
+  }
+  .row.head {
+    padding: 4px 9px;
+  }
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .name .pick-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row .pick-detail {
+    font-size: 11.5px;
+    color: var(--fg-dim);
   }
 </style>
