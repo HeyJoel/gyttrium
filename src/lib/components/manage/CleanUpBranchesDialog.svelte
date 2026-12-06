@@ -7,14 +7,17 @@
   import { tildify } from "#lib/paths.ts";
   import { untrack } from "svelte";
 
-  // Local branches that look finished, to tick and delete: those whose remote
-  // branch was deleted ("gone"), and others already merged into the default
-  // branch. Merged gone branches start ticked. Unmerged ones don't: a squash
-  // or rebase merge looks unmerged, but so does work in progress. Branches
-  // checked out in a worktree are listed but can't be ticked.
+  // Local branches that look finished, in categories to tick, each with a
+  // count and its branches on demand (a long-lived clone can have hundreds).
+  // Every category is shown, even when empty, so it's clear what was checked.
+  // Only "gone and merged" starts ticked: a squash or rebase merge looks
+  // unmerged, but so does unfinished work, and a merged branch that's still
+  // on its remote may still be in use. Branches checked out in a worktree
+  // are listed but can't be ticked.
   let { repo, onclose }: { repo: string; onclose: () => void } = $props();
 
   type Row = { b: BranchRef; worktree: string | null };
+  type Category = { id: string; title: string; note: string; rows: Row[]; ticked: boolean };
 
   // What the list showed when the dialog opened; it doesn't change underneath.
   const refs = store.view.branchRefs;
@@ -22,19 +25,55 @@
     (refs.find((r) => r.isDefault && !r.remote) ?? refs.find((r) => r.isDefault))?.name ?? "the default branch";
   const worktrees = untrack(() => store.worktrees[repo]) ?? [];
   const row = (b: BranchRef): Row => ({ b, worktree: worktrees.find((w) => w.branch === b.name)?.path ?? null });
-  const local = refs.filter((b) => !b.remote && !b.isDefault);
-  const gone = local.filter((b) => b.upstreamGone).map(row);
-  // A branch just made from main has main's commit, so git counts it merged; it isn't finished.
-  const merged = local.filter((b) => !b.upstreamGone && b.merged && b.freshSince === null).map(row);
+  const local = refs.filter((b) => !b.remote && !b.isDefault).map(row);
+  const categories: Category[] = [
+    {
+      id: "gone-merged",
+      title: "Gone and merged",
+      note: `Their remote branch was deleted, and all their commits are on ${base}.`,
+      rows: local.filter((r) => r.b.upstreamGone && r.b.merged),
+      ticked: true,
+    },
+    {
+      id: "gone-unmerged",
+      title: "Gone, not merged",
+      note:
+        `Their remote branch was deleted, but some of their commits aren't on ${base}. ` +
+        "Usually that's a squash or rebase merge, but it could be unfinished work.",
+      rows: local.filter((r) => r.b.upstreamGone && !r.b.merged),
+      ticked: false,
+    },
+    {
+      id: "merged",
+      title: `Merged into ${base}`,
+      note: `All their commits are on ${base}, but they're not gone: never pushed, or still on their remote.`,
+      // A branch just made from main has main's commit, so git counts it merged; it isn't finished.
+      rows: local.filter((r) => !r.b.upstreamGone && r.b.merged && r.b.freshSince === null),
+      ticked: false,
+    },
+  ];
+  const deletable = (c: Category) => c.rows.filter((r) => !r.worktree);
+  const inWorktrees = categories.reduce((n, c) => n + c.rows.length - deletable(c).length, 0);
 
   let picked = $state<Record<string, boolean>>(
-    Object.fromEntries(gone.map((r) => [r.b.name, r.b.merged && !r.worktree])),
+    Object.fromEntries(categories.flatMap((c) => deletable(c).map((r) => [r.b.name, c.ticked]))),
   );
+  let open = $state<Record<string, boolean>>({});
   let busy = $state(false);
 
-  let pickable = $derived([...gone, ...merged].filter((r) => !r.worktree));
-  let selected = $derived(pickable.filter((r) => picked[r.b.name]).map((r) => r.b));
+  let selected = $derived(
+    categories.flatMap((c) =>
+      deletable(c)
+        .filter((r) => picked[r.b.name])
+        .map((r) => r.b),
+    ),
+  );
   let unmerged = $derived(selected.filter((b) => !b.merged));
+
+  const pickedIn = (c: Category) => deletable(c).filter((r) => picked[r.b.name]).length;
+  function setCategory(c: Category, on: boolean) {
+    for (const r of deletable(c)) picked[r.b.name] = on;
+  }
 
   async function run() {
     if (!selected.length) return;
@@ -65,10 +104,6 @@
           <span class="pick-tag" title="Checked out in {tildify(r.worktree)}: remove the worktree or switch it first">
             in worktree
           </span>
-        {:else if !r.b.merged}
-          <span class="pick-tag" title="Its commits aren't all on {base}. Squash and rebase merges look like this.">
-            not merged
-          </span>
         {/if}
       </label>
     {/each}
@@ -76,18 +111,37 @@
 {/snippet}
 
 <Modal title="Clean up branches" width={560} {busy} {onclose}>
-  {#if !gone.length && !merged.length}
-    <p class="note">Nothing to clean up: no local branches are gone or merged into {base}.</p>
-  {/if}
-  {#if gone.length}
+  {#each categories as c (c.id)}
+    {@const count = deletable(c).length}
+    {@const n = pickedIn(c)}
+    <div class="category">
+      <div class="head">
+        <label class="check">
+          <input
+            type="checkbox"
+            disabled={!count || busy}
+            checked={count > 0 && n === count}
+            indeterminate={n > 0 && n < count}
+            onchange={(e) => setCategory(c, e.currentTarget.checked)}
+          />
+          <b>{c.title}</b>
+          <span class="count">{count && n && n < count ? `${n} of ${count}` : count}</span>
+        </label>
+        {#if c.rows.length}
+          <button class="linkish" onclick={() => (open[c.id] = !open[c.id])}>{open[c.id] ? "Hide" : "Show"}</button>
+        {/if}
+      </div>
+      <p class="note">{c.note}</p>
+      {#if open[c.id] && c.rows.length}{@render rows(c.rows)}{/if}
+    </div>
+  {/each}
+  {#if inWorktrees}
     <p class="note">
-      <b>Gone</b>: their remote branch was deleted, usually because they were merged.
+      {inWorktrees === 1
+        ? "1 branch checked out in a worktree is"
+        : `${inWorktrees} branches checked out in worktrees are`}
+      left alone.
     </p>
-    {@render rows(gone)}
-  {/if}
-  {#if merged.length}
-    <p class="note"><b>Merged into {base}</b>: all their commits are on {base}.</p>
-    {@render rows(merged)}
   {/if}
   {#if unmerged.length}
     <div class="warn danger-text">
@@ -98,15 +152,6 @@
   {/if}
 
   {#snippet actions()}
-    {#if pickable.length > 1}
-      <button
-        disabled={busy}
-        onclick={() => (picked = Object.fromEntries(pickable.map((r) => [r.b.name, selected.length === 0])))}
-      >
-        {selected.length ? "Select none" : "Select all"}
-      </button>
-    {/if}
-    <span style="flex:1"></span>
     <button onclick={onclose} disabled={busy}>Cancel</button>
     <button class="danger" disabled={!selected.length || busy} onclick={run}>
       {busy
@@ -119,3 +164,38 @@
     </button>
   {/snippet}
 </Modal>
+
+<style>
+  .category {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .count {
+    color: var(--fg-dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .category .note {
+    padding-left: 20px;
+  }
+  .linkish {
+    margin-left: auto;
+    height: auto;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: 12px;
+  }
+  .linkish:hover {
+    text-decoration: underline;
+  }
+  .category .pick-list {
+    margin-left: 20px;
+  }
+</style>

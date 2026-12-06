@@ -420,12 +420,6 @@
     };
   }
 
-  /** Whether "Clean up branches…" has anything to offer: local branches that are gone or merged. */
-  let canCleanUp = $derived(
-    store.view.branchRefs.some(
-      (b) => !b.remote && !b.isDefault && (b.upstreamGone || (b.merged && b.freshSince === null)),
-    ),
-  );
   function branchesHeadMenu(e: MouseEvent) {
     e.preventDefault();
     const repoPath = store.view.selectedRepo;
@@ -438,10 +432,7 @@
       {
         label: "Clean up branches…",
         separator: items.length > 0,
-        disabled: !canCleanUp,
-        title: canCleanUp
-          ? "Delete branches that are gone (their remote branch was deleted) or merged"
-          : "Nothing to clean up: no local branches are gone (their remote branch was deleted) or merged",
+        title: "Delete branches that are gone (their remote branch was deleted) or merged",
         action: () => (dialog = { kind: "cleanUp", repo: repoPath }),
       },
       {
