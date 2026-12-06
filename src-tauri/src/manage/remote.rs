@@ -2,7 +2,7 @@
 
 use super::tags::check_tag_name;
 use super::{ChildSlot, run_streaming};
-use crate::git::{PROJECT_REMOTE, run, run_str};
+use crate::git::{BASE_REMOTES, run, run_str};
 use serde::Serialize;
 use std::path::Path;
 
@@ -67,7 +67,8 @@ fn pull_summary(out: &str) -> String {
 }
 
 /// The start of pull's error when uncommitted changes are in the way, which
-/// the app recognises to offer pulling with `autostash`.
+/// the app recognises to offer pulling with `autostash`. The files in the
+/// way follow, one per line.
 pub const LOCAL_CHANGES_IN_THE_WAY: &str = "Your uncommitted changes would be overwritten";
 
 /// Fast-forward-only pull in a worktree. With `autostash`, uncommitted
@@ -89,12 +90,13 @@ pub fn pull_worktree(worktree: &Path, autostash: bool, slot: ChildSlot) -> Resul
                 .map(str::trim)
                 .filter(|l| !l.is_empty())
                 .collect();
-            let which = match files.as_slice() {
-                [] => String::new(),
-                [one] => format!(" ({one})"),
-                [one, rest @ ..] => format!(" ({one} and {} more)", rest.len()),
-            };
-            format!("{LOCAL_CHANGES_IN_THE_WAY} by the pull{which}. Commit or stash them first.")
+            // The files follow, one per line, for the app to list.
+            let mut msg = format!("{LOCAL_CHANGES_IN_THE_WAY} by the pull. Commit or stash them first.");
+            for f in files {
+                msg.push('\n');
+                msg.push_str(f);
+            }
+            msg
         } else if e.contains("no tracking information") {
             "This branch has no upstream branch to pull from (push it to set one)".into()
         } else if e.contains("no such ref was fetched") {
@@ -131,6 +133,16 @@ pub fn pull_worktree(worktree: &Path, autostash: bool, slot: ChildSlot) -> Resul
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct OtherCopy {
+    /// `upstream/main`.
+    pub name: String,
+    pub remote: String,
+    /// Commits it has that the branch doesn't, as of the last fetch.
+    pub ahead: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PullInfo {
     /// The upstream as it's shown: `origin/main`, or `origin refs/pull/7/head`
     /// for one that isn't a branch (a fetched pull request).
@@ -141,12 +153,10 @@ pub struct PullInfo {
     /// and the reverse. `None` when there's no remote-tracking ref to count against.
     pub behind: Option<usize>,
     pub ahead: Option<usize>,
-    /// In a fork, the project's copy of the branch (`upstream/main`) when the
-    /// branch tracks another remote's (your fork's) instead, so Pull doesn't
-    /// bring in the project's changes. `track_project` switches it over.
-    pub project: Option<String>,
-    /// Commits on `project` that the branch doesn't have, as of the last fetch.
-    pub project_ahead: Option<usize>,
+    /// In a fork, the other copies of the branch it could pull from instead:
+    /// the project's (`upstream/main`) when it tracks your fork's, or the
+    /// reverse. `track_remote` switches to one.
+    pub others: Vec<OtherCopy>,
     /// The user's git config asks for pulls to rebase (`pull.rebase`, or the
     /// branch's `branch.<name>.rebase`), so a diverged branch is rebased.
     pub rebase: bool,
@@ -172,17 +182,21 @@ pub fn pull_info(repo: &Path, branch: &str) -> Result<Option<PullInfo>, String> 
         None => format!("{remote} {merge}"),
     };
     let local = format!("refs/heads/{branch}");
-    let project_ref = format!("refs/remotes/{PROJECT_REMOTE}/{branch}");
-    let (project, project_ahead) =
-        if remote != PROJECT_REMOTE && run(repo, &["rev-parse", "--verify", "-q", &project_ref]).is_ok() {
-            (Some(format!("{PROJECT_REMOTE}/{branch}")), Some(count_range(repo, &format!("{local}..{project_ref}"))))
-        } else {
-            (None, None)
-        };
+    let others = BASE_REMOTES
+        .iter()
+        .filter(|r| **r != remote)
+        .map(|r| format!("{r}/{branch}"))
+        .filter(|name| run(repo, &["rev-parse", "--verify", "-q", &format!("refs/remotes/{name}")]).is_ok())
+        .map(|name| OtherCopy {
+            ahead: count_range(repo, &format!("{local}..refs/remotes/{name}")),
+            remote: name.split_once('/').map(|(r, _)| r.to_string()).unwrap_or_default(),
+            name,
+        })
+        .collect();
     let rebase = cfg(&format!("branch.{branch}.rebase"))
         .or_else(|| cfg("pull.rebase"))
         .is_some_and(|v| !matches!(v.to_ascii_lowercase().as_str(), "false" | "no" | "off" | "0"));
-    let mut info = PullInfo { upstream, gone: false, behind: None, ahead: None, project, project_ahead, rebase };
+    let mut info = PullInfo { upstream, gone: false, behind: None, ahead: None, others, rebase };
     if !tracking.starts_with("refs/remotes/") {
         return Ok(Some(info));
     }
@@ -195,29 +209,35 @@ pub fn pull_info(repo: &Path, branch: &str) -> Result<Option<PullInfo>, String> 
     Ok(Some(info))
 }
 
-/// In a fork, make `branch` pull from the project's copy (`upstream/main`)
-/// rather than your fork's, as `pull_info`'s `project` suggests. Pushes keep
-/// going where they went: to the remote it tracked before, set as its
-/// `pushRemote` unless a pushRemote or the repo's `remote.pushDefault`
-/// already says where. Then Pull brings in the project's changes and Push
-/// sends them on to the fork.
-pub fn track_project(repo: &Path, branch: &str) -> Result<String, String> {
-    if branch.starts_with('-') {
+/// Make `branch` pull from `remote`'s copy of it: in a fork, the project's
+/// (`upstream/main`) rather than your fork's, or back again. Pushes keep
+/// going where they went: switching away from a remote sets it as the
+/// branch's `pushRemote` (unless a pushRemote or the repo's
+/// `remote.pushDefault` already says where), and switching back to the
+/// pushRemote clears it, leaving the config as it was.
+pub fn track_remote(repo: &Path, branch: &str, remote: &str) -> Result<String, String> {
+    if branch.starts_with('-') || remote.starts_with('-') {
         return Err("invalid branch".into());
     }
-    let project = format!("{PROJECT_REMOTE}/{branch}");
-    if run(repo, &["rev-parse", "--verify", "-q", &format!("refs/remotes/{project}")]).is_err() {
-        return Err(format!("There's no {project} to track. Fetch {PROJECT_REMOTE} first."));
+    let target = format!("{remote}/{branch}");
+    if run(repo, &["rev-parse", "--verify", "-q", &format!("refs/remotes/{target}")]).is_err() {
+        return Err(format!("There's no {target} to track. Fetch {remote} first."));
     }
     let cfg = |k: &str| run_str(repo, &["config", k]).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    let before = cfg(&format!("branch.{branch}.remote")).filter(|r| r != PROJECT_REMOTE);
-    let push_set = cfg(&format!("branch.{branch}.pushRemote")).or_else(|| cfg("remote.pushDefault"));
-    if let (Some(old), None) = (&before, &push_set) {
-        run(repo, &["config", &format!("branch.{branch}.pushRemote"), old])?;
+    let push_key = format!("branch.{branch}.pushRemote");
+    let before = cfg(&format!("branch.{branch}.remote"));
+    match cfg(&push_key) {
+        Some(p) if p == remote => run(repo, &["config", "--unset", &push_key]).map(|_| ())?,
+        None if cfg("remote.pushDefault").is_none() => {
+            if let Some(old) = before.filter(|b| b != remote) {
+                run(repo, &["config", &push_key, &old])?;
+            }
+        }
+        _ => {}
     }
-    run(repo, &["branch", &format!("--set-upstream-to={project}"), "--", branch])?;
+    run(repo, &["branch", &format!("--set-upstream-to={target}"), "--", branch])?;
     let remotes: Vec<String> = run_str(repo, &["remote"]).unwrap_or_default().lines().map(str::to_string).collect();
-    Ok(format!("{branch} now pulls from {project} and pushes to {}", push_remote_of(repo, branch, &remotes)))
+    Ok(format!("{branch} now pulls from {target} and pushes to {}", push_remote_of(repo, branch, &remotes)))
 }
 
 /// Fast-forward a local branch that isn't checked out to its upstream:
@@ -697,7 +717,7 @@ mod tests {
         git(&up, &["commit", "-qam", "two"]);
         std::fs::write(clone.join("f"), "mine\n").unwrap();
         let e = pull_worktree(&clone, false, Default::default()).unwrap_err();
-        assert!(e.starts_with(LOCAL_CHANGES_IN_THE_WAY) && e.contains("(f)"), "{e}");
+        assert!(e.starts_with(LOCAL_CHANGES_IN_THE_WAY) && e.ends_with("\nf"), "{e}");
         // Edits to another file: autostash pulls and puts them back.
         git(&clone, &["checkout", "--", "f"]);
         std::fs::write(clone.join("g"), "mine\n").unwrap();
@@ -740,12 +760,23 @@ mod tests {
 
         let pi = pull_info(&work, "main").unwrap().unwrap();
         assert_eq!(pi.upstream, "origin/main");
-        assert_eq!((pi.project.as_deref(), pi.project_ahead), (Some("upstream/main"), Some(1)));
-        assert_eq!(track_project(&work, "main").unwrap(), "main now pulls from upstream/main and pushes to origin");
+        assert_eq!(pi.others.len(), 1);
+        assert_eq!((pi.others[0].name.as_str(), pi.others[0].ahead), ("upstream/main", 1));
+        assert_eq!(
+            track_remote(&work, "main", "upstream").unwrap(),
+            "main now pulls from upstream/main and pushes to origin"
+        );
         let pi = pull_info(&work, "main").unwrap().unwrap();
-        assert_eq!((pi.upstream.as_str(), pi.behind, pi.project), ("upstream/main", Some(1), None));
+        assert_eq!((pi.upstream.as_str(), pi.behind), ("upstream/main", Some(1)));
+        assert_eq!((pi.others[0].name.as_str(), pi.others[0].ahead), ("origin/main", 0));
         assert_eq!(push_info(&work, "main", None).unwrap().remote, "origin");
-        assert!(track_project(&work, "nope").is_err());
+        assert!(track_remote(&work, "nope", "upstream").is_err());
+        // Back again: the config is as it was.
+        assert_eq!(
+            track_remote(&work, "main", "origin").unwrap(),
+            "main now pulls from origin/main and pushes to origin"
+        );
+        assert!(crate::git::run(&work, &["config", "branch.main.pushRemote"]).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 

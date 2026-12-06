@@ -205,6 +205,14 @@ export interface RemoveInfo {
   merged: boolean;
 }
 
+export interface OtherCopy {
+  /** `upstream/main`. */
+  name: string;
+  remote: string;
+  /** Commits it has that the branch doesn't, as of the last fetch. */
+  ahead: number;
+}
+
 export interface PullInfo {
   /** `origin/main`, or `origin refs/pull/7/head` for an upstream that isn't a branch. */
   upstream: string;
@@ -213,10 +221,8 @@ export interface PullInfo {
   /** Against what was last fetched; null with no remote-tracking ref to count against. */
   behind: number | null;
   ahead: number | null;
-  /** In a fork, the project's copy (`upstream/main`) when the branch tracks another remote's instead. */
-  project: string | null;
-  /** Commits on `project` the branch doesn't have, as of the last fetch. */
-  projectAhead: number | null;
+  /** In a fork, the other copies it could pull from instead (`upstream/main` when it tracks `origin/main`, or the reverse). */
+  others: OtherCopy[];
   /** The git config asks for pulls to rebase (`pull.rebase` / `branch.<name>.rebase`). */
   rebase: boolean;
 }

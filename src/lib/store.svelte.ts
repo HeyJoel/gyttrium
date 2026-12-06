@@ -19,7 +19,7 @@ import {
   type TabSnapshot,
   type TitleStyle,
 } from "./view.svelte";
-import type { AppPreset, FoundPullRequest, RemoteWeb, RepoInfo, WatchedRoot, Worktree } from "./types";
+import type { AppPreset, FoundPullRequest, OtherCopy, RemoteWeb, RepoInfo, WatchedRoot, Worktree } from "./types";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { fetchesPullRequests } from "./forge";
 
@@ -1016,8 +1016,8 @@ export class Store {
     run: (key: string) => Promise<string>,
     repo: string,
     cancellable = true,
-    /** A button for the failure toast, such as "try again another way". */
-    failAction?: (msg: string) => { label: string; run: () => void } | null,
+    /** Takes over a failure (returns true), e.g. to ask how to go on; otherwise a toast says what went wrong. */
+    onFail?: (msg: string) => boolean,
   ): Promise<boolean> {
     if (this.busy[key]) return false;
     this.busy[key] = label;
@@ -1034,11 +1034,13 @@ export class Store {
       return true;
     } catch (e) {
       const msg = errMsg(e);
-      const action = msg === "cancelled" ? null : (failAction?.(msg) ?? null);
+      if (msg !== "cancelled" && onFail?.(msg)) {
+        this.showToast("", 1); // clear the "…" toast
+        return false;
+      }
       this.showToast(
         msg === "cancelled" ? `${label}: cancelled` : `${label} failed: ${msg}`,
-        msg === "cancelled" ? 2500 : action ? 12000 : 8000,
-        action,
+        msg === "cancelled" ? 2500 : 8000,
       );
       return false;
     } finally {
@@ -1176,8 +1178,9 @@ export class Store {
   }
 
   /**
-   * Fast-forward-only pull. If uncommitted changes are in the way, the toast
-   * offers to try again with them stashed (`autostash`) and put back after.
+   * Fast-forward-only pull. If uncommitted changes are in the way, a dialog
+   * lists them and offers to try again with them stashed (`autostash`) and
+   * put back after.
    */
   pullWorktree(repo: string, worktree: string, branch: string, autostash = false) {
     return this.network(
@@ -1186,10 +1189,24 @@ export class Store {
       (key) => api.pullWorktree(worktree, autostash, key),
       repo,
       true,
-      (msg) =>
-        !autostash && msg.startsWith(LOCAL_CHANGES_IN_THE_WAY)
-          ? { label: "Stash, pull, unstash", run: () => this.pullWorktree(repo, worktree, branch, true) }
-          : null,
+      (msg) => {
+        if (autostash || !msg.startsWith(LOCAL_CHANGES_IN_THE_WAY)) return false;
+        this.confirm = {
+          title: `Pull ${branch}?`,
+          message:
+            `Your uncommitted changes to these files would be overwritten by the pull. ` +
+            `Set them aside, pull, then put them back? Where they clash with what's pulled, ` +
+            `the file gets conflict markers to resolve.`,
+          items: msg.split("\n").slice(1),
+          confirmLabel: "Set aside, pull, put back",
+          safe: true,
+          run: async () => {
+            this.confirm = null;
+            await this.pullWorktree(repo, worktree, branch, true);
+          },
+        };
+        return true;
+      },
     );
   }
 
@@ -1207,22 +1224,24 @@ export class Store {
   }
 
   /**
-   * In a fork, make `branch` pull from the project's copy (`project`, e.g.
-   * `upstream/main`) instead of the fork's `upstream`, after confirming.
-   * Pushes still go to the fork.
+   * Make `branch` pull from another remote's copy of it (in a fork, the
+   * project's `upstream/main` instead of your fork's `origin/main`, or back),
+   * after confirming. Pushes still go where they did.
    */
-  trackProject(repo: string, branch: string, upstream: string, project: string) {
+  trackRemote(repo: string, branch: string, current: string, target: OtherCopy) {
+    const n = target.ahead;
+    const fresh = n ? ` (it has ${n} commit${n === 1 ? "" : "s"} ${branch} doesn't)` : "";
     this.confirm = {
-      title: `Track ${project}?`,
+      title: `Pull ${branch} from ${target.name}?`,
       message:
-        `${branch} pulls from ${upstream}, your fork's copy, so Pull doesn't bring in the project's changes. ` +
-        `Track ${project} instead: Pull then brings them in, and Push still sends ${branch} to your fork.`,
+        `${branch} pulls from ${current}. Switch it to ${target.name}${fresh}? ` +
+        `Push isn't affected, and you can switch back the same way.`,
       items: [],
-      confirmLabel: `Track ${project}`,
+      confirmLabel: `Track ${target.name}`,
       safe: true,
       run: async () => {
         // An error stays in the dialog.
-        const done = await api.trackProject(repo, branch);
+        const done = await api.trackRemote(repo, branch, target.remote);
         this.confirm = null;
         this.showToast(done, 5000);
         if (repo === this.view.selectedRepo) {

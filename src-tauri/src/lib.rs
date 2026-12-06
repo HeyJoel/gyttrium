@@ -616,8 +616,8 @@ async fn pull_info(repo: String, branch: String) -> Result<Option<manage::remote
 }
 
 #[tauri::command]
-async fn track_project(repo: String, branch: String) -> Result<String, String> {
-    blocking(move || manage::remote::track_project(Path::new(&repo), &branch)).await
+async fn track_remote(repo: String, branch: String, remote: String) -> Result<String, String> {
+    blocking(move || manage::remote::track_remote(Path::new(&repo), &branch, &remote)).await
 }
 
 #[tauri::command]
@@ -1029,7 +1029,7 @@ pub fn run() {
             fetch_repo,
             pull_worktree,
             pull_info,
-            track_project,
+            track_remote,
             update_branch,
             fetch_remote_branch,
             find_pull_request,

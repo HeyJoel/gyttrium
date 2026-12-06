@@ -1,5 +1,6 @@
 import { copyText } from "./clipboard";
 import type { MenuItem } from "./components/ContextMenu.svelte";
+import type { PullInfo } from "./types";
 import { mod } from "./shortcuts";
 import { store } from "./store.svelte";
 
@@ -34,16 +35,8 @@ export function middlePaneItems({ push, rebase }: { push: () => void; rebase: ()
       title: `Replay ${pull.branch}'s own commits on top of ${pull.rebaseOnto}, so it has both`,
       action: rebase,
     });
-  // In a fork, a branch tracking the fork's copy can switch to the project's.
   const info = pull.branch && view.pullInfo?.branch === pull.branch ? view.pullInfo.info : null;
-  if (repo && pull.branch && info?.project) {
-    const { upstream, project } = info;
-    items.push({
-      label: `Track ${project}…`,
-      title: `Pull ${pull.branch} from the project's copy instead of ${upstream}; Push still goes to your fork`,
-      action: () => store.trackProject(repo, pull.branch!, upstream, project!),
-    });
-  }
+  if (repo && pull.branch) items.push(...trackItems(repo, pull.branch, info));
   items.push({
     label: pushBranch ? `Push ${pushBranch}…` : "Push…",
     disabled: !pushBranch,
@@ -61,4 +54,18 @@ export function middlePaneItems({ push, rebase }: { push: () => void; rebase: ()
   if (wtPath)
     items.push({ label: "Copy worktree path", separator: !branch, action: () => copyText(wtPath, "Copied path") });
   return items;
+}
+
+/**
+ * In a fork, "Track upstream/main…" (or back to "Track origin/main…"): the
+ * other copies `branch` could pull from, as `info` (its `pullInfo`) lists them.
+ * Shared by the header menu and the sidebar's worktree and branch menus.
+ */
+export function trackItems(repo: string, branch: string, info: PullInfo | null): MenuItem[] {
+  if (!info) return [];
+  return info.others.map((o) => ({
+    label: `Track ${o.name}…`,
+    title: `Pull ${branch} from ${o.name} instead of ${info.upstream} (Push isn't affected)`,
+    action: () => store.trackRemote(repo, branch, info.upstream, o),
+  }));
 }

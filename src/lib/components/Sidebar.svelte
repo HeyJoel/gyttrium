@@ -11,7 +11,8 @@
   import { compactDate } from "#lib/historyFormat.ts";
   import { untrack } from "svelte";
   import type { BranchRef, RepoInfo, WebKind } from "#lib/types.ts";
-  import ContextMenu, { type MenuEntry, type MenuItem } from "./ContextMenu.svelte";
+  import ContextMenu, { type LateItems, type MenuEntry, type MenuItem } from "./ContextMenu.svelte";
+  import { trackItems } from "#lib/paneMenu.ts";
   import { copyText } from "#lib/clipboard.ts";
   import { upstreamName } from "#lib/helpers.ts";
   import { api } from "#lib/api.ts";
@@ -213,6 +214,17 @@
       dialog = { kind: "newBranch", repo: store.view.selectedRepo, worktree, start };
   }
 
+  /** In a fork, "Track upstream/main…" and the like, after a quick local look at the branch's upstream. */
+  function lateTrackItems(repo: string, branch: string): LateItems {
+    return {
+      late: api
+        .pullInfo(repo, branch)
+        .then((i) => trackItems(repo, branch, i))
+        .catch(() => []),
+      placeholder: [],
+    };
+  }
+
   function branchMenu(e: MouseEvent, b: BranchRef, hasWorktree: boolean) {
     e.preventDefault();
     const { name, remote } = b;
@@ -223,6 +235,7 @@
         ? [{ label: "Fetch", separator: true, action: () => store.fetchRemoteBranch(repo, name) }]
         : [
             { label: "Pull (fast-forward)", separator: true, action: () => store.pullBranch(repo, name) },
+            lateTrackItems(repo, name),
             { label: "Push…", action: () => (dialog = { kind: "push", repo, branch: name }) },
             { label: "Rename…", action: () => (dialog = { kind: "rename", repo, branch: name }) },
           ]),
@@ -456,7 +469,7 @@
 
   function worktreeMenu(e: MouseEvent, repoPath: string, wt: Worktree) {
     e.preventDefault();
-    const items: MenuItem[] = [];
+    const items: MenuEntry[] = [];
     if (!wt.prunable && !wt.bare) {
       items.push({ label: "Open in New Tab", action: () => store.openInNewTab({ repo: repoPath, worktree: wt.path }) });
     }
@@ -471,6 +484,7 @@
         separator: true,
         action: () => store.pullWorktree(repoPath, wt.path, wt.branch!),
       });
+      items.push(lateTrackItems(repoPath, wt.branch));
       items.push({ label: "Push…", action: () => (dialog = { kind: "push", repo: repoPath, branch: wt.branch! }) });
       items.push({ label: "Rebase onto…", action: () => (dialog = { kind: "rebase", repo: repoPath, worktree: wt }) });
     }

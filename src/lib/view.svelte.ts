@@ -643,14 +643,12 @@ export class View {
             rebaseOnto: i.upstream,
           };
     }
-    let detail =
-      i.behind === null
-        ? `From ${i.upstream}`
-        : i.behind === 0
-          ? `From ${i.upstream}: up to date as of the last fetch`
-          : `From ${i.upstream}: ${n(i.behind)} to bring in`;
-    if (i.project && i.projectAhead)
-      detail += `\n${i.project}, the project's copy, has ${n(i.projectAhead)} that ${branch} doesn't. To pull from it, right-click › Track ${i.project}.`;
+    // One line per copy it could pull from (a fork has two), the tracked one first.
+    const state = i.behind === null ? "" : i.behind === 0 ? ": up to date" : `: ${n(i.behind)} to pull`;
+    let detail = i.others.length ? `• ${i.upstream} (tracked)${state}` : `From ${i.upstream}${state}`;
+    for (const o of i.others)
+      detail += `\n• ${o.name}: ${o.ahead ? `${n(o.ahead)} ${branch} doesn't have` : "nothing new"}`;
+    if (i.others.some((o) => o.ahead)) detail += `\nRight-click to track another copy instead.`;
     return { branch, blocked: null, detail };
   }
 
