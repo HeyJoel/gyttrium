@@ -890,7 +890,11 @@
         ondrop={(e) => dropWorktree(e, false)}
       >
         {#if store.worktreeErrors[store.view.selectedRepo]}
-          <div class="wt-error">{store.worktreeErrors[store.view.selectedRepo]}</div>
+          {@const repoPath = store.view.selectedRepo}
+          <div class="error">
+            {store.worktreeErrors[repoPath]}
+            <button class="linkish" onclick={() => store.removeRepo(repoPath)}>Remove from list</button>
+          </div>
         {/if}
         {#each activeWts as wt (wt.path)}{@render worktreeRow(wt)}{/each}
         {#if wtFilter && !activeWts.length && !parkedWts.length}
@@ -1563,10 +1567,5 @@
     letter-spacing: 0;
     font-weight: 500;
     padding: 10px;
-  }
-  .wt-error {
-    color: var(--del);
-    font-size: 11px;
-    padding: 2px 10px 4px 14px;
   }
 </style>

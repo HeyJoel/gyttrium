@@ -137,7 +137,7 @@ pub fn clone(url: &str, dest: &Path, slot: ChildSlot, mut progress: impl FnMut(&
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("failed to run git: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| crate::git::spawn_error(parent, e))?;
     let stderr = child.stderr.take().ok_or("no stderr")?;
     *slot.lock().unwrap() = Some(child);
 

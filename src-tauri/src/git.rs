@@ -230,6 +230,16 @@ pub fn explain_error(err: String) -> String {
 }
 
 /// Run git in `cwd`, returning raw stdout bytes or stderr as the error.
+/// Why git couldn't be started in `cwd`. A missing folder (a repo moved or
+/// deleted) gives the OS's bare "No such file or directory", so say which.
+pub fn spawn_error(cwd: &Path, e: std::io::Error) -> String {
+    if !cwd.is_dir() {
+        format!("{} doesn't exist any more. It may have been moved or deleted.", cwd.display())
+    } else {
+        format!("failed to run git: {e}")
+    }
+}
+
 pub fn run(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     run_with(cwd, args, &[], None)
 }
@@ -249,7 +259,7 @@ pub fn run_with(cwd: &Path, args: &[&str], env: &[(&str, &str)], stdin: Option<&
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let mut child = cmd.spawn().map_err(|e| format!("failed to run git: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| spawn_error(cwd, e))?;
     if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
         pipe.write_all(input).map_err(|e| e.to_string())?;
     }
@@ -642,7 +652,7 @@ pub fn search_log(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("failed to run git: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| spawn_error(worktree, e))?;
     let mut stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
 
     let mut found = Vec::new();
@@ -1410,6 +1420,16 @@ pub fn image_side(bytes: Option<Vec<u8>>, file: &str) -> ImageSide {
 mod tests {
     use super::*;
     use crate::testutil::{git, init_repo, scratch_dir};
+
+    /// A repo whose folder has gone says so, rather than the OS's bare error.
+    #[test]
+    fn missing_folder() {
+        let root = scratch_dir("missing");
+        let gone = root.join("gone");
+        let err = run_str(&gone, &["status"]).unwrap_err();
+        assert!(err.contains("gone doesn't exist any more"), "{err}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn versions() {

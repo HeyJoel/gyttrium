@@ -138,7 +138,7 @@ fn run_streaming(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("failed to run git: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| crate::git::spawn_error(dir, e))?;
     // One reader thread per pipe, both sending lines here as they arrive.
     let (tx, rx) = mpsc::channel::<String>();
     let spawn_reader = |pipe: Box<dyn Read + Send>, tx: mpsc::Sender<String>| {
