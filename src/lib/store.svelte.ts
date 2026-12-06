@@ -1168,6 +1168,16 @@ export class Store {
     }
   }
 
+  /** Fetch one remote (in a fork, just `upstream` or just your fork). */
+  fetchRemote(repo: string, remote: string) {
+    return this.network(
+      `fetch:${repo}#remote:${remote}`,
+      `Fetching ${remote}`,
+      (key) => api.fetchRemote(repo, remote, key),
+      repo,
+    );
+  }
+
   fetchRemoteBranch(repo: string, branch: string) {
     return this.network(
       `fetch:${repo}#${branch}`,

@@ -43,10 +43,25 @@ fn fetch_summary(out: &str) -> String {
 /// still overrides), and a `fetch.prune` the user has set is left to git.
 /// `unattended` (automatic fetching) never asks for credentials.
 pub fn fetch_all(repo: &Path, unattended: bool, slot: ChildSlot) -> Result<String, String> {
+    fetch_pruning(repo, "--all", unattended, slot)
+}
+
+/// Fetch one remote, pruning as `fetch_all` does.
+pub fn fetch_remote(repo: &Path, remote: &str, slot: ChildSlot) -> Result<String, String> {
+    let remotes = run_str(repo, &["remote"]).unwrap_or_default();
+    if remote.starts_with('-') || !remotes.lines().any(|r| r == remote) {
+        return Err(format!("There's no remote called {remote}"));
+    }
+    fetch_pruning(repo, remote, false, slot)
+}
+
+/// `git fetch <what>` (a remote, or `--all`), pruning unless the config says not to.
+fn fetch_pruning(repo: &Path, what: &str, unattended: bool, slot: ChildSlot) -> Result<String, String> {
     let configured = run_str(repo, &["config", "--get", "fetch.prune"]).is_ok();
-    let args: &[&str] = if configured { &["fetch", "--all"] } else { &["-c", "fetch.prune=true", "fetch", "--all"] };
+    let mut args = if configured { vec![] } else { vec!["-c", "fetch.prune=true"] };
+    args.extend(["fetch", what]);
     let env = if unattended { UNATTENDED } else { &[] };
-    run_streaming(repo, args, env, slot, |_| {}).map(|o| fetch_summary(&o))
+    run_streaming(repo, &args, env, slot, |_| {}).map(|o| fetch_summary(&o))
 }
 
 /// Turn `git pull` / ref-update output into "up to date" / "fast-forwarded a → b".
@@ -682,6 +697,16 @@ mod tests {
         git(&up, &["branch", "-D", "d"]);
         assert_eq!(fetch_all(&clone, false, Default::default()).unwrap(), "3 deleted branches removed");
         assert!(!has("b") && !has("c") && !has("d"));
+
+        // Fetching one remote prunes the same way; an unknown remote is refused.
+        git(&clone, &["config", "--unset", "fetch.prune"]);
+        git(&up, &["branch", "e"]);
+        fetch_remote(&clone, "origin", Default::default()).unwrap();
+        assert!(has("e"));
+        git(&up, &["branch", "-D", "e"]);
+        assert_eq!(fetch_remote(&clone, "origin", Default::default()).unwrap(), "1 deleted branch removed");
+        assert!(fetch_remote(&clone, "nope", Default::default()).is_err());
+        assert!(fetch_remote(&clone, "--all", Default::default()).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 

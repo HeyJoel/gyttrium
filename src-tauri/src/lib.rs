@@ -606,6 +606,11 @@ async fn fetch_repo(app: AppHandle, repo: String, key: String, unattended: bool)
 }
 
 #[tauri::command]
+async fn fetch_remote(app: AppHandle, repo: String, remote: String, key: String) -> Result<String, String> {
+    network_op(&app, key, move |slot| manage::remote::fetch_remote(Path::new(&repo), &remote, slot)).await
+}
+
+#[tauri::command]
 async fn pull_worktree(app: AppHandle, worktree: String, autostash: bool, key: String) -> Result<String, String> {
     network_op(&app, key, move |slot| manage::remote::pull_worktree(Path::new(&worktree), autostash, slot)).await
 }
@@ -1028,6 +1033,7 @@ pub fn run() {
             terminal_presets,
             fetch_repo,
             pull_worktree,
+            fetch_remote,
             pull_info,
             track_remote,
             update_branch,

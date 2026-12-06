@@ -419,7 +419,8 @@
       ];
     });
     const items: MenuEntry[] = [
-      { label: "Edit remote…", action: () => (dialog = { kind: "settings", repo, remote }) },
+      { label: `Fetch ${remote}`, action: () => store.fetchRemote(repo, remote) },
+      { label: "Edit remote…", separator: true, action: () => (dialog = { kind: "settings", repo, remote }) },
       lateWebItems(repo, web),
     ];
     menu = { x: e.clientX, y: e.clientY, items };
