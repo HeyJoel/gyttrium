@@ -27,11 +27,6 @@
     field?.setSelectionRange(0, message.indexOf("\n") < 0 ? message.length : message.indexOf("\n"));
   });
 
-  async function refresh() {
-    if (store.view.selectedWorktree === worktree) await store.view.afterRebase(null);
-    else await store.view.afterRefsMoved();
-  }
-
   async function act(work: () => Promise<void>) {
     busy = true;
     error = null;
@@ -44,26 +39,30 @@
     }
   }
 
+  // Both close the dialog, which clears the store state its props read from, so
+  // they copy what they need first.
   const commit = () =>
     act(async () => {
-      await api.squashCommit(worktree, message);
-      // The dialog is gone from here on, so a failure can't show in it: say it in a toast,
-      // and offer to delete the branch even if refreshing the view failed.
+      const [r, wt, f, i] = [repo, worktree, from, into];
+      await api.squashCommit(wt, message);
       onclose();
-      await refresh().catch((e) => console.error("squash: refresh failed", e));
-      await mergeFinished(repo, from, into, true).catch((e) => {
-        console.error("squash: mergeFinished failed", e);
-        store.showToast(String(e), 6000);
-      });
+      await refreshAfter(wt).catch((e) => console.error("squash: refresh failed", e));
+      await mergeFinished(r, f, i, true);
     });
 
   const cancel = () =>
     act(async () => {
-      await api.squashAbort(worktree);
+      const wt = worktree;
+      await api.squashAbort(wt);
       onclose();
-      await refresh();
+      await refreshAfter(wt).catch((e) => console.error("squash: refresh failed", e));
       store.showToast("Squash cancelled");
     });
+
+  async function refreshAfter(wt: string) {
+    if (store.view.selectedWorktree === wt) await store.view.afterRebase(null);
+    else await store.view.afterRefsMoved();
+  }
 </script>
 
 <Modal title="Squash {from} into {into}" width={560} {busy} onclose={cancel}>
