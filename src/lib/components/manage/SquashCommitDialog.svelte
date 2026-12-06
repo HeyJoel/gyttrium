@@ -6,8 +6,10 @@
   import Modal from "./Modal.svelte";
 
   // A squash's changes are staged in `worktree`: write the commit message and
-  // commit them, finishing the squash, or cancel it (which undoes it, rather
-  // than leave the changes staged). Opened by `squashStaged`.
+  // commit them, finishing the squash, or undo it (after asking, since that
+  // can throw away resolved conflicts). Closing just closes: the squash stays
+  // staged, and the banner above the history can commit or abort it later.
+  // Opened by `squashStaged`, and by the banner's Commit….
   let {
     repo,
     worktree,
@@ -20,6 +22,7 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let field = $state<HTMLTextAreaElement | null>(null);
+  let confirmUndo = $state(false);
 
   onMount(async () => {
     message = await api.squashMessage(worktree, from, into).catch(() => `Squash ${from} into ${into}`);
@@ -52,13 +55,13 @@
       if (clash) store.showToast(`Squash committed, but ${clash}`, 10000);
     });
 
-  const cancel = () =>
+  const undo = () =>
     act(async () => {
       const wt = worktree;
       await api.squashAbort(wt);
       onclose();
       await refreshAfter(wt).catch((e) => console.error("squash: refresh failed", e));
-      store.showToast("Squash cancelled");
+      store.showToast("Squash undone");
     });
 
   async function refreshAfter(wt: string) {
@@ -67,7 +70,7 @@
   }
 </script>
 
-<Modal title="Squash {from} into {into}" width={560} {busy} onclose={cancel}>
+<Modal title="Squash {from} into {into}" width={560} {busy} {onclose}>
   <div class="field">
     Commit message
     <textarea
@@ -82,9 +85,27 @@
   {#if error}<div class="error">{error}</div>{/if}
 
   {#snippet actions()}
-    <button onclick={cancel} disabled={busy} title="Undo the squash: {into} is left as it was">Cancel squash</button>
-    <button class="primary" onclick={commit} disabled={busy || !message.trim()}>
-      {busy ? "Working…" : "Commit"}
-    </button>
+    {#if confirmUndo}
+      <button class="danger" onclick={undo} disabled={busy}>Undo squash</button>
+      <button onclick={() => (confirmUndo = false)} disabled={busy}>Keep it</button>
+    {:else}
+      <button
+        onclick={() => (confirmUndo = true)}
+        disabled={busy}
+        title="Undo the squash: {into} is put back as it was"
+      >
+        Undo squash…
+      </button>
+      <button
+        onclick={onclose}
+        disabled={busy}
+        title="Close, leaving the squash staged: commit it later from the banner above the history"
+      >
+        Later
+      </button>
+      <button class="primary" onclick={commit} disabled={busy || !message.trim()}>
+        {busy ? "Working…" : "Commit"}
+      </button>
+    {/if}
   {/snippet}
 </Modal>

@@ -1061,23 +1061,30 @@ fn fresh_since(common: &Path, name: &str, upstream_merge: Option<&str>) -> Optio
 
 /// All local and remote branches, most recently committed first.
 pub fn branch_refs(worktree: &Path) -> Result<Vec<BranchRef>, String> {
-    // What counts as "merged": reachable from the default branch, preferring
-    // a remote's copy (usually the most up to date), the project's
-    // (`upstream`) in a fork.
+    // What counts as "merged": reachable from the default branch's remote
+    // copies (usually more up to date than the local one), or the local one
+    // if there are none. Any copy will do: in a fork either `upstream` or
+    // `origin` may be the one that's behind. (`--merged` given more than once
+    // means any of them.)
     let refs = RefMap::load_all(worktree);
     let default = refs.default_branch();
-    let base = default.as_ref().and_then(|d| {
-        let copies = refs.base_copies(d);
-        copies.iter().find(|b| *b != d).or(copies.first()).cloned()
-    });
-    let merged: std::collections::HashSet<String> = match &base {
-        Some(b) => run_str(
-            worktree,
-            &["for-each-ref", &format!("--merged={b}"), "--format=%(refname)", "refs/heads", "refs/remotes"],
-        )
-        .map(|s| s.lines().map(String::from).collect())
-        .unwrap_or_default(),
-        None => Default::default(),
+    let bases: Vec<String> = default
+        .as_ref()
+        .map(|d| {
+            let copies = refs.base_copies(d);
+            let remote: Vec<String> = copies.iter().filter(|b| *b != d).cloned().collect();
+            if remote.is_empty() { copies } else { remote }
+        })
+        .unwrap_or_default();
+    let merged: std::collections::HashSet<String> = if bases.is_empty() {
+        Default::default()
+    } else {
+        let mut args: Vec<String> = vec!["for-each-ref".into()];
+        args.extend(bases.iter().map(|b| format!("--merged={b}")));
+        args.extend(["--format=%(refname)".into(), "refs/heads".into(), "refs/remotes".into()]);
+        run_str(worktree, &args.iter().map(String::as_str).collect::<Vec<_>>())
+            .map(|s| s.lines().map(String::from).collect())
+            .unwrap_or_default()
     };
     let out = run_str(
         worktree,
@@ -2030,6 +2037,17 @@ mod tests {
         assert!(get("landed", false).merged);
         assert!(!get("feat", false).merged);
         assert!(get("upstream/main", true).is_default && get("origin/main", true).is_default);
+
+        // And one that's only in the fork's main (`upstream` not fetched since) counts as merged too.
+        g(&["checkout", "-q", "--detach", &first]);
+        g(&["commit", "-q", "--allow-empty", "-m", "in the fork"]);
+        g(&["branch", "fork-only"]);
+        let fork_main = g(&["rev-parse", "HEAD"]).trim().to_string();
+        g(&["update-ref", "refs/remotes/origin/main", &fork_main]);
+        g(&["checkout", "-q", "feat"]);
+        let refs = branch_refs(&repo).unwrap();
+        assert!(refs.iter().find(|r| r.name == "fork-only" && !r.remote).unwrap().merged);
+        assert!(!refs.iter().find(|r| r.name == "feat" && !r.remote).unwrap().merged);
 
         // A fork whose own HEAD names a branch the project doesn't use still
         // takes the project's default from `upstream/HEAD`.

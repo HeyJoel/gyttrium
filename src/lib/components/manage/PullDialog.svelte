@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { store } from "#lib/store.svelte.ts";
   import { GitRun, mergeBranch, rebaseWorktree } from "#lib/gitRun.svelte.ts";
   import type { PullInfo, Worktree } from "#lib/types.ts";
@@ -27,12 +27,24 @@
   );
 
   type Way = "rebase" | "merge";
-  let way = $state<Way>("rebase");
+  // Start on what the git config asks for (`pull.rebase`), or a rebase if it doesn't say.
+  const configured = untrack(() => info.rebase);
+  let way = $state<Way>(configured === false ? "merge" : "rebase");
+  const fromConfig = (w: Way) =>
+    configured !== null && (w === "rebase") === configured ? " (your git config's choice)" : "";
   // After a force-push only a rebase makes sense (a merge would bring the old version back),
   // so there's no choice to show, just the button.
   let choices = $derived<Choice<Way>[]>([
-    { value: "rebase", title: "Rebase", detail: `Replay your ${n(info.ahead ?? 0)} on top of ${info.upstream}.` },
-    { value: "merge", title: "Merge", detail: `Merge ${info.upstream} into ${branch} with a merge commit.` },
+    {
+      value: "rebase",
+      title: "Rebase" + fromConfig("rebase"),
+      detail: `Replay your ${n(info.ahead ?? 0)} on top of ${info.upstream}.`,
+    },
+    {
+      value: "merge",
+      title: "Merge" + fromConfig("merge"),
+      detail: `Merge ${info.upstream} into ${branch} with a merge commit.`,
+    },
   ]);
   let action = $derived(rw ? (rw.own ? "Rebase" : `Reset to ${info.upstream}`) : way === "merge" ? "Merge" : "Rebase");
   let fetchFirst = $state(true);
@@ -45,7 +57,7 @@
   async function go() {
     if (run.phase === "running") return;
     const r =
-      way === "merge"
+      way === "merge" && !rw
         ? await mergeBranch(run, {
             repo,
             into: branch,

@@ -139,9 +139,10 @@ pub struct PullInfo {
     /// the project's (`upstream/main`) when it tracks your fork's, or the
     /// reverse. `track_remote` switches to one.
     pub others: Vec<OtherCopy>,
-    /// The user's git config asks for pulls to rebase (`pull.rebase`, or the
-    /// branch's `branch.<name>.rebase`), so a diverged branch is rebased.
-    pub rebase: bool,
+    /// Whether the user's git config asks for pulls to rebase (`pull.rebase`,
+    /// or the branch's `branch.<name>.rebase`) or merge; `None` if it doesn't
+    /// say. The Pull dialog starts on that choice.
+    pub rebase: Option<bool>,
     /// Diverged because the upstream was rewritten (force-pushed) since the
     /// branch last matched it, not because both sides added commits.
     pub rewritten: Option<Rewritten>,
@@ -195,7 +196,7 @@ pub fn pull_info(repo: &Path, branch: &str) -> Result<Option<PullInfo>, String> 
         .collect();
     let rebase = cfg(&format!("branch.{branch}.rebase"))
         .or_else(|| cfg("pull.rebase"))
-        .is_some_and(|v| !matches!(v.to_ascii_lowercase().as_str(), "false" | "no" | "off" | "0"));
+        .map(|v| !matches!(v.to_ascii_lowercase().as_str(), "false" | "no" | "off" | "0"));
     let mut info = PullInfo { upstream, gone: false, behind: None, ahead: None, others, rebase, rewritten: None };
     if !tracking.starts_with("refs/remotes/") {
         return Ok(Some(info));
@@ -238,8 +239,11 @@ fn rewritten(repo: &Path, tracking: &str, local: &str) -> Option<Rewritten> {
 /// `remote.pushDefault` already says where), and switching back to the
 /// pushRemote clears it, leaving the config as it was.
 pub fn track_remote(repo: &Path, branch: &str, remote: &str) -> Result<String, String> {
-    if branch.starts_with('-') || remote.starts_with('-') {
+    if branch.starts_with('-') {
         return Err("invalid branch".into());
+    }
+    if remote.starts_with('-') {
+        return Err("invalid remote".into());
     }
     let target = format!("{remote}/{branch}");
     if run(repo, &["rev-parse", "--verify", "-q", &format!("refs/remotes/{target}")]).is_err() {
@@ -763,11 +767,11 @@ mod tests {
         assert!(std::fs::read_to_string(clone.join("g")).unwrap().contains("<<<<<<<"));
         assert_eq!(git(&clone, &["status", "--porcelain"]).trim(), "M g");
 
-        assert!(!pull_info(&clone, "main").unwrap().unwrap().rebase);
+        assert_eq!(pull_info(&clone, "main").unwrap().unwrap().rebase, None);
         git(&clone, &["config", "pull.rebase", "true"]);
-        assert!(pull_info(&clone, "main").unwrap().unwrap().rebase);
+        assert_eq!(pull_info(&clone, "main").unwrap().unwrap().rebase, Some(true));
         git(&clone, &["config", "branch.main.rebase", "no"]);
-        assert!(!pull_info(&clone, "main").unwrap().unwrap().rebase);
+        assert_eq!(pull_info(&clone, "main").unwrap().unwrap().rebase, Some(false));
         let _ = std::fs::remove_dir_all(&root);
     }
 

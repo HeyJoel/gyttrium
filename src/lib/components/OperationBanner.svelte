@@ -5,12 +5,15 @@
 
   // A rebase or merge in progress in the selected worktree (stopped on
   // conflicts, which are resolved in the user's editor): what it is, the
-  // files to resolve, and Continue / Abort (and Skip, for a rebase).
+  // files to resolve, and Continue / Abort (and Skip, for a rebase). Also a
+  // squash staged and waiting to be committed, with Commit… / Abort.
   let r = $derived(store.view.rebase);
   let m = $derived(store.view.merge);
   let conflicts = $derived(r?.conflicts ?? m?.conflicts ?? []);
   let unresolved = $derived(conflicts.filter((c) => !c.resolved).length);
-  let what = $derived(r ? "rebase" : "merge");
+  let what = $derived(r ? "rebase" : m?.squash ? "squash" : "merge");
+  // A squash with no conflicts left is staged, waiting for its commit message.
+  let staged = $derived(!r && !!m?.squash && conflicts.length === 0);
   let busy = $state(false);
   let confirmAbort = $state(false);
 
@@ -33,6 +36,8 @@
       {#if r}
         Rebasing <b>{r.branch}</b> onto <b>{r.onto}</b>
         {#if r.total}<span class="step">· commit {r.step} of {r.total}</span>{/if}
+      {:else if m && staged}
+        Squash of <b>{m.from}</b> into <b>{m.branch}</b> staged
       {:else if m}
         {m.squash ? "Squashing" : "Merging"} <b>{m.from}</b> into <b>{m.branch}</b>
       {/if}
@@ -64,31 +69,42 @@
           Skip
         </button>
       {/if}
-      <button
-        class="primary"
-        disabled={busy || unresolved > 0}
-        title={unresolved
-          ? "Resolve every file first (no conflict markers left)"
-          : r
-            ? "Stage the resolved files and continue"
-            : m?.squash
-              ? "Stage the resolved files and write the commit message"
-              : "Stage the resolved files and make the merge commit"}
-        onclick={() =>
-          run(() =>
-            r
-              ? store.view.rebaseContinue(`rebase:${store.view.selectedWorktree}`)
-              : store.view
-                  .mergeContinue()
-                  .then((d) =>
-                    d?.squashed
-                      ? squashStaged(d.repo, store.view.selectedWorktree!, d.from, d.into)
-                      : d && mergeFinished(d.repo, d.from, d.into, false),
-                  ),
-          )}
-      >
-        {busy ? "Working…" : "Continue"}
-      </button>
+      {#if staged && m}
+        <button
+          class="primary"
+          disabled={busy}
+          title="Write the commit message and commit the squash"
+          onclick={() => squashStaged(store.view.selectedRepo!, store.view.selectedWorktree!, m.from, m.branch)}
+        >
+          Commit…
+        </button>
+      {:else}
+        <button
+          class="primary"
+          disabled={busy || unresolved > 0}
+          title={unresolved
+            ? "Resolve every file first (no conflict markers left)"
+            : r
+              ? "Stage the resolved files and continue"
+              : m?.squash
+                ? "Stage the resolved files and write the commit message"
+                : "Stage the resolved files and make the merge commit"}
+          onclick={() =>
+            run(() =>
+              r
+                ? store.view.rebaseContinue(`rebase:${store.view.selectedWorktree}`)
+                : store.view
+                    .mergeContinue()
+                    .then((d) =>
+                      d?.squashed
+                        ? squashStaged(d.repo, store.view.selectedWorktree!, d.from, d.into)
+                        : d && mergeFinished(d.repo, d.from, d.into, false),
+                    ),
+            )}
+        >
+          {busy ? "Working…" : "Continue"}
+        </button>
+      {/if}
     {/if}
   </div>
   {#if conflicts.length}
@@ -114,6 +130,11 @@
           : m?.squash
             ? " and asks for the commit message"
             : " and makes the merge commit"}.{/if}
+    </p>
+  {:else if staged}
+    <p class="hint">
+      The squashed changes are staged. Commit them with a message, or Abort to put
+      {m?.branch} back.
     </p>
   {:else}
     <p class="hint">No conflicts in this step. Continue to carry on.</p>

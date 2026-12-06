@@ -103,6 +103,10 @@ pub fn merge_start(
         return Ok("done".into());
     };
     let wt = Path::new(&wt);
+    if let Some(s) = merge_state(wt) {
+        let what = if s.squash { "A squash" } else { "A merge" };
+        return Err(format!("{what} is already under way in {into}. Finish or abort it first (see the banner)."));
+    }
     let squash = mode == MergeMode::Squash;
     // A squash stashes the changes itself (see `stash_aside`); a merge leaves it to git.
     let aside = if squash && autostash { stash_aside(wt)? } else { None };
@@ -184,25 +188,24 @@ pub struct MergeState {
     pub branch: String,
     /// What's being merged, as git's merge message names it (`feature`, `origin/main`).
     pub from: String,
-    /// A squash: Continue stages the files and leaves the commit to the commit box.
+    /// A squash: Continue stages the files, then asks for the commit message.
+    /// With no conflicts it's staged, waiting to be committed.
     pub squash: bool,
     pub conflicts: Vec<Conflict>,
 }
 
-/// The merge in progress in `worktree` (stopped on conflicts), if any.
+/// The merge in progress in `worktree` (stopped on conflicts, or a squash
+/// staged and waiting to be committed), if any.
 pub fn merge_state(worktree: &Path) -> Option<MergeState> {
     let gd = crate::git::worktree_git_dir(worktree)?;
     let branch =
         || run_str(worktree, &["symbolic-ref", "--short", "-q", "HEAD"]).unwrap_or_default().trim().to_string();
     if !gd.join("MERGE_HEAD").exists() {
-        // A squash that stopped: SQUASH_MSG (also left by one that didn't, until
-        // it's committed) and unmerged files. Its message lists the commits, not
-        // the branch, so name the first commit's branch.
+        // A squash, stopped on conflicts or staged waiting to be committed: git
+        // leaves SQUASH_MSG until it's committed or reset. Its message lists the
+        // commits, not the branch, so name the first commit's branch.
         let msg = std::fs::read_to_string(gd.join("SQUASH_MSG")).ok()?;
         let conflicts = conflicts(worktree);
-        if conflicts.is_empty() {
-            return None;
-        }
         let sha = msg.lines().find_map(|l| l.strip_prefix("commit ")).unwrap_or_default().trim().to_string();
         let from =
             run_str(worktree, &["name-rev", "--name-only", "--no-undefined", "--exclude=refs/tags/*", "--", &sha])
@@ -219,7 +222,7 @@ pub fn merge_state(worktree: &Path) -> Option<MergeState> {
 }
 
 /// Stage the resolved files and make the merge commit, with git's message.
-/// For a squash, just stage them: the commit is made in the commit box.
+/// For a squash, just stage them: the app then asks for the commit message.
 /// Returns "done" or "squashed".
 pub fn merge_continue(worktree: &Path) -> Result<String, String> {
     let state = merge_state(worktree).ok_or("no merge in progress")?;
@@ -418,13 +421,17 @@ mod tests {
         assert_eq!(start(&root, "sq2", "left", MergeMode::Squash).unwrap(), "stopped");
         std::fs::write(root.join("a"), "both\n").unwrap();
         assert_eq!(merge_continue(&root).unwrap(), "squashed");
-        assert!(merge_state(&root).is_none());
+        // Still shown, as a squash staged and waiting to be committed; another merge waits for it.
+        let st = merge_state(&root).unwrap();
+        assert!(st.squash && st.conflicts.is_empty() && st.from == "left");
+        assert!(start(&root, "sq2", "left", MergeMode::Ff).unwrap_err().contains("already under way"));
         assert_eq!(g(&["rev-parse", "HEAD"]), head);
         assert_eq!(g(&["diff", "--cached", "--name-only"]).trim(), "a");
         assert_eq!(squash_message(&root, "left", "sq2"), "left a");
         assert!(squash_commit(&root, "  ").is_err());
         squash_commit(&root, "squash left").unwrap();
         assert_eq!(g(&["log", "-1", "--format=%s"]).trim(), "squash left");
+        assert!(merge_state(&root).is_none());
 
         // A staged squash can be cancelled; its message lists the commits.
         g(&["checkout", "-q", "-b", "sq3", "main~1"]);

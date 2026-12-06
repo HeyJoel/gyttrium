@@ -157,13 +157,13 @@ const DEFAULT_DIFF_OPTIONS: DiffOptions = {
   wrapCode: false,
 };
 
-/** Files written as paragraphs rather than lines, where wrapping helps. */
 /** The start of a pull's error when the branch and its upstream have diverged (see `pull_worktree` in remote.rs). */
 const DIVERGED = "This branch and its upstream have diverged";
 
 /** The start of a pull's error when uncommitted changes are in the way (`LOCAL_CHANGES_IN_THE_WAY` in remote.rs). */
 const LOCAL_CHANGES_IN_THE_WAY = "Your uncommitted changes would be overwritten";
 
+/** Files written as paragraphs rather than lines, where wrapping helps. */
 const PROSE = /\.(md|markdown|mdx|txt|text|rst|adoc|asciidoc|org)$/i;
 export const isProse = (path: string) => PROSE.test(path);
 
@@ -1201,10 +1201,10 @@ export class Store {
     );
   }
 
-  /** The Pull dialog, when a pull can't fast-forward (see `pull`). */
   /** A squash whose changes are staged, waiting for its commit message (SquashCommitDialog). */
   squashCommit = $state.raw<{ repo: string; worktree: string; from: string; into: string } | null>(null);
 
+  /** The Pull dialog, when a pull can't fast-forward (see `pull`). */
   pullChoice = $state.raw<{ repo: string; worktree: Worktree; info: PullInfo } | null>(null);
 
   /**
@@ -1239,11 +1239,13 @@ export class Store {
       true,
       (msg) => {
         if (msg.startsWith(DIVERGED)) {
-          // The pull's fetch has brought the upstream up to date: ask how to pull.
+          // The pull's fetch has brought the upstream up to date: ask how to pull. If the dialog can't
+          // open, say what went wrong after all, as for any other failure.
+          const failed = () => this.showToast(`Pulling ${branch} failed: ${msg}`, 8000);
           api
             .pullInfo(worktree, branch)
-            .then((info) => info && this.openPullChoice(repo, worktree, info))
-            .catch(() => {});
+            .then((info) => (info && this.openPullChoice(repo, worktree, info)) || failed())
+            .catch(failed);
           return true;
         }
         if (autostash || !msg.startsWith(LOCAL_CHANGES_IN_THE_WAY)) return false;

@@ -277,8 +277,8 @@ export interface PullInfo {
   ahead: number | null;
   /** In a fork, the other copies it could pull from instead (`upstream/main` when it tracks `origin/main`, or the reverse). */
   others: OtherCopy[];
-  /** The git config asks for pulls to rebase (`pull.rebase` / `branch.<name>.rebase`). */
-  rebase: boolean;
+  /** Whether the git config asks for pulls to rebase or merge (`pull.rebase` / `branch.<name>.rebase`); null if it doesn't say. */
+  rebase: boolean | null;
   /** Diverged because the upstream was rewritten (force-pushed), not because both sides added commits. */
   rewritten: Rewritten | null;
 }
