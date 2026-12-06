@@ -54,13 +54,28 @@ pub fn rebase_state(worktree: &Path) -> Option<RebaseState> {
     .ok()
     .and_then(|s| s.lines().find(|l| !l.ends_with("/HEAD")).map(String::from))
     .unwrap_or_else(|| onto_sha.chars().take(8).collect());
-    let conflicts = run_str(worktree, &["diff", "--name-only", "--diff-filter=U"])
+    Some(RebaseState { branch, onto, step, total, conflicts: conflicts(worktree) })
+}
+
+/// The files git has as conflicted (unmerged) in `worktree`, and whether
+/// each is resolved yet (no conflict markers left). Shared with merging.
+pub(super) fn conflicts(worktree: &Path) -> Vec<Conflict> {
+    run_str(worktree, &["diff", "--name-only", "--diff-filter=U"])
         .unwrap_or_default()
         .lines()
         .filter(|l| !l.is_empty())
         .map(|p| Conflict { path: p.to_string(), resolved: !has_conflict_markers(&worktree.join(p)) })
-        .collect();
-    Some(RebaseState { branch, onto, step, total, conflicts })
+        .collect()
+}
+
+/// Stage `files` (resolved conflicts), a chunk at a time. Shared with merging.
+pub(super) fn stage(worktree: &Path, files: &[Conflict]) -> Result<(), String> {
+    for chunk in files.chunks(200) {
+        let mut args = vec!["add", "--"];
+        args.extend(chunk.iter().map(|c| c.path.as_str()));
+        run(worktree, &args)?;
+    }
+    Ok(())
 }
 
 /// Start `git rebase [--autostash] <onto>` (or `--onto <onto> <since>`),
@@ -107,11 +122,7 @@ pub fn rebase_continue(
     if let Some(c) = state.conflicts.iter().find(|c| !c.resolved) {
         return Err(format!("{} still has conflict markers", c.path));
     }
-    for chunk in state.conflicts.chunks(200) {
-        let mut args = vec!["add", "--"];
-        args.extend(chunk.iter().map(|c| c.path.as_str()));
-        run(worktree, &args)?;
-    }
+    stage(worktree, &state.conflicts)?;
     match run_streaming(worktree, &["rebase", "--continue"], &[], slot, on_line) {
         Ok(_) if rebase_state(worktree).is_none() => Ok("done".into()),
         Ok(_) => Ok("stopped".into()),

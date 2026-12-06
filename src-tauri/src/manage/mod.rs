@@ -12,6 +12,7 @@
 //! output, and checking new ref names.
 
 pub mod branches;
+pub mod merge;
 pub mod rebase;
 pub mod remote;
 pub mod repos;

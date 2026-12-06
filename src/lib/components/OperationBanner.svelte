@@ -2,8 +2,14 @@
   import { store } from "#lib/store.svelte.ts";
   import Icon from "./Icon.svelte";
 
-  let r = $derived(store.view.rebase!);
-  let unresolved = $derived(r.conflicts.filter((c) => !c.resolved).length);
+  // A rebase or merge in progress in the selected worktree (stopped on
+  // conflicts, which are resolved in the user's editor): what it is, the
+  // files to resolve, and Continue / Abort (and Skip, for a rebase).
+  let r = $derived(store.view.rebase);
+  let m = $derived(store.view.merge);
+  let conflicts = $derived(r?.conflicts ?? m?.conflicts ?? []);
+  let unresolved = $derived(conflicts.filter((c) => !c.resolved).length);
+  let what = $derived(r ? "rebase" : "merge");
   let busy = $state(false);
   let confirmAbort = $state(false);
 
@@ -23,39 +29,60 @@
 <div class="banner" role="status">
   <div class="top">
     <span class="title">
-      Rebasing <b>{r.branch}</b> onto <b>{r.onto}</b>
-      {#if r.total}<span class="step">· commit {r.step} of {r.total}</span>{/if}
+      {#if r}
+        Rebasing <b>{r.branch}</b> onto <b>{r.onto}</b>
+        {#if r.total}<span class="step">· commit {r.step} of {r.total}</span>{/if}
+      {:else if m}
+        Merging <b>{m.from}</b> into <b>{m.branch}</b>
+      {/if}
     </span>
     <span class="spacer"></span>
     {#if confirmAbort}
-      <button class="danger" disabled={busy} onclick={() => run(() => store.view.rebaseAbort())}>Abort rebase</button>
+      <button
+        class="danger"
+        disabled={busy}
+        onclick={() => run(() => (r ? store.view.rebaseAbort() : store.view.mergeAbort()))}
+      >
+        Abort {what}
+      </button>
       <button disabled={busy} onclick={() => (confirmAbort = false)}>Keep going</button>
     {:else}
       <button
         disabled={busy}
         onclick={() => (confirmAbort = true)}
-        title="Undo the whole rebase and put the branch back"
+        title="Undo the whole {what} and put the branch back"
       >
         Abort
       </button>
-      <button disabled={busy} onclick={() => run(() => store.view.rebaseSkip())} title="Drop this commit and carry on">
-        Skip
-      </button>
+      {#if r}
+        <button
+          disabled={busy}
+          onclick={() => run(() => store.view.rebaseSkip())}
+          title="Drop this commit and carry on"
+        >
+          Skip
+        </button>
+      {/if}
       <button
         class="primary"
         disabled={busy || unresolved > 0}
         title={unresolved
           ? "Resolve every file first (no conflict markers left)"
-          : "Stage the resolved files and continue"}
-        onclick={() => run(() => store.view.rebaseContinue(`rebase:${store.view.selectedWorktree}`))}
+          : r
+            ? "Stage the resolved files and continue"
+            : "Stage the resolved files and make the merge commit"}
+        onclick={() =>
+          run(() =>
+            r ? store.view.rebaseContinue(`rebase:${store.view.selectedWorktree}`) : store.view.mergeContinue(),
+          )}
       >
         {busy ? "Working…" : "Continue"}
       </button>
     {/if}
   </div>
-  {#if r.conflicts.length}
+  {#if conflicts.length}
     <div class="files">
-      {#each r.conflicts as c (c.path)}
+      {#each conflicts as c (c.path)}
         <div class="file">
           <span class="state" class:ok={c.resolved}>{c.resolved ? "✓" : "!"}</span>
           <span class="path" title={c.path}>{c.path}</span>
@@ -71,7 +98,9 @@
     </div>
     <p class="hint">
       {#if unresolved}{unresolved} file{unresolved === 1 ? "" : "s"} still have conflict markers. Resolve and save them; this
-        updates by itself.{:else}All conflicts resolved. Continue stages them and carries on.{/if}
+        updates by itself.{:else}All conflicts resolved. Continue stages them and {r
+          ? "carries on"
+          : "makes the merge commit"}.{/if}
     </p>
   {:else}
     <p class="hint">No conflicts in this step. Continue to carry on.</p>

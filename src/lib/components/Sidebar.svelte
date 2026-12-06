@@ -27,6 +27,7 @@
   import RenameBranchDialog from "./manage/RenameBranchDialog.svelte";
   import SwitchBranchDialog from "./manage/SwitchBranchDialog.svelte";
   import RebaseDialog from "./manage/RebaseDialog.svelte";
+  import MergeDialog from "./manage/MergeDialog.svelte";
   import NewBranchDialog from "./manage/NewBranchDialog.svelte";
   import RepoSettingsDialog from "./manage/RepoSettingsDialog.svelte";
   import PullRequestDialog, { foundText } from "./manage/PullRequestDialog.svelte";
@@ -52,6 +53,7 @@
     | { kind: "rename"; repo: string; branch: string }
     | { kind: "switch"; repo: string; worktree: Worktree }
     | { kind: "rebase"; repo: string; worktree: Worktree }
+    | { kind: "merge"; repo: string; into: string | null; from: string | null }
     | { kind: "newBranch"; repo: string; worktree: Worktree; start: string | null }
     | { kind: "settings"; repo: string; remote?: string }
     | { kind: "pullRequest"; repo: string; initial?: string }
@@ -244,6 +246,14 @@
     if (store.view.currentWorktree) {
       items.push({ label: "New branch from here…", separator: true, action: () => newBranch(name) });
     }
+    // Merge this branch into the one checked out in the selected worktree (or pick where).
+    const current = store.view.viewRef ? null : (store.view.currentWorktree?.branch ?? null);
+    if (current !== name)
+      items.push({
+        label: current ? `Merge into ${current}…` : "Merge…",
+        separator: !store.view.currentWorktree,
+        action: () => (dialog = { kind: "merge", repo, into: current, from: name }),
+      });
     const deleteItem: MenuItem = remote
       ? { label: "Delete from remote…", separator: true, action: () => store.view.requestDeleteRemoteBranch(name) }
       : {
@@ -488,6 +498,10 @@
       items.push(lateTrackItems(repoPath, wt.branch));
       items.push({ label: "Push…", action: () => (dialog = { kind: "push", repo: repoPath, branch: wt.branch! }) });
       items.push({ label: "Rebase onto…", action: () => (dialog = { kind: "rebase", repo: repoPath, worktree: wt }) });
+      items.push({
+        label: `Merge into ${wt.branch}…`,
+        action: () => (dialog = { kind: "merge", repo: repoPath, into: wt.branch, from: null }),
+      });
     }
     if (!wt.prunable && !wt.bare) {
       items.push({
@@ -1150,6 +1164,8 @@
   <NewWorktreeDialog repo={dialog.repo} branch={dialog.branch ?? null} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "rename"}
   <RenameBranchDialog repo={dialog.repo} branch={dialog.branch} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "merge"}
+  <MergeDialog repo={dialog.repo} into={dialog.into} from={dialog.from} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "rebase"}
   <RebaseDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "switch"}

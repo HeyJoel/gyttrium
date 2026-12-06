@@ -895,6 +895,42 @@ async fn rebase_state(worktree: String) -> Result<Option<manage::rebase::RebaseS
     blocking(move || Ok(manage::rebase::rebase_state(Path::new(&worktree)))).await
 }
 
+#[tauri::command]
+async fn merge_preview(repo: String, into: String, from: String) -> Result<manage::merge::MergePreview, String> {
+    blocking(move || manage::merge::merge_preview(Path::new(&repo), &into, &from)).await
+}
+
+/// Start a merge, emitting `merge-progress` { key, line } as it runs.
+#[tauri::command]
+async fn merge_start(
+    app: AppHandle,
+    repo: String,
+    into: String,
+    from: String,
+    mode: manage::merge::MergeMode,
+    autostash: bool,
+    key: String,
+) -> Result<String, String> {
+    let slot = app.state::<AppState>().push.clone();
+    let on_line = progress_emitter(&app, "merge-progress", key);
+    blocking(move || manage::merge::merge_start(Path::new(&repo), &into, &from, mode, autostash, slot, on_line)).await
+}
+
+#[tauri::command]
+async fn merge_state(worktree: String) -> Result<Option<manage::merge::MergeState>, String> {
+    blocking(move || Ok(manage::merge::merge_state(Path::new(&worktree)))).await
+}
+
+#[tauri::command]
+async fn merge_continue(worktree: String) -> Result<(), String> {
+    blocking(move || manage::merge::merge_continue(Path::new(&worktree))).await
+}
+
+#[tauri::command]
+async fn merge_abort(worktree: String) -> Result<(), String> {
+    blocking(move || manage::merge::merge_abort(Path::new(&worktree))).await
+}
+
 /// Start a rebase, emitting `rebase-progress` { key, line } as it runs.
 #[tauri::command]
 async fn rebase_start(
@@ -1062,6 +1098,11 @@ pub fn run() {
             tag_remote,
             delete_tag,
             rebase_state,
+            merge_preview,
+            merge_start,
+            merge_state,
+            merge_continue,
+            merge_abort,
             rebase_start,
             rebase_continue,
             rebase_skip,

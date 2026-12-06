@@ -43,6 +43,25 @@ export interface Tag {
   subject: string;
 }
 
+/** How to merge: fast-forward if possible (else a merge commit), always a merge commit, or squash. */
+export type MergeMode = "ff" | "no-ff" | "squash";
+
+export interface MergePreview {
+  /** Commits the branch merged in has that the target doesn't. */
+  incoming: number;
+  /** Commits the target has that it doesn't; with none, it can fast-forward. */
+  own: number;
+  /** The target's worktree; without one, only a fast-forward is possible. */
+  worktree: string | null;
+}
+
+/** A merge stopped on conflicts. */
+export interface MergeState {
+  branch: string;
+  from: string;
+  conflicts: { path: string; resolved: boolean }[];
+}
+
 export interface RebaseState {
   branch: string;
   onto: string;

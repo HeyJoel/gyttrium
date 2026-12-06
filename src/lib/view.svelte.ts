@@ -14,6 +14,7 @@ import {
   type FileChange,
   type FilePair,
   type PullInfo,
+  type MergeState,
   type RebaseState,
   type Tag,
   type Worktree,
@@ -568,15 +569,30 @@ export class View {
   // --- rebase ---------------------------------------------------------------
   /** The selected worktree's in-progress rebase, if any. */
   rebase = $state.raw<RebaseState | null>(null);
+  /** The selected worktree's merge stopped on conflicts, if any (the same banner shows it). */
+  merge = $state.raw<MergeState | null>(null);
 
+  /** Load the rebase or merge in progress, for the banner. */
   async loadRebase() {
     const wt = this.selectedWorktree;
     if (!wt || this.viewRef) {
-      this.rebase = null;
+      this.rebase = this.merge = null;
       return;
     }
-    const st = await api.rebaseState(wt).catch(() => null);
-    if (wt === this.selectedWorktree) this.rebase = st;
+    const [st, m] = await Promise.all([api.rebaseState(wt).catch(() => null), api.mergeState(wt).catch(() => null)]);
+    if (wt === this.selectedWorktree) [this.rebase, this.merge] = [st, m];
+  }
+
+  /** Stage the resolved files and make the merge commit. */
+  async mergeContinue() {
+    await api.mergeContinue(this.selectedWorktree!);
+    await this.afterRebase("done", "Merged");
+  }
+
+  async mergeAbort() {
+    await api.mergeAbort(this.selectedWorktree!);
+    await this.afterRebase(null);
+    this.app.showToast("Merge aborted");
   }
 
   // --- pull ---------------------------------------------------------------
@@ -1226,7 +1242,7 @@ export class View {
     // the per-file markers; otherwise a count is all that's needed.
     const dirty = this.layout.middle === "files" ? await this.loadDirty() : await this.app.recount(wt);
     // Resolving conflicts in an editor changes files: keep the banner current.
-    if (this.rebase) this.loadRebase();
+    if (this.rebase || this.merge) this.loadRebase();
     this.afterFilesChanged(this.layout.middle !== "files");
     await this.reloadWorkingView(dirty);
   }

@@ -29,6 +29,9 @@ import type {
   RepoSettings,
   SettingsEdit,
   RebaseState,
+  MergeMode,
+  MergePreview,
+  MergeState,
   RemoveInfo,
   RepoInfo,
   ResetInfo,
@@ -194,6 +197,13 @@ export const api = {
   deleteTag: (repo: string, name: string, remoteToo: boolean) => invoke<void>("delete_tag", { repo, name, remoteToo }),
 
   // --- rebase ---
+  mergePreview: (repo: string, into: string, from: string) =>
+    invoke<MergePreview>("merge_preview", { repo, into, from }),
+  mergeStart: (repo: string, into: string, from: string, mode: MergeMode, autostash: boolean, key: string) =>
+    invoke<"done" | "stopped" | "squashed">("merge_start", { repo, into, from, mode, autostash, key }),
+  mergeState: (worktree: string) => invoke<MergeState | null>("merge_state", { worktree }),
+  mergeContinue: (worktree: string) => invoke<void>("merge_continue", { worktree }),
+  mergeAbort: (worktree: string) => invoke<void>("merge_abort", { worktree }),
   rebaseState: (worktree: string) => invoke<RebaseState | null>("rebase_state", { worktree }),
   /** Output streams as `rebase-progress` events tagged with `key`. */
   rebaseStart: (worktree: string, onto: string, since: string | null, autostash: boolean, key: string) =>

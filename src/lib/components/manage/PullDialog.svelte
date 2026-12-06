@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { store } from "#lib/store.svelte.ts";
-  import { GitRun, rebaseWorktree } from "#lib/gitRun.svelte.ts";
+  import { GitRun, mergeBranch, rebaseWorktree } from "#lib/gitRun.svelte.ts";
   import type { PullInfo, Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
   import RunProgress from "./RunProgress.svelte";
@@ -9,7 +9,8 @@
 
   // Pull when a fast-forward can't: the branch and its upstream have
   // diverged, or the upstream was rewritten (force-pushed). Says which, and
-  // offers the ways to bring them together. Opened by `store.pull`.
+  // offers the ways to bring them together: rebase or merge (rebase only
+  // after a force-push). Opened by `store.pull`.
   let { repo, worktree, info, onclose }: { repo: string; worktree: Worktree; info: PullInfo; onclose: () => void } =
     $props();
 
@@ -24,7 +25,8 @@
       : `${branch} and ${info.upstream} have diverged: ${n(info.ahead ?? 0)} here, ${n(info.behind ?? 0)} there.`,
   );
 
-  type Way = "rebase";
+  type Way = "rebase" | "merge";
+  // After a force-push only rebasing makes sense (a merge would bring the old version back).
   let choices = $derived<Choice<Way>[]>([
     rw
       ? rw.own
@@ -39,6 +41,15 @@
           title: "Rebase",
           detail: `Replay your ${n(info.ahead ?? 0)} on top of ${info.upstream}. History stays a straight line.`,
         },
+    ...(rw
+      ? []
+      : [
+          {
+            value: "merge" as const,
+            title: "Merge",
+            detail: `Add a merge commit joining ${info.upstream}'s ${n(info.behind ?? 0)} with yours. Nothing is rewritten.`,
+          },
+        ]),
   ]);
   let way = $state<Way>("rebase");
   let fetchFirst = $state(true);
@@ -50,15 +61,27 @@
 
   async function go() {
     if (run.phase === "running") return;
-    const r = await rebaseWorktree(run, {
-      repo,
-      worktree,
-      onto: info.upstream,
-      since: rw?.forkPoint ?? null,
-      autostash: stash,
-      fetch: fetchFirst,
-      done: `Pulled ${branch}`,
-    });
+    const r =
+      way === "merge"
+        ? await mergeBranch(run, {
+            repo,
+            into: branch,
+            from: info.upstream,
+            worktree: worktree.path,
+            mode: "ff",
+            autostash: stash,
+            fetch: fetchFirst,
+            done: `Pulled ${branch}`,
+          })
+        : await rebaseWorktree(run, {
+            repo,
+            worktree,
+            onto: info.upstream,
+            since: rw?.forkPoint ?? null,
+            autostash: stash,
+            fetch: fetchFirst,
+            done: `Pulled ${branch}`,
+          });
     if (r) onclose();
   }
 </script>

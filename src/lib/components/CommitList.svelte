@@ -8,7 +8,7 @@
   import HistoryOptionsMenu from "./HistoryOptionsMenu.svelte";
   import ModeToggle from "./ModeToggle.svelte";
   import FilterBar from "./FilterBar.svelte";
-  import RebaseBanner from "./RebaseBanner.svelte";
+  import OperationBanner from "./OperationBanner.svelte";
   import { mac, reviewTip } from "#lib/shortcuts.ts";
   import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
   import CommitTooltip from "./CommitTooltip.svelte";
@@ -339,7 +339,7 @@
     </FilterBar>
   {/if}
 
-  {#if store.view.rebase}<RebaseBanner />{/if}
+  {#if store.view.rebase || store.view.merge}<OperationBanner />{/if}
 
   {#if store.view.gone}
     <!-- Shown even when collapsed (review mode), since nothing else says why the panes are empty. -->

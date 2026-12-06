@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import { store } from "./store.svelte";
-import type { Worktree } from "./types";
+import type { MergeMode, Worktree } from "./types";
 
 /**
  * A long git command a dialog runs and shows the progress of (rebase,
@@ -86,6 +86,49 @@ export async function rebaseWorktree(
     if (o.worktree.path !== store.view.selectedWorktree) await store.view.selectWorktree(o.repo, o.worktree.path);
     await store.view.afterRebase(r, o.done);
     if (r === "stopped") store.showToast("Stopped on conflicts — see the banner above the history");
+    return r;
+  });
+}
+
+/**
+ * Merge `from` into local branch `into`, in `into`'s worktree (`worktree`),
+ * or with none just fast-forwarding the branch. Fetches `from`'s remote first
+ * if asked. Afterwards the worktree is shown if there's more to do there
+ * (conflicts for the banner, or a squash to commit). Returns how it ended.
+ */
+export async function mergeBranch(
+  run: GitRun,
+  o: {
+    repo: string;
+    into: string;
+    from: string;
+    worktree: string | null;
+    mode: MergeMode;
+    autostash: boolean;
+    fetch: boolean;
+    /** The toast when it completes. */
+    done?: string;
+  },
+): Promise<"done" | "stopped" | "squashed" | undefined> {
+  const key = `merge:${o.repo}#${o.into}`;
+  return run.run("merge-progress", key, async (note) => {
+    if (o.fetch) {
+      note(`Fetching ${o.from.split("/")[0]}…`);
+      await api.fetchRepo(o.repo, `merge-fetch:${o.repo}#${o.into}`);
+    }
+    const r = await api.mergeStart(o.repo, o.into, o.from, o.mode, o.autostash, key);
+    const view = store.view;
+    if (o.worktree && r !== "done" && o.worktree !== view.selectedWorktree)
+      await view.selectWorktree(o.repo, o.worktree);
+    if (o.worktree && o.worktree === view.selectedWorktree)
+      await view.afterRebase(r === "squashed" ? null : r, o.done ?? `Merged ${o.from} into ${o.into}`);
+    else {
+      await view.afterRefsMoved();
+      if (r === "done") store.showToast(o.done ?? `Merged ${o.from} into ${o.into}`);
+    }
+    if (r === "stopped") store.showToast("Stopped on conflicts — see the banner above the history");
+    if (r === "squashed")
+      store.showToast(`${o.from}'s changes are staged as one commit: write a message and commit them`, 8000);
     return r;
   });
 }
