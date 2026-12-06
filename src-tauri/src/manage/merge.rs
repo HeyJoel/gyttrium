@@ -236,9 +236,9 @@ pub fn squash_abort(worktree: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// A message for a squash's commit: "Squash <from> into <into>" and the
-/// squashed commits' subjects, oldest first, from the list git wrote to
-/// SQUASH_MSG. With one commit, its own message.
+/// A message for a squash's commit: the squashed commits' messages, oldest
+/// first, as `git rebase -i` does when squashing, from the list git wrote to
+/// SQUASH_MSG. "Squash <from> into <into>" if there are none.
 pub fn squash_message(worktree: &Path, from: &str, into: &str) -> String {
     let msg = crate::git::worktree_git_dir(worktree)
         .and_then(|gd| std::fs::read_to_string(gd.join("SQUASH_MSG")).ok())
@@ -260,11 +260,12 @@ pub fn squash_message(worktree: &Path, from: &str, into: &str) -> String {
         }
     }
     commits.reverse();
-    if let [only] = commits.as_slice() {
-        return only.join("\n").trim().to_string();
+    let messages: Vec<String> =
+        commits.iter().map(|c| c.join("\n").trim().to_string()).filter(|m| !m.is_empty()).collect();
+    if messages.is_empty() {
+        return format!("Squash {from} into {into}");
     }
-    let subjects: Vec<String> = commits.iter().filter_map(|c| c.first()).map(|s| format!("* {s}")).collect();
-    format!("Squash {from} into {into}\n\n{}", subjects.join("\n")).trim().to_string()
+    messages.join("\n\n")
 }
 
 /// Commit a staged squash with `message`, finishing it.
@@ -370,12 +371,12 @@ mod tests {
         g(&["checkout", "-q", "-b", "two", "main~1"]);
         std::fs::write(root.join("c"), "1\n").unwrap();
         g(&["add", "-A"]);
-        g(&["commit", "-qm", "first"]);
+        g(&["commit", "-qm", "first", "-m", "Its body."]);
         std::fs::write(root.join("c"), "2\n").unwrap();
         g(&["commit", "-qam", "second"]);
         g(&["checkout", "-q", "sq3"]);
         assert_eq!(start(&root, "sq3", "two", MergeMode::Squash).unwrap(), "squashed");
-        assert_eq!(squash_message(&root, "two", "sq3"), "Squash two into sq3\n\n* first\n* second");
+        assert_eq!(squash_message(&root, "two", "sq3"), "first\n\nIts body.\n\nsecond");
         squash_abort(&root).unwrap();
         assert_eq!(g(&["status", "--porcelain"]).trim(), "");
 
