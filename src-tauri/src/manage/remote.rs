@@ -31,9 +31,14 @@ fn fetch_summary(out: &str) -> String {
     }
 }
 
-/// `git fetch --all --prune`.
+/// `git fetch --all`, pruning remote branches that the remotes have deleted.
+/// Pruning is on unless the user's git config turns it off: with `fetch.prune`
+/// unset it's turned on for this run only (`-c`, which a `remote.<name>.prune`
+/// still overrides), and a `fetch.prune` the user has set is left to git.
 pub fn fetch_all(repo: &Path, slot: ChildSlot) -> Result<String, String> {
-    run_net(repo, &["fetch", "--all", "--prune"], slot).map(|o| fetch_summary(&o))
+    let configured = run_str(repo, &["config", "--get", "fetch.prune"]).is_ok();
+    let args: &[&str] = if configured { &["fetch", "--all"] } else { &["-c", "fetch.prune=true", "fetch", "--all"] };
+    run_net(repo, args, slot).map(|o| fetch_summary(&o))
 }
 
 /// Turn `git pull` / ref-update output into "up to date" / "fast-forwarded a → b".
@@ -467,6 +472,51 @@ mod tests {
         assert!(remote_tags.contains("refs/tags/v0.2.0\n") && remote_tags.contains("refs/tags/v0.2.0-notes"));
         assert!(push_info(&repo, "main", None).unwrap().tags.is_empty());
         assert!(tag_push_info(&repo, "v0.2.0").unwrap().on_remote);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Fetch prunes deleted remote branches, unless `fetch.prune` or
+    /// `remote.<name>.prune` says not to.
+    #[test]
+    fn fetch_prunes_unless_config_says_not() {
+        let root = scratch_dir("prune");
+        let up = root.join("up");
+        init_repo(&up);
+        git(&up, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        for b in ["a", "b", "c", "d"] {
+            git(&up, &["branch", b]);
+        }
+        let clone = root.join("clone");
+        git(&root, &["clone", "-q", up.to_str().unwrap(), clone.to_str().unwrap()]);
+        let has = |b: &str| {
+            git(&clone, &["for-each-ref", "--format=%(refname)", "refs/remotes/origin/"])
+                .lines()
+                .any(|l| l == format!("refs/remotes/origin/{b}"))
+        };
+
+        // Nothing configured: pruned.
+        git(&up, &["branch", "-D", "a"]);
+        assert_eq!(fetch_all(&clone, Default::default()).unwrap(), "1 deleted branch removed");
+        assert!(!has("a"));
+
+        // The remote's own setting wins over our default.
+        git(&clone, &["config", "remote.origin.prune", "false"]);
+        git(&up, &["branch", "-D", "b"]);
+        fetch_all(&clone, Default::default()).unwrap();
+        assert!(has("b"));
+        git(&clone, &["config", "--unset", "remote.origin.prune"]);
+
+        // fetch.prune=false is respected.
+        git(&clone, &["config", "fetch.prune", "false"]);
+        git(&up, &["branch", "-D", "c"]);
+        fetch_all(&clone, Default::default()).unwrap();
+        assert!(has("b") && has("c"));
+
+        // fetch.prune=true prunes, as git would.
+        git(&clone, &["config", "fetch.prune", "true"]);
+        git(&up, &["branch", "-D", "d"]);
+        assert_eq!(fetch_all(&clone, Default::default()).unwrap(), "3 deleted branches removed");
+        assert!(!has("b") && !has("c") && !has("d"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
