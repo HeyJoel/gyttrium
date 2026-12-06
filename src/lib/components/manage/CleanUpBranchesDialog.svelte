@@ -114,7 +114,7 @@
 </script>
 
 {#snippet rows(list: Row[])}
-  <div class="list-box pick-list">
+  <div class="list-box pick-list" style="--cols: 13px minmax(0, 1fr) 88px 96px">
     <div class="row head" aria-hidden="true">
       <span></span>
       <span>Branch</span>
@@ -130,7 +130,7 @@
           checked={!r.worktree && !!picked[r.b.name]}
           onchange={(e) => pick(r.b.name, e.currentTarget.checked)}
         />
-        <span class="name">
+        <span class="pick-cell">
           <span class="pick-name mono">{r.b.name}</span>
           {#if r.worktree}
             <span class="pick-tag" title="Checked out in {tildify(r.worktree)}: remove the worktree or switch it first">
@@ -138,8 +138,8 @@
             </span>
           {/if}
         </span>
-        <span class="pick-detail">{compactDate(r.b.time)}</span>
-        <span class="pick-detail">{r.b.author}</span>
+        <span class="pick-cell"><span class="pick-detail">{compactDate(r.b.time)}</span></span>
+        <span class="pick-cell"><span class="pick-detail">{r.b.author}</span></span>
       </label>
     {/each}
   </div>
@@ -237,31 +237,5 @@
   }
   .category .pick-list {
     margin-left: 20px;
-  }
-  /* Checkbox, branch, last commit, author. (Two classes, to outrank Modal's
-     flex .check rows.) */
-  .pick-list > .row {
-    display: grid;
-    grid-template-columns: 13px minmax(0, 1fr) 88px 96px;
-    align-items: center;
-    column-gap: 9px;
-  }
-  .row.head {
-    padding: 4px 9px;
-  }
-  .name {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-  .name .pick-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .row .pick-detail {
-    font-size: 11.5px;
-    color: var(--fg-dim);
   }
 </style>

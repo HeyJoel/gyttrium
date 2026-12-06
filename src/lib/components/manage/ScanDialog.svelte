@@ -118,19 +118,27 @@
         No repositories found {depth === 1 ? "directly inside this folder" : `within ${depth} levels`}.
       </p>
     {:else}
-      <div class="list-box pick-list">
+      <div class="list-box pick-list" style="--cols: 13px minmax(0, 1fr) minmax(0, 1.4fr) 44px">
+        <div class="row head" aria-hidden="true">
+          <span></span>
+          <span>Repository</span>
+          <span>Folder</span>
+          <span></span>
+        </div>
         {#each found as f (f.path)}
           {@const isKnown = known.has(f.path)}
-          <label class="check" class:off={isKnown} title={tildify(f.path)}>
+          <label class="check row" class:off={isKnown} title={tildify(f.path)}>
             <input
               type="checkbox"
               disabled={isKnown}
               checked={isKnown || !!picked[f.path]}
               onchange={(e) => (picked[f.path] = e.currentTarget.checked)}
             />
-            <span class="pick-name">{f.name}</span>
-            <span class="pick-detail mono">{rel(f.path)}</span>
-            {#if isKnown}<span class="pick-tag">added</span>{/if}
+            <span class="pick-cell"><span class="pick-name">{f.name}</span></span>
+            <span class="pick-cell"><span class="pick-detail mono">{rel(f.path)}</span></span>
+            <span class="pick-cell">
+              {#if isKnown}<span class="pick-tag">added</span>{/if}
+            </span>
           </label>
         {/each}
       </div>

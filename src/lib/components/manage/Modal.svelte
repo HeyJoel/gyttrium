@@ -169,6 +169,35 @@
   .dialog :global(.pick-list > .check.off) {
     color: var(--fg-faint);
   }
+  /* As a table: a .row.head of column titles, then .check.row rows. Their
+     cells go in the columns the list sets in --cols (the first is the
+     checkbox); a .pick-cell holds a cell's text, cut short to fit. */
+  .dialog :global(.pick-list > .row) {
+    display: grid;
+    grid-template-columns: var(--cols);
+    align-items: center;
+    column-gap: 9px;
+  }
+  .dialog :global(.pick-list > .row.head) {
+    padding: 4px 9px;
+  }
+  .dialog :global(.pick-cell) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .dialog :global(.pick-cell > :is(.pick-name, .pick-detail)) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dialog :global(.pick-list > .row .pick-detail) {
+    flex: 0 1 auto;
+    font-size: 11.5px;
+    color: var(--fg-dim);
+  }
   .dialog :global(.pick-name) {
     font-weight: 500;
   }

@@ -142,9 +142,9 @@ Svelte 5 frontend renders it.
       `lib/forge.ts` as URL patterns.
     - `.list-box` and `.pick-list` (styled by `manage/Modal.svelte`): a
       dialog's bordered box of rows, like a table (Remotes), and with
-      `.pick-list` a list of things to tick, one `.check` row each with
-      `.pick-name`, `.pick-detail` and `.pick-tag` (adding repos from a
-      folder, cleaning up branches).
+      `.pick-list` a table of things to tick: a `.row.head`, then a
+      `.check.row` per item, in the columns the list sets in `--cols`
+      (adding repos from a folder, cleaning up branches).
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.
