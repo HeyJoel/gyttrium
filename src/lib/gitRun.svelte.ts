@@ -182,23 +182,21 @@ export function squashStaged(repo: string, worktree: string, from: string, into:
  * it (and its remote copy); otherwise just say so in a toast.
  */
 export async function mergeFinished(repo: string, from: string, into: string, squashed: boolean, done?: string) {
-  const message = squashed ? `Squashed ${from} into ${into}.` : (done ?? `Merged ${from} into ${into}.`);
+  const merged = squashed ? "squashed and merged" : "merged";
   const d = await api.mergedBranchDeletable(repo, from).catch((e) => {
     console.error("mergedBranchDeletable failed", e);
     return null;
   });
   if (!d) {
-    store.showToast(message);
+    store.showToast(done ?? `${from} has been ${merged} into ${into}`);
     return;
   }
   let remoteToo = false;
   store.confirm = {
-    title: squashed ? "Squashed" : "Merged",
-    message: squashed
-      ? `${message} Deleting ${from} is a force delete, since its own commits aren't in ${into}.`
-      : message,
+    title: "Merge complete",
+    message: `\`${from}\` has been ${merged} into \`${into}\`. Do you want to delete the branch \`${from}\`?`,
     items: [],
-    confirmLabel: `Delete ${from}`,
+    confirmLabel: "Delete",
     cancelLabel: "Keep it",
     option: d.upstream
       ? { label: `Also delete ${d.upstream}`, get: () => remoteToo, set: (v) => (remoteToo = v) }

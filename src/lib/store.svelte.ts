@@ -170,6 +170,7 @@ export const isProse = (path: string) => PROSE.test(path);
 /** A pending confirmation, shown by ConfirmDialog. */
 export interface Confirm {
   title: string;
+  /** Plain text; `backticked` parts show as code (names, refs, paths). */
   message: string;
   items: string[];
   confirmLabel: string;

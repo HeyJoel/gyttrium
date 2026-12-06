@@ -38,7 +38,9 @@
     <div class="items">
       {#each c.items as i}<code>{i}</code>{/each}
     </div>
-    <p>{c.message}</p>
+    <p>
+      {#each c.message.split("`") as part, i}{#if i % 2}<code class="inline">{part}</code>{:else}{part}{/if}{/each}
+    </p>
     {#if c.option}
       <label class="opt">
         <input type="checkbox" bind:checked={optionOn} onchange={() => c.option!.set(optionOn)} disabled={busy} />
@@ -101,6 +103,9 @@
     gap: 3px;
     max-height: 160px;
     overflow: auto;
+  }
+  code.inline {
+    padding: 1px 4px;
   }
   code {
     font-family: var(--mono);
