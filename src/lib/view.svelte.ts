@@ -1,6 +1,7 @@
 import { api } from "./api";
 import { buildFileRows, buildGroupedRows, type FileRow } from "./filetree";
 import { defaultBase, errMsg, saveJson, upstreamName } from "./helpers";
+import { code, msg } from "./richText";
 import type { Store } from "./store.svelte";
 import {
   EMPTY_TREE,
@@ -833,9 +834,7 @@ export class View {
     const withBranch = { value: !!branch };
     this.app.confirm = {
       title: `Push tag ${name}?`,
-      message:
-        `Its commit isn't on any branch on ${info.remote} yet. Pushing the tag uploads the commit, but no branch ` +
-        (branch ? `there will contain it until you push ${branch}.` : "there will contain it."),
+      message: msg`Its commit isn't on any branch on ${code(info.remote)} yet. Pushing the tag uploads the commit, but no branch there will contain it${branch && msg` until you push ${code(branch)}`}.`,
       items: [name],
       confirmLabel: "Push",
       safe: true,
@@ -876,7 +875,11 @@ export class View {
       items: [name],
       confirmLabel: "Delete tag",
       option: remote
-        ? { label: `Also delete it from ${remote}`, get: () => remoteToo.value, set: (v) => (remoteToo.value = v) }
+        ? {
+            label: msg`Also delete it from ${code(remote)}`,
+            get: () => remoteToo.value,
+            set: (v) => (remoteToo.value = v),
+          }
         : undefined,
       run: async () => {
         await api.deleteTag(this.selectedWorktree!, name, remoteToo.value);
@@ -907,22 +910,21 @@ export class View {
     const gone = ref?.upstreamGone ? upstreamName(ref) : null;
     const upstream = info?.hasUpstream && !gone ? `${info.remote}/${info.remoteBranch}` : null;
     const remoteToo = { value: false };
+    // The default branch's name as a chip, unless there isn't one ("the default branch").
+    const onBaseName = base.ref ? code(base.name) : base.name;
     this.app.confirm = {
       title: `Delete branch ${name}?`,
       message: ref?.isDefault
         ? "This is the repository's default branch."
         : ref?.merged
-          ? `It's merged into ${base.name}, so no commits are lost.`
+          ? msg`It's merged into ${onBaseName}, so no commits are lost.`
           : onBase
-            ? `Everything it changes is on ${base.name} (squash- or rebase-merged), so nothing is lost.`
-            : (gone ? `Its remote branch, ${gone}, was deleted, but it` : "It") +
-              ` has work that isn't on ${base.name}` +
-              (upstream ? ` (unless it's on ${upstream})` : "") +
-              ". That work is lost if you delete it.",
+            ? msg`Everything it changes is on ${onBaseName} (squash- or rebase-merged), so nothing is lost.`
+            : msg`${gone ? msg`Its remote branch, ${code(gone)}, was deleted, but it` : "It"} has work that isn't on ${onBaseName}${upstream && msg` (unless it's on ${code(upstream)})`}. That work is lost if you delete it.`,
       items: [name],
       confirmLabel: "Delete branch",
       option: upstream
-        ? { label: `Also delete ${upstream}`, get: () => remoteToo.value, set: (v) => (remoteToo.value = v) }
+        ? { label: msg`Also delete ${code(upstream)}`, get: () => remoteToo.value, set: (v) => (remoteToo.value = v) }
         : undefined,
       run: async () => {
         await api.deleteBranch(repo, name, remoteToo.value);

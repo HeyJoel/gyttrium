@@ -148,6 +148,12 @@ Svelte 5 frontend renders it.
     - `GitRun` (`lib/gitRun.svelte.ts`) and `manage/RunProgress.svelte`: a
       dialog's long git command (rebase, pull, merge), with its spinner, time
       and output log. `rebaseWorktree` runs a rebase with them.
+    - `RichText` and `lib/richText.ts`: names (branches, refs, remotes) in
+      dialog text, shown as code chips. Build the text with
+      ``msg`Merge ${code(from)} into ${code(into)}` ``; `Confirm.message`,
+      its `option.label` and `ChoiceList` details take it. Names are marked
+      as values, never with characters in the text, so any name is safe.
+      Tooltips and toasts stay plain text.
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.

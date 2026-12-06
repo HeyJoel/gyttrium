@@ -1,4 +1,6 @@
 <script lang="ts">
+  import RichText from "../RichText.svelte";
+  import { code } from "#lib/richText.ts";
   import { api } from "#lib/api.ts";
   import { store } from "#lib/store.svelte.ts";
   import type { RemoveInfo, Worktree } from "#lib/types.ts";
@@ -73,7 +75,7 @@
 
     {#if info.branch}
       <div class="field">
-        Branch <span class="mono">{info.branch}</span>
+        <span>Branch <RichText text={code(info.branch)} /></span>
         <Dropdown
           label="Branch {info.branch}"
           options={[

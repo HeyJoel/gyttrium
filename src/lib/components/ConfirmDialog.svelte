@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from "#lib/store.svelte.ts";
   import { isSubmitKey } from "#lib/dialogKeys.ts";
+  import RichText from "./RichText.svelte";
   let c = $derived(store.confirm!);
   let busy = $state(false);
   let optionOn = $state(store.confirm?.option?.get() ?? false);
@@ -38,13 +39,11 @@
     <div class="items">
       {#each c.items as i}<code>{i}</code>{/each}
     </div>
-    <p>
-      {#each c.message.split("`") as part, i}{#if i % 2}<code class="inline">{part}</code>{:else}{part}{/if}{/each}
-    </p>
+    <p><RichText text={c.message} /></p>
     {#if c.option}
       <label class="opt">
         <input type="checkbox" bind:checked={optionOn} onchange={() => c.option!.set(optionOn)} disabled={busy} />
-        {c.option.label}
+        <span><RichText text={c.option.label} /></span>
       </label>
     {/if}
     {#if error}<div class="error">{error}</div>{/if}
@@ -103,9 +102,6 @@
     gap: 3px;
     max-height: 160px;
     overflow: auto;
-  }
-  code.inline {
-    padding: 1px 4px;
   }
   code {
     font-family: var(--mono);

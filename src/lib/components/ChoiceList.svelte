@@ -1,9 +1,11 @@
 <script lang="ts" module>
+  import type { Rich } from "#lib/richText.ts";
+
   export interface Choice<T extends string> {
     value: T;
     title: string;
-    /** A line or two saying what the choice does. */
-    detail?: string;
+    /** A line or two saying what the choice does; names in it can show as code (lib/richText.ts). */
+    detail?: Rich;
     /** Shown in red when picked (e.g. a reset that discards work). */
     danger?: boolean;
   }
@@ -12,6 +14,8 @@
 </script>
 
 <script lang="ts" generics="T extends string">
+  import RichText from "./RichText.svelte";
+
   // A short list of options to pick one of, each explained in place: a radio
   // group drawn as boxes, the picked one outlined. For a few choices that
   // need explaining; a plain list of names is a Dropdown.
@@ -35,7 +39,7 @@
       <input type="radio" {name} value={c.value} checked={value === c.value} onchange={() => (value = c.value)} />
       <span>
         <span class="title">{c.title}</span>
-        {#if c.detail}<span class="detail">{c.detail}</span>{/if}
+        {#if c.detail}<span class="detail"><RichText text={c.detail} /></span>{/if}
       </span>
     </label>
   {/each}

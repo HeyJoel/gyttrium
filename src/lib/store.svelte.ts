@@ -30,6 +30,7 @@ import type {
   Worktree,
 } from "./types";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { code, msg, type Rich } from "./richText";
 import { fetchesPullRequests } from "./forge";
 
 /** localStorage key for the folder new and cloned repos last went in. */
@@ -170,8 +171,8 @@ export const isProse = (path: string) => PROSE.test(path);
 /** A pending confirmation, shown by ConfirmDialog. */
 export interface Confirm {
   title: string;
-  /** Plain text; `backticked` parts show as code (names, refs, paths). */
-  message: string;
+  /** Names in it (branches, refs, paths) show as code: build it with `msg` and `code` (lib/richText.ts). */
+  message: Rich;
   items: string[];
   confirmLabel: string;
   /** Text of the dismiss button; "Cancel" by default. */
@@ -179,7 +180,7 @@ export interface Confirm {
   /** Show the main button in the normal colour rather than as destructive. */
   safe?: boolean;
   /** An optional checkbox (e.g. "also delete from the remote"). */
-  option?: { label: string; get: () => boolean; set: (v: boolean) => void };
+  option?: { label: Rich; get: () => boolean; set: (v: boolean) => void };
   /** A second action, shown at the left (e.g. "Don't save"). */
   alt?: { label: string; run: () => Promise<void> };
   run: () => Promise<void>;
@@ -1288,9 +1289,7 @@ export class Store {
   trackRemote(repo: string, branch: string, current: string, target: OtherCopy) {
     this.confirm = {
       title: `Pull ${branch} from ${target.name}?`,
-      message:
-        `Local branch ${branch} currently pulls from ${current}. Switch it to ${target.name}? ` +
-        `Push isn't affected, and you can switch back the same way.`,
+      message: msg`Local branch ${code(branch)} currently pulls from ${code(current)}. Switch it to ${code(target.name)}? Push isn't affected, and you can switch back the same way.`,
       items: [],
       confirmLabel: `Track ${target.name}`,
       safe: true,

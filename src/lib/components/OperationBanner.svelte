@@ -2,6 +2,8 @@
   import { store } from "#lib/store.svelte.ts";
   import { mergeFinished, squashStaged } from "#lib/gitRun.svelte.ts";
   import Icon from "./Icon.svelte";
+  import RichText from "./RichText.svelte";
+  import { code } from "#lib/richText.ts";
 
   // A rebase or merge in progress in the selected worktree (stopped on
   // conflicts, which are resolved in the user's editor): what it is, the
@@ -34,12 +36,12 @@
   <div class="top">
     <span class="title">
       {#if r}
-        Rebasing <b>{r.branch}</b> onto <b>{r.onto}</b>
+        Rebasing <RichText text={code(r.branch)} /> onto <RichText text={code(r.onto)} />
         {#if r.total}<span class="step">· commit {r.step} of {r.total}</span>{/if}
       {:else if m && staged}
-        Squash of <b>{m.from}</b> into <b>{m.branch}</b> staged
+        Squash of <RichText text={code(m.from)} /> into <RichText text={code(m.branch)} /> staged
       {:else if m}
-        {m.squash ? "Squashing" : "Merging"} <b>{m.from}</b> into <b>{m.branch}</b>
+        {m.squash ? "Squashing" : "Merging"} <RichText text={code(m.from)} /> into <RichText text={code(m.branch)} />
       {/if}
     </span>
     <span class="spacer"></span>
@@ -134,7 +136,7 @@
   {:else if staged}
     <p class="hint">
       The squashed changes are staged. Commit them with a message, or Abort to put
-      {m?.branch} back.
+      {#if m}<RichText text={code(m.branch)} />{/if} back.
     </p>
   {:else}
     <p class="hint">No conflicts in this step. Continue to carry on.</p>

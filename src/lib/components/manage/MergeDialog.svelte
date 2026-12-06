@@ -9,6 +9,8 @@
   import RunProgress from "./RunProgress.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
   import ChoiceList, { type Choice } from "../ChoiceList.svelte";
+  import RichText from "../RichText.svelte";
+  import { code, msg } from "#lib/richText.ts";
 
   // Merge one branch into another. `into` must be a local branch; it's
   // merged in its worktree, or with none only fast-forwarded. Conflicts stop
@@ -72,36 +74,45 @@
     !preview
       ? null
       : preview.incoming === 0
-        ? `${into} already has everything in ${from}.`
-        : `${from} has ${n(preview.incoming)} that ${into} doesn't` +
-          (canFf ? `, so ${into} can fast-forward.` : `, and ${into} has ${n(preview.own)} of its own.`),
+        ? msg`${code(into)} already has everything in ${code(from)}.`
+        : msg`${code(from)} has ${n(preview.incoming)} that ${code(into)} doesn't${
+            canFf
+              ? msg`, so ${code(into)} can fast-forward.`
+              : msg`, and ${code(into)} has ${n(preview.own)} of its own.`
+          }`,
   );
   // Without a worktree there's nowhere to merge, so only a fast-forward.
   let noWorktree = $derived(!!preview && !preview.worktree);
-  let blocked = $derived(
-    !preview || preview.incoming === 0
-      ? true
-      : noWorktree && !canFf
-        ? `${into} isn't checked out in a worktree, so it can only be fast-forwarded, and it has commits of its own. Open it in a worktree to merge.`
-        : false,
+  // Why it can't merge, when that needs saying (with nothing to merge, the summary says so).
+  let blockedWhy = $derived(
+    preview && preview.incoming && noWorktree && !canFf
+      ? msg`${code(into)} isn't checked out in a worktree, so it can only be fast-forwarded, and it has commits of its own. Open it in a worktree to merge.`
+      : null,
   );
+  let blocked = $derived(!preview || preview.incoming === 0 || !!blockedWhy);
   // "ff" is git's default: a fast-forward when it can, else a merge commit. "no-ff" is
   // only worth offering when it differs, i.e. when a fast-forward is possible.
   let choices = $derived<Choice<MergeMode>[]>([
     ...(canFf
       ? [
-          { value: "ff" as const, title: "Fast-forward", detail: `Move ${into} to ${from}.` },
+          { value: "ff" as const, title: "Fast-forward", detail: msg`Move ${code(into)} to ${code(from)}.` },
           {
             value: "no-ff" as const,
             title: "Merge commit",
-            detail: `Create a merge commit, even though ${into} could fast-forward.`,
+            detail: msg`Create a merge commit, even though ${code(into)} could fast-forward.`,
           },
         ]
-      : [{ value: "ff" as const, title: "Merge commit", detail: `Merge ${from} into ${into} with a merge commit.` }]),
+      : [
+          {
+            value: "ff" as const,
+            title: "Merge commit",
+            detail: msg`Merge ${code(from)} into ${code(into)} with a merge commit.`,
+          },
+        ]),
     {
       value: "squash",
       title: "Squash",
-      detail: `Combine ${from}'s changes into one new commit on ${into}. You write its message.`,
+      detail: msg`Combine ${code(from)}'s changes into one new commit on ${code(into)}. You write its message.`,
     },
   ]);
   $effect(() => {
@@ -153,11 +164,13 @@
       filterPlaceholder="Filter branches"
     />
   </div>
-  {#if summary}<p class="summary">{summary}</p>{/if}
-  {#if typeof blocked === "string"}
-    <div class="warn">{blocked}</div>
+  {#if summary}<p class="summary"><RichText text={summary} /></p>{/if}
+  {#if blockedWhy}
+    <div class="warn"><RichText text={blockedWhy} /></div>
   {:else if preview && preview.incoming && noWorktree}
-    <p class="note">{into} isn't checked out in a worktree, so it's fast-forwarded without one.</p>
+    <p class="note">
+      <RichText text={msg`${code(into)} isn't checked out in a worktree, so it's fast-forwarded without one.`} />
+    </p>
   {:else if preview && preview.incoming}
     <ChoiceList {choices} bind:value={mode} label="How to merge" />
   {/if}
@@ -181,7 +194,7 @@
 
   {#snippet actions()}
     <button onclick={onclose} disabled={run.phase === "running"}>{run.phase === "failed" ? "Close" : "Cancel"}</button>
-    <button class="primary" disabled={!!blocked || run.phase === "running"} onclick={go}>
+    <button class="primary" disabled={blocked || run.phase === "running"} onclick={go}>
       {run.phase === "running" ? "Merging…" : run.phase === "failed" ? "Try again" : "Merge"}
     </button>
   {/snippet}

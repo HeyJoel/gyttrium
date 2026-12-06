@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import { store } from "./store.svelte";
 import type { MergeMode, Worktree } from "./types";
+import { code, msg } from "./richText";
 
 /**
  * A long git command a dialog runs and shows the progress of (rebase,
@@ -144,12 +145,12 @@ export async function promptConflicts(kind: "rebase" | "merge", repo: string, wo
   const state = rebase ?? merge;
   if (!state) return;
   const what = merge
-    ? `${merge.squash ? "Squashing" : "Merging"} ${merge.from} into ${merge.branch}`
-    : `Rebasing ${state.branch} onto ${rebase!.onto}`;
+    ? msg`${merge.squash ? "Squashing" : "Merging"} ${code(merge.from)} into ${code(merge.branch)}`
+    : msg`Rebasing ${code(state.branch)} onto ${code(rebase!.onto)}`;
   const here = () => store.view.selectedWorktree === worktree && !store.view.viewRef;
   store.confirm = {
     title: "Conflicts",
-    message: `${what} stopped on conflicts. Resolve them, then click Continue in the banner above ${state.branch}'s history.`,
+    message: msg`${what} stopped on conflicts. Resolve them, then click Continue in the banner above ${code(state.branch)}'s history.`,
     items: state.conflicts.map((c) => c.path),
     confirmLabel: here() ? "OK" : `Go to ${state.branch}`,
     cancelLabel: "Later",
@@ -194,12 +195,12 @@ export async function mergeFinished(repo: string, from: string, into: string, sq
   let remoteToo = false;
   store.confirm = {
     title: "Merge complete",
-    message: `\`${from}\` has been ${merged} into \`${into}\`. Do you want to delete the branch \`${from}\`?`,
+    message: msg`${code(from)} has been ${merged} into ${code(into)}. Do you want to delete the branch ${code(from)}?`,
     items: [],
     confirmLabel: "Delete",
     cancelLabel: "Keep it",
     option: d.upstream
-      ? { label: `Also delete ${d.upstream}`, get: () => remoteToo, set: (v) => (remoteToo = v) }
+      ? { label: msg`Also delete ${code(d.upstream)}`, get: () => remoteToo, set: (v) => (remoteToo = v) }
       : undefined,
     run: async () => {
       await api.deleteMergedBranch(repo, from, into, squashed, remoteToo);

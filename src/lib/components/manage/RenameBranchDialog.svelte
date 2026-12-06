@@ -1,4 +1,6 @@
 <script lang="ts">
+  import RichText from "../RichText.svelte";
+  import { code } from "#lib/richText.ts";
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
   import { store } from "#lib/store.svelte.ts";
@@ -44,7 +46,7 @@
 
 <Modal title="Rename branch" width={460} {busy} {onclose}>
   <div class="field">
-    New name for <span class="mono">{branch}</span>
+    <span>New name for <RichText text={code(branch)} /></span>
     <input
       autocapitalize="off"
       autocorrect="off"
@@ -57,11 +59,11 @@
   </div>
   {#if upstream}
     <p class="note">
-      This renames the local branch only; <span class="mono">{upstream}</span> keeps its name and pushes still go there.
+      This renames the local branch only; <RichText text={code(upstream)} /> keeps its name and pushes still go there.
     </p>
     <label class="check" title="The next push will then create the branch on the remote under the new name">
       <input type="checkbox" bind:checked={unsetUpstream} />
-      Stop tracking <span class="mono">{upstream}</span>
+      <span>Stop tracking <RichText text={code(upstream)} /></span>
     </label>
   {/if}
   {#if error}<div class="error">Error: {error}</div>{/if}

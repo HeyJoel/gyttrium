@@ -6,6 +6,8 @@
   import Modal from "./Modal.svelte";
   import RunProgress from "./RunProgress.svelte";
   import ChoiceList, { type Choice } from "../ChoiceList.svelte";
+  import RichText from "../RichText.svelte";
+  import { code, msg } from "#lib/richText.ts";
 
   // Pull when a fast-forward can't: the branch and its upstream have
   // diverged, or the upstream was rewritten (force-pushed). Says which, and
@@ -21,9 +23,9 @@
   let summary = $derived(
     rw
       ? rw.own
-        ? `${info.upstream} was force-pushed. ${branch} has ${n(rw.own)} of its own on the old version, which can be rebased onto the new one.`
-        : `${info.upstream} was force-pushed. ${branch} has no commits of its own, so it can be reset to the new version.`
-      : `${branch} and ${info.upstream} have diverged: ${n(info.ahead ?? 0)} here, ${n(info.behind ?? 0)} there.`,
+        ? msg`${code(info.upstream)} was force-pushed. ${code(branch)} has ${n(rw.own)} of its own on the old version, which can be rebased onto the new one.`
+        : msg`${code(info.upstream)} was force-pushed. ${code(branch)} has no commits of its own, so it can be reset to the new version.`
+      : msg`${code(branch)} and ${code(info.upstream)} have diverged: ${n(info.ahead ?? 0)} here, ${n(info.behind ?? 0)} there.`,
   );
 
   type Way = "rebase" | "merge";
@@ -38,12 +40,12 @@
     {
       value: "rebase",
       title: "Rebase" + fromConfig("rebase"),
-      detail: `Replay your ${n(info.ahead ?? 0)} on top of ${info.upstream}.`,
+      detail: msg`Replay your ${n(info.ahead ?? 0)} on top of ${code(info.upstream)}.`,
     },
     {
       value: "merge",
       title: "Merge" + fromConfig("merge"),
-      detail: `Merge ${info.upstream} into ${branch} with a merge commit.`,
+      detail: msg`Merge ${code(info.upstream)} into ${code(branch)} with a merge commit.`,
     },
   ]);
   let action = $derived(rw ? (rw.own ? "Rebase" : `Reset to ${info.upstream}`) : way === "merge" ? "Merge" : "Rebase");
@@ -82,7 +84,7 @@
 </script>
 
 <Modal title="Pull {branch}" width={520} busy={run.phase === "running"} {onclose}>
-  <p class="summary">{summary}</p>
+  <p class="summary"><RichText text={summary} /></p>
   {#if !rw}<ChoiceList {choices} bind:value={way} label="How to pull" />{/if}
   <div class="opts">
     <label class="check" title="Fetch {info.upstream.split('/')[0]} first, so you get its latest commits">
