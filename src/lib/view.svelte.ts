@@ -13,6 +13,7 @@ import {
   type Comparison,
   type FileChange,
   type FilePair,
+  type PullInfo,
   type RebaseState,
   type Tag,
   type Worktree,
@@ -578,6 +579,62 @@ export class View {
     if (wt === this.selectedWorktree) this.rebase = st;
   }
 
+  // --- pull ---------------------------------------------------------------
+  /** The selected worktree's branch's upstream (`info` null: it has none), as of the last fetch. */
+  pullInfo = $state.raw<{ branch: string; info: PullInfo | null } | null>(null);
+
+  async loadPullInfo() {
+    const repo = this.selectedRepo;
+    const wt = this.selectedWorktree;
+    const branch = this.viewRef ? null : (this.currentWorktree?.branch ?? null);
+    if (!repo || !wt || !branch) {
+      this.pullInfo = null;
+      return;
+    }
+    const info = await api.pullInfo(wt, branch).catch(() => undefined);
+    if (wt === this.selectedWorktree && info !== undefined) this.pullInfo = { branch, info };
+  }
+
+  /**
+   * What the Pull button and menu item say: the branch to pull, or why it
+   * can't be pulled (`blocked`, which disables them), and a line about what a
+   * pull would bring in.
+   */
+  get pullStatus(): { branch: string | null; blocked: string | null; detail: string | null } {
+    const branch = this.viewRef ? null : (this.currentWorktree?.branch ?? null);
+    if (!branch) {
+      const blocked = this.viewRef
+        ? "Open the branch's worktree to pull it"
+        : "The worktree isn't on a branch (detached HEAD), so there's nothing to pull into";
+      return { branch, blocked, detail: null };
+    }
+    const p = this.pullInfo?.branch === branch ? this.pullInfo : null;
+    if (!p) return { branch, blocked: null, detail: null };
+    const i = p.info;
+    const n = (k: number) => `${k} commit${k === 1 ? "" : "s"}`;
+    if (!i)
+      return { branch, blocked: `${branch} has no upstream branch to pull from. Push it to set one.`, detail: null };
+    if (i.gone)
+      return {
+        branch,
+        blocked: `${branch}'s upstream, ${i.upstream}, was deleted from the remote, so there's nothing to pull from.`,
+        detail: null,
+      };
+    if (i.ahead && i.behind)
+      return {
+        branch,
+        blocked: `${branch} and ${i.upstream} have diverged (${n(i.ahead)} here, ${n(i.behind)} there), so it can't be fast-forwarded. Rebase it onto ${i.upstream} instead.`,
+        detail: null,
+      };
+    const detail =
+      i.behind === null
+        ? `From ${i.upstream}`
+        : i.behind === 0
+          ? `From ${i.upstream}: up to date as of the last fetch`
+          : `From ${i.upstream}: ${n(i.behind)} to bring in`;
+    return { branch, blocked: null, detail };
+  }
+
   /** After any rebase step: refresh history, files and the rebase banner. */
   async afterRebase(result: "done" | "stopped" | null) {
     const repo = this.selectedRepo;
@@ -967,6 +1024,7 @@ export class View {
     if (this.layout.middle === "files") this.loadDirty();
     this.app.ensureWatch();
     this.loadRebase();
+    this.loadPullInfo();
     this.loadUserEmail();
     await this.reloadLog();
   }
@@ -1059,6 +1117,7 @@ export class View {
     }
     if (this.sidebarPanel === "branches") this.loadBranches();
     this.loadRebase();
+    this.loadPullInfo();
     const dirty = await this.app.recount(wtPath);
     if (this.currentWorktree?.head !== prevHead || refsMoved) {
       await this.reloadLog(true);

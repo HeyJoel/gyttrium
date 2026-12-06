@@ -19,6 +19,7 @@
   import MessageDialog from "./MessageDialog.svelte";
   import ResetDialog from "./ResetDialog.svelte";
   import TagDialog from "./manage/TagDialog.svelte";
+  import PullButton from "./PullButton.svelte";
   import PushButton from "./PushButton.svelte";
   import { middlePaneItems } from "#lib/paneMenu.ts";
   import { commitWebItems, lateWebItems } from "#lib/webMenu.ts";
@@ -296,6 +297,7 @@
       <span class="collapsed-sel" title={store.view.comparison.label}>· {store.view.comparison.label}</span>
     {/if}
     <span class="spacer"></span>
+    <PullButton />
     <PushButton bind:this={pushButton} />
     <button
       class="collapse"

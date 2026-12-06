@@ -15,7 +15,16 @@ export function middlePaneItems(push: () => void): MenuItem[] {
   const repo = view.selectedRepo;
   if (repo) items.push({ label: "Fetch", action: () => store.fetchRepo(repo) });
   // Same rule as the header's Push button: the worktree's branch, not a branch viewed without one.
-  const pushBranch = view.viewRef ? null : view.currentWorktree?.branch;
+  const wt = view.viewRef ? null : view.currentWorktree;
+  const pushBranch = wt?.branch;
+  // Same rule as the header's Pull button (`View.pullStatus`).
+  const pull = view.pullStatus;
+  items.push({
+    label: pull.branch ? `Pull ${pull.branch}` : "Pull",
+    disabled: !!pull.blocked,
+    title: pull.blocked ? `Can't pull: ${pull.blocked}` : (pull.detail ?? "Fast-forward only"),
+    action: () => repo && wt && pull.branch && store.pullWorktree(repo, wt.path, pull.branch),
+  });
   items.push({
     label: pushBranch ? `Push ${pushBranch}…` : "Push…",
     disabled: !pushBranch,
@@ -29,7 +38,8 @@ export function middlePaneItems(push: () => void): MenuItem[] {
   items.push({ label: "Refresh", hint: `${mod}R`, action: () => store.refreshEverything() });
   const branch = view.viewRef ?? view.currentWorktree?.branch;
   if (branch) items.push({ label: "Copy branch name", separator: true, action: () => copyText(branch, "Copied name") });
-  const wt = view.viewRef ? null : view.selectedWorktree;
-  if (wt) items.push({ label: "Copy worktree path", separator: !branch, action: () => copyText(wt, "Copied path") });
+  const wtPath = view.viewRef ? null : view.selectedWorktree;
+  if (wtPath)
+    items.push({ label: "Copy worktree path", separator: !branch, action: () => copyText(wtPath, "Copied path") });
   return items;
 }

@@ -205,6 +205,16 @@ export interface RemoveInfo {
   merged: boolean;
 }
 
+export interface PullInfo {
+  /** `origin/main`, or `origin refs/pull/7/head` for an upstream that isn't a branch. */
+  upstream: string;
+  /** Its remote branch was deleted (found by a fetch). */
+  gone: boolean;
+  /** Against what was last fetched; null with no remote-tracking ref to count against. */
+  behind: number | null;
+  ahead: number | null;
+}
+
 export interface PushInfo {
   remote: string;
   remoteBranch: string;

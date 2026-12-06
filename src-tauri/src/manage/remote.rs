@@ -71,11 +71,63 @@ pub fn pull_worktree(worktree: &Path, slot: ChildSlot) -> Result<String, String>
     let out = run_net(worktree, &["pull", "--ff-only"], slot).map_err(|e| {
         if e.contains("Not possible to fast-forward") || e.contains("diverging") {
             "This branch and its upstream have diverged, so it can't be fast-forwarded. Merge or rebase it in a terminal.".into()
+        } else if e.contains("no tracking information") {
+            "This branch has no upstream branch to pull from (push it to set one)".into()
+        } else if e.contains("no such ref was fetched") {
+            "This branch's upstream was deleted from the remote".into()
         } else {
             e
         }
     })?;
     Ok(pull_summary(&out))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullInfo {
+    /// The upstream as it's shown: `origin/main`, or `origin refs/pull/7/head`
+    /// for one that isn't a branch (a fetched pull request).
+    pub upstream: String,
+    /// It's a remote branch that a fetch has since found deleted.
+    pub gone: bool,
+    /// Commits on the upstream (as last fetched) that the branch doesn't have,
+    /// and the reverse. `None` when there's no remote-tracking ref to count against.
+    pub behind: Option<usize>,
+    pub ahead: Option<usize>,
+}
+
+/// What pulling `branch` would bring in, from what was last fetched (no
+/// network), or `None` if it has no upstream.
+pub fn pull_info(repo: &Path, branch: &str) -> Result<Option<PullInfo>, String> {
+    if branch.starts_with('-') {
+        return Err("invalid branch".into());
+    }
+    let cfg = |k: &str| run_str(repo, &["config", k]).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let (Some(remote), Some(merge)) = (cfg(&format!("branch.{branch}.remote")), cfg(&format!("branch.{branch}.merge")))
+    else {
+        return Ok(None);
+    };
+    // The remote-tracking ref the upstream maps to (named even once it's gone).
+    let tracking = run_str(repo, &["for-each-ref", "--format=%(upstream)", &format!("refs/heads/{branch}")])
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    let upstream = match merge.strip_prefix("refs/heads/") {
+        Some(b) => format!("{remote}/{b}"),
+        None => format!("{remote} {merge}"),
+    };
+    if !tracking.starts_with("refs/remotes/") {
+        return Ok(Some(PullInfo { upstream, gone: false, behind: None, ahead: None }));
+    }
+    if run(repo, &["rev-parse", "--verify", "-q", &tracking]).is_err() {
+        return Ok(Some(PullInfo { upstream, gone: true, behind: None, ahead: None }));
+    }
+    let local = format!("refs/heads/{branch}");
+    Ok(Some(PullInfo {
+        upstream,
+        gone: false,
+        behind: Some(count_range(repo, &format!("{local}..{tracking}"))),
+        ahead: Some(count_range(repo, &format!("{tracking}..{local}"))),
+    }))
 }
 
 /// Fast-forward a local branch that isn't checked out to its upstream:
@@ -514,6 +566,8 @@ mod tests {
             refs.iter().find(|r| r.name == b && !r.remote).unwrap().upstream_gone
         };
         assert!(gone("a") && !gone("main") && !gone("own"));
+        let pi = pull_info(&clone, "a").unwrap().unwrap();
+        assert!(pi.gone && pi.upstream == "origin/a" && pi.behind.is_none());
 
         // The remote's own setting wins over our default.
         git(&clone, &["config", "remote.origin.prune", "false"]);
@@ -561,8 +615,11 @@ mod tests {
 
         assert_eq!(fetch_all(&clone, false, Default::default()).unwrap(), "2 branches updated");
         assert_eq!(git(&clone, &["log", "-1", "--format=%s", "origin/main"]).trim(), "two");
+        let pi = pull_info(&clone, "main").unwrap().unwrap();
+        assert_eq!((pi.upstream.as_str(), pi.gone, pi.behind, pi.ahead), ("origin/main", false, Some(1), Some(0)));
         assert!(pull_worktree(&clone, Default::default()).unwrap().starts_with("fast-forwarded"));
         assert_eq!(pull_worktree(&clone, Default::default()).unwrap(), "already up to date");
+        assert_eq!(pull_info(&clone, "main").unwrap().unwrap().behind, Some(0));
         assert_eq!(git(&clone, &["log", "-1", "--format=%s", "HEAD"]).trim(), "two");
         // A local branch that isn't checked out fast-forwards in place.
         assert!(update_branch(&clone, "other", Default::default()).unwrap().starts_with("fast-forwarded"));
@@ -577,6 +634,7 @@ mod tests {
         std::fs::write(clone.join("t"), "t\n").unwrap();
         git(&clone, &["add", "-A"]);
         git(&clone, &["commit", "-qm", "topic one"]);
+        assert!(pull_info(&clone, "topic").unwrap().is_none());
         let pi = push_info(&clone, "topic", None).unwrap();
         assert!(!pi.has_upstream && pi.remote == "origin" && pi.ahead >= 1);
         assert!(push(&clone, "topic", false, false).unwrap().starts_with("created origin/topic"));

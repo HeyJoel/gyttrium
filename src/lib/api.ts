@@ -24,6 +24,7 @@ import type {
   GitInfo,
   HistoryEntry,
   ImagePair,
+  PullInfo,
   PushInfo,
   RepoSettings,
   SettingsEdit,
@@ -149,6 +150,7 @@ export const api = {
   fetchRemoteBranch: (repo: string, branch: string, key: string) =>
     invoke<string>("fetch_remote_branch", { repo, branch, key }),
   pullWorktree: (worktree: string, key: string) => invoke<string>("pull_worktree", { worktree, key }),
+  pullInfo: (repo: string, branch: string) => invoke<PullInfo | null>("pull_info", { repo, branch }),
   updateBranch: (repo: string, branch: string, key: string) => invoke<string>("update_branch", { repo, branch, key }),
   /** Find pull request `number` and fetch its branch (from a fork: its commits, into `pr/<number>`). */
   findPullRequest: (repo: string, number: number, key: string) =>

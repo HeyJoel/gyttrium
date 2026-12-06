@@ -11,6 +11,7 @@
   import Codicon from "./Codicon.svelte";
   import ModeToggle from "./ModeToggle.svelte";
   import FilterBar from "./FilterBar.svelte";
+  import PullButton from "./PullButton.svelte";
   import PushButton from "./PushButton.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
   import { middlePaneItems } from "#lib/paneMenu.ts";
@@ -325,6 +326,7 @@
     <span class="spacer"></span>
     <!-- Same buttons as the History header, so the header doesn't change
          between views; only History's list can collapse. -->
+    <PullButton />
     <PushButton bind:this={pushButton} />
     <button class="collapse" title="Only the commit list collapses (switch to History)" disabled>
       <Icon name="up" />
