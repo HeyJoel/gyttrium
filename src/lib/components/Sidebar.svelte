@@ -356,7 +356,7 @@
   const addItems = (): MenuItem[] => [
     { label: "Clone repository…", action: () => (dialog = { kind: "clone" }) },
     { label: "New repository…", action: () => (dialog = { kind: "newRepo" }) },
-    { label: "Add existing folder…", action: addRepo },
+    { label: "Add existing repository…", action: addRepo },
     { label: "Add all repositories in a folder…", action: () => (dialog = { kind: "scan" }) },
   ];
   function addMenu(e: MouseEvent) {
@@ -606,7 +606,7 @@
 
   async function addRepo() {
     error = null;
-    const picked = await open({ directory: true, multiple: false, title: "Add repository" });
+    const picked = await open({ directory: true, multiple: false, title: "Add existing repository" });
     if (typeof picked !== "string") return;
     try {
       await store.addRepo(picked);
