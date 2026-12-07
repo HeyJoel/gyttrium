@@ -1,12 +1,14 @@
 /**
- * Windows: the app menu, drawn by the page.
+ * Windows and Linux: the app menu, drawn by the page.
  *
- * On macOS and Linux the native menu (src-tauri/src/menu.rs) holds these
- * commands and their shortcuts. Windows has no native title bar, so no menu
- * bar either: the title strip shows this menu instead, and the page handles
- * its shortcuts. Ids match menu.rs; both end up in onMenu in +page.svelte.
- * Keep the two in step.
+ * On macOS the native menu bar (src-tauri/src/menu.rs) holds these commands
+ * and their shortcuts. Windows and Linux have no menu bar (a whole bar for
+ * a few items): the title strip's menu button shows this menu instead, and
+ * the page handles its shortcuts. Ids match menu.rs; both end up in onMenu in
+ * +page.svelte. Keep the two in step.
  */
+
+import { windows } from "./shortcuts.ts";
 
 /** A shortcut with Ctrl, plus Shift or Alt if set. `key` is KeyboardEvent.key, lowercased. */
 export interface Shortcut {
@@ -42,7 +44,10 @@ export const APP_MENU: AppCommand[] = [
   { id: "diff_zoom_in", label: "Larger Diff Text", shortcut: { key: "=", alt: true }, separator: true },
   { id: "diff_zoom_out", label: "Smaller Diff Text", shortcut: { key: "-", alt: true } },
   { id: "diff_zoom_reset", label: "Actual Diff Text Size", shortcut: { key: "0", alt: true } },
-  { id: "quit", label: "Exit", separator: true },
+  // Windows says Exit and has Alt+F4; Linux apps say Quit, with Ctrl+Q.
+  windows
+    ? { id: "quit", label: "Exit", separator: true }
+    : { id: "quit", label: "Quit", shortcut: { key: "q" }, separator: true },
 ];
 
 /** "Ctrl+Shift+R" */

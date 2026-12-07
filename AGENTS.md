@@ -41,7 +41,7 @@ Svelte 5 frontend renders it.
 | `manage/` | Everything that changes repos, worktrees and refs, one file per topic: `repos.rs` (scan folders, clone, create), `worktrees.rs`, `branches.rs`, `tags.rs`, `remote.rs` (fetch/pull/push), `settings.rs` (the Repository settings dialog: remotes, push remote and commit identity, saved together), `rebase.rs` and `merge.rs` (both stop on conflicts for the banner, `OperationBanner.svelte`). `mod.rs` holds what they share: running a long git command with streaming output, and checking new ref names. |
 | `watcher.rs` | File watching (`notify`). Emits debounced `fs-change` events per worktree, classified as git-dir vs working-file changes. |
 | `roots.rs` | Watches "watched folders" for repos appearing or disappearing (`repos-changed`). |
-| `menu.rs` | The native menu. Items emit a `menu` event the frontend handles. |
+| `menu.rs` | The native menu bar, macOS only (Windows and Linux use `lib/appMenu.ts`). Items emit a `menu` event the frontend handles. |
 | `terminal.rs`, `editor.rs` | "Open in terminal / editor": presets per OS, plus custom `{path}` command templates. |
 | `sysenv.rs` | Imports the login shell's PATH at startup (GUI apps don't get it), and `which()`. |
 | `titlebar.rs` | macOS only: carries out the system's title bar double-click action (zoom, minimise or nothing) when the page's title strip asks. |
@@ -52,8 +52,8 @@ Svelte 5 frontend renders it.
 | Path | What's in it |
 | --- | --- |
 | `routes/+page.svelte` | The main layout (sidebar · history · diff, with splitters), global keys, menu events, and the `fs-change` listeners. |
-| `lib/components/TitleBar.svelte` | The window's title strip on macOS and Windows (see "Title bar" below). |
-| `lib/components/TabStrip.svelte` | The tabs and the + button: in the title strip on macOS and Windows, in a bar of their own on Linux. |
+| `lib/components/TitleBar.svelte` | The window's title strip, with the tabs and, on Windows and Linux, the menu button (see "Title bar" below). |
+| `lib/components/TabStrip.svelte` | The tabs and the + button, in the title strip. |
 | `lib/store.svelte.ts` | The `Store` class, exported as `store`: app-wide state (`$state` / `$derived`) and actions. That's the repo list and worktrees, prefs, dialogs and toasts, network operations and live updates. Its sections are marked with `// --- name ---` comments. |
 | `lib/view.svelte.ts` | The `View` class, reached as `store.view`: what the window shows. That's the selected repo, worktree or branch, its history, selection, changed files and diff, and the pane layout. It reaches app-wide state through `app`. |
 | `lib/api.ts` | Typed `invoke` wrappers, one per backend command. |
@@ -261,15 +261,21 @@ Tabs are optional (Settings › Tabs, `prefs.tabs`).
     New tabs take the icon set in Settings (`prefs.tabIcon`,
     `store.newTabIcon`), which may be a colour no other tab has.
 - **Keys:**
-  - New, Close, Reopen and Next/Previous Tab are menu items (`menu.rs`, and
-    `lib/appMenu.ts` on Windows).
+  - New, Close, Reopen and Next/Previous Tab are menu items (`menu.rs` on
+    macOS, `lib/appMenu.ts` on Windows and Linux).
   - Ctrl+Tab (most recently used order, with a switcher while Ctrl is held)
     and ⌘1…9 are handled in `routes/+page.svelte`.
 
 ### Title bar
 
-The page draws the title strip on macOS and Windows, so tabs can go in it.
-Linux keeps its native title bar.
+The page draws the title strip (`TitleBar`), so tabs can go in it. On macOS
+and Windows it is the window's title bar; Linux keeps its native title bar,
+and the strip is a bar of its own under it.
+
+Only macOS has a menu bar (`menu.rs`). On Windows and Linux the strip has a
+menu button at its left end instead, as browsers do, and the page handles
+the shortcuts. Both come from `lib/appMenu.ts`; keep it in step with
+`menu.rs`.
 
 - **macOS:** `tauri.macos.conf.json` uses an overlay title bar with the title
   hidden, and moves the traffic lights down so they're centred in the 38pt
@@ -279,12 +285,11 @@ Linux keeps its native title bar.
 - **Windows:** `tauri.windows.conf.json` turns off decorations. `TitleBar`
   draws the minimise, maximise and close buttons. `data-tauri-drag-region`
   gives dragging, Aero Snap and double-click to maximise.
-  - With no title bar there's no menu bar either. `menu.rs` doesn't set a
-    native menu on Windows. Instead the strip has a menu button, and the page
-    handles the shortcuts.
-  - Both come from `lib/appMenu.ts`. Keep it in step with `menu.rs`.
+- **Linux:** the native title bar moves the window, so the strip isn't a
+  drag region, and it leaves out the "Gyttrium" title the native bar shows.
 - **Every platform:** the strip uses CSS `zoom` to undo the interface size,
-  so it stays level with the native window controls.
+  so it stays level with the native window controls on macOS and Windows,
+  and on Linux, like a browser's tab strip, stays the same size.
 - **Keep the platform configs in step:** JSON merge patch replaces arrays, so
   each platform config repeats the whole `app.windows` entry. A change to the
   window in `tauri.conf.json` must be copied to both.

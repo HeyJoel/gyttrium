@@ -5,7 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { api } from "#lib/api.ts";
   import { initHome } from "#lib/paths.ts";
-  import { keys, mac, mod, windows, reviewTip } from "#lib/shortcuts.ts";
+  import { keys, mac, mod, reviewTip } from "#lib/shortcuts.ts";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import SettingsDialog from "#lib/components/SettingsDialog.svelte";
   import AboutDialog from "#lib/components/AboutDialog.svelte";
@@ -26,7 +26,6 @@
   import Icon from "#lib/components/Icon.svelte";
   import TitleBar from "#lib/components/TitleBar.svelte";
   import TabIcon from "#lib/components/TabIcon.svelte";
-  import TabStrip from "#lib/components/TabStrip.svelte";
   import type { View } from "#lib/view.svelte.ts";
   import { commandFor } from "#lib/appMenu.ts";
   import CrashScreen from "#lib/components/CrashScreen.svelte";
@@ -351,7 +350,8 @@
     const updateTimer =
       !import.meta.env.DEV && store.prefs.checkUpdates ? setTimeout(() => store.checkForUpdates(false), 5000) : 0;
     document.addEventListener("copy", onCopy);
-    if (windows) window.addEventListener("keydown", onMenuKey, { capture: true });
+    // Windows and Linux have no menu bar, so the page handles its shortcuts.
+    if (!mac) window.addEventListener("keydown", onMenuKey, { capture: true });
     window.addEventListener("keydown", onTabKey, { capture: true });
     window.addEventListener("keyup", onTabKeyUp, { capture: true });
     window.addEventListener("blur", finishSwitch);
@@ -404,12 +404,7 @@
 <!-- A component that throws shows the crash screen instead of a blank or broken window. -->
 <svelte:boundary onerror={(e) => logError(e)}>
   <div class="window">
-    {#if mac || windows}
-      <TitleBar onmenu={onMenu} />
-    {:else if store.prefs.tabs}
-      <!-- Linux keeps its native title bar: the tabs get a bar of their own. -->
-      <header class="toolbar tabbar"><TabStrip /></header>
-    {/if}
+    <TitleBar onmenu={onMenu} />
     {#if store.prefs.tabs && !store.views.length}
       <div class="no-tabs">
         <button onclick={() => store.newTab()}><Icon name="plus" /> New tab</button>
@@ -551,13 +546,6 @@
     flex-direction: column;
     height: 100vh;
     overflow: hidden;
-  }
-  /* Linux: the tabs' own bar, under the native title bar. */
-  .tabbar {
-    padding: 0;
-    background: var(--bg-frame);
-    border-bottom: none;
-    box-shadow: inset 0 -1px var(--divider);
   }
   /* Tabs on, none open. */
   .no-tabs {

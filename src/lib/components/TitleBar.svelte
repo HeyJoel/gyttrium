@@ -1,9 +1,11 @@
 <script lang="ts">
-  // The window's title strip on macOS and Windows, drawn by the page so tabs
-  // can live in it. macOS keeps its traffic lights (an overlay title bar,
-  // see tauri.macos.conf.json); Windows has no native title bar at all
+  // The window's title strip, drawn by the page so tabs can live in it.
+  // macOS keeps its traffic lights (an overlay title bar, see
+  // tauri.macos.conf.json); Windows has no native title bar at all
   // (tauri.windows.conf.json), so this draws its minimise, maximise and close
-  // buttons. Linux keeps its native title bar, and this isn't shown.
+  // buttons. Linux keeps its native title bar, and this is a bar of its own
+  // under it. Windows and Linux have no menu bar: the menu button here
+  // stands in for it (see lib/appMenu.ts).
   import { onMount } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { api } from "#lib/api.ts";
@@ -14,7 +16,7 @@
   import TabStrip from "./TabStrip.svelte";
   import { store } from "#lib/store.svelte.ts";
 
-  /** Runs an app menu command (Windows' menu button). */
+  /** Runs an app menu command (the menu button, on Windows and Linux). */
   let { onmenu }: { onmenu: (id: string) => void } = $props();
 
   const win = getCurrentWindow();
@@ -26,7 +28,7 @@
     close: String.fromCodePoint(0xe8bb),
   };
 
-  // Windows: the app menu, as there's no menu bar (see lib/appMenu.ts).
+  // Windows and Linux: the app menu, as there's no menu bar (see lib/appMenu.ts).
   let menu = $state<{ x: number; y: number } | null>(null);
   const menuItems: MenuItem[] = APP_MENU.map((c) => ({
     label: c.label,
@@ -75,7 +77,7 @@
   data-tauri-drag-region={windows ? "" : undefined}
   ondblclick={onDblClick}
 >
-  {#if windows}
+  {#if !mac}
     <button class="app-menu" title="Menu" onclick={openMenu}><Icon name="menu" /></button>
   {/if}
   {#if store.prefs.tabs}
@@ -94,7 +96,8 @@
         <span class="ghost-label">Use tabs</span>
       </button>
     </div>
-    <span class="title">Gyttrium</span>
+    <!-- Linux's native title bar already says it. -->
+    {#if mac || windows}<span class="title">Gyttrium</span>{/if}
   {/if}
   {#if windows}
     <div class="controls">

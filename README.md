@@ -104,8 +104,8 @@ To build a standalone app instead:
 ## Settings
 
 Open Settings with Ctrl+, (⌘, on macOS), or from the menu: Gyttrium › Settings
-on macOS, File › Preferences on Linux, and on Windows the menu button at the
-top left of the window. There you can choose:
+on macOS, and on Windows and Linux the menu button at the top left of the
+window. There you can choose:
 
 - the text sizes and theme
 - whether to use tabs, and how new tabs are titled and marked

@@ -4,6 +4,8 @@ mod files;
 mod forge;
 mod git;
 mod manage;
+// Windows and Linux have no menu bar: the page draws the menu (lib/appMenu.ts).
+#[cfg(target_os = "macos")]
 mod menu;
 mod rewrite;
 mod roots;
@@ -1068,6 +1070,7 @@ pub fn run() {
             let state = AppState::load(app.handle());
             git::set_binary_override(state.config.lock().unwrap().git_path.clone());
             app.manage(state);
+            #[cfg(target_os = "macos")]
             menu::install(app)?;
             restart_root_watch(app.handle());
             Ok(())
