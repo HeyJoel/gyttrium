@@ -260,11 +260,22 @@ pub fn run_with(cwd: &Path, args: &[&str], env: &[(&str, &str)], stdin: Option<&
         .stderr(Stdio::piped());
 
     let mut child = cmd.spawn().map_err(|e| spawn_error(cwd, e))?;
-    if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
-        pipe.write_all(input).map_err(|e| e.to_string())?;
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    // Write stdin while reading stdout: a command that answers as it reads
+    // (check-attr --stdin) would otherwise fill the output pipe and stop
+    // reading it, and both sides would wait for ever.
+    let (out, written) = std::thread::scope(|s| {
+        let writer = match (stdin, child.stdin.take()) {
+            (Some(input), Some(mut pipe)) => Some(s.spawn(move || pipe.write_all(input))),
+            _ => None,
+        };
+        let out = child.wait_with_output();
+        let written = writer.map_or(Ok(()), |w| w.join().unwrap_or_else(|_| Err(std::io::ErrorKind::Other.into())));
+        (out, written)
+    });
+    let out = out.map_err(|e| e.to_string())?;
     if out.status.success() {
+        // A command that stopped reading early succeeded on part of its input.
+        written.map_err(|e| e.to_string())?;
         Ok(out.stdout)
     } else {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
@@ -1268,14 +1279,7 @@ pub fn changes(worktree: &Path, base: &str, target: &str) -> Result<Vec<FileChan
     let mut files = parse_raw_numstat(&String::from_utf8_lossy(&out));
 
     if let Some(untracked) = untracked? {
-        files.extend(untracked.into_iter().map(|path| FileChange {
-            path,
-            old_path: None,
-            status: "?".into(),
-            additions: None,
-            deletions: None,
-            binary: false,
-        }));
+        files.extend(untracked_changes(worktree, untracked));
     }
 
     files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -1325,6 +1329,110 @@ fn parse_raw_numstat(text: &str) -> Vec<FileChange> {
         }
     }
     files
+}
+
+/// Most bytes read to count the lines of untracked files in one refresh, all
+/// together. A folder of build output that isn't ignored can hold thousands
+/// of files; past this they're listed without counts.
+const UNTRACKED_COUNT_BUDGET: u64 = 32 << 20;
+/// Larger untracked files are listed without a count.
+const UNTRACKED_COUNT_MAX_FILE: u64 = 4 << 20;
+
+/// A counted untracked file: its size and modified time when counted, and
+/// what [`count_new_lines`] found.
+type CountedFile = ((u64, std::time::SystemTime), (Option<u32>, bool));
+
+/// Untracked files as [`FileChange`]s, with line counts as a diff against
+/// nothing would give. Counts are remembered per worktree, so a refresh only
+/// reads files that changed since the last.
+fn untracked_changes(worktree: &Path, paths: Vec<String>) -> Vec<FileChange> {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::time::Duration;
+    static COUNTED: OnceLock<Mutex<HashMap<PathBuf, HashMap<String, CountedFile>>>> = OnceLock::new();
+    let counted = COUNTED.get_or_init(Default::default);
+    // Taken out while counting, so other worktrees don't wait; put back with
+    // only the files still untracked.
+    let before = counted.lock().unwrap().remove(worktree).unwrap_or_default();
+    let mut after = HashMap::with_capacity(paths.len());
+    let undiffable = undiffable(worktree, &paths);
+    let mut budget = UNTRACKED_COUNT_BUDGET;
+    let changes = paths
+        .into_iter()
+        .map(|path| {
+            let (additions, binary) = if undiffable.contains(&path) {
+                (None, true)
+            } else {
+                let full = worktree.join(&path);
+                let meta = std::fs::symlink_metadata(&full).ok();
+                // A file changed in the last moment may change again without
+                // its time moving on (coarse clocks): count it afresh each time.
+                let stamp = meta.as_ref().and_then(|m| {
+                    let t = m.modified().ok()?;
+                    t.elapsed().is_ok_and(|age| age > Duration::from_secs(2)).then_some((m.len(), t))
+                });
+                match before.get(&path) {
+                    Some(&(was, count)) if Some(was) == stamp => {
+                        after.insert(path.clone(), (was, count));
+                        count
+                    }
+                    _ => {
+                        let count = meta.map_or((None, false), |m| count_new_lines(&full, &m, &mut budget));
+                        // Not when the budget ran out: it may have room next time.
+                        if let Some(s) = stamp
+                            && count != (None, false)
+                        {
+                            after.insert(path.clone(), (s, count));
+                        }
+                        count
+                    }
+                }
+            };
+            FileChange { path, old_path: None, status: "?".into(), additions, deletions: additions.map(|_| 0), binary }
+        })
+        .collect();
+    counted.lock().unwrap().insert(worktree.to_path_buf(), after);
+    changes
+}
+
+/// Which of `paths` git would show as binary because of their attributes
+/// (`-diff`, or the `binary` macro), whatever their content. Empty if git
+/// can't say.
+fn undiffable(worktree: &Path, paths: &[String]) -> std::collections::HashSet<String> {
+    if paths.is_empty() {
+        return Default::default();
+    }
+    let input = paths.join("\0");
+    let Ok(out) = run_with(worktree, &["check-attr", "-z", "--stdin", "diff"], &[], Some(input.as_bytes())) else {
+        return Default::default();
+    };
+    // path NUL attribute NUL value NUL, for each path.
+    let text = String::from_utf8_lossy(&out);
+    let fields: Vec<&str> = text.split('\0').collect();
+    fields.chunks_exact(3).filter(|f| f[2] == "unset").map(|f| f[0].to_string()).collect()
+}
+
+/// Lines in a new file, as `--numstat` would count its additions: the last
+/// line counts even without a newline, a symlink is one line (its target),
+/// and a NUL in the first 8000 bytes makes it binary (git's own test).
+/// Returns `(None, false)` when the file can't be read or is over the limits,
+/// taking its size from `budget`.
+fn count_new_lines(path: &Path, meta: &std::fs::Metadata, budget: &mut u64) -> (Option<u32>, bool) {
+    if meta.file_type().is_symlink() {
+        return (Some(1), false);
+    }
+    let size = meta.len();
+    if !meta.is_file() || size > UNTRACKED_COUNT_MAX_FILE || size > *budget {
+        return (None, false);
+    }
+    *budget -= size;
+    let Ok(bytes) = std::fs::read(path) else { return (None, false) };
+    if bytes[..bytes.len().min(8000)].contains(&0) {
+        return (None, true);
+    }
+    let newlines = bytes.iter().filter(|&&b| b == b'\n').count();
+    let lines = newlines + usize::from(bytes.last().is_some_and(|&b| b != b'\n'));
+    (Some(lines as u32), false)
 }
 
 /// Untracked, non-ignored files, one per file. `git status` finds these much
@@ -1784,6 +1892,59 @@ mod tests {
         assert_eq!(st, vec![(".gitignore", "?"), ("a.txt", "M"), ("img.bin", "M"), ("new dir/n.txt", "?")]);
         assert_eq!((dirty[1].additions, dirty[1].deletions), (Some(1), Some(0)));
         assert!(dirty[2].binary);
+        // Untracked files count their lines as additions, as a diff against nothing would.
+        assert_eq!((dirty[0].additions, dirty[0].deletions), (Some(1), Some(0)));
+        assert_eq!(dirty[3].additions, Some(1));
+        std::fs::write(repo.join("no-newline.txt"), "a\nb").unwrap();
+        std::fs::write(repo.join("empty.txt"), "").unwrap();
+        std::fs::write(repo.join("new.bin"), b"x\0y").unwrap();
+        let more = changes(&repo, "HEAD", WORKTREE).unwrap();
+        let find = |p: &str| more.iter().find(|f| f.path == p).unwrap();
+        assert_eq!(find("no-newline.txt").additions, Some(2));
+        assert_eq!(find("empty.txt").additions, Some(0));
+        assert!(find("new.bin").binary);
+        assert_eq!(find("new.bin").additions, None);
+
+        // Attributes that make git show a file as binary do the same here.
+        std::fs::write(repo.join(".gitattributes"), "*.dat -diff\n*.raw binary\n").unwrap();
+        std::fs::write(repo.join("x.dat"), "text\n").unwrap();
+        std::fs::write(repo.join("y.raw"), "text\n").unwrap();
+        let attrs = changes(&repo, "HEAD", WORKTREE).unwrap();
+        let find = |p: &str| attrs.iter().find(|f| f.path == p).unwrap();
+        assert!(find("x.dat").binary && find("y.raw").binary);
+        assert_eq!(find("x.dat").additions, None);
+        assert_eq!(find("no-newline.txt").additions, Some(2));
+
+        // Counts are remembered while a file's size and time stay the same.
+        let set = |text: &str, secs: u64| {
+            std::fs::write(repo.join("kept.txt"), text).unwrap();
+            let file = std::fs::File::options().write(true).open(repo.join("kept.txt")).unwrap();
+            file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs)).unwrap();
+        };
+        let count = || {
+            let files = changes(&repo, "HEAD", WORKTREE).unwrap();
+            files.iter().find(|f| f.path == "kept.txt").unwrap().additions
+        };
+        set("a\n", 1_000_000);
+        assert_eq!(count(), Some(1));
+        set("b\nc\n", 1_000_000);
+        assert_eq!(count(), Some(2), "a new size is counted again");
+        set("\n\n\n\n", 1_000_000);
+        assert_eq!(count(), Some(2), "same size and time: the remembered count");
+        set("\n\n\n\n", 1_000_001);
+        assert_eq!(count(), Some(4), "a new time is counted again");
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    /// git answers check-attr while it reads, so a long list fills the output
+    /// pipe before all of stdin is written: run_with must not deadlock.
+    #[test]
+    fn long_stdin_while_reading_stdout() {
+        let repo = crate::testutil::scratch_dir("long-stdin");
+        crate::testutil::init_repo(&repo);
+        std::fs::write(repo.join(".gitattributes"), "*.dat -diff\n").unwrap();
+        let paths: Vec<String> = (0..20_000).map(|i| format!("some/fairly/long/folder/name/file-{i}.dat")).collect();
+        assert_eq!(undiffable(&repo, &paths).len(), paths.len());
         let _ = std::fs::remove_dir_all(&repo);
     }
 
