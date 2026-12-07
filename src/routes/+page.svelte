@@ -298,16 +298,29 @@
 
   // Cmd/Ctrl + scroll (and trackpad pinch, which arrives as ctrl+wheel):
   // over the diff it sizes the code, anywhere else the whole interface.
+  // The first event after a pause is a step of its own, so each click of a mouse wheel counts (on macOS a click
+  // can be only a few pixels). A trackpad or a fast-spun wheel sends an event every frame or so, with no pause,
+  // and steps every WHEEL_STEP pixels. One event is at most one step: a click of a Windows wheel is 100px, and
+  // should still be one size.
+  const WHEEL_STEP = 40;
+  const WHEEL_PAUSE = 80;
   let wheelAcc = 0;
+  let wheelLast = 0;
   function onWheel(e: WheelEvent) {
     if (!(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
     e.stopPropagation();
-    wheelAcc += e.deltaY;
-    const STEP = 40;
-    if (Math.abs(wheelAcc) < STEP) return;
+    const delta =
+      e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 400 : 1);
+    if (!delta) return;
+    const paused = e.timeStamp - wheelLast > WHEEL_PAUSE;
+    wheelLast = e.timeStamp;
+    // Start again after a pause or on a change of direction.
+    if (paused || Math.sign(delta) !== Math.sign(wheelAcc)) wheelAcc = 0;
+    wheelAcc += delta;
+    if (!paused && Math.abs(wheelAcc) < WHEEL_STEP) return;
     const dir = wheelAcc < 0 ? 1 : -1;
-    wheelAcc = 0;
+    wheelAcc = paused ? 0 : wheelAcc % WHEEL_STEP;
     const overDiff = (e.target as Element)?.closest?.(".diff .body");
     if (overDiff) store.setDiffFontSize(store.prefs.diffFontSize + dir * 0.5, true);
     else store.setUiScale(store.prefs.uiScale + dir * 0.05, true);
