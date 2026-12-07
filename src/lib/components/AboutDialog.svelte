@@ -90,7 +90,7 @@
 
   <div class="section">Using now</div>
   {#if usage}
-    <div class="list-box usage">
+    <div class="list-box scrolls usage">
       <div class="row head"><span>Process</span><span class="num">Memory</span><span class="num">CPU</span></div>
       {#each usage.processes as p (p.pid)}
         <div class="row" title="{p.name} (pid {p.pid})">
@@ -155,6 +155,9 @@
   .k {
     color: var(--fg-dim);
   }
+  .usage {
+    max-height: 240px;
+  }
   .usage .row {
     grid-template-columns: 1fr 80px 64px;
   }
@@ -162,8 +165,16 @@
     color: var(--fg-dim);
     font-size: 11.5px;
   }
+  /* Stays in sight when the list scrolls, as the header row does. */
   .usage .total {
+    position: sticky;
+    bottom: 0;
     font-weight: 600;
+    background: var(--bg-raised);
+    border-top: 1px solid var(--border-control);
+  }
+  .usage.list-box > :nth-last-child(2) {
+    border-bottom: none;
   }
   .name {
     overflow: hidden;

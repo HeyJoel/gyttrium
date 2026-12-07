@@ -130,13 +130,21 @@
     color: var(--mod);
     line-height: 1.4;
   }
-  /* A bordered box of rows, like a table (Remotes, and the .pick-list below). */
+  /* A bordered box of rows, like a table (Remotes, and the .pick-list below).
+     It keeps its height: a long box adds .scrolls and sets a max-height,
+     rather than squashing the rest of the dialog. */
   .dialog :global(.list-box) {
+    flex: none;
     display: flex;
     flex-direction: column;
     border: 1px solid var(--border-control);
     border-radius: 6px;
     overflow: hidden;
+  }
+  /* Here, not in the dialog's own styles: those are less specific than the
+     rule above, so their overflow would lose to its overflow: hidden. */
+  .dialog :global(.list-box.scrolls) {
+    overflow-y: auto;
   }
   .dialog :global(.list-box > *) {
     border-bottom: 1px solid var(--border-raised);
@@ -161,7 +169,6 @@
   .dialog :global(.pick-list) {
     max-height: 320px;
     overflow-y: auto;
-    flex: none;
   }
   .dialog :global(.pick-list > .check) {
     padding: 5px 9px;

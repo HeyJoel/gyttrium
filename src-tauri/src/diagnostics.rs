@@ -92,7 +92,9 @@ pub fn usage(sys: &mut System) -> Usage {
     sys.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
-        ProcessRefreshKind::nothing().with_cpu().with_memory(),
+        // Without tasks: on Linux each thread is otherwise listed as a process of its own, a child of the app,
+        // with the whole process's memory.
+        ProcessRefreshKind::nothing().with_cpu().with_memory().without_tasks(),
     );
     let own = std::process::id();
 
@@ -101,6 +103,9 @@ pub fn usage(sys: &mut System) -> Usage {
     loop {
         let before = mine.len();
         for (pid, p) in sys.processes() {
+            if p.thread_kind().is_some() {
+                continue;
+            }
             let pid = pid.as_u32();
             if !mine.contains(&pid) && p.parent().is_some_and(|pp| mine.contains(&pp.as_u32())) {
                 mine.insert(pid);
@@ -168,5 +173,20 @@ mod tests {
         assert!(u.processes[0].memory > 0);
         assert!(u.processes.iter().any(|p| p.pid == child.id()), "the child process is listed");
         assert_eq!(u.memory, u.processes.iter().map(|p| p.memory).sum::<u64>());
+    }
+
+    #[test]
+    fn threads_are_not_processes() {
+        let mut sys = System::new();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let t = std::thread::spawn(move || rx.recv());
+        let u = usage(&mut sys);
+        tx.send(()).unwrap();
+        let _ = t.join();
+        // Only Linux lists threads (with their own pids); CI runs this there.
+        assert!(
+            u.processes.iter().all(|p| sys.process(Pid::from_u32(p.pid)).is_some_and(|p| p.thread_kind().is_none())),
+            "no thread is listed as a process"
+        );
     }
 }
