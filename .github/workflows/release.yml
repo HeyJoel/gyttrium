@@ -58,7 +58,7 @@ jobs:
     # tags can deploy to, so no other branch or workflow can read it.
     environment: release
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Linux system dependencies (Tauri)
         if: runner.os == 'Linux'
@@ -76,7 +76,7 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcrun actool --version --output-format human-readable-text | grep short-bundle-version
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -107,7 +107,7 @@ jobs:
 
       - run: npm ci
 
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
