@@ -29,10 +29,10 @@ tauri-plugin-dialog = "2"
 notify = "8"
 ignore = "0.4"
 trash = "5"
-base64 = "0.22"
+base64 = "0.23"
 dunce = "1.0.5"
 tauri-plugin-clipboard-manager = "2"
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
