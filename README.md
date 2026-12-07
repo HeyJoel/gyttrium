@@ -41,7 +41,7 @@ helpers, hooks and signing work exactly as they do on the command line.
 ## Installing a release
 
 Releases are on the [releases page](https://github.com/HeyJoel/gyttrium/releases).
-They aren't code-signed yet, so each OS needs a small extra step the first
+They aren't signed by a recognised publisher, so each OS needs a small extra step the first
 time. After that, Gyttrium updates itself: it checks for a new release when it
 starts, or use Check for Updates… in the menu.
 
@@ -52,9 +52,10 @@ starts, or use Check for Updates… in the menu.
   curl -fsSL https://raw.githubusercontent.com/HeyJoel/gyttrium/main/scripts/install-mac.sh | bash
   ```
 
-  A `.dmg` downloaded in a browser is blocked as "damaged" because it isn't
-  signed. If you use one anyway, clear the block after copying the app in:
-  `xattr -dr com.apple.quarantine /Applications/Gyttrium.app`.
+  Or download the `.dmg` and copy the app into Applications. The first time
+  you open it, macOS says it can't verify the app. Click Done, then open
+  System Settings › Privacy & Security and choose Open Anyway next to the
+  message about Gyttrium.
 - **Windows:** download and run the `-setup.exe`. SmartScreen warns about an
   unrecognised app: choose More info › Run anyway.
 - **Linux:** the `.AppImage` runs anywhere and updates itself. The `.deb`

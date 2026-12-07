@@ -3,9 +3,11 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/HeyJoel/gyttrium/main/scripts/install-mac.sh | bash
 #
-# Releases aren't signed with an Apple Developer ID yet, so a copy downloaded
-# in a browser is blocked as "damaged". Downloading with curl doesn't mark it
-# that way. After this first install, the app updates itself.
+# Releases are only ad-hoc signed, not with an Apple Developer ID, so macOS
+# won't open a copy downloaded in a browser until it's allowed in System
+# Settings › Privacy & Security. Downloading with curl doesn't mark it as
+# downloaded, so it opens straight away. After this first install, the app
+# updates itself.
 set -euo pipefail
 
 repo="HeyJoel/gyttrium"
