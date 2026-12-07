@@ -54,6 +54,9 @@ jobs:
             # The updater handles both: it replaces an AppImage in place, and installs a .deb with dpkg (asking for root).
             args: --bundles appimage,deb
     runs-on: ${{ matrix.os }}
+    # The signing key is a secret of the release environment, which only v*
+    # tags can deploy to, so no other branch or workflow can read it.
+    environment: release
     steps:
       - uses: actions/checkout@v5
 
