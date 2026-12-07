@@ -51,7 +51,7 @@ jobs:
             args: --bundles nsis
           - name: Linux
             os: ubuntu-22.04
-            # The updater can only replace AppImages; the .deb is for apt.
+            # The updater handles both: it replaces an AppImage in place, and installs a .deb with dpkg (asking for root).
             args: --bundles appimage,deb
     runs-on: ${{ matrix.os }}
     steps:
