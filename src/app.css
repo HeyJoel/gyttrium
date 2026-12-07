@@ -272,6 +272,8 @@ button.on {
   background: color-mix(in srgb, var(--del) 12%, transparent);
   color: var(--del);
   white-space: pre-wrap;
+  /* Long paths and refs have no spaces to break at. */
+  overflow-wrap: anywhere;
   /* So an error can be selected and copied (right-click a selection for Copy). */
   user-select: text;
   -webkit-user-select: text;
