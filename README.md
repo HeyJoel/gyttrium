@@ -4,6 +4,11 @@ A fast, lightweight, cross-platform git diff and history viewer built around a
 worktree-based workflow: keep several branches checked out side by side, and
 see what's changed in each one at a glance. Runs on Windows, macOS and Linux.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/main-dark.png">
+  <img src="docs/screenshots/main-light.png" width="1464" alt="Gyttrium showing a repository's worktrees in the sidebar, the commits on a feature branch with the files it changed, and a diff of one file">
+</picture>
+
 - **Repositories and worktrees** in the sidebar, with uncommitted-change counts
   and a recent-activity dot. Add repos one at a time, clone them, create new
   ones, or watch a folder such as `~/dev` and pick up every repo inside it.
