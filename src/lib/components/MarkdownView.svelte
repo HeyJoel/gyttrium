@@ -4,7 +4,7 @@
   import { store } from "#lib/store.svelte.ts";
   import { errMsg } from "#lib/helpers.ts";
   import { loadMonaco } from "#lib/monaco.ts";
-  import { isMarkdown, renderMarkdown, resolveRelative, slug } from "#lib/markdown.ts";
+  import { isMarkdown, isRelative, parseSrcset, renderMarkdown, resolveRelative, slug } from "#lib/markdown.ts";
 
   // Rendered Markdown for one file (repo-relative `path`, which relative
   // links and images are resolved against). Images come from the working
@@ -72,6 +72,24 @@
       };
       if (imageUrls.has(target.path)) show(imageUrls.get(target.path)!);
       else image(target.path).then((url) => img.isConnected && show(url));
+    }
+    // And srcsets (on <img>, and <source> in a <picture>), once every
+    // candidate is read. Ones that can't be read are left out; with none
+    // left, a <source> is skipped and its <picture> falls back to the <img>.
+    for (const node of el.querySelectorAll<HTMLImageElement | HTMLSourceElement>("[data-srcset]")) {
+      const candidates = parseSrcset(node.dataset.srcset!).map(async ({ url, descriptor }) => {
+        if (!isRelative(url)) return { url, descriptor };
+        const target = resolveRelative(path, url);
+        if (!target) return null;
+        const data = imageUrls.has(target.path) ? imageUrls.get(target.path)! : await image(target.path);
+        return data ? { url: data, descriptor } : null;
+      });
+      Promise.all(candidates).then((list) => {
+        const found = list.filter((c) => c !== null);
+        if (node.isConnected && found.length) {
+          node.srcset = found.map((c) => (c.descriptor ? `${c.url} ${c.descriptor}` : c.url)).join(", ");
+        }
+      });
     }
     highlight(el);
   });

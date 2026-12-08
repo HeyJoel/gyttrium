@@ -6,16 +6,42 @@ import DOMPurify from "dompurify";
 
 const marked = new Marked({ gfm: true, async: false });
 
+/** Whether an image URL names a file in the repo, rather than the web or inline data. */
+export const isRelative = (url: string) => !/^(https?:|data:)/i.test(url);
+
 // Relative image sources name files in the repo, which the page can't load
-// itself: move them to data-src, for the preview to fill in from the repo.
+// itself: move them to data-src / data-srcset, for the preview to fill in
+// from the repo. A <picture>'s <source srcset> counts too: a README's
+// light and dark screenshots are usually one.
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-  if (node.tagName !== "IMG") return;
+  if (node.tagName !== "IMG" && node.tagName !== "SOURCE") return;
   const src = node.getAttribute("src");
-  if (src && !/^(https?:|data:)/i.test(src)) {
+  if (node.tagName === "IMG" && src && isRelative(src)) {
     node.removeAttribute("src");
     node.setAttribute("data-src", src);
   }
+  const srcset = node.getAttribute("srcset");
+  if (srcset && parseSrcset(srcset).some((c) => isRelative(c.url))) {
+    node.removeAttribute("srcset");
+    node.setAttribute("data-srcset", srcset);
+  }
 });
+
+/**
+ * The candidates in a srcset: a URL and an optional descriptor (`2x`,
+ * `800w`). Candidates are split at a comma followed by a space, so the comma
+ * inside a data: URL stays put.
+ */
+export function parseSrcset(srcset: string): { url: string; descriptor: string }[] {
+  return srcset
+    .split(/,\s+/)
+    .map((c) => c.trim().replace(/,$/, ""))
+    .filter(Boolean)
+    .map((c) => {
+      const [url, ...rest] = c.split(/\s+/);
+      return { url, descriptor: rest.join(" ") };
+    });
+}
 
 /** Markdown rendered to HTML with anything active removed. */
 export function renderMarkdown(text: string): string {
