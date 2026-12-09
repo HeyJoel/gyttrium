@@ -5,6 +5,7 @@ import { isMarkdown } from "./markdown";
 import { api } from "./api";
 import { fileWebItems, lateWebItems } from "./webMenu";
 import { WORKTREE, type Comparison } from "./types";
+import { mac, mod } from "./shortcuts";
 
 type FileMenuOpts = {
   path: string;
@@ -56,6 +57,30 @@ export async function fileMenu(opts: FileMenuOpts): Promise<MenuEntry[]> {
   return items;
 }
 
+/** The quick-edit shortcut, as shown in menus. */
+export const quickEditKey = `${mod}E`;
+
+/** Whether a keydown is the quick-edit shortcut (⌘E on macOS, Ctrl+E elsewhere). */
+export function isQuickEditKey(e: KeyboardEvent) {
+  const cmd = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  return cmd && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "e";
+}
+
+/**
+ * Opens a working file (repo-relative) in the quick editor, as the menu item does, or says in a toast
+ * why it can't be, such as a binary or oversized file.
+ */
+export async function quickEdit(path: string) {
+  const view = store.view;
+  const wt = view.selectedWorktree;
+  if (!wt) return;
+  // If the check itself fails, open it anyway; the editor reports the problem.
+  const refusal = await api.textEditRefusal(wt, path).catch(() => null);
+  if (store.view !== view) return;
+  if (refusal) store.showToast(refusal, 3500);
+  else view.editTarget = path;
+}
+
 /**
  * The standard right-click menu for a file or folder (repo-relative path).
  * `onDisk`: it's in the working copy, so it can be edited there.
@@ -68,6 +93,7 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
   if (onDisk && !isDir) {
     items.push({
       label: "Quick edit…",
+      hint: quickEditKey,
       disabled: !!editRefusal,
       title: editRefusal ?? undefined,
       action: () => (store.view.editTarget = path),

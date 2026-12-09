@@ -5,7 +5,7 @@
   import { matchesTerms, searchTerms } from "#lib/search.ts";
   import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
   import { store } from "#lib/store.svelte.ts";
-  import { fileMenu, webRev } from "#lib/fileMenu.ts";
+  import { fileMenu, isQuickEditKey, quickEdit, webRev } from "#lib/fileMenu.ts";
   import { WORKTREE, type DirEntry } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";
@@ -314,6 +314,8 @@
         const pi = rows.findIndex((r) => r.entry.path === parent);
         if (pi >= 0) go(pi);
       }
+    } else if (isQuickEditKey(ev) && row) {
+      if (!row.entry.isDir) quickEdit(row.entry.path);
     } else if (ev.key === "F2" && row) {
       store.view.renameTarget = { path: row.entry.path, isDir: row.entry.isDir };
     } else if (ev.key === "Enter" && row) {

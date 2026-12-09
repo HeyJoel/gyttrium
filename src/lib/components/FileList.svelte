@@ -5,7 +5,7 @@
   import SelectionMark from "./SelectionMark.svelte";
   import FilterBar from "./FilterBar.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
-  import { fileMenu, multiFileMenuItems, webRev } from "#lib/fileMenu.ts";
+  import { fileMenu, isQuickEditKey, multiFileMenuItems, quickEdit, webRev } from "#lib/fileMenu.ts";
   import { copyText } from "#lib/clipboard.ts";
   import { WORKTREE } from "#lib/types.ts";
   import { mac } from "#lib/shortcuts.ts";
@@ -138,6 +138,11 @@
       const targets = store.view.checkTargets(store.view.selectedFile.path);
       const on = !targets.every((p) => store.view.commitChecked[p]);
       store.view.setChecked(targets, on);
+    } else if (isQuickEditKey(e)) {
+      // Only a file that's on disk: a working change that isn't a deletion.
+      e.preventDefault();
+      const f = store.view.selectedFile;
+      if (f && store.view.showsWorkingFiles(store.view.comparison) && f.status !== "D") quickEdit(f.path);
     }
   }
 
