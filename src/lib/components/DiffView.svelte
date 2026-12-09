@@ -13,7 +13,7 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import type { editor as MonacoEditor } from "monaco-editor";
   import { loadMonaco, languageFor, MARK_COLORS, menuLines } from "#lib/monaco.ts";
   import { store, type DiffOptions } from "#lib/store.svelte.ts";
@@ -117,6 +117,7 @@
       // The first event after a new file comes before its diff is computed.
       if (!pendingReveal || !editor?.getLineChanges()) return;
       pendingReveal = false;
+      if (current && current.tookMs === null) current.tookMs = performance.now() - current.started;
       // Wait for the diff's layout (the padding that lines the two sides up,
       // collapsed regions) before scrolling, or the change lands off screen.
       const target = editor?.getModel();
@@ -168,15 +169,72 @@
     clearTimeout(dimTimer);
     clearTimeout(giveUpTimer);
     const top = scroller()?.getScrollTop();
-    if (lastPath && top !== undefined) view.scroll.diff = { key: placeKey(), top };
-    const model = editor?.getModel();
+    if (current && top !== undefined) view.scroll.diff = { key: placeKey(), top };
     fileEditor?.dispose();
     editor?.dispose();
-    model?.original.dispose();
-    model?.modified.dispose();
+    if (current) free(current);
+    forgetKept();
   });
 
   type TextModel = ReturnType<Monaco["editor"]["createModel"]>;
+
+  // --- recent slow diffs ---
+  // Flicking between a few files (or commits) whose diffs are slow to work out: each comes back at once, where
+  // it was scrolled to. Only diffs that took a while are kept, and only a few, for as long as this diff view
+  // is on screen (a tab in the background has none). Monaco holds a worked-out diff in a view model; one made
+  // here is ours to dispose, as Monaco never frees a view model it was given.
+
+  /** A diff that took longer than this to work out is worth keeping. Most take 20–40 ms. */
+  const SLOW_MS = 150;
+  /** How many slow diffs are kept, besides the one on screen. */
+  const KEEP = 4;
+  /** Bigger files (both sides' characters together) aren't kept. */
+  const MAX_KEEP_CHARS = 2_000_000;
+
+  interface Loaded {
+    path: string;
+    vm: MonacoEditor.IDiffEditorViewModel;
+    /** When it was opened, and how long its diff took (null until it's done). */
+    started: number;
+    tookMs: number | null;
+    /** Where it was scrolled to when it was put away, and in which view. */
+    place: { shown: "diff" | "file"; top: number } | null;
+  }
+  /** The diff on screen. */
+  let current: Loaded | null = null;
+  /** Slow diffs put away, oldest first. */
+  let kept: Loaded[] = [];
+
+  const isSlow = (d: Loaded) => d.tookMs !== null && d.tookMs >= SLOW_MS;
+  const sameText = (model: TextModel, text: string) =>
+    model.getValueLength() === text.length && model.getValue() === text;
+  const holds = (d: Loaded) =>
+    d.path === path && sameText(d.vm.model.original, original) && sameText(d.vm.model.modified, modified);
+
+  function free(d: Loaded) {
+    d.vm.dispose();
+    d.vm.model.original.dispose();
+    d.vm.model.modified.dispose();
+  }
+  function forgetKept() {
+    for (const d of kept) free(d);
+    kept = [];
+  }
+  /** The diff on screen is being replaced: keep it if it was slow to work out, else free it. */
+  function putAway(d: Loaded) {
+    const top = scroller()?.getScrollTop();
+    d.place = top === undefined ? null : { shown, top };
+    const size = d.vm.model.original.getValueLength() + d.vm.model.modified.getValueLength();
+    if (!isSlow(d) || size > MAX_KEEP_CHARS) return free(d);
+    kept.push(d);
+    if (kept.length > KEEP) free(kept.shift()!);
+  }
+  function showLoaded(d: Loaded) {
+    current = d;
+    editor!.setModel(d.vm);
+    fileEditor?.setModel(d.vm.model.modified);
+    marks?.clear();
+  }
 
   /**
    * Change a model's text by replacing only the part that differs, so the
@@ -200,31 +258,69 @@
     ]);
   }
 
-  let lastPath = "";
   $effect(() => {
     if (!ready || !monaco || !editor) return;
-    const old = editor.getModel();
+    const cur = current;
+    if (cur && holds(cur)) return;
+
+    // Back to a slow diff put away a moment ago: show it as it was, where it was scrolled to. Covered for the
+    // frames until its layout settles, so it doesn't show at the top first.
+    const back = kept.find(holds);
+    if (back) {
+      kept = kept.filter((d) => d !== back);
+      if (cur) putAway(cur);
+      restoreTop = null;
+      pendingReveal = false;
+      startComputing();
+      showLoaded(back);
+      updateMarks();
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (current !== back) return;
+          doneComputing();
+          if (back.place?.shown === shown) scroller()?.setScrollTop(back.place.top);
+        }),
+      );
+      return;
+    }
+
     // Live refresh of the same file (it changed on disk, or a commit moved
     // it): update the text in place, so an unchanged file doesn't redraw and
     // a changed one keeps your place rather than jumping to the first change.
-    if (path === lastPath && old) {
-      setText(old.original, original);
-      setText(old.modified, modified);
+    // A slow diff is kept instead (it may be a commit you'll flick back to),
+    // and the new text opens fresh, still where you were.
+    const samePath = cur?.path === path;
+    if (cur && samePath && !isSlow(cur)) {
+      const { original: o, modified: m } = cur.vm.model;
+      setText(o, original);
+      setText(m, modified);
       return;
     }
+    if (samePath) restoreTop = scroller()?.getScrollTop() ?? null;
     // A different file: the saved place was for another one.
-    if (lastPath) restoreTop = null;
+    else if (cur) restoreTop = null;
+
     const lang = languageFor(monaco, path);
     const o = monaco.editor.createModel(original, lang);
     const m = monaco.editor.createModel(modified, lang);
+    const next: Loaded = {
+      path,
+      vm: editor.createViewModel({ original: o, modified: m }),
+      started: performance.now(),
+      tookMs: null,
+      place: null,
+    };
+    if (cur) putAway(cur);
     pendingReveal = true;
     startComputing();
-    editor.setModel({ original: o, modified: m });
-    fileEditor?.setModel(m);
-    marks?.clear();
-    lastPath = path;
-    old?.original.dispose();
-    old?.modified.dispose();
+    showLoaded(next);
+  });
+
+  // Kept diffs were worked out with the old settings, and Monaco would redo them all at once in the background.
+  $effect(() => {
+    void options.ignoreWhitespace;
+    void options.hideUnchanged;
+    untrack(forgetKept);
   });
 
   // The whole webview is zoomed by the interface scale, so divide it back out
