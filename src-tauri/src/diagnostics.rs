@@ -42,7 +42,7 @@ pub struct ProcUsage {
     pub kind: &'static str,
     /// Percent of one core, so it can pass 100 on a busy multi-threaded process.
     pub cpu: f32,
-    /// Resident memory in bytes.
+    /// Memory in bytes, as the system's own monitor counts it (see [`memory`]).
     pub memory: u64,
 }
 
@@ -84,6 +84,52 @@ fn responsible_pid(pid: u32) -> Option<u32> {
 #[cfg(not(target_os = "macos"))]
 fn responsible_pid(_pid: u32) -> Option<u32> {
     None
+}
+
+/// A process's memory as the system's own monitor shows it, where that differs from resident size (RSS). RSS
+/// overstates a webview badly: it counts memory the allocator has freed but not yet given back, graphics
+/// buffers shared with the GPU process, and shared libraries, so the webview's 170 MB read as 415.
+///
+/// - macOS: the physical footprint, which Activity Monitor shows.
+/// - Linux: the proportional set size (PSS), where pages shared between processes are split among them, so
+///   the webview's processes don't each count the same libraries.
+/// - Windows: None, so the caller keeps sysinfo's working set.
+#[cfg(target_os = "macos")]
+fn memory(pid: u32) -> Option<u64> {
+    /// `struct rusage_info_v2` from <sys/resource.h>: a uuid, then 18 counters.
+    #[repr(C)]
+    struct RusageInfoV2 {
+        uuid: [u8; 16],
+        counters: [u64; 18],
+    }
+    const RUSAGE_INFO_V2: i32 = 2;
+    const PHYS_FOOTPRINT: usize = 7; // after user/system time, wakeups (2), pageins, wired and resident size
+    unsafe extern "C" {
+        fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut RusageInfoV2) -> i32;
+    }
+    let mut info = RusageInfoV2 { uuid: [0; 16], counters: [0; 18] };
+    // SAFETY: the buffer is a rusage_info_v2, the struct this flavor fills in.
+    let r = unsafe { proc_pid_rusage(pid as i32, RUSAGE_INFO_V2, &mut info) };
+    (r == 0).then_some(info.counters[PHYS_FOOTPRINT])
+}
+
+#[cfg(target_os = "linux")]
+fn memory(pid: u32) -> Option<u64> {
+    let text = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok()?;
+    pss_bytes(&text)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn memory(_pid: u32) -> Option<u64> {
+    None
+}
+
+/// The `Pss:` line of `/proc/<pid>/smaps_rollup` (in kB), in bytes.
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn pss_bytes(smaps_rollup: &str) -> Option<u64> {
+    let line = smaps_rollup.lines().find(|l| l.starts_with("Pss:"))?;
+    let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kb * 1024)
 }
 
 /// Sample the app and everything it started or that works for it. The `System` is kept between calls: CPU use is
@@ -131,7 +177,8 @@ pub fn usage(sys: &mut System) -> Usage {
         .filter_map(|pid| {
             let p = sys.process(Pid::from_u32(*pid))?;
             let name = p.name().to_string_lossy().to_string();
-            Some(ProcUsage { pid: *pid, kind: kind(&name, *pid == own), name, cpu: p.cpu_usage(), memory: p.memory() })
+            let memory = memory(*pid).unwrap_or_else(|| p.memory());
+            Some(ProcUsage { pid: *pid, kind: kind(&name, *pid == own), name, cpu: p.cpu_usage(), memory })
         })
         .collect();
     // The app first, then the biggest.
@@ -156,6 +203,21 @@ mod tests {
         assert_eq!(kind("com.apple.WebKit.WebContent", false), "webview");
         assert_eq!(kind("msedgewebview2.exe", false), "webview");
         assert_eq!(kind("ssh", false), "other");
+    }
+
+    #[test]
+    fn reads_pss() {
+        let rollup = "55d0-7ffd ---p 00000000 00:00 0  [rollup]\nRss:              204800 kB\nPss:               81920 kB\nPss_Anon:          40960 kB\n";
+        assert_eq!(pss_bytes(rollup), Some(81920 * 1024));
+        assert_eq!(pss_bytes("Rss: 1 kB\n"), None);
+    }
+
+    /// On macOS and Linux memory comes from the system's own measure, not RSS.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn measures_own_memory() {
+        let m = memory(std::process::id()).expect("a reading for this process");
+        assert!(m > 0);
     }
 
     #[test]

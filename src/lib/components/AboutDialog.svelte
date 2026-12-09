@@ -6,6 +6,7 @@
   import { formatBytes } from "#lib/helpers.ts";
   import { tildify } from "#lib/paths.ts";
   import type { AppInfo, GitInfo, Usage } from "#lib/types.ts";
+  import { mac, windows } from "#lib/shortcuts.ts";
   import Modal from "./manage/Modal.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
@@ -45,6 +46,13 @@
       clearTimeout(timer);
     };
   });
+
+  /** What the memory figures are (see `diagnostics::memory`). */
+  const memoryMeaning = mac
+    ? "Memory is each process's footprint, as Activity Monitor shows it."
+    : windows
+      ? "Memory is each process's working set."
+      : "Memory is each process's share of RAM (PSS): memory the processes share is split between them, not counted in each.";
 
   /** CPU use as a percent of one core, so a busy process can pass 100. */
   const pct = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}%`;
@@ -104,8 +112,7 @@
       </div>
     </div>
     <p class="note">
-      Memory is what each process holds in RAM. CPU is of one core ({usage.cores} here), so a busy process can pass 100%.
-      Updates while this is open.
+      {memoryMeaning} CPU is of one core ({usage.cores} here), so a busy process can pass 100%. Updates while this is open.
     </p>
   {:else if !error}
     <p class="note">Measuring…</p>
