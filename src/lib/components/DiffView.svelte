@@ -220,10 +220,16 @@
     for (const d of kept) free(d);
     kept = [];
   }
-  /** The diff on screen is being replaced: keep it if it was slow to work out, else free it. */
-  function putAway(d: Loaded) {
+  /** Note where the diff on screen is scrolled to, before another replaces it. */
+  function savePlace(d: Loaded) {
     const top = scroller()?.getScrollTop();
     d.place = top === undefined ? null : { shown, top };
+  }
+  /**
+   * A diff taken off screen: keep it if it was slow to work out, else free it. Only once the editors show
+   * another, as Monaco complains if a model is disposed while it's still attached.
+   */
+  function putAway(d: Loaded) {
     const size = d.vm.model.original.getValueLength() + d.vm.model.modified.getValueLength();
     if (!isSlow(d) || size > MAX_KEEP_CHARS) return free(d);
     kept.push(d);
@@ -268,11 +274,12 @@
     const back = kept.find(holds);
     if (back) {
       kept = kept.filter((d) => d !== back);
-      if (cur) putAway(cur);
+      if (cur) savePlace(cur);
       restoreTop = null;
       pendingReveal = false;
       startComputing();
       showLoaded(back);
+      if (cur) putAway(cur);
       updateMarks();
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
@@ -310,10 +317,11 @@
       tookMs: null,
       place: null,
     };
-    if (cur) putAway(cur);
+    if (cur) savePlace(cur);
     pendingReveal = true;
     startComputing();
     showLoaded(next);
+    if (cur) putAway(cur);
   });
 
   // Kept diffs were worked out with the old settings, and Monaco would redo them all at once in the background.
