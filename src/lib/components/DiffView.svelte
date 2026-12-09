@@ -1,7 +1,21 @@
+<script lang="ts" module>
+  /**
+   * A right-click on the text: which side (the whole-file view shows the modified one), its lines (null
+   * on a deleted line in the inline layout, which is in neither side's numbering), and the selected text.
+   */
+  export interface LineMenuEvent {
+    x: number;
+    y: number;
+    side: "original" | "modified";
+    lines: [number, number] | null;
+    selection: string;
+  }
+</script>
+
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import type { editor as MonacoEditor } from "monaco-editor";
-  import { loadMonaco, languageFor, MARK_COLORS } from "#lib/monaco.ts";
+  import { loadMonaco, languageFor, MARK_COLORS, menuLines } from "#lib/monaco.ts";
   import { store, type DiffOptions } from "#lib/store.svelte.ts";
 
   // A text diff in Monaco, side by side or inline, or the whole file as it is after the change, in a
@@ -12,7 +26,15 @@
     modified,
     path,
     options,
-  }: { original: string; modified: string; path: string; options: DiffOptions } = $props();
+    onLineMenu,
+  }: {
+    original: string;
+    modified: string;
+    path: string;
+    options: DiffOptions;
+    /** Given: the diff shows the caller's right-click menu, not Monaco's. */
+    onLineMenu?: (e: LineMenuEvent) => void;
+  } = $props();
 
   type Monaco = Awaited<ReturnType<typeof loadMonaco>>;
   let el: HTMLDivElement;
@@ -49,6 +71,7 @@
       renderLineHighlight: "none" as const,
       stickyScroll: { enabled: true },
       scrollbar: { alwaysConsumeMouseWheel: false },
+      contextmenu: !onLineMenu,
     };
     fileEditor = monaco.editor.create(fileEl, { ...common, model: null, lineDecorationsWidth: 12 });
     marks = fileEditor.createDecorationsCollection();
@@ -92,6 +115,24 @@
         }),
       );
     });
+    if (onLineMenu) {
+      const zones = [monaco.editor.MouseTargetType.CONTENT_VIEW_ZONE, monaco.editor.MouseTargetType.GUTTER_VIEW_ZONE];
+      const listen = (ed: MonacoEditor.ICodeEditor, side: LineMenuEvent["side"]) =>
+        ed.onContextMenu((e) => {
+          e.event.preventDefault();
+          const sel = ed.getSelection();
+          onLineMenu?.({
+            x: e.event.browserEvent.clientX,
+            y: e.event.browserEvent.clientY,
+            side,
+            lines: zones.includes(e.target.type) ? null : menuLines(ed, e),
+            selection: sel ? (ed.getModel()?.getValueInRange(sel) ?? "") : "",
+          });
+        });
+      listen(editor.getOriginalEditor(), "original");
+      listen(editor.getModifiedEditor(), "modified");
+      listen(fileEditor, "modified");
+    }
     ready = true;
   });
 

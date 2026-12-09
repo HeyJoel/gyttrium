@@ -6,6 +6,23 @@ type Monaco = typeof import("./monaco-entry");
 
 let loading: Promise<Monaco> | null = null;
 
+type CodeEditor = import("monaco-editor").editor.ICodeEditor;
+type EditorMouseEvent = import("monaco-editor").editor.IEditorMouseEvent;
+
+/**
+ * The lines a right-click in an editor is about: the selected ones, or the one clicked if that's outside
+ * them. 1-based and inclusive.
+ */
+export function menuLines(ed: CodeEditor, e: EditorMouseEvent): [number, number] {
+  const sel = ed.getSelection();
+  let a = sel?.startLineNumber ?? 1;
+  let z = sel?.endLineNumber ?? a;
+  if (sel && sel.endColumn === 1 && z > a) z--; // a selection ending at a line's start doesn't include it
+  const clicked = e.target.position?.lineNumber;
+  if (clicked && (clicked < a || clicked > z)) a = z = clicked;
+  return [a, z];
+}
+
 /**
  * The whole-file view's change marks on the scrollbar (`DiffView`): app.css's --add, --del and --mod.
  * The overview ruler takes theme colours, not CSS, so they're repeated here for each theme.

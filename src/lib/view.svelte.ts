@@ -478,12 +478,15 @@ export class View {
   fsTick = $state(0);
   /** A file previewed from the browser (HEAD vs working copy). */
   previewPath = $state<string | null>(null);
-  /** Open the blame window for this (repo-relative) file. */
-  blameTarget = $state<string | null>(null);
+  /**
+   * The file (repo-relative) shown in the blame window: at `rev` (null: the working copy; left out: the
+   * explored branch, or the working copy), scrolled to `line`.
+   */
+  blameTarget = $state<{ path: string; rev?: string | null; line?: number } | null>(null);
   /** The Markdown file shown in the preview window (repo-relative), from disk or as committed at `rev`. */
   mdPreviewTarget = $state<MdPreviewTarget | null>(null);
-  /** The working file open in the quick editor (repo-relative). */
-  editTarget = $state<string | null>(null);
+  /** The working file open in the quick editor (repo-relative), with its cursor put on `line`. */
+  editTarget = $state<{ path: string; line?: number } | null>(null);
   /**
    * Unsaved edits from the quick editor, kept when it closes without the
    * user closing it (switching tabs), and picked up when it opens again.

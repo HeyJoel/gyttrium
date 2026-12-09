@@ -2,9 +2,9 @@
   import { onDestroy, onMount } from "svelte";
   import { api, commitDetails, loadedCommitDetails } from "#lib/api.ts";
   import type { Blame, CommitDetails } from "#lib/types.ts";
-  import { store } from "#lib/store.svelte.ts";
+  import { shortSha, store } from "#lib/store.svelte.ts";
   import { compactDate, fullDate } from "#lib/historyFormat.ts";
-  import { loadMonaco, languageFor } from "#lib/monaco.ts";
+  import { loadMonaco, languageFor, menuLines } from "#lib/monaco.ts";
   import { copyText } from "#lib/clipboard.ts";
   import Icon from "./Icon.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
@@ -12,7 +12,12 @@
   import { commitUrl } from "#lib/forge.ts";
   import type { WebTarget } from "#lib/types.ts";
 
-  let { path }: { path: string } = $props();
+  // `rev`: the version blamed (null: the working copy; left out: the explored branch, or the working copy).
+  // `line`: the line to start on.
+  let { path, rev: revProp, line }: { path: string; rev?: string | null; line?: number } = $props();
+  let rev = $derived(revProp === undefined ? store.view.viewRef : revProp);
+  /** The version as the header names it. */
+  let revName = $derived(rev && /^[0-9a-f]{40}$/.test(rev) ? shortSha(rev) : rev);
 
   let blame = $state.raw<Blame | null>(null);
   let error = $state<string | null>(null);
@@ -72,9 +77,9 @@
     // Only links to offer, and the repo has no site (as far as is known yet): no menu.
     if (!committed && !(repo && store.knownWebs(repo)?.length)) return;
     // The lines are numbered as in the working copy, which only matches a commit if nothing's changed.
-    const dirty = !store.view.viewRef && b.commits.some((x) => x.uncommitted);
+    const dirty = !rev && b.commits.some((x) => x.uncommitted);
     const what = linesName(lines);
-    const lineItems = fileWebItems(wt, store.view.viewRef ?? "HEAD", path, false, lines, what).then((items) =>
+    const lineItems = fileWebItems(wt, rev ?? "HEAD", path, false, lines, what).then((items) =>
       items.map((i) => ({
         ...i,
         ...(dirty && {
@@ -105,8 +110,8 @@
     const wt = store.view.selectedWorktree;
     if (!wt) return;
     try {
-      // The working copy (with uncommitted lines), or the explored branch.
-      const b = await api.blameFile(wt, store.view.viewRef, path);
+      // The working copy (with uncommitted lines), or a commit or branch.
+      const b = await api.blameFile(wt, rev, path);
       blame = b;
       const monaco = await loadMonaco();
       const { diffFontSize, uiScale } = store.prefs;
@@ -190,20 +195,19 @@
         sameCommit.set(ranges);
       };
       highlight(1);
+      if (line && line <= b.lines.length) {
+        currentLine = line;
+        highlight(line);
+        ed.setPosition({ lineNumber: line, column: 1 });
+        ed.revealLineInCenter(line);
+      }
       ed.onDidChangeCursorPosition((e) => {
         currentLine = e.position.lineNumber;
         highlight(currentLine);
       });
       ed.onContextMenu((e) => {
         e.event.preventDefault();
-        // The selected lines, or the one clicked if that's outside them.
-        const sel = ed.getSelection();
-        let a = sel?.startLineNumber ?? 1;
-        let z = sel?.endLineNumber ?? a;
-        if (sel && sel.endColumn === 1 && z > a) z--; // a selection ending at a line's start doesn't include it
-        const clicked = e.target.position?.lineNumber;
-        if (clicked && (clicked < a || clicked > z)) a = z = clicked;
-        lineMenu(e.event.browserEvent.clientX, e.event.browserEvent.clientY, [a, z]);
+        lineMenu(e.event.browserEvent.clientX, e.event.browserEvent.clientY, menuLines(ed, e));
       });
       editor = ed;
     } catch (e) {
@@ -231,9 +235,7 @@
     <div class="head toolbar">
       <Icon name="file" />
       <span class="title selectable" title={path}>Blame: {path}</span>
-      {#if store.view.viewRef}<span class="hint">at {store.view.viewRef}</span>{:else}<span class="hint">
-          working copy
-        </span>{/if}
+      {#if revName}<span class="hint">at {revName}</span>{:else}<span class="hint"> working copy </span>{/if}
       <span class="spacer"></span>
       <span class="legend" title="Line age">
         <span class="sw blame-heat-0"></span>week

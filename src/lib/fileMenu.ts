@@ -70,7 +70,7 @@ export function isQuickEditKey(e: KeyboardEvent) {
  * Opens a working file (repo-relative) in the quick editor, as the menu item does, or says in a toast
  * why it can't be, such as a binary or oversized file.
  */
-export async function quickEdit(path: string) {
+export async function quickEdit(path: string, line?: number) {
   const view = store.view;
   const wt = view.selectedWorktree;
   if (!wt) return;
@@ -78,7 +78,7 @@ export async function quickEdit(path: string) {
   const refusal = await api.textEditRefusal(wt, path).catch(() => null);
   if (store.view !== view) return;
   if (refusal) store.showToast(refusal, 3500);
-  else view.editTarget = path;
+  else view.editTarget = { path, line };
 }
 
 /**
@@ -96,7 +96,7 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
       hint: quickEditKey,
       disabled: !!editRefusal,
       title: editRefusal ?? undefined,
-      action: () => (store.view.editTarget = path),
+      action: () => (store.view.editTarget = { path }),
     });
   }
   const preview = mdPreviewSource(opts);
@@ -109,7 +109,7 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
   }
   items.push(
     { label: "Show history…", separator: !isDir, action: () => (store.view.historyTarget = { path, isDir }) },
-    ...(isDir ? [] : [{ label: "Blame…", action: () => (store.view.blameTarget = path) }]),
+    ...(isDir ? [] : [{ label: "Blame…", action: () => (store.view.blameTarget = { path }) }]),
     { label: "Copy relative path", separator: true, action: () => copyText(path, "Copied path") },
     { label: isDir ? "Copy folder name" : "Copy file name", action: () => copyText(name, "Copied name") },
     { label: "Copy full path", action: () => copyText(store.view.absolutePath(path), "Copied full path") },

@@ -502,12 +502,12 @@
     <PullDialog repo={c.repo} worktree={c.worktree} info={c.info} onclose={() => (store.pullChoice = null)} />
   {/if}
   {#if store.view.blameTarget}
-    {#key store.view.blameTarget}<BlameModal path={store.view.blameTarget} />{/key}
+    {#key store.view.blameTarget}<BlameModal {...store.view.blameTarget} />{/key}
   {/if}
   <!-- Keyed on the view too: each belongs to its tab, even if another tab has the same file open. -->
   {#key store.view}
     {#if store.view.editTarget}
-      {#key store.view.editTarget}<EditFileModal path={store.view.editTarget} />{/key}
+      {#key store.view.editTarget}<EditFileModal {...store.view.editTarget} />{/key}
     {/if}
     {#if store.view.renameTarget}
       {#key store.view.renameTarget}

@@ -11,7 +11,8 @@
   import { isMarkdown } from "#lib/markdown.ts";
 
   // A quick editor for one working file: small tweaks before a commit.
-  let { path }: { path: string } = $props();
+  // `line`: where to put the cursor, if not where a kept draft had it.
+  let { path, line }: { path: string; line?: number } = $props();
 
   type Monaco = Awaited<ReturnType<typeof loadMonaco>>;
   type Editor = ReturnType<Monaco["editor"]["create"]>;
@@ -118,9 +119,10 @@
       // Monaco keeps Esc for itself, so close from here too, unless Esc has
       // a job in the editor: closing find, or dropping extra cursors.
       ed.addCommand(monaco.KeyCode.Escape, close, "!findWidgetVisible && !editorHasMultipleSelections");
-      if (draft) {
-        ed.setPosition(draft.position);
-        ed.revealPositionInCenter(draft.position);
+      const start = line ? { lineNumber: line, column: 1 } : draft?.position;
+      if (start) {
+        ed.setPosition(start);
+        ed.revealPositionInCenter(start);
       }
       ed.focus();
       editor = ed;

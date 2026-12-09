@@ -44,7 +44,7 @@
     // Read first: `path` comes from mdPreviewTarget, so clearing it clears this.
     const file = path;
     view.mdPreviewTarget = null;
-    view.editTarget = file;
+    view.editTarget = { path: file };
   }
 </script>
 
