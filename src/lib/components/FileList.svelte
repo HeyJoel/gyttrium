@@ -20,6 +20,8 @@
 
   // --- virtualised rows ---
   const ROW = 22;
+  /** Space below the last row, so it doesn't sit flush against the pane's bottom edge. */
+  const END = 6;
   let scrollTop = $state(0);
   let listHeight = $state(300);
   let allRows = $derived(store.view.fileRows);
@@ -264,7 +266,7 @@
 
     <!-- Virtualised: only rows near the viewport are in the DOM, so a change
          touching thousands of files stays responsive. -->
-    <div class="vbox" style="height:{allRows.length * ROW}px">
+    <div class="vbox" style="height:{allRows.length * ROW + END}px">
       {#each visibleRows as { row, i } (row.kind === "file" ? "f:" + row.file.path : row.key)}
         <div class="vrow" style="top:{i * ROW}px">
           {#if row.kind === "section"}
