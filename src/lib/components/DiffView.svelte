@@ -27,6 +27,7 @@
     path,
     options,
     onLineMenu,
+    live = false,
   }: {
     original: string;
     modified: string;
@@ -34,6 +35,8 @@
     options: DiffOptions;
     /** Given: the diff shows the caller's right-click menu, not Monaco's. */
     onLineMenu?: (e: LineMenuEvent) => void;
+    /** The new side is the working copy, so the text changes as the file is saved. */
+    live?: boolean;
   } = $props();
 
   type Monaco = Awaited<ReturnType<typeof loadMonaco>>;
@@ -295,9 +298,10 @@
     // it): update the text in place, so an unchanged file doesn't redraw and
     // a changed one keeps your place rather than jumping to the first change.
     // A slow diff is kept instead (it may be a commit you'll flick back to),
-    // and the new text opens fresh, still where you were.
+    // and the new text opens fresh, still where you were. Not a working file's,
+    // though: each save would cover the diff again, and its old text won't come back.
     const samePath = cur?.path === path;
-    if (cur && samePath && !isSlow(cur)) {
+    if (cur && samePath && (live || !isSlow(cur))) {
       const { original: o, modified: m } = cur.vm.model;
       setText(o, original);
       setText(m, modified);

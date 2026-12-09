@@ -309,6 +309,7 @@
         if (pi >= 0) go(pi);
       }
     } else if (isQuickEditKey(ev) && row) {
+      ev.preventDefault();
       if (!row.entry.isDir) quickEdit(row.entry.path);
     } else if (ev.key === "F2" && row) {
       store.view.renameTarget = { path: row.entry.path, isDir: row.entry.isDir };

@@ -131,6 +131,7 @@
           path={wrapPath}
           options={store.diffOptions}
           onLineMenu={lineMenu}
+          live={store.view.pairCmp?.target === WORKTREE}
         />
       </div>
     {/if}
