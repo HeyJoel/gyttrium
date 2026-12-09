@@ -147,6 +147,22 @@ export function multiFileMenuItems(paths: string[], canRevert: boolean): MenuIte
 }
 
 /**
+ * Whether a working file differs from HEAD, whose line numbers the web links use. The pair on screen
+ * answers it when its base is HEAD. Against an older base (all changes since a branch's start), HEAD's
+ * copy is read the same way as the diff's sides.
+ */
+async function differsFromHead(
+  wt: string,
+  cmp: Pick<Comparison, "base">,
+  path: string,
+  pair: FilePair,
+): Promise<boolean> {
+  if (cmp.base === "HEAD") return pair.original.text !== pair.modified.text;
+  const head = await api.getFilePair(wt, "HEAD", WORKTREE, path, null).catch(() => null);
+  return !head || head.original.text !== head.modified.text;
+}
+
+/**
  * The right-click menu for a diff's text (`DiffView`'s `onLineMenu`): links to the lines clicked, Copy,
  * and quick edit and blame at the line. `file` and `pair` are the diff shown, of comparison `cmp`;
  * `onDisk`: its new side is the working copy. `closeFirst` closes the dialog the diff is in before
@@ -174,9 +190,9 @@ export function diffLineItems(
     // The old side is in the base commit. The new side is in the target, or for uncommitted changes the
     // working copy, whose line numbers match HEAD's only if the file hasn't changed.
     const rev = old ? (cmp.base === EMPTY_TREE ? null : cmp.base) : webRev(cmp, file.status);
-    const dirty = !old && cmp.target === WORKTREE && pair.original.text !== pair.modified.text;
+    const dirty = !old && cmp.target === WORKTREE && differsFromHead(wt, cmp, path, pair);
     const what = linesName(lines);
-    const links = fileWebItems(wt, rev, path, false, lines, what).then((list) =>
+    const links = Promise.all([fileWebItems(wt, rev, path, false, lines, what), dirty]).then(([list, dirty]) =>
       list.map((i) => ({
         ...i,
         ...(dirty && {
