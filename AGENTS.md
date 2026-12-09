@@ -258,10 +258,10 @@ Tabs are optional (Settings › Tabs, `prefs.tabs`).
   `View` and are saved in its snapshot. Change them through the `store`
   actions (`setPinned`, `setTabIcon`, `setTitleStyle`, `renameTab`,
   `moveTab`), which keep pinned tabs first and save.
-  - The icon (`TabIcon.svelte`) is none (the default), the repo's initials
+  - The icon (`TabIcon.svelte`) is none, the repo's initials
     on a colour, or "detect" (shown as "Repository icon"): the repo's own favicon, found by `files::repo_icon` and looked up once a session
     (`store.loadRepoIcon`), or the repo's initials if it has none.
-    New tabs take the icon set in Settings (`prefs.tabIcon`,
+    New tabs take the icon set in Settings ("detect" unless changed; `prefs.tabIcon`,
     `store.newTabIcon`), which may be a colour no other tab has.
 - **Keys:**
   - New, Close, Reopen and Next/Previous Tab are menu items (`menu.rs` on

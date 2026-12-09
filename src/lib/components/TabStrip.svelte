@@ -302,7 +302,8 @@
     box-shadow: var(--shadow-drag);
   }
   /* A thin divider between neighbouring tabs, hidden next to the active
-     or hovered ones (they have a background of their own). */
+     or hovered ones (they have a background of their own). Not --divider:
+     that's a pane edge, nearly black in dark mode, and lost on the strip. */
   .tab + .tab::before {
     content: "";
     position: absolute;
@@ -310,7 +311,7 @@
     top: 9px;
     bottom: 9px;
     width: 1px;
-    background: var(--divider);
+    background: color-mix(in srgb, var(--fg) 20%, transparent);
   }
   .tab.active::before,
   .tab.active + .tab::before,

@@ -34,13 +34,13 @@
   }));
 
   const TAB_ICON_CHOICES: Choice<TabIconDefault>[] = [
-    { value: "none", title: "None" },
     {
       value: "detect",
       title: "Repository icon",
       detail: "An icon found in the repository, such as its favicon, or its initials if it has none.",
     },
     { value: "color", title: "Random colour", detail: "Each new tab gets a colour no other tab has." },
+    { value: "none", title: "None" },
   ];
   /** Editor / terminal presets, then the custom command. */
   const appChoices = (presets: AppPreset[]): DropdownOption[] => [

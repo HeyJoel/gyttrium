@@ -76,7 +76,7 @@ export const DEFAULT_PREFS = {
   /** How tabs are labelled unless a tab says otherwise (see TitleStyle). */
   tabTitle: "branch" as TitleStyle,
   /** The icon new tabs get; "color" picks one no other tab has. */
-  tabIcon: "none" as TabIconDefault,
+  tabIcon: "detect" as TabIconDefault,
   /** Fetch the open repos every this many minutes; 0 is off (see Store.autoFetch). */
   autoFetchMinutes: 0,
 };
