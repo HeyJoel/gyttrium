@@ -218,6 +218,8 @@
 
   let problem = $derived.by(() => {
     if (!pair) return null;
+    // The whole-file view shows the file after the change, and a deleted file has none.
+    if (file?.status === "D" && store.diffOptions.layout === "file") return "This file was deleted.";
     for (const b of [pair.original, pair.modified]) {
       if (b.binary) return "Binary file — no text diff shown.";
       if (b.tooLarge) return "File is too large to show.";

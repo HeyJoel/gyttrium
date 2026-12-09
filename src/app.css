@@ -232,6 +232,19 @@ button.on {
   background: var(--bg-sel);
   color: var(--accent);
 }
+/* Choices of three or more in a header: a .seg holding a button per choice, the current one lit. */
+.toolbar div.seg > button {
+  min-width: 24px;
+  height: auto;
+  padding: 0 4px;
+  border: none;
+  border-radius: 4px;
+  color: var(--fg-dim);
+}
+.toolbar div.seg > button.on {
+  background: var(--bg-sel);
+  color: var(--accent);
+}
 .toolbar button.seg,
 .filterbar button.seg {
   padding: 0;

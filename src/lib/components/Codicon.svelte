@@ -12,6 +12,7 @@
     mapFilled: 0xec06,
     diffSideBySide: 0xeae1,
     diffSingle: 0xec22,
+    file: 0xea7b,
     compareChanges: 0xeafd,
     collapseAll: 0xeac5,
     wordWrap: 0xeb80,

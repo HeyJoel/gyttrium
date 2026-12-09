@@ -6,6 +6,15 @@ type Monaco = typeof import("./monaco-entry");
 
 let loading: Promise<Monaco> | null = null;
 
+/**
+ * The whole-file view's change marks on the scrollbar (`DiffView`): app.css's --add, --del and --mod.
+ * The overview ruler takes theme colours, not CSS, so they're repeated here for each theme.
+ */
+export const MARK_COLORS = { add: "gyttrium.markAdd", del: "gyttrium.markDel", mod: "gyttrium.markMod" } as const;
+function markColors(add: string, del: string, mod: string) {
+  return { [MARK_COLORS.add]: add, [MARK_COLORS.del]: del, [MARK_COLORS.mod]: mod };
+}
+
 /** Lazily load Monaco the first time a diff is shown. */
 export function loadMonaco(): Promise<Monaco> {
   loading ??= (async () => {
@@ -19,13 +28,17 @@ export function loadMonaco(): Promise<Monaco> {
       base: "vs",
       inherit: true,
       rules: [],
-      colors: { "editor.background": "#ffffff" },
+      colors: { "editor.background": "#ffffff", ...markColors("#1a7f37", "#cf222e", "#9a6700") },
     });
     monaco.editor.defineTheme("gw-dark", {
       base: "vs-dark",
       inherit: true,
       rules: [],
-      colors: { "editor.background": "#1e1f22", "editorGutter.background": "#1e1f22" },
+      colors: {
+        "editor.background": "#1e1f22",
+        "editorGutter.background": "#1e1f22",
+        ...markColors("#4ec26b", "#f0656b", "#e0b341"),
+      },
     });
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => monaco.editor.setTheme(media.matches ? "gw-dark" : "gw-light");

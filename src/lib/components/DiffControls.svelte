@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isProse, store } from "#lib/store.svelte.ts";
+  import { isProse, store, type DiffLayout } from "#lib/store.svelte.ts";
   import Codicon from "./Codicon.svelte";
 
   // A diff header's controls, shared by the Diff pane and the History dialog:
@@ -16,6 +16,26 @@
     /** The open file's path, which decides whether it wraps (prose or code). */
     wrapPath: string;
   } = $props();
+
+  const LAYOUTS: { value: DiffLayout; icon: "diffSideBySide" | "diffSingle" | "file"; title: string }[] = [
+    { value: "split", icon: "diffSideBySide", title: "Side by side diff" },
+    { value: "inline", icon: "diffSingle", title: "Inline diff" },
+    { value: "file", icon: "file", title: "Whole file" },
+  ];
+  let fileView = $derived(store.diffOptions.layout === "file");
+
+  // The layout buttons are a radio group: arrow keys move the choice, as in any segmented control.
+  function layoutKey(e: KeyboardEvent) {
+    const step =
+      e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const i = LAYOUTS.findIndex((l) => l.value === store.diffOptions.layout);
+    const next = LAYOUTS[(i + step + LAYOUTS.length) % LAYOUTS.length];
+    store.setDiffOption("layout", next.value);
+    (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-layout="${next.value}"]`)?.focus();
+  }
 </script>
 
 <button title="Previous change (Shift+F7)" disabled={!showText} onclick={() => view?.navigate("previous")}>
@@ -26,7 +46,8 @@
 </button>
 <span class="sep" role="separator"></span>
 <button
-  class:on={store.diffOptions.hideUnchanged}
+  class:on={store.diffOptions.hideUnchanged && !fileView}
+  disabled={fileView}
   title="Collapse unchanged regions"
   onclick={() => store.setDiffOption("hideUnchanged", !store.diffOptions.hideUnchanged)}
 >
@@ -49,12 +70,19 @@
 >
   <Codicon name="whitespace" />
 </button>
-<!-- One control: clicking anywhere switches between the two layouts. -->
-<button
-  class="seg"
-  title={store.diffOptions.sideBySide ? "Side by side — click for inline" : "Inline — click for side by side"}
-  onclick={() => store.setDiffOption("sideBySide", !store.diffOptions.sideBySide)}
->
-  <span class:on={store.diffOptions.sideBySide}><Codicon name="diffSideBySide" /></span>
-  <span class:on={!store.diffOptions.sideBySide}><Codicon name="diffSingle" /></span>
-</button>
+<div class="seg" role="radiogroup" aria-label="Diff layout" tabindex="-1" onkeydown={layoutKey}>
+  {#each LAYOUTS as l}
+    {@const on = store.diffOptions.layout === l.value}
+    <button
+      role="radio"
+      aria-checked={on}
+      tabindex={on ? 0 : -1}
+      data-layout={l.value}
+      class:on
+      title={l.title}
+      onclick={() => store.setDiffOption("layout", l.value)}
+    >
+      <Codicon name={l.icon} />
+    </button>
+  {/each}
+</div>

@@ -141,8 +141,11 @@ export const DEFAULT_HISTORY_OPTIONS: HistoryOptions = {
   headers: false,
 };
 
+/** How a text diff is shown: side by side, inline, or as the whole file with its changes marked in the gutter. */
+export type DiffLayout = "split" | "inline" | "file";
+
 export interface DiffOptions {
-  sideBySide: boolean;
+  layout: DiffLayout;
   ignoreWhitespace: boolean;
   hideUnchanged: boolean;
   /** Wrap long lines: remembered separately for prose (Markdown, text) and code. */
@@ -151,12 +154,20 @@ export interface DiffOptions {
 }
 
 const DEFAULT_DIFF_OPTIONS: DiffOptions = {
-  sideBySide: true,
+  layout: "split",
   ignoreWhitespace: false,
   hideUnchanged: true,
   wrapProse: true,
   wrapCode: false,
 };
+
+function loadDiffOptions(): DiffOptions {
+  const saved = loadJson<Partial<DiffOptions> & { sideBySide?: boolean }>("gw.diff", {});
+  // Before the whole-file view, the layout was a side-by-side flag.
+  if (!saved.layout && typeof saved.sideBySide === "boolean") saved.layout = saved.sideBySide ? "split" : "inline";
+  delete saved.sideBySide;
+  return { ...DEFAULT_DIFF_OPTIONS, ...saved };
+}
 
 /** The start of a pull's error when the branch and its upstream have diverged (see `pull_worktree` in remote.rs). */
 const DIVERGED = "This branch and its upstream have diverged";
@@ -540,7 +551,7 @@ export class Store {
     saveJson("gw.history", this.historyOptions);
   }
 
-  diffOptions = $state<DiffOptions>({ ...DEFAULT_DIFF_OPTIONS, ...loadJson("gw.diff", {}) });
+  diffOptions = $state<DiffOptions>(loadDiffOptions());
 
   setDiffOption<K extends keyof DiffOptions>(key: K, value: DiffOptions[K]) {
     this.diffOptions[key] = value;

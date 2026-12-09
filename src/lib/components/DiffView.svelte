@@ -1,7 +1,11 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { loadMonaco, languageFor } from "#lib/monaco.ts";
+  import type { editor as MonacoEditor } from "monaco-editor";
+  import { loadMonaco, languageFor, MARK_COLORS } from "#lib/monaco.ts";
   import { store, type DiffOptions } from "#lib/store.svelte.ts";
+
+  // A text diff in Monaco, side by side or inline, or the whole file as it is after the change, in a
+  // plain editor with its changes marked in the gutter and on the scrollbar. It shares the diff's model.
 
   let {
     original,
@@ -12,30 +16,45 @@
 
   type Monaco = Awaited<ReturnType<typeof loadMonaco>>;
   let el: HTMLDivElement;
+  let fileEl: HTMLDivElement;
   let monaco: Monaco | null = null;
   let editor: ReturnType<Monaco["editor"]["createDiffEditor"]> | null = null;
+  let fileEditor: ReturnType<Monaco["editor"]["create"]> | null = null;
+  let marks: MonacoEditor.IEditorDecorationsCollection | null = null;
   let ready = $state(false);
   let pendingReveal = false;
+
+  /** What's on screen: the diff, or the whole file. */
+  let shown: "diff" | "file" = $derived(options.layout === "file" ? "file" : "diff");
+  /** The editor that scrolls what's shown. */
+  const scroller = () => (shown === "diff" ? editor?.getModifiedEditor() : fileEditor);
 
   // Where this tab's diff was scrolled to: put back if it shows the same
   // file and text again (each tab gets its own DiffView).
   const view = store.view;
-  const placeKey = () => `${path}\n${original.length}\n${modified.length}`;
+  const placeKey = () => `${path}\n${original.length}\n${modified.length}\n${shown}`;
   const savedPlace = view.scroll.diff;
   let restoreTop = savedPlace && savedPlace.key === placeKey() ? savedPlace.top : null;
 
   onMount(async () => {
     monaco = await loadMonaco();
 
-    editor = monaco.editor.createDiffEditor(el, {
+    const common = {
       readOnly: true,
-      originalEditable: false,
       automaticLayout: true,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--mono"),
       mouseWheelZoom: false, // handled app-wide (Cmd/Ctrl + scroll)
-      renderLineHighlight: "none",
+      renderLineHighlight: "none" as const,
+      stickyScroll: { enabled: true },
+      scrollbar: { alwaysConsumeMouseWheel: false },
+    };
+    fileEditor = monaco.editor.create(fileEl, { ...common, model: null, lineDecorationsWidth: 12 });
+    marks = fileEditor.createDecorationsCollection();
+    editor = monaco.editor.createDiffEditor(el, {
+      ...common,
+      originalEditable: false,
       renderOverviewRuler: true,
       diffAlgorithm: "advanced",
       useInlineViewWhenSpaceIsLimited: false,
@@ -43,11 +62,10 @@
       // column). Supported by Monaco but missing from its public typings.
       ...({ hideOriginalLineNumbers: true } as object),
       renderGutterMenu: false,
-      stickyScroll: { enabled: true },
       experimental: { showMoves: true },
-      scrollbar: { alwaysConsumeMouseWheel: false },
     });
     editor.onDidUpdateDiff(() => {
+      updateMarks();
       // The first event after a new file comes before its diff is computed.
       if (!pendingReveal || !editor?.getLineChanges()) return;
       pendingReveal = false;
@@ -58,14 +76,19 @@
         requestAnimationFrame(() => {
           if (!editor || editor.getModel() !== target) return;
           if (restoreTop !== null) {
-            editor.getModifiedEditor().setScrollTop(restoreTop);
+            scroller()?.setScrollTop(restoreTop);
             restoreTop = null;
             return;
           }
-          const first = editor.getLineChanges()?.[0];
-          if (!first) return;
-          // A pure deletion has no modified lines; its start is where it was.
-          editor.getModifiedEditor().revealLineInCenterIfOutsideViewport(Math.max(1, first.modifiedStartLineNumber));
+          if (shown === "diff") {
+            const first = editor.getLineChanges()?.[0];
+            if (!first) return;
+            // A pure deletion has no modified lines; its start is where it was.
+            editor.getModifiedEditor().revealLineInCenterIfOutsideViewport(Math.max(1, first.modifiedStartLineNumber));
+          } else {
+            const first = changeStarts()[0];
+            if (first) showLine(first);
+          }
         }),
       );
     });
@@ -73,8 +96,10 @@
   });
 
   onDestroy(() => {
-    if (editor && lastPath) view.scroll.diff = { key: placeKey(), top: editor.getModifiedEditor().getScrollTop() };
+    const top = scroller()?.getScrollTop();
+    if (lastPath && top !== undefined) view.scroll.diff = { key: placeKey(), top };
     const model = editor?.getModel();
+    fileEditor?.dispose();
     editor?.dispose();
     model?.original.dispose();
     model?.modified.dispose();
@@ -123,6 +148,8 @@
     const m = monaco.editor.createModel(modified, lang);
     pendingReveal = true;
     editor.setModel({ original: o, modified: m });
+    fileEditor?.setModel(m);
+    marks?.clear();
     lastPath = path;
     old?.original.dispose();
     old?.modified.dispose();
@@ -133,19 +160,20 @@
   $effect(() => {
     if (!ready || !editor) return;
     const { diffFontSize, uiScale } = store.prefs;
-    editor.updateOptions({
-      fontSize: diffFontSize / uiScale,
-      lineHeight: Math.round(diffFontSize * 1.5) / uiScale,
-    });
+    const size = { fontSize: diffFontSize / uiScale, lineHeight: Math.round(diffFontSize * 1.5) / uiScale };
+    editor.updateOptions(size);
+    fileEditor?.updateOptions(size);
   });
 
   $effect(() => {
     if (!ready || !editor) return;
+    const wordWrap = store.wrapsLines(path) ? "on" : "off";
+    fileEditor?.updateOptions({ wordWrap });
     editor.updateOptions({
-      renderSideBySide: options.sideBySide,
+      renderSideBySide: options.layout !== "inline",
       ignoreTrimWhitespace: options.ignoreWhitespace,
       // Both sides wrap, and Monaco keeps their lines lined up.
-      wordWrap: store.wrapsLines(path) ? "on" : "off",
+      wordWrap,
       hideUnchangedRegions: {
         enabled: options.hideUnchanged,
         contextLineCount: 4,
@@ -155,7 +183,82 @@
     });
   });
 
+  // --- the whole-file view ---
+
+  /** The first line of each change in the new version, in order (for a deletion, the line before it). */
+  function changeStarts(): number[] {
+    return (editor?.getLineChanges() ?? []).map((c) => Math.max(1, c.modifiedStartLineNumber));
+  }
+
+  /** Mark the changes in the file view: bars beside added and changed lines, a notch where lines were removed. */
+  function updateMarks() {
+    if (!monaco || !marks || shown === "diff") return;
+    const lane = monaco.editor.OverviewRulerLane.Left;
+    const mark = (kind: "add" | "del" | "mod", from: number, to: number, cls: string) => ({
+      range: new monaco!.Range(from, 1, to, 1),
+      options: {
+        isWholeLine: true,
+        linesDecorationsClassName: `gw-mark ${kind} ${cls}`,
+        overviewRuler: { color: { id: MARK_COLORS[kind] }, position: lane },
+      },
+    });
+    marks.set(
+      (editor?.getLineChanges() ?? []).map((c) => {
+        const start = c.modifiedStartLineNumber;
+        // Removed lines: a notch under the line before them, or over line 1 if they were at the top.
+        if (!c.modifiedEndLineNumber) return start ? mark("del", start, start, "below") : mark("del", 1, 1, "above");
+        return mark(c.originalEndLineNumber ? "mod" : "add", start, c.modifiedEndLineNumber, "bar");
+      }),
+    );
+  }
+
+  /** Put the file view's cursor on a line and bring it into view. */
+  function showLine(line: number) {
+    fileEditor?.setPosition({ lineNumber: line, column: 1 });
+    fileEditor?.revealLineInCenterIfOutsideViewport(line);
+  }
+
+  // Switching between the diff and the file view keeps your place: the line at the top stays at the top.
+  // Both show the new version's lines (the diff scrolls with its new side).
+  let lastShown: typeof shown | null = null;
+  $effect(() => {
+    const now = shown;
+    if (!ready || !editor || !fileEditor) return;
+    const prev = lastShown;
+    lastShown = now;
+    if (now === "file") updateMarks();
+    if (prev === null || prev === now) return;
+    const from = prev === "diff" ? editor.getModifiedEditor() : fileEditor;
+    const to = now === "diff" ? editor.getModifiedEditor() : fileEditor;
+    const line = from.getVisibleRanges()[0]?.startLineNumber ?? 1;
+    // The newly shown editor lays out on the next frame. A diff then adds its padding and deleted lines,
+    // which would push the line down, so keep it at the top while that settles.
+    requestAnimationFrame(() => {
+      const put = () => to.setScrollTop(to.getTopForLineNumber(line));
+      put();
+      const sub = to.onDidContentSizeChange(put);
+      setTimeout(() => sub.dispose(), 500);
+    });
+  });
+
   export function navigate(dir: "next" | "previous") {
+    if (shown !== "diff") {
+      if (!fileEditor) return;
+      const starts = changeStarts();
+      if (!starts.length) return;
+      // From the cursor if it's on screen, else from the edge of the view you're heading past.
+      const vis = fileEditor.getVisibleRanges();
+      const first = vis[0]?.startLineNumber ?? 1;
+      const last = vis[vis.length - 1]?.endLineNumber ?? first;
+      const pos = fileEditor.getPosition()?.lineNumber ?? 1;
+      const cur = pos >= first && pos <= last ? pos : dir === "next" ? first - 1 : last + 1;
+      const target =
+        dir === "next"
+          ? (starts.find((l) => l > cur) ?? starts[0])
+          : ([...starts].reverse().find((l) => l < cur) ?? starts[starts.length - 1]);
+      showLine(target);
+      return;
+    }
     try {
       editor?.goToDiff(dir);
     } catch {
@@ -164,11 +267,49 @@
   }
 </script>
 
-<div class="monaco" bind:this={el}></div>
+<div class="monaco" class:hidden={shown !== "diff"} bind:this={el}></div>
+<div class="monaco" class:hidden={shown === "diff"} bind:this={fileEl}></div>
 
 <style>
   .monaco {
     position: absolute;
     inset: 0;
+  }
+  .hidden {
+    /* Monaco's GPU-composited layers can still draw through visibility: hidden in WebKit; opacity hides
+       them too, and unlike display: none it keeps the editor laid out, so it comes back where it was. */
+    visibility: hidden;
+    opacity: 0;
+  }
+  /* The file view's change marks, in the space between the line numbers and the text. */
+  .monaco :global(.gw-mark.bar) {
+    width: 3px !important;
+    margin-left: 4px;
+  }
+  .monaco :global(.gw-mark.bar.add) {
+    background: var(--add);
+  }
+  .monaco :global(.gw-mark.bar.del) {
+    background: var(--del);
+  }
+  .monaco :global(.gw-mark.bar.mod) {
+    background: var(--mod);
+  }
+  /* A notch on the line boundary where lines were removed. */
+  .monaco :global(.gw-mark.below::after),
+  .monaco :global(.gw-mark.above::after) {
+    content: "";
+    position: absolute;
+    left: 4px;
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    border-left: 5px solid var(--del);
+    z-index: 9;
+  }
+  .monaco :global(.gw-mark.below::after) {
+    bottom: -4px;
+  }
+  .monaco :global(.gw-mark.above::after) {
+    top: -4px;
   }
 </style>

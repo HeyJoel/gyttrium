@@ -30,6 +30,8 @@
     if (!file) return store.view.comparison ? "Select a file to view its diff." : "";
     if (isImage) return null;
     if (store.view.pairError) return null;
+    // The whole-file view shows the file after the change, and a deleted file has none.
+    if (file.status === "D" && store.diffOptions.layout === "file") return "This file was deleted.";
     if (!pair) return store.view.loadingPair ? "" : "";
     const p = problem(pair.original) ?? problem(pair.modified);
     if (p) {
@@ -161,6 +163,9 @@
     inset: 0;
   }
   .editor.hidden {
+    /* Monaco's GPU-composited layers can still draw through visibility: hidden in WebKit; opacity hides
+       them too, and unlike display: none it keeps the editor laid out, so it comes back where it was. */
     visibility: hidden;
+    opacity: 0;
   }
 </style>

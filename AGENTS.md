@@ -132,7 +132,9 @@ Svelte 5 frontend renders it.
     - `OptionsMenu`: the sliders button and popover of view options at the
       end of a `FilterBar`. Its content is `.group` blocks of `.label`, `.seg`,
       `.check` and `.hint` rows.
-    - `DiffControls`: a diff header's previous/next change and diff options.
+    - `DiffControls`: a diff header's previous/next change and diff options,
+      including the layout: side by side, inline, or the whole file (`DiffView`
+      shows it in a plain editor, with the changes marked in the gutter).
     - `CommitTooltip`: the hover card for a commit row.
     - `ChoiceList`: a few options to pick one of, each with a line saying
       what it does (reset modes, the default tab icon). A plain list of names
@@ -195,7 +197,8 @@ Svelte 5 frontend renders it.
   - Header bars are `--bar-h` tall, and their buttons are 26px with 15px
     icons. Give every header bar (pane, sidebar section, dialog title bar)
     the `toolbar` class: `app.css` styles its buttons, icons, two-way toggles
-    (`.seg`), dividers between groups of buttons (`.sep`) and colours, so a component only adds its own layout.
+    (a `button.seg` of two spans, which a click anywhere flips), choices of three or more (a
+    `div.seg` of buttons, as a radio group, like the diff layout in `DiffControls`), dividers between groups of buttons (`.sep`) and colours, so a component only adds its own layout.
   - A header reads: icon, bold `.title`, dim extras, `.spacer`, then actions.
     A dialog about a path is titled "History: path" in its `.title`, not a
     boxed `<code>` that looks like an input. Usage hints go in tooltips, not
