@@ -3,8 +3,9 @@ import type { MenuEntry, MenuItem } from "./components/ContextMenu.svelte";
 import { store } from "./store.svelte";
 import { isMarkdown } from "./markdown";
 import { api } from "./api";
-import { fileWebItems, lateWebItems } from "./webMenu";
-import { WORKTREE, type Comparison } from "./types";
+import { fileWebItems, lateWebItems, linesName } from "./webMenu";
+import { EMPTY_TREE, WORKTREE, type Comparison, type FileChange, type FilePair } from "./types";
+import type { LineMenuEvent } from "./components/DiffView.svelte";
 import { mac, mod } from "./shortcuts";
 
 type FileMenuOpts = {
@@ -20,7 +21,7 @@ type FileMenuOpts = {
  * The commit a file in comparison `cmp` is linked at on the web: the one compared, HEAD for
  * uncommitted changes, and the earlier side for a deletion. Null for a file no commit has yet.
  */
-export function webRev(cmp: Comparison | null, status: string | undefined): string | null {
+export function webRev(cmp: Pick<Comparison, "base" | "target"> | null, status: string | undefined): string | null {
   if (!cmp) return "HEAD";
   if (status === "D") return cmp.base;
   if (cmp.target === WORKTREE) return status === "A" || status === "?" ? null : "HEAD";
@@ -141,6 +142,76 @@ export function multiFileMenuItems(paths: string[], canRevert: boolean): MenuIte
       separator: true,
       action: () => store.view.requestRevert(paths, `${paths.length} files`),
     });
+  }
+  return items;
+}
+
+/**
+ * The right-click menu for a diff's text (`DiffView`'s `onLineMenu`): links to the lines clicked, Copy,
+ * and quick edit and blame at the line. `file` and `pair` are the diff shown, of comparison `cmp`;
+ * `onDisk`: its new side is the working copy. `closeFirst` closes the dialog the diff is in before
+ * another opens, as dialogs don't stack.
+ */
+export function diffLineItems(
+  e: LineMenuEvent,
+  ctx: {
+    cmp: Pick<Comparison, "base" | "target">;
+    file: FileChange;
+    pair: FilePair;
+    onDisk: boolean;
+    closeFirst?: () => void;
+  },
+): MenuEntry[] {
+  const { cmp, file, pair, onDisk, closeFirst } = ctx;
+  const wt = store.view.selectedWorktree;
+  if (!wt) return [];
+  const items: MenuEntry[] = [];
+  const old = e.side === "original";
+  // A side with no file (an added file's old side, a deleted one's new side) has no lines to point at.
+  const lines = (old ? pair.original : pair.modified).missing ? null : e.lines;
+  const path = old ? (file.oldPath ?? file.path) : file.path;
+  if (lines) {
+    // The old side is in the base commit. The new side is in the target, or for uncommitted changes the
+    // working copy, whose line numbers match HEAD's only if the file hasn't changed.
+    const rev = old ? (cmp.base === EMPTY_TREE ? null : cmp.base) : webRev(cmp, file.status);
+    const dirty = !old && cmp.target === WORKTREE && pair.original.text !== pair.modified.text;
+    const what = linesName(lines);
+    const links = fileWebItems(wt, rev, path, false, lines, what).then((list) =>
+      list.map((i) => ({
+        ...i,
+        ...(dirty && {
+          disabled: true,
+          title: "The file has uncommitted changes, so these line numbers don't match any commit",
+        }),
+      })),
+    );
+    items.push(lateWebItems(store.view.selectedRepo, links, { what, separator: false }));
+  }
+  items.push({ label: "Copy", separator: true, disabled: !e.selection, action: () => copyText(e.selection) });
+  if (lines) {
+    const line = lines[0];
+    // The new side of a working file is what's on disk.
+    if (!old && onDisk) {
+      items.push({
+        label: `Quick edit at line ${line}`,
+        action: () => {
+          closeFirst?.();
+          quickEdit(path, line);
+        },
+      });
+    }
+    // Blame the version shown: the working copy, or the commit on this side. Git can't blame a file it
+    // doesn't track.
+    const rev = old ? cmp.base : cmp.target === WORKTREE ? null : cmp.target;
+    if (rev !== EMPTY_TREE && (old || file.status !== "?")) {
+      items.push({
+        label: `Blame at line ${line}`,
+        action: () => {
+          closeFirst?.();
+          store.view.blameTarget = { path, rev, line };
+        },
+      });
+    }
   }
   return items;
 }

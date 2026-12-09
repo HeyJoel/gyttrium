@@ -283,7 +283,7 @@
     cursor = e.path;
     const dirty = e.isDir ? dirtyDirs.has(e.path) : !!store.view.dirtyMap[e.path];
     // A working file is linked at HEAD, unless it's new.
-    const rev = webRev({ base: "HEAD", target: WORKTREE, label: "" }, store.view.dirtyMap[e.path]);
+    const rev = webRev({ base: "HEAD", target: WORKTREE }, store.view.dirtyMap[e.path]);
     const items = await fileMenu({ path: e.path, isDir: e.isDir, canRevert: dirty, onDisk: true, rev });
     menu = { x: ev.clientX, y: ev.clientY, items };
   }

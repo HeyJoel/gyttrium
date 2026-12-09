@@ -6,7 +6,8 @@
   import { copyText } from "#lib/clipboard.ts";
   import { commitWebItems, fileWebItems, lateWebItems } from "#lib/webMenu.ts";
   import { EMPTY_TREE, type Commit, type FileChange, type FilePair, type HistoryEntry } from "#lib/types.ts";
-  import DiffView from "./DiffView.svelte";
+  import DiffView, { type LineMenuEvent } from "./DiffView.svelte";
+  import { diffLineItems } from "#lib/fileMenu.ts";
   import Icon from "./Icon.svelte";
   import DiffControls from "./DiffControls.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
@@ -169,6 +170,14 @@
     }
   }
 
+  // Right-click on the diff's text. Its new side is always a commit, never the working copy.
+  function lineMenu(e: LineMenuEvent) {
+    const cmp = comparison();
+    if (!cmp || !file || !pair) return;
+    const items = diffLineItems(e, { cmp, file, pair, onDisk: false, closeFirst: close });
+    menu = { x: e.x, y: e.y, items };
+  }
+
   async function openMenu(e: MouseEvent, h: HistoryEntry) {
     e.preventDefault();
     const { sha, subject } = h.commit;
@@ -329,6 +338,7 @@
               modified={pair.modified.text ?? ""}
               path={file.path}
               options={store.diffOptions}
+              onLineMenu={lineMenu}
             />
           {:else if pairError}
             <div class="error">{pairError}</div>

@@ -6,10 +6,8 @@
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
-  import { fileMenu, mdPreviewSource, quickEdit, webRev } from "#lib/fileMenu.ts";
-  import { fileWebItems, lateWebItems, linesName } from "#lib/webMenu.ts";
-  import { copyText } from "#lib/clipboard.ts";
-  import { EMPTY_TREE, WORKTREE } from "#lib/types.ts";
+  import { diffLineItems, fileMenu, mdPreviewSource, webRev } from "#lib/fileMenu.ts";
+  import { WORKTREE } from "#lib/types.ts";
 
   let view = $state<ReturnType<typeof DiffView> | null>(null);
   // Mount Monaco lazily (first time there's text to show), then keep it alive.
@@ -82,54 +80,9 @@
 
   // --- right-click on the text: what's about the lines clicked (the header's menu has the file's) ---
   function lineMenu(e: LineMenuEvent) {
-    const wt = store.view.selectedWorktree;
     const cmp = store.view.pairCmp;
-    if (!wt || !cmp || !file || !pair || !shown) return;
-    const items: MenuEntry[] = [];
-    const side = e.side === "original" ? pair.original : pair.modified;
-    // A side with no file (an added file's old side, a deleted one's new side) has no lines to point at.
-    const lines = side.missing ? null : e.lines;
-    const old = e.side === "original";
-    const path = old ? (file.oldPath ?? file.path) : file.path;
-    if (lines) {
-      // The old side is in the base commit. The new side is in the target, or for uncommitted changes the
-      // working copy, whose line numbers match HEAD's only if the file hasn't changed.
-      const rev = old ? (cmp.base === EMPTY_TREE ? null : cmp.base) : webRev(cmp, file.status);
-      const dirty = !old && cmp.target === WORKTREE && pair.original.text !== pair.modified.text;
-      const what = linesName(lines);
-      const links = fileWebItems(wt, rev, path, false, lines, what).then((list) =>
-        list.map((i) => ({
-          ...i,
-          ...(dirty && {
-            disabled: true,
-            title: "The file has uncommitted changes, so these line numbers don't match any commit",
-          }),
-        })),
-      );
-      items.push(lateWebItems(store.view.selectedRepo, links, { what, separator: false }));
-    }
-    items.push({
-      label: "Copy",
-      separator: true,
-      disabled: !e.selection,
-      action: () => copyText(e.selection),
-    });
-    if (lines) {
-      const line = lines[0];
-      // The new side of a working file is what's on disk.
-      if (!old && shown.onDisk)
-        items.push({ label: `Quick edit at line ${line}`, action: () => quickEdit(path, line) });
-      // Blame the version shown: the working copy, or the commit on this side. Git can't blame a file it
-      // doesn't track.
-      const rev = old ? cmp.base : cmp.target === WORKTREE ? null : cmp.target;
-      if (rev !== EMPTY_TREE && (old || file.status !== "?")) {
-        items.push({
-          label: `Blame at line ${line}`,
-          action: () => (store.view.blameTarget = { path, rev, line }),
-        });
-      }
-    }
-    menu = { x: e.x, y: e.y, items };
+    if (!cmp || !file || !pair || !shown) return;
+    menu = { x: e.x, y: e.y, items: diffLineItems(e, { cmp, file, pair, onDisk: shown.onDisk }) };
   }
 
   function keydown(e: KeyboardEvent) {
