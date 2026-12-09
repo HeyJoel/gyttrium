@@ -22,6 +22,23 @@
     trash: 0xea81,
     discard: 0xeae2,
     openPreview: 0xeb28,
+    // File kinds (lib/fileKinds.ts).
+    fileCode: 0xeae9,
+    fileText: 0xec5e,
+    fileMedia: 0xeaea,
+    fileZip: 0xeaef,
+    filePdf: 0xeaeb,
+    fileBinary: 0xeae8,
+    json: 0xeb0f,
+    gear: 0xeaf8,
+    terminal: 0xea85,
+    table: 0xebb7,
+    database: 0xeace,
+    key: 0xeb11,
+    lock: 0xea75,
+    law: 0xeb12,
+    textSize: 0xeb69,
+    sourceControl: 0xea68,
   } as const;
 </script>
 

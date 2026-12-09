@@ -1,6 +1,5 @@
 <script lang="ts">
   import { store } from "#lib/store.svelte.ts";
-  import type { FileChange } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import SelectionMark from "./SelectionMark.svelte";
   import FilterBar from "./FilterBar.svelte";
@@ -12,6 +11,7 @@
   import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
 
   import CommitBox from "./CommitBox.svelte";
+  import StatusBadge from "./StatusBadge.svelte";
 
   let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
 
@@ -93,17 +93,6 @@
   let showBody = $state(false);
   let list: HTMLDivElement;
 
-  const STATUS: Record<string, { label: string; cls: string }> = {
-    A: { label: "Added", cls: "add" },
-    "?": { label: "Untracked", cls: "add" },
-    M: { label: "Modified", cls: "mod" },
-    D: { label: "Deleted", cls: "del" },
-    R: { label: "Renamed", cls: "ren" },
-    C: { label: "Copied", cls: "ren" },
-    T: { label: "Type changed", cls: "mod" },
-    U: { label: "Unmerged", cls: "del" },
-  };
-
   const INDENT = 14;
   // Escape (clear) is FilterBar's; these move into the list.
   function filterKey(e: KeyboardEvent) {
@@ -147,8 +136,6 @@
       if (f && store.view.showsWorkingFiles(store.view.comparison) && f.status !== "D") quickEdit(f.path);
     }
   }
-
-  const st = (f: FileChange) => STATUS[f.status] ?? { label: f.status, cls: "mod" };
 </script>
 
 <section class="files">
@@ -330,7 +317,6 @@
             </div>
           {:else}
             {@const f = row.file}
-            {@const info = st(f)}
             <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
             <div
               class="file"
@@ -361,7 +347,7 @@
                   onchange={(e) => store.view.setChecked(store.view.checkTargets(f.path), e.currentTarget.checked)}
                 />
               {/if}
-              <span class="status {info.cls}" title={info.label}>{f.status === "?" ? "U" : f.status}</span>
+              <StatusBadge status={f.status} />
               <span class="path">
                 <span class="fname">{row.name}</span>
                 {#if !store.fileView.tree && row.dir}<span class="dir">{row.dir}</span>{/if}
@@ -548,33 +534,6 @@
   }
   .list:focus .file.current {
     box-shadow: inset 2px 0 0 var(--accent);
-  }
-  .status {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    border-radius: 3px;
-    font-size: 10.5px;
-    font-weight: 700;
-    display: grid;
-    place-items: center;
-    font-family: var(--mono);
-  }
-  .status.add {
-    color: var(--add);
-    background: color-mix(in srgb, var(--add) 15%, transparent);
-  }
-  .status.del {
-    color: var(--del);
-    background: color-mix(in srgb, var(--del) 15%, transparent);
-  }
-  .status.mod {
-    color: var(--mod);
-    background: color-mix(in srgb, var(--mod) 15%, transparent);
-  }
-  .status.ren {
-    color: var(--ren);
-    background: color-mix(in srgb, var(--ren) 15%, transparent);
   }
   .path {
     flex: 1;

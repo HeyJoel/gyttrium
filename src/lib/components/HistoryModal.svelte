@@ -12,6 +12,7 @@
   import DiffControls from "./DiffControls.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
   import CommitTooltip from "./CommitTooltip.svelte";
+  import StatusBadge from "./StatusBadge.svelte";
 
   const PAGE = 200;
   /** `sha`: a commit to select once it's listed (blame's "Show in history"). */
@@ -237,7 +238,6 @@
   });
   // The header's path: a folder gets a trailing slash, and no path means the whole worktree.
   let shownPath = $derived(path ? path + (isDir ? "/" : "") : "(whole worktree)");
-  const statusCls = (s: string) => ({ A: "add", D: "del", R: "ren", C: "ren" })[s] ?? "mod";
 </script>
 
 <svelte:window
@@ -321,7 +321,7 @@
               title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
               onmousedown={(e) => e.button === 0 && showFile(f)}
             >
-              <span class="status {statusCls(f.status)}">{f.status}</span>
+              <StatusBadge status={f.status} />
               <span class="fname">{f.path.slice(path ? path.length + 1 : 0)}</span>
             </div>
           {/each}
@@ -470,34 +470,6 @@
     text-overflow: ellipsis;
     min-width: 0;
   }
-  .status {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    border-radius: 3px;
-    font-size: 10.5px;
-    font-weight: 700;
-    display: grid;
-    place-items: center;
-    font-family: var(--mono);
-  }
-  .status.add {
-    color: var(--add);
-    background: color-mix(in srgb, var(--add) 15%, transparent);
-  }
-  .status.del {
-    color: var(--del);
-    background: color-mix(in srgb, var(--del) 15%, transparent);
-  }
-  .status.mod {
-    color: var(--mod);
-    background: color-mix(in srgb, var(--mod) 15%, transparent);
-  }
-  .status.ren {
-    color: var(--ren);
-    background: color-mix(in srgb, var(--ren) 15%, transparent);
-  }
-
   .diff {
     display: flex;
     flex-direction: column;

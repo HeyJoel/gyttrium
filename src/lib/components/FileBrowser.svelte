@@ -9,12 +9,14 @@
   import { WORKTREE, type DirEntry } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";
+  import StatusBadge, { statusKind } from "./StatusBadge.svelte";
   import ModeToggle from "./ModeToggle.svelte";
   import FilterBar from "./FilterBar.svelte";
   import PullButton from "./PullButton.svelte";
   import PushButton from "./PushButton.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
   import { middlePaneItems } from "#lib/paneMenu.ts";
+  import { fileGlyph, splitExtension } from "#lib/fileKinds.ts";
 
   // The header's Push button, whose dialog the header menu's Push opens too.
   let pushButton = $state<ReturnType<typeof PushButton> | null>(null);
@@ -231,14 +233,6 @@
   });
   let dirtyDirs = $derived(new Set(dirtyCounts.keys()));
 
-  function statusClass(path: string) {
-    const s = store.view.dirtyMap[path];
-    if (!s) return "";
-    if (s.includes("?") || s.includes("A")) return "add";
-    if (s.includes("D")) return "del";
-    return "mod";
-  }
-
   function isOpen(e: DirEntry) {
     return filtering ? !filterCollapsed[e.path] : !!expanded[e.path];
   }
@@ -390,12 +384,14 @@
         {#each visibleRows as { r, i } (r.entry.path)}
           {@const entry = r.entry}
           {@const depth = r.depth}
-          {@const dirty = entry.isDir ? dirtyDirs.has(entry.path) : !!store.view.dirtyMap[entry.path]}
+          {@const status = entry.isDir ? "" : store.view.dirtyStatus(entry.path)}
+          {@const dirty = entry.isDir ? dirtyDirs.has(entry.path) : !!status}
+          {@const [stem, ext] = entry.isDir ? [entry.name, ""] : splitExtension(entry.name)}
           <div
-            class="row"
             style:top="{i * ROW}px"
             class:cursor={cursor === entry.path}
             class:sel={!entry.isDir && store.view.previewPath === entry.path}
+            class="row {status && `changed ${statusKind(status)}`}"
             style="padding-left:{8 + depth * INDENT}px"
             role="treeitem"
             tabindex="-1"
@@ -410,21 +406,26 @@
             ondblclick={() => !entry.isDir && (store.view.historyTarget = { path: entry.path, isDir: false })}
             oncontextmenu={(ev) => openMenu(ev, entry)}
           >
+            {#if depth}
+              <span class="guides" style:width="{depth * INDENT}px" style:--indent="{INDENT}px"></span>
+            {/if}
             {#if entry.isDir}
               {@const open = filtering ? !filterCollapsed[entry.path] : !!expanded[entry.path]}
               <span class="chev" class:open><Icon name="chevron" size={11} /></span>
               <span class="icon dir"><Icon name={open ? "folderOpen" : "folder"} size={14} /></span>
             {:else}
               <span class="chev-space"></span>
-              <span class="icon"><Icon name="file" size={13} /></span>
+              <span class="icon"><Codicon name={fileGlyph(entry.name)} size={14} /></span>
             {/if}
-            <span class="name {statusClass(entry.path)}" class:dirty-dir={entry.isDir && dirty}>{entry.name}</span>
+            <span class="name">
+              {stem}<span class="ext">{ext}</span>
+            </span>
             {#if entry.isDir && dirty}
               <span class="dcount" title="{dirtyCounts.get(entry.path)} uncommitted file(s) inside">
                 {dirtyCounts.get(entry.path)}
               </span>
             {:else if dirty}
-              <span class="dot {statusClass(entry.path)}"></span>
+              <span class="badge"><StatusBadge {status} /></span>
             {/if}
           </div>
         {/each}
@@ -494,6 +495,20 @@
     padding-right: 10px;
     white-space: nowrap;
   }
+  /* Changed files get a faint wash of their status colour; hover and
+     selection draw over it. */
+  .changed.add {
+    background: color-mix(in srgb, var(--add) 7%, transparent);
+  }
+  .changed.mod {
+    background: color-mix(in srgb, var(--mod) 7%, transparent);
+  }
+  .changed.del {
+    background: color-mix(in srgb, var(--del) 7%, transparent);
+  }
+  .changed.ren {
+    background: color-mix(in srgb, var(--ren) 7%, transparent);
+  }
   .row:hover {
     background: var(--bg-hover);
   }
@@ -524,22 +539,28 @@
     flex: none;
     color: var(--fg-faint);
   }
+  /* Folders get one muted tint, so the tree's shape reads at a glance. Names
+     stay plain: the dot or count after a name shows its git status. */
+  .icon.dir {
+    color: color-mix(in srgb, var(--accent) 70%, var(--fg-faint));
+  }
+  /* A faint line per level of depth, centred under each parent's chevron.
+     Rows are contiguous, so the lines join up down the list. */
+  .guides {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 8px;
+    pointer-events: none;
+    background: linear-gradient(to right, var(--border) 1px, transparent 1px) 5px 0 / var(--indent) 100% repeat-x;
+  }
+  .ext {
+    opacity: 0.6;
+  }
   .name {
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0;
-  }
-  .name.add {
-    color: var(--add);
-  }
-  .name.mod {
-    color: var(--mod);
-  }
-  .name.del {
-    color: var(--del);
-  }
-  .name.dirty-dir {
-    color: var(--mod);
   }
   .dcount {
     flex: none;
@@ -551,18 +572,9 @@
     color: var(--mod);
     background: color-mix(in srgb, var(--mod) 18%, transparent);
   }
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
+  .badge {
+    display: inline-flex;
     flex: none;
-    margin-left: 4px;
-    background: var(--mod);
-  }
-  .dot.add {
-    background: var(--add);
-  }
-  .dot.del {
-    background: var(--del);
+    margin-left: auto;
   }
 </style>

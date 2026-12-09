@@ -525,10 +525,15 @@ export class View {
     return list.length;
   }
 
+  /** A path's uncommitted status as one git letter (M, A, D…, ? for untracked), or "" if it's clean. */
+  dirtyStatus(path: string) {
+    const st = this.dirtyMap[path];
+    return !st ? "" : st.includes("?") ? "?" : st.trim()[0];
+  }
+
   /** Show a file from the browser: its working copy against HEAD. */
   async previewFile(path: string) {
-    const st = this.dirtyMap[path];
-    const status = !st ? "" : st.includes("?") ? "?" : st.trim()[0];
+    const status = this.dirtyStatus(path);
     this.previewPath = path;
     const file: FileChange = { path, oldPath: null, status, additions: null, deletions: null, binary: false };
     await this.loadPair(file, { base: "HEAD", target: WORKTREE, label: "Working copy" });
