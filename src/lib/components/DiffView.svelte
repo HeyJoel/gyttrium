@@ -46,6 +46,31 @@
   let ready = $state(false);
   let pendingReveal = false;
 
+  // A new file's text shows at once, but its diff is worked out in Monaco's worker, which can take a moment
+  // for a big rewrite. Until then nothing is marked, and the view is about to jump to the first change, so
+  // it's covered: at once, so it can't be scrolled or selected, and dimmed with a spinner if it takes more
+  // than a moment (a quick diff shouldn't flash).
+  const DIM_AFTER_MS = 150;
+  /** If the diff never comes (Monaco stops trying after 5 s and shows what it has), uncover the text anyway. */
+  const GIVE_UP_MS = 10_000;
+  let computing = $state(false);
+  let dim = $state(false);
+  let dimTimer: ReturnType<typeof setTimeout> | undefined;
+  let giveUpTimer: ReturnType<typeof setTimeout> | undefined;
+  function startComputing() {
+    clearTimeout(dimTimer);
+    clearTimeout(giveUpTimer);
+    computing = true;
+    dim = false;
+    dimTimer = setTimeout(() => (dim = true), DIM_AFTER_MS);
+    giveUpTimer = setTimeout(doneComputing, GIVE_UP_MS);
+  }
+  function doneComputing() {
+    clearTimeout(dimTimer);
+    clearTimeout(giveUpTimer);
+    computing = dim = false;
+  }
+
   /** What's on screen: the diff, or the whole file. */
   let shown: "diff" | "file" = $derived(options.layout === "file" ? "file" : "diff");
   /** The editor that scrolls what's shown. */
@@ -97,7 +122,10 @@
       const target = editor?.getModel();
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
+          // Another file came meanwhile: its own diff uncovers it.
           if (!editor || editor.getModel() !== target) return;
+          // Uncovered in the same frame as the scroll below, so the jump is never seen.
+          doneComputing();
           if (restoreTop !== null) {
             scroller()?.setScrollTop(restoreTop);
             restoreTop = null;
@@ -137,6 +165,8 @@
   });
 
   onDestroy(() => {
+    clearTimeout(dimTimer);
+    clearTimeout(giveUpTimer);
     const top = scroller()?.getScrollTop();
     if (lastPath && top !== undefined) view.scroll.diff = { key: placeKey(), top };
     const model = editor?.getModel();
@@ -188,6 +218,7 @@
     const o = monaco.editor.createModel(original, lang);
     const m = monaco.editor.createModel(modified, lang);
     pendingReveal = true;
+    startComputing();
     editor.setModel({ original: o, modified: m });
     fileEditor?.setModel(m);
     marks?.clear();
@@ -310,11 +341,36 @@
 
 <div class="monaco" class:hidden={shown !== "diff"} bind:this={el}></div>
 <div class="monaco" class:hidden={shown === "diff"} bind:this={fileEl}></div>
+{#if computing}
+  <div class="computing" class:dim aria-busy="true" aria-label="Comparing…">
+    {#if dim}<span class="spinner" aria-hidden="true"></span>{/if}
+  </div>
+{/if}
 
 <style>
   .monaco {
     position: absolute;
     inset: 0;
+    /* Keeps Monaco's own layers (z-indexes up to 50 or so) under the cover below. */
+    isolation: isolate;
+  }
+  /* Over the text while its diff is worked out: takes the pointer and wheel at once, dims after a moment. */
+  .computing {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    cursor: progress;
+    transition: background-color 0.15s;
+  }
+  .computing.dim {
+    background: color-mix(in srgb, var(--bg-pane) 55%, transparent);
+  }
+  .computing .spinner {
+    width: 22px;
+    height: 22px;
+    border-width: 3px;
   }
   .hidden {
     /* Monaco's GPU-composited layers can still draw through visibility: hidden in WebKit; opacity hides
