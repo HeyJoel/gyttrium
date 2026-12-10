@@ -58,14 +58,21 @@ export async function fileMenu(opts: FileMenuOpts): Promise<MenuEntry[]> {
   return items;
 }
 
-/** The quick-edit shortcut, as shown in menus. */
+/** The quick-edit and preview shortcuts, as shown in menus. */
 export const quickEditKey = `${mod}E`;
+export const previewKey = `${mod}P`;
+
+/** Whether a keydown is ⌘ (Ctrl elsewhere) with `key` and no other modifier. */
+function isCmdKey(e: KeyboardEvent, key: string) {
+  const cmd = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  return cmd && !e.shiftKey && !e.altKey && e.key.toLowerCase() === key;
+}
 
 /** Whether a keydown is the quick-edit shortcut (⌘E on macOS, Ctrl+E elsewhere). */
-export function isQuickEditKey(e: KeyboardEvent) {
-  const cmd = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  return cmd && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "e";
-}
+export const isQuickEditKey = (e: KeyboardEvent) => isCmdKey(e, "e");
+
+/** Whether a keydown is the Markdown preview shortcut (⌘P on macOS, Ctrl+P elsewhere). */
+export const isPreviewKey = (e: KeyboardEvent) => isCmdKey(e, "p");
 
 /**
  * Opens a working file (repo-relative) in the quick editor, as the menu item does, or says in a toast
@@ -80,6 +87,13 @@ export async function quickEdit(path: string, line?: number) {
   if (store.view !== view) return;
   if (refusal) store.showToast(refusal, 3500);
   else view.editTarget = { path, line };
+}
+
+/** Opens a file's Markdown preview (see `mdPreviewSource`), as the menu item does, or says why there's none. */
+export function previewMarkdown(opts: Parameters<typeof mdPreviewSource>[0]) {
+  const source = mdPreviewSource(opts);
+  if (source) store.view.mdPreviewTarget = source;
+  else if (!opts.isDir) store.showToast("Only Markdown files have a preview", 2500);
 }
 
 /**
@@ -101,7 +115,9 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
     });
   }
   const preview = mdPreviewSource(opts);
-  if (preview) items.push({ label: "Preview…", action: () => (store.view.mdPreviewTarget = preview) });
+  if (preview) {
+    items.push({ label: "Preview…", hint: previewKey, action: () => (store.view.mdPreviewTarget = preview) });
+  }
   if (onDisk) items.push({ label: "Rename…", action: () => (store.view.renameTarget = { path, isDir }) });
   // Files open in whatever app the OS associates with them.
   if (!isDir) items.push({ label: "Open", action: () => store.openFile(store.view.absolutePath(path)) });

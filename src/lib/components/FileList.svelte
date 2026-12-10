@@ -4,7 +4,15 @@
   import SelectionMark from "./SelectionMark.svelte";
   import FilterBar from "./FilterBar.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
-  import { fileMenu, isQuickEditKey, multiFileMenuItems, quickEdit, webRev } from "#lib/fileMenu.ts";
+  import {
+    fileMenu,
+    isPreviewKey,
+    isQuickEditKey,
+    multiFileMenuItems,
+    previewMarkdown,
+    quickEdit,
+    webRev,
+  } from "#lib/fileMenu.ts";
   import { copyText } from "#lib/clipboard.ts";
   import { WORKTREE } from "#lib/types.ts";
   import { mac } from "#lib/shortcuts.ts";
@@ -134,6 +142,14 @@
       e.preventDefault();
       const f = store.view.selectedFile;
       if (f && store.view.showsWorkingFiles(store.view.comparison) && f.status !== "D") quickEdit(f.path);
+    } else if (isPreviewKey(e)) {
+      e.preventDefault();
+      const f = store.view.selectedFile;
+      const cmp = store.view.comparison;
+      if (f) {
+        const onDisk = store.view.showsWorkingFiles(cmp) && f.status !== "D";
+        previewMarkdown({ path: f.path, isDir: false, onDisk, rev: webRev(cmp, f.status) });
+      }
     }
   }
 </script>

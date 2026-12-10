@@ -28,6 +28,7 @@
   import TabIcon from "#lib/components/TabIcon.svelte";
   import type { View } from "#lib/view.svelte.ts";
   import { commandFor } from "#lib/appMenu.ts";
+  import { isPreviewKey } from "#lib/fileMenu.ts";
   import CrashScreen from "#lib/components/CrashScreen.svelte";
   import { logError } from "#lib/crash.ts";
 
@@ -202,6 +203,10 @@
   }
   const onTabKeyUp = (e: KeyboardEvent) => e.key === "Control" && finishSwitch();
 
+  // ⌘P / Ctrl+P is the Markdown preview key in the file lists. Anywhere else it would reach the web
+  // view, which opens a print dialog on Windows.
+  const noPrint = (e: KeyboardEvent) => isPreviewKey(e) && e.preventDefault();
+
   // The OS window title (Dock, Mission Control, taskbar, Linux's title bar)
   // names what the window shows.
   $effect(() => {
@@ -354,6 +359,7 @@
     if (!mac) window.addEventListener("keydown", onMenuKey, { capture: true });
     window.addEventListener("keydown", onTabKey, { capture: true });
     window.addEventListener("keyup", onTabKeyUp, { capture: true });
+    window.addEventListener("keydown", noPrint);
     window.addEventListener("blur", finishSwitch);
     window.addEventListener("mousedown", onHeaderMouseDown);
     window.addEventListener("mousemove", onHeaderMouseMove);
@@ -386,6 +392,7 @@
       window.removeEventListener("keydown", onMenuKey, { capture: true });
       window.removeEventListener("keydown", onTabKey, { capture: true });
       window.removeEventListener("keyup", onTabKeyUp, { capture: true });
+      window.removeEventListener("keydown", noPrint);
       window.removeEventListener("blur", finishSwitch);
       window.removeEventListener("mousedown", onHeaderMouseDown);
       window.removeEventListener("mousemove", onHeaderMouseMove);
