@@ -30,7 +30,7 @@ A lightweight git GUI built for quick navigation and easy diffs across multiple 
 ### Manage
 
 - Manage repositories, worktrees, branches and tags.
-- Fetch, pull, push, rebase or merge.
+- Fetch, auto-fetch, pull, push, rebase or merge.
 - Commit or revert your working changes.
 - Reword, squash or reset commits.
 
