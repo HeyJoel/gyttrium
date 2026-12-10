@@ -15,62 +15,51 @@ A lightweight git GUI built for quick navigation and easy diffs across multiple 
 - Identify active worktrees at a glance; park your inactive ones to hide them from view.
 - View commits in a simple single-branch view, focused on your working changes and everything since the base branch.
 - Alternatively, use the file view to browse the working tree.
-- Enable tabs-mode and quickly switch between multiple views.
-- Open on GitHub and other hosts, in your code editor or in a terminal, or copy a path or link.
-- Updates as files change, so you can keep it open beside your editor or a coding agent.
+- Turn on tabs to quickly switch between multiple views.
+- Open files and commits on GitHub and other hosts, in your code editor or in a terminal, or copy a path or link.
+- Stays up to date as files change, so you can keep it open beside your editor or a coding agent.
 
 ### Compare
 
-- Select a commit to see what it changed, or pick a range or any two commits to compare them.
+- Select a commit or range of commits to see what changed.
 - Review everything a branch has changed since its base branch in a single diff.
-- View diffs side by side, inline or across the whole file, in the same editor as VS Code.
-- Compare images before and after, and preview Markdown files as they'll appear.
-- Trace a file or folder through its history, and use blame to see when each line changed.
+- View historical changes by file or folder; use blame for line-level annotations.
+- View diffs side by side or inline, with syntax highlighting.
+- Compare images, preview Markdown files and edit files to make minor amendments.
 
 ### Manage
 
-- Create worktrees for new work, and remove or park them when you're done.
-- Fetch, pull and push, or check out a pull request by its number.
-- Commit or revert your working changes, with a quick edit first if you need one.
-- Tidy up history before you share it: reword, squash or reset commits.
-- Rebase or merge onto another branch, and resolve any conflicts in your own editor.
-- Rename and switch branches, and manage tags, remotes and commit identity.
-- Runs your installed `git`, so your config, credential helpers, hooks and signing work just as they do on the command line.
+- Manage repositories, worktrees, branches and tags.
+- Fetch, pull, push, rebase or merge.
+- Commit or revert your working changes.
+- Reword, squash or reset commits.
 
-## Installing a release
+## Installing
 
-Releases are on the [releases page](https://github.com/HeyJoel/gyttrium/releases).
-They aren't signed by a recognised publisher, so each OS needs a small extra step the first
-time. After that, Gyttrium updates itself: it checks for a new release when it
-starts, or use Check for Updates… in the menu.
+Download the latest release from the
+[releases page](https://github.com/HeyJoel/gyttrium/releases). Releases aren't code-signed yet, so your OS may warn you the first time you open Gyttrium. After that, it keeps itself up to date.
 
-- **macOS:** run this in Terminal. It downloads the latest release into
-  Applications and opens it. Without admin rights, it installs into the
-  Applications folder in your home folder (`~/Applications`) instead:
+- **macOS:** run this in Terminal to install the latest release:
 
   ```sh
   curl -fsSL https://raw.githubusercontent.com/HeyJoel/gyttrium/main/scripts/install-mac.sh | bash
   ```
 
-  Or download the `.dmg` and copy the app into Applications (or
-  `~/Applications`, which you may need to create). The first time
-  you open it, macOS says it can't verify the app. Click Done, then open
-  System Settings › Privacy & Security and choose Open Anyway next to the
-  message about Gyttrium.
-- **Windows:** download and run the `-setup.exe`. SmartScreen warns about an
-  unrecognised app: choose More info › Run anyway.
-- **Linux:** the `.AppImage` runs anywhere and updates itself. The `.deb`
-  installs with `sudo apt install ./Gyttrium_*.deb` but doesn't auto-update.
+  If you use the `.dmg` instead, macOS will say it can't verify the app the
+  first time you open it. Go to System Settings › Privacy & Security and
+  choose Open Anyway.
+- **Windows:** run the `-setup.exe`. When SmartScreen warns about an
+  unrecognised app, choose More info › Run anyway.
+- **Linux:** on Ubuntu or Debian, install the `.deb` with `sudo apt install ./Gyttrium_*.deb`. On other distributions, use the `.AppImage`. Both update themselves.
 
-## Getting it running
+## Building from source
 
 You need:
 
 - [git](https://git-scm.com) 2.31 or newer
 - [Node.js](https://nodejs.org) 20.19 or newer
 - [Rust](https://rustup.rs) 1.89 or newer
-- Tauri's [system dependencies](https://tauri.app/start/prerequisites/) for
-  your OS:
+- Tauri's [system dependencies](https://tauri.app/start/prerequisites/):
   - **Windows:** the Microsoft C++ Build Tools, and WebView2 (already on
     Windows 11).
   - **macOS:** the Xcode Command Line Tools (`xcode-select --install`).
@@ -81,7 +70,7 @@ You need:
       libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
     ```
 
-Then:
+Then run it in development mode. The first build takes a few minutes.
 
 ```sh
 git clone https://github.com/HeyJoel/gyttrium.git
@@ -89,10 +78,6 @@ cd gyttrium
 npm install
 npm run tauri dev
 ```
-
-The first build takes a few minutes; later runs are quick.
-
-### Installing it
 
 To build a standalone app instead:
 
@@ -102,22 +87,12 @@ To build a standalone app instead:
 | macOS | `npm run tauri build -- --bundles app` | Copy `src-tauri/target/release/bundle/macos/Gyttrium.app` to Applications |
 | Linux (Debian/Ubuntu) | `npm run tauri build -- --bundles deb` | `sudo apt install ./src-tauri/target/release/bundle/deb/*.deb` |
 
-## Settings
-
-Open Settings with Ctrl+, (⌘, on macOS), or from the menu: Gyttrium › Settings
-on macOS, and on Windows and Linux the menu button at the top left of the
-window. There you can choose:
-
-- the text sizes and theme
-- whether to use tabs, and how new tabs are titled and marked
-- which files count as tests (they're grouped separately in the file list)
-- where new worktrees are created
-- which git, editor (VS Code, Cursor, Zed, Sublime Text or a custom command)
-  and terminal to use
-
-The Keyboard section lists the shortcuts.
-
 ## Development
+
+Gyttrium is built with [Tauri 2](https://tauri.app). The Rust backend in
+`src-tauri/src` calls the git CLI, and the frontend in `src` uses Svelte 5 and
+TypeScript, with the Monaco editor for diffs. [AGENTS.md](AGENTS.md) covers
+the architecture and conventions.
 
 ```sh
 npm run tauri dev              # run with hot reload
@@ -125,28 +100,6 @@ npm run check                  # type-check the frontend
 npm run format                 # format the code (Prettier + rustfmt)
 (cd src-tauri && cargo test)   # backend tests (use temporary repos)
 ```
-
-### Releasing
-
-Push a version tag, and `.github/workflows/release.yml` builds the installers
-for all three platforms and publishes them as a GitHub release:
-
-```sh
-git tag v0.2.0 && git push origin v0.2.0
-```
-
-The tag is the version (it's stamped into `tauri.conf.json` during the build),
-so there's nothing to bump first. A tag with a suffix, like `v0.2.0-beta.1`,
-makes a pre-release, which installed apps don't update to.
-
-Updates are signed with the updater key, whose public half is in
-`tauri.conf.json`. The private key is kept outside the repo and stored in the
-`TAURI_SIGNING_PRIVATE_KEY` repository secret. If it's lost, installed copies
-can't verify new releases and have to be reinstalled by hand.
-
-It's built with [Tauri 2](https://tauri.app). The Rust backend in
-`src-tauri/src` calls the git CLI, and the frontend in `src` uses Svelte 5 and
-TypeScript, with the Monaco editor for diffs.
 
 ## Licence
 

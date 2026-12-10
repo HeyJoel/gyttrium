@@ -362,11 +362,15 @@ It's listed only in `tauri.macos.conf.json`, so other platforms never see it.
 
 - Pushing a `v*` tag runs `.github/workflows/release.yml`. It stamps the tag's
   version into `tauri.conf.json`, builds every platform into a draft release,
-  and publishes the release once all of them succeed.
+  and publishes the release once all of them succeed. A tag with a suffix,
+  like `v0.2.0-beta.1`, makes a pre-release, which installed apps don't
+  update to.
 - The in-app updater (`checkForUpdates` in the store) reads `latest.json` from
   the latest GitHub release. Updates must be signed with the key whose public
   half is `plugins.updater.pubkey`; CI gets the private key from the
-  `TAURI_SIGNING_PRIVATE_KEY` secret.
+  `TAURI_SIGNING_PRIVATE_KEY` secret. The private key is kept outside the
+  repo. If it's lost, installed copies can't verify new releases and have to
+  be reinstalled by hand.
 - After installing, the app restarts through `relaunch_after_update`. On
   macOS this waits for the old process to quit before opening the new one;
   Tauri's own restart starts a second instance, which the Dock shows apart
