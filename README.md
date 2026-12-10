@@ -51,13 +51,15 @@ time. After that, Gyttrium updates itself: it checks for a new release when it
 starts, or use Check for Updates… in the menu.
 
 - **macOS:** run this in Terminal. It downloads the latest release into
-  Applications and opens it:
+  Applications and opens it. Without admin rights, it installs into the
+  Applications folder in your home folder (`~/Applications`) instead:
 
   ```sh
   curl -fsSL https://raw.githubusercontent.com/HeyJoel/gyttrium/main/scripts/install-mac.sh | bash
   ```
 
-  Or download the `.dmg` and copy the app into Applications. The first time
+  Or download the `.dmg` and copy the app into Applications (or
+  `~/Applications`, which you may need to create). The first time
   you open it, macOS says it can't verify the app. Click Done, then open
   System Settings › Privacy & Security and choose Open Anyway next to the
   message about Gyttrium.
