@@ -13,7 +13,7 @@ A lightweight git GUI built for quick navigation and easy diffs across multiple 
 
 - Use the sidebar to navigate through repositories, worktrees and branches.
 - Identify active worktrees at a glance; park your inactive ones to hide them from view.
-- View commits in a simple single-branch view, focused on your working changes and everything since the base branch.
+- View commits in a simple single-branch view, focused on your changes.
 - Alternatively, use the file view to browse the working tree.
 - Turn on tabs to quickly switch between multiple views.
 - Open files and commits on GitHub and other hosts, in your code editor or in a terminal, or copy a path or link.
