@@ -1,47 +1,41 @@
 # Gyttrium
 
-A fast, lightweight, cross-platform git diff and history viewer built around a
-worktree-based workflow: keep several branches checked out side by side, and
-see what's changed in each one at a glance. Runs on Windows, macOS and Linux.
+A lightweight git GUI built for quick navigation and easy diffs across multiple repositories, worktrees or branches. Runs on Windows, macOS and Linux.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/main-dark.png">
   <img src="docs/screenshots/main-light.png" width="1464" alt="Gyttrium showing a repository's worktrees in the sidebar, the commits on a feature branch with the files it changed, and a diff of one file">
 </picture>
 
-- **Repositories and worktrees** in the sidebar, with uncommitted-change counts
-  and a recent-activity dot. Add repos one at a time, clone them, create new
-  ones, or watch a folder such as `~/dev` and pick up every repo inside it.
-- **Branch history.** Each worktree shows its own commits since it branched,
-  with an "all changes since main" view. Select one commit, a range, or any
-  two commits to compare them.
-- **Diffs** side by side or inline (the Monaco editor from VS Code), plus
-  before/after views for images.
-- **Files.** Browse the worktree, view a file's or folder's history, see
-  blame, and revert or commit uncommitted changes. Make a quick edit to a
-  file before committing, and preview Markdown files.
-- **Everyday git management:**
-  - Create, remove and park worktrees.
-  - Fetch, pull, push, rename and switch branches.
-  - Edit commit messages, combine commits and reset.
-  - Create, push and delete tags.
-  - Rebase onto another branch. Conflicts are resolved in your editor.
-- **Links to GitHub, GitLab, Gitea/Forgejo, Bitbucket and Azure DevOps**,
-  worked out from the remote's URL with no sign-in or extra tools. Right-click
-  a file, lines in Blame, a commit, branch or tag to open or copy its link.
-  Fetch a pull request by number into a branch of its own, see which
-  branches have one, and open the "create pull request" link a push prints.
-- **Tabs, if you want them.** Turn them on in Settings, or right-click a
-  repository, worktree or branch and choose Open in New Tab. Each tab keeps
-  its own repository, selection, layout and scroll positions. Tabs can be
-  pinned, renamed, reordered by dragging, and given an icon: the
-  repository's own, or its initials on a colour. Ctrl+Tab switches to the
-  tab you used last.
-- **Live updates** as files change on disk, so you can keep it open alongside
-  your editor or a coding agent.
+## Features
 
-Gyttrium runs your installed `git` for everything, so your config, credential
-helpers, hooks and signing work exactly as they do on the command line.
+### Navigate
+
+- Use the sidebar to navigate through repositories, worktrees and branches.
+- Identify active worktrees at a glance; park your inactive ones to hide them from view.
+- View commits in a simple single-branch view, focused on your working changes and everything since the base branch.
+- Alternatively, use the file view to browse the working tree.
+- Enable tabs-mode and quickly switch between multiple views.
+- Open on GitHub and other hosts, in your code editor or in a terminal, or copy a path or link.
+- Updates as files change, so you can keep it open beside your editor or a coding agent.
+
+### Compare
+
+- Select a commit to see what it changed, or pick a range or any two commits to compare them.
+- Review everything a branch has changed since its base branch in a single diff.
+- View diffs side by side, inline or across the whole file, in the same editor as VS Code.
+- Compare images before and after, and preview Markdown files as they'll appear.
+- Trace a file or folder through its history, and use blame to see when each line changed.
+
+### Manage
+
+- Create worktrees for new work, and remove or park them when you're done.
+- Fetch, pull and push, or check out a pull request by its number.
+- Commit or revert your working changes, with a quick edit first if you need one.
+- Tidy up history before you share it: reword, squash or reset commits.
+- Rebase or merge onto another branch, and resolve any conflicts in your own editor.
+- Rename and switch branches, and manage tags, remotes and commit identity.
+- Runs your installed `git`, so your config, credential helpers, hooks and signing work just as they do on the command line.
 
 ## Installing a release
 
