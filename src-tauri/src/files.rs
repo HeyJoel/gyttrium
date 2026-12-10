@@ -736,6 +736,24 @@ pub fn edit_refusal(worktree: &Path, path: &str) -> Option<String> {
     }
 }
 
+/// Like [`edit_refusal`], for editing a file from commit `rev` (the latest
+/// commit, shown in the history): the file on disk must still be that
+/// commit's version, so editing it changes what's on screen and nothing else.
+pub fn edit_refusal_at(worktree: &Path, path: &str, rev: &str) -> Option<String> {
+    if rev.starts_with('-') {
+        return Some(format!("Invalid revision: {rev}"));
+    }
+    // Compares the commit with the working copy, staged changes included.
+    let literal = [("GIT_LITERAL_PATHSPECS", "1")];
+    match run_with(worktree, &["diff", "--name-only", "-z", rev, "--", path], &literal, None) {
+        Ok(out) if !out.is_empty() => {
+            Some("This file has uncommitted changes: edit it from Uncommitted changes".to_string())
+        }
+        Ok(_) => edit_refusal(worktree, path),
+        Err(e) => Some(e),
+    }
+}
+
 /// Read a working file for editing: it must be UTF-8 text of a modest size.
 pub fn read_text(worktree: &Path, path: &str) -> Result<EditableFile, String> {
     let full = editable_sized(worktree, path)?;
@@ -1097,6 +1115,38 @@ mod tests {
         assert!(text_at(&root, "--output=x", "README.md").is_err());
         assert!(text_at(&root, "HEAD", "../README.md").is_err());
         assert!(image_data_url(&root, "pic.png", Some(git::WORKTREE)).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn quick_edit_from_a_commit_needs_its_version_on_disk() {
+        let root = scratch_dir("quick-edit-at");
+        init_repo(&root);
+        std::fs::write(root.join("a.txt"), "one\n").unwrap();
+        std::fs::write(root.join("b [x].txt"), "two\n").unwrap();
+        git(&root, &["add", "."]);
+        git(&root, &["commit", "-q", "-m", "First"]);
+        let head = git(&root, &["rev-parse", "HEAD"]).trim().to_string();
+
+        // Clean files can be edited from the commit; the name is a literal path, not a pattern.
+        assert_eq!(edit_refusal_at(&root, "a.txt", &head), None);
+        assert_eq!(edit_refusal_at(&root, "b [x].txt", &head), None);
+
+        // A change on disk, staged or not, means the commit's version isn't there to edit.
+        std::fs::write(root.join("a.txt"), "changed\n").unwrap();
+        assert!(edit_refusal_at(&root, "a.txt", &head).is_some());
+        git(&root, &["add", "a.txt"]);
+        assert!(edit_refusal_at(&root, "a.txt", &head).is_some());
+        assert_eq!(edit_refusal_at(&root, "b [x].txt", &head), None);
+
+        // The usual checks still apply, and a revision can't be an option.
+        std::fs::write(root.join("bin.dat"), b"a\0b").unwrap();
+        git(&root, &["add", "bin.dat"]);
+        git(&root, &["commit", "-q", "-m", "Binary"]);
+        let head = git(&root, &["rev-parse", "HEAD"]).trim().to_string();
+        assert_eq!(edit_refusal_at(&root, "bin.dat", &head), Some(binary_file("bin.dat")));
+        assert!(edit_refusal_at(&root, "b [x].txt", "--output=x").is_some());
 
         let _ = std::fs::remove_dir_all(&root);
     }

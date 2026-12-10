@@ -378,6 +378,29 @@ export class View {
   showsWorkingFiles(cmp: Comparison | null) {
     return cmp?.target === WORKTREE || (cmp?.target === "HEAD" && !this.viewRef && !!this.selectedWorktree);
   }
+  /**
+   * Whether a comparison's newer side is the latest commit of the worktree shown. Its files are on disk
+   * as committed unless changed since, so those can be edited from it (`editAccess` in fileMenu.ts).
+   */
+  showsHeadCommit(cmp: Comparison | null) {
+    const head = this.currentWorktree?.head;
+    return !!head && !this.viewRef && cmp?.target === head;
+  }
+  /**
+   * After a file edited from the latest commit is saved: show it in Uncommitted changes, where the edit
+   * now is. Does nothing if there's nothing uncommitted (the save changed nothing).
+   */
+  async showUncommittedFile(path: string) {
+    if (!this.dirtyCount || (this.selection.length === 1 && this.selection[0] === WORKTREE)) return;
+    // Stays on the open file if it's the one edited, so its diff doesn't blink.
+    const keep = this.selectedFile?.path === path;
+    this.heldCommits = [];
+    this.selection = [WORKTREE];
+    this.anchor = this.cursor = WORKTREE;
+    await this.loadChanges(keep);
+    const f = this.changes.find((c) => c.path === path);
+    if (f && this.selection[0] === WORKTREE && this.selectedFile?.path !== path) this.selectFile(f);
+  }
   details = $state<CommitDetails | null>(null);
   changes = $state.raw<FileChange[]>([]);
   loadingChanges = $state(false);

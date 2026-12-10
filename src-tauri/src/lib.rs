@@ -479,10 +479,18 @@ async fn read_text_file(worktree: String, path: String) -> Result<files::Editabl
     blocking(move || files::read_text(Path::new(&worktree), &path)).await
 }
 
-/// Why a working file can't be quick-edited, or null if it can.
+/// Why a working file can't be quick-edited, or null if it can. With `rev` (editing from that commit),
+/// the file must also still be as committed there.
 #[tauri::command]
-async fn text_edit_refusal(worktree: String, path: String) -> Result<Option<String>, String> {
-    blocking(move || Ok(files::edit_refusal(Path::new(&worktree), &path))).await
+async fn text_edit_refusal(worktree: String, path: String, rev: Option<String>) -> Result<Option<String>, String> {
+    blocking(move || {
+        let wt = Path::new(&worktree);
+        Ok(match rev {
+            Some(rev) => files::edit_refusal_at(wt, &path, &rev),
+            None => files::edit_refusal(wt, &path),
+        })
+    })
+    .await
 }
 
 #[tauri::command]

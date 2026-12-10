@@ -6,7 +6,7 @@
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
-  import { diffLineItems, fileMenu, mdPreviewSource, webRev } from "#lib/fileMenu.ts";
+  import { diffLineItems, editAccess, fileMenu, mdPreviewSource, webRev } from "#lib/fileMenu.ts";
   import { WORKTREE } from "#lib/types.ts";
 
   let view = $state<ReturnType<typeof DiffView> | null>(null);
@@ -64,6 +64,7 @@
       canRevert: cmp?.target === WORKTREE && file.status !== "",
       onDisk: store.view.showsWorkingFiles(cmp) && file.status !== "D",
       rev: webRev(cmp, file.status),
+      edit: editAccess(cmp, file.status),
     };
   });
   // A Markdown file gets a Preview button: of the working copy, or the version in the commit shown.
@@ -82,7 +83,7 @@
   function lineMenu(e: LineMenuEvent) {
     const cmp = store.view.pairCmp;
     if (!cmp || !file || !pair || !shown) return;
-    menu = { x: e.x, y: e.y, items: diffLineItems(e, { cmp, file, pair, onDisk: shown.onDisk }) };
+    menu = { x: e.x, y: e.y, items: diffLineItems(e, { cmp, file, pair, onDisk: shown.onDisk, edit: shown.edit }) };
   }
 
   function keydown(e: KeyboardEvent) {

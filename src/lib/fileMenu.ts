@@ -15,7 +15,26 @@ type FileMenuOpts = {
   onDisk: boolean;
   /** The commit whose version the remote's web page should show (see `webRev`); null if it's in none. */
   rev: string | null;
+  /** How it can be quick-edited (see `editAccess`). Left out: as the working copy if it's on disk. */
+  edit?: EditAccess;
 };
+
+/**
+ * How a file can be quick-edited: as the working copy (`rev` null), from commit `rev` if the file on disk
+ * is still that commit's version (the backend checks), or not, for the reason given. Null where editing
+ * doesn't come up, such as a deleted file or a branch explored without a worktree.
+ */
+export type EditAccess = { rev: string | null } | { refusal: string } | null;
+
+/** How a file in comparison `cmp`, with status `status` there, can be quick-edited. */
+export function editAccess(cmp: Comparison | null, status: string | undefined): EditAccess {
+  const view = store.view;
+  if (!cmp || status === "D") return null;
+  if (view.showsWorkingFiles(cmp)) return { rev: null };
+  if (view.viewRef || !view.selectedWorktree) return null;
+  if (view.showsHeadCommit(cmp)) return { rev: cmp.target };
+  return { refusal: "Only the latest commit's files can be edited: older versions aren't on disk" };
+}
 
 /**
  * The commit a file in comparison `cmp` is linked at on the web: the one compared, HEAD for
@@ -45,10 +64,14 @@ export function mdPreviewSource(opts: { path: string; isDir: boolean; onDisk: bo
  */
 export async function fileMenu(opts: FileMenuOpts): Promise<MenuEntry[]> {
   const wt = store.view.selectedWorktree;
+  const edit = opts.isDir || !wt ? null : opts.edit !== undefined ? opts.edit : opts.onDisk ? { rev: null } : null;
   // If the check itself fails, offer the item; the editor reports the problem.
-  const editRefusal =
-    opts.onDisk && !opts.isDir && wt ? await api.textEditRefusal(wt, opts.path).catch(() => null) : null;
-  const items: MenuEntry[] = fileMenuItems({ ...opts, editRefusal });
+  const editRefusal = !edit
+    ? null
+    : "refusal" in edit
+      ? edit.refusal
+      : await api.textEditRefusal(wt!, opts.path, edit.rev).catch(() => null);
+  const items: MenuEntry[] = fileMenuItems({ ...opts, edit, editRefusal });
   if (wt) {
     // After the copy items, before Revert.
     const at = items.findIndex((i) => "label" in i && i.label.startsWith("Revert"));
@@ -75,15 +98,17 @@ export const isQuickEditKey = (e: KeyboardEvent) => isCmdKey(e, "e");
 export const isPreviewKey = (e: KeyboardEvent) => isCmdKey(e, "p");
 
 /**
- * Opens a working file (repo-relative) in the quick editor, as the menu item does, or says in a toast
- * why it can't be, such as a binary or oversized file.
+ * Opens a file (repo-relative) in the quick editor, as the menu item does, or says in a toast why it
+ * can't be, such as a binary or oversized file. `access` says how (see `editAccess`): by default, as
+ * the working copy.
  */
-export async function quickEdit(path: string, line?: number) {
+export async function quickEdit(path: string, line?: number, access: EditAccess = { rev: null }) {
   const view = store.view;
   const wt = view.selectedWorktree;
-  if (!wt) return;
+  if (!wt || !access) return;
+  if ("refusal" in access) return store.showToast(access.refusal, 3500);
   // If the check itself fails, open it anyway; the editor reports the problem.
-  const refusal = await api.textEditRefusal(wt, path).catch(() => null);
+  const refusal = await api.textEditRefusal(wt, path, access.rev).catch(() => null);
   if (store.view !== view) return;
   if (refusal) store.showToast(refusal, 3500);
   else view.editTarget = { path, line };
@@ -98,14 +123,14 @@ export function previewMarkdown(opts: Parameters<typeof mdPreviewSource>[0]) {
 
 /**
  * The standard right-click menu for a file or folder (repo-relative path).
- * `onDisk`: it's in the working copy, so it can be edited there.
- * `editRefusal`: why it can't be quick-edited (from `fileMenu`), which greys the item out.
+ * `onDisk`: it's in the working copy, so it can be renamed and opened there.
+ * `edit`: whether it can be quick-edited; `editRefusal`: why not (from `fileMenu`), which greys the item out.
  */
 function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): MenuItem[] {
-  const { path, isDir, canRevert, onDisk, editRefusal } = opts;
+  const { path, isDir, canRevert, onDisk, edit, editRefusal } = opts;
   const name = path.split("/").pop() || path;
   const items: MenuItem[] = [];
-  if (onDisk && !isDir) {
+  if (edit && !isDir) {
     items.push({
       label: "Quick edit…",
       hint: quickEditKey,
@@ -181,8 +206,9 @@ async function differsFromHead(
 /**
  * The right-click menu for a diff's text (`DiffView`'s `onLineMenu`): links to the lines clicked, Copy,
  * and quick edit and blame at the line. `file` and `pair` are the diff shown, of comparison `cmp`;
- * `onDisk`: its new side is the working copy. `closeFirst` closes the dialog the diff is in before
- * another opens, as dialogs don't stack.
+ * `onDisk`: its new side is the working copy; `edit`, if given, says instead how the new side can be
+ * quick-edited (see `editAccess`). `closeFirst` closes the dialog the diff is in before another opens,
+ * as dialogs don't stack.
  */
 export function diffLineItems(
   e: LineMenuEvent,
@@ -191,10 +217,12 @@ export function diffLineItems(
     file: FileChange;
     pair: FilePair;
     onDisk: boolean;
+    edit?: EditAccess;
     closeFirst?: () => void;
   },
 ): MenuEntry[] {
   const { cmp, file, pair, onDisk, closeFirst } = ctx;
+  const edit = ctx.edit !== undefined ? ctx.edit : onDisk ? { rev: null } : null;
   const wt = store.view.selectedWorktree;
   if (!wt) return [];
   const items: MenuEntry[] = [];
@@ -222,13 +250,15 @@ export function diffLineItems(
   items.push({ label: "Copy", separator: true, disabled: !e.selection, action: () => copyText(e.selection) });
   if (lines) {
     const line = lines[0];
-    // The new side of a working file is what's on disk.
-    if (!old && onDisk) {
+    // The new side of a working file is what's on disk, as is the latest commit's if unchanged since.
+    if (!old && edit) {
       items.push({
         label: `Quick edit at line ${line}`,
+        disabled: "refusal" in edit,
+        title: "refusal" in edit ? edit.refusal : undefined,
         action: () => {
           closeFirst?.();
-          quickEdit(path, line);
+          quickEdit(path, line, edit);
         },
       });
     }

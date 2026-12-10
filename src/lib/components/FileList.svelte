@@ -5,6 +5,7 @@
   import FilterBar from "./FilterBar.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
   import {
+    editAccess,
     fileMenu,
     isPreviewKey,
     isQuickEditKey,
@@ -76,7 +77,7 @@
     const rev = webRev(store.view.comparison, isDir ? undefined : status);
     const items = multi
       ? multiFileMenuItems(store.view.fileSel, canRevert)
-      : await fileMenu({ path, isDir, canRevert, onDisk, rev });
+      : await fileMenu({ path, isDir, canRevert, onDisk, rev, edit: editAccess(store.view.comparison, status) });
     menu = { x: e.clientX, y: e.clientY, items };
   }
 
@@ -138,10 +139,11 @@
       const on = !targets.every((p) => store.view.commitChecked[p]);
       store.view.setChecked(targets, on);
     } else if (isQuickEditKey(e)) {
-      // Only a file that's on disk: a working change that isn't a deletion.
+      // Only a file that's on disk: a working change that isn't a deletion, or the latest commit's.
       e.preventDefault();
       const f = store.view.selectedFile;
-      if (f && store.view.showsWorkingFiles(store.view.comparison) && f.status !== "D") quickEdit(f.path);
+      const access = f && editAccess(store.view.comparison, f.status);
+      if (f && access) quickEdit(f.path, undefined, access);
     } else if (isPreviewKey(e)) {
       e.preventDefault();
       const f = store.view.selectedFile;

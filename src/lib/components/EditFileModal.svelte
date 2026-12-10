@@ -207,7 +207,10 @@
       eolNote = null;
       store.showToast(`Saved ${path.split("/").pop()}`);
       if (then === "close") finish();
+      // Edited from the latest commit: the edit is now uncommitted, so show it there.
+      const fromCommit = view.layout.middle === "history" && view.showsHeadCommit(view.comparison);
       await store.changed(wt, { git: false, files: true });
+      if (fromCommit) await view.showUncommittedFile(path);
     } catch (e) {
       const msg = errMsg(e);
       if (msg !== changedOnDisk) return store.showToast(`Couldn't save: ${msg}`, 5000);
