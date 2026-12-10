@@ -388,7 +388,14 @@
     return items;
   }
 
-  // --- section header menus ---
+  // --- section headers ---
+  // Worktrees and Branches share the space below the repository: clicking either header while its
+  // section is open opens the other, as the Repositories header goes back to the worktrees.
+  function showBranches() {
+    store.view.sidebarPanel = "branches";
+    store.view.loadBranches();
+  }
+
   /** Right-clicking empty space in a section (not a row, which has its own menu) gives its header's menu. */
   function bodyMenu(e: MouseEvent, headMenu: (e: MouseEvent) => void) {
     if (e.defaultPrevented) return;
@@ -877,8 +884,8 @@
     <div class="section-head toolbar" class:open={panel === "worktrees"}>
       <button
         class="head-main"
-        title={panel === "worktrees" ? "Worktrees" : "Back to this repository's worktrees"}
-        onclick={() => (store.view.sidebarPanel = "worktrees")}
+        title={panel === "worktrees" ? "Show branches" : "Back to this repository's worktrees"}
+        onclick={() => (panel === "worktrees" ? showBranches() : (store.view.sidebarPanel = "worktrees"))}
         oncontextmenu={worktreesHeadMenu}
       >
         <span class="chev" class:open={panel === "worktrees"}><Icon name="chevron" size={11} /></span>
@@ -964,11 +971,10 @@
     <div class="section-head toolbar" class:open={panel === "branches"}>
       <button
         class="head-main"
-        title="Look at any branch's history without creating a worktree"
-        onclick={() => {
-          store.view.sidebarPanel = "branches";
-          store.view.loadBranches();
-        }}
+        title={panel === "branches"
+          ? "Back to this repository's worktrees"
+          : "Look at any branch's history without creating a worktree"}
+        onclick={() => (panel === "branches" ? (store.view.sidebarPanel = "worktrees") : showBranches())}
         oncontextmenu={branchesHeadMenu}
       >
         <span class="chev" class:open={panel === "branches"}><Icon name="chevron" size={11} /></span>
