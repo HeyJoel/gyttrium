@@ -22,7 +22,8 @@ user_apps="$HOME/Applications"
 # Choose where to install before downloading, so a problem shows up at once.
 dir=""
 for d in /Applications "$user_apps"; do
-  if [ -d "$d/$app" ] && [ -w "$d" ]; then dir="$d"; break; fi
+  # Replacing it means deleting it, so the app itself must be ours to change too.
+  if [ -d "$d/$app" ] && [ -w "$d" ] && [ -w "$d/$app" ]; then dir="$d"; break; fi
 done
 if [ -z "$dir" ]; then
   if [ -d "/Applications/$app" ]; then

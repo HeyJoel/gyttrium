@@ -204,7 +204,8 @@
   const onTabKeyUp = (e: KeyboardEvent) => e.key === "Control" && finishSwitch();
 
   // ⌘P / Ctrl+P is the Markdown preview key in the file lists. Anywhere else it would reach the web
-  // view, which opens a print dialog on Windows.
+  // view, which opens a print dialog on Windows. Capture phase, so a handler that stops the key can't
+  // let it through; the file lists don't check defaultPrevented.
   const noPrint = (e: KeyboardEvent) => isPreviewKey(e) && e.preventDefault();
 
   // The OS window title (Dock, Mission Control, taskbar, Linux's title bar)
@@ -359,7 +360,7 @@
     if (!mac) window.addEventListener("keydown", onMenuKey, { capture: true });
     window.addEventListener("keydown", onTabKey, { capture: true });
     window.addEventListener("keyup", onTabKeyUp, { capture: true });
-    window.addEventListener("keydown", noPrint);
+    window.addEventListener("keydown", noPrint, { capture: true });
     window.addEventListener("blur", finishSwitch);
     window.addEventListener("mousedown", onHeaderMouseDown);
     window.addEventListener("mousemove", onHeaderMouseMove);
@@ -392,7 +393,7 @@
       window.removeEventListener("keydown", onMenuKey, { capture: true });
       window.removeEventListener("keydown", onTabKey, { capture: true });
       window.removeEventListener("keyup", onTabKeyUp, { capture: true });
-      window.removeEventListener("keydown", noPrint);
+      window.removeEventListener("keydown", noPrint, { capture: true });
       window.removeEventListener("blur", finishSwitch);
       window.removeEventListener("mousedown", onHeaderMouseDown);
       window.removeEventListener("mousemove", onHeaderMouseMove);

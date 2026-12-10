@@ -388,16 +388,13 @@ export class View {
   }
   /**
    * After a file edited from the latest commit is saved: show it in Uncommitted changes, where the edit
-   * now is. Does nothing if there's nothing uncommitted (the save changed nothing).
+   * now is. Does nothing if the Uncommitted row isn't listed: the save changed nothing, or the history
+   * is filtered, which hides it.
    */
   async showUncommittedFile(path: string) {
-    if (!this.dirtyCount || (this.selection.length === 1 && this.selection[0] === WORKTREE)) return;
+    if (this.isUncommittedView || !this.rows.some((r) => r.id === WORKTREE)) return;
     // Stays on the open file if it's the one edited, so its diff doesn't blink.
-    const keep = this.selectedFile?.path === path;
-    this.heldCommits = [];
-    this.selection = [WORKTREE];
-    this.anchor = this.cursor = WORKTREE;
-    await this.loadChanges(keep);
+    await this.selectRow(WORKTREE, this.selectedFile?.path === path);
     const f = this.changes.find((c) => c.path === path);
     if (f && this.selection[0] === WORKTREE && this.selectedFile?.path !== path) this.selectFile(f);
   }
@@ -1555,7 +1552,7 @@ export class View {
     this.heldCommits = [];
     this.selection = id ? [id] : [];
     this.anchor = this.cursor = id;
-    this.loadChanges(keepFile);
+    return this.loadChanges(keepFile);
   }
 
   /**

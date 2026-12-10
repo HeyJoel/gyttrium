@@ -118,7 +118,9 @@ export async function quickEdit(path: string, line?: number, access: EditAccess 
 export function previewMarkdown(opts: Parameters<typeof mdPreviewSource>[0]) {
   const source = mdPreviewSource(opts);
   if (source) store.view.mdPreviewTarget = source;
-  else if (!opts.isDir) store.showToast("Only Markdown files have a preview", 2500);
+  else if (opts.isDir) return;
+  else if (!isMarkdown(opts.path)) store.showToast("Only Markdown files have a preview", 2500);
+  else store.showToast("This version of the file can't be previewed", 2500);
 }
 
 /**
