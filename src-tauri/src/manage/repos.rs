@@ -71,6 +71,22 @@ pub fn scan_repos(root: &Path, depth: usize) -> Vec<FoundRepo> {
         .collect()
 }
 
+/// The first watched folder (`(path as written in the config, depth)`)
+/// whose scan finds `repo`. `picked` is the folder the user chose, which may
+/// be a linked worktree inside a watched folder while its main repo is
+/// elsewhere: the scan finds it through the worktree, as `scan_repos` does.
+pub fn scanned_by<'a>(repo: &Path, picked: &Path, roots: impl IntoIterator<Item = (&'a str, usize)>) -> Option<String> {
+    let target = repo.to_string_lossy();
+    roots
+        .into_iter()
+        .find(|&(r, depth)| {
+            let dir = canonical(&super::expand_home(r));
+            (repo.starts_with(&dir) || canonical(picked).starts_with(&dir))
+                && scan_repos(&dir, depth).iter().any(|f| f.path == target)
+        })
+        .map(|(r, _)| r.to_string())
+}
+
 // ---------------------------------------------------------------------------
 // Cloning
 // ---------------------------------------------------------------------------
@@ -301,6 +317,24 @@ mod tests {
 
         assert_eq!(repo_name_from_url("git@github.com:team/My.Repo.git"), "My.Repo");
         assert_eq!(repo_name_from_url("https://host/x/y/"), "y");
+
+        // A repo belongs to a watched folder only if that folder's scan finds
+        // it: within its depth, matched after resolving symlinks (the temp
+        // dir is one on macOS), and not a folder that merely starts the same.
+        let b = resolve_repo_root(&root.join("group/b")).unwrap();
+        let outer = root.to_str().unwrap();
+        let group = root.join("group");
+        let group = group.to_str().unwrap();
+        assert_eq!(scanned_by(&b, &b, [(outer, 1)]), None, "too deep");
+        assert_eq!(scanned_by(&b, &b, [(outer, 2)]).as_deref(), Some(outer));
+        assert_eq!(scanned_by(&b, &b, [(outer, 1), (group, 1)]).as_deref(), Some(group));
+        let lookalike = format!("{outer}/gro");
+        assert_eq!(scanned_by(&b, &b, [(lookalike.as_str(), 3)]), None);
+        // A linked worktree picked inside a watched folder, its repo outside it.
+        let a_main = resolve_repo_root(&a).unwrap();
+        let wts = root.join("a-wts");
+        let wts = wts.to_str().unwrap();
+        assert_eq!(scanned_by(&a_main, &wt, [(wts, 1)]).as_deref(), Some(wts));
 
         let _ = std::fs::remove_dir_all(&root);
     }

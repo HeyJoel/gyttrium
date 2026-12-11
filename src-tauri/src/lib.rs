@@ -150,15 +150,20 @@ async fn list_repos(app: AppHandle) -> Result<Vec<RepoInfo>, String> {
         (cfg.repos.clone(), cfg.roots.clone(), cfg.hidden.clone())
     };
     blocking(move || {
-        let mut out: Vec<RepoInfo> = manual.iter().map(|r| repo_info(r)).collect();
+        // Repos a watched folder's scan finds are listed under it, even if
+        // they were also added by hand (before the folder was watched).
+        let mut scanned: Vec<RepoInfo> = Vec::new();
         for root in &roots {
             for found in manage::repos::scan_repos(&manage::expand_home(&root.path), root.depth) {
-                if hidden.contains(&found.path) || out.iter().any(|r| r.path == found.path) {
+                if hidden.contains(&found.path) || scanned.iter().any(|r| r.path == found.path) {
                     continue;
                 }
-                out.push(RepoInfo { root: Some(root.path.clone()), ..repo_info(&found.path) });
+                scanned.push(RepoInfo { root: Some(root.path.clone()), ..repo_info(&found.path) });
             }
         }
+        let mut out: Vec<RepoInfo> =
+            manual.iter().filter(|m| !scanned.iter().any(|r| &r.path == *m)).map(|r| repo_info(r)).collect();
+        out.extend(scanned);
         Ok(out)
     })
     .await
@@ -228,16 +233,31 @@ async fn refresh_root_watch(app: AppHandle) -> Result<(), String> {
     .await
 }
 
+/// Add a repo to the list. One that a watched folder's scan finds joins that
+/// folder's repos (and comes back if it was removed from them); any other is
+/// kept on the list of repos added by hand.
 #[tauri::command]
-async fn add_repo(path: String, state: State<'_, AppState>) -> Result<RepoInfo, String> {
-    let root = blocking(move || git::resolve_repo_root(Path::new(&path))).await?;
-    let root = root.to_string_lossy().into_owned();
+async fn add_repo(app: AppHandle, path: String) -> Result<RepoInfo, String> {
+    let roots = app.state::<AppState>().config.lock().unwrap().roots.clone();
+    let (root, watched) = blocking(move || {
+        let picked = Path::new(&path);
+        let root = git::resolve_repo_root(picked)?;
+        let watched = manage::repos::scanned_by(&root, picked, roots.iter().map(|r| (r.path.as_str(), r.depth)));
+        Ok((root.to_string_lossy().into_owned(), watched))
+    })
+    .await?;
+    let state = app.state::<AppState>();
     let mut cfg = state.config.lock().unwrap();
-    if !cfg.repos.contains(&root) {
+    let before = (cfg.repos.len(), cfg.hidden.len());
+    if watched.is_some() {
+        cfg.hidden.retain(|h| h != &root);
+    } else if !cfg.repos.contains(&root) {
         cfg.repos.push(root.clone());
+    }
+    if (cfg.repos.len(), cfg.hidden.len()) != before {
         state.save(&cfg)?;
     }
-    Ok(repo_info(&root))
+    Ok(RepoInfo { root: watched, ..repo_info(&root) })
 }
 
 /// Remove a repo from the list. Repos found under a watched folder are
