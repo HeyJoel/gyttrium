@@ -565,12 +565,18 @@
   }
 
   let error = $state<string | null>(null);
-  let confirmRemove = $state<string | null>(null);
-  let confirmUnwatch = $state<string | null>(null);
 
-  let manualRepos = $derived(store.repos.filter((r) => !r.root));
+  // Repos (added by hand, then each watched folder's) and the watched folders
+  // are listed alphabetically, so a new repo lands where the next scan puts it.
+  const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+  let manualRepos = $derived(store.repos.filter((r) => !r.root).sort((a, b) => byName(a.name, b.name)));
   let watchedGroups = $derived(
-    store.roots.map((root) => ({ root, repos: store.repos.filter((r) => r.root === root.path) })),
+    [...store.roots]
+      .sort((a, b) => byName(tildify(a.path), tildify(b.path)))
+      .map((root) => ({
+        root,
+        repos: store.repos.filter((r) => r.root === root.path).sort((a, b) => byName(a.name, b.name)),
+      })),
   );
 
   let panel = $derived(store.view.selectedRepo ? store.view.sidebarPanel : "repos");
@@ -687,7 +693,6 @@
     onclick={() => store.view.selectRepo(r.path)}
     oncontextmenu={(e) => repoMenu(e, r.path)}
     onkeydown={(e) => e.key === "Enter" && store.view.selectRepo(r.path)}
-    onmouseleave={() => confirmRemove === r.path && (confirmRemove = null)}
   >
     {#if tree}
       <!-- Tree connector (├─ / └─) showing the repo is inside a watched folder. -->
@@ -699,28 +704,16 @@
     </span>
     {#if dirty > 0}<span class="dirty" title="{dirty} uncommitted change(s) across worktrees">{dirty}</span>{/if}
     <span class="count" title="{count} worktree(s)">{count || ""}</span>
-    {#if confirmRemove === r.path}
-      <button
-        class="remove confirm"
-        onclick={(e) => {
-          e.stopPropagation();
-          store.removeRepo(r.path);
-        }}
-      >
-        Remove
-      </button>
-    {:else}
-      <button
-        class="remove"
-        title="Remove from list"
-        onclick={(e) => {
-          e.stopPropagation();
-          confirmRemove = r.path;
-        }}
-      >
-        <Icon name="close" size={12} />
-      </button>
-    {/if}
+    <button
+      class="remove"
+      title="Remove from list"
+      onclick={(e) => {
+        e.stopPropagation();
+        store.removeRepo(r.path);
+      }}
+    >
+      <Icon name="close" size={12} />
+    </button>
   </div>
 {/snippet}
 
@@ -857,21 +850,9 @@
           <Icon name="eye" size={13} />
           <span class="group-path">{tildify(g.root.path)}</span>
           <span class="group-meta">watching · {g.repos.length}</span>
-          {#if confirmUnwatch === g.root.path}
-            <button
-              class="remove confirm"
-              onclick={() => {
-                store.unwatchFolder(g.root.path);
-                confirmUnwatch = null;
-              }}
-            >
-              Stop
-            </button>
-          {:else}
-            <button class="remove" title="Stop watching this folder" onclick={() => (confirmUnwatch = g.root.path)}>
-              <Icon name="close" size={12} />
-            </button>
-          {/if}
+          <button class="remove" title="Stop watching this folder" onclick={() => store.unwatchFolder(g.root.path)}>
+            <Icon name="close" size={12} />
+          </button>
         </div>
         {#each g.repos as r, i (r.path)}{@render repoRow(r, i === g.repos.length - 1 ? "last" : "mid")}{/each}
         {#if !g.repos.length}<div class="group-empty">No repositories here yet.</div>{/if}
@@ -1410,14 +1391,8 @@
     padding: 1px 4px;
     color: var(--fg-dim);
   }
-  .repo-row:hover .remove,
-  .remove.confirm {
+  .repo-row:hover .remove {
     visibility: visible;
-  }
-  .remove.confirm {
-    color: var(--del);
-    font-size: 11px;
-    border-color: var(--del);
   }
 
   .wt {
