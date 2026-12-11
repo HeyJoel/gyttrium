@@ -1323,6 +1323,13 @@
     font-size: 11.5px;
     border-top: 1px solid var(--border);
   }
+  /* The remove button overlaps the padding, so it doesn't make the header
+     taller. Its top meets the header's border, so those corners are square. */
+  .group-head .remove {
+    margin: -4px 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
   .group-head:hover .remove {
     visibility: visible;
   }
@@ -1386,10 +1393,20 @@
     min-width: 10px;
     text-align: right;
   }
+  /* A square hit box, like a tab's close button. Its hover tint is see-through
+     so it shows on a hovered or selected row (plain --bg-hover would vanish). */
   .remove {
     visibility: hidden;
-    padding: 1px 4px;
+    flex: none;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
     color: var(--fg-dim);
+  }
+  .remove:hover {
+    background: color-mix(in srgb, var(--fg) 14%, transparent);
+    color: var(--fg);
   }
   .repo-row:hover .remove {
     visibility: visible;
