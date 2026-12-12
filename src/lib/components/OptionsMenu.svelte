@@ -116,7 +116,7 @@
   }
   .menu :global(.group > .hint) {
     font-size: 11px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     line-height: 1.35;
   }
   .menu > :global(.reset) {

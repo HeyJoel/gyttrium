@@ -120,6 +120,8 @@ export interface Worktree {
   lockReason: string | null;
   prunable: boolean;
   isMain: boolean;
+  /** A linked worktree in the system's temp folder (not when the repo itself is there). */
+  temporary: boolean;
 }
 
 export interface RefLabel {

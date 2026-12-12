@@ -1525,7 +1525,11 @@ export class View {
   async resetTo(sha: string, mode: "soft" | "mixed" | "hard") {
     const wt = this.selectedWorktree;
     if (!wt) return;
-    await api.resetTo(wt, sha, mode);
+    const undone = await api.resetTo(wt, sha, mode);
+    // Undoing the last commit: put its message back for the redo, unless
+    // something has already been typed.
+    const drafts = this.app.commitDrafts;
+    if (undone && !(drafts[wt] ?? "").trim()) drafts[wt] = undone;
     if (this.selectedRepo) await this.app.refreshWorktrees(this.selectedRepo, false);
     await this.app.recount(wt);
     await this.reloadLog();

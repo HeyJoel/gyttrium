@@ -366,7 +366,7 @@
   }
   .line-head {
     margin: 0 0 8px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;

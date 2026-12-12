@@ -211,8 +211,10 @@ pub fn reset_info(wt: &Path, sha: &str) -> Result<ResetInfo, String> {
     Ok(ResetInfo { commits: list.len(), pushed_to })
 }
 
-/// `git reset --soft|--mixed|--hard <sha>` on the current HEAD.
-pub fn reset(wt: &Path, sha: &str, mode: &str) -> Result<(), String> {
+/// `git reset --soft|--mixed|--hard <sha>` on the current HEAD. When a soft
+/// or mixed reset takes off just the last commit ("undo"), returns that
+/// commit's message, so it can go back in the message box for the redo.
+pub fn reset(wt: &Path, sha: &str, mode: &str) -> Result<Option<String>, String> {
     let flag = match mode {
         "soft" => "--soft",
         "mixed" => "--mixed",
@@ -222,8 +224,21 @@ pub fn reset(wt: &Path, sha: &str, mode: &str) -> Result<(), String> {
     if sha.starts_with('-') {
         return Err("invalid revision".into());
     }
+    let undone = if mode == "hard" { None } else { undone_message(wt, sha) };
     run(wt, &["reset", "-q", flag, sha, "--"])?;
-    Ok(())
+    Ok(undone)
+}
+
+/// HEAD's message, if `sha` is HEAD's (first) parent.
+fn undone_message(wt: &Path, sha: &str) -> Option<String> {
+    let parent = run_str(wt, &["rev-parse", "--verify", "-q", "HEAD^"]).ok()?;
+    let target = run_str(wt, &["rev-parse", "--verify", "-q", &format!("{sha}^{{commit}}")]).ok()?;
+    if parent.trim() != target.trim() {
+        return None;
+    }
+    let message = run_str(wt, &["log", "-1", "--format=%B", "HEAD", "--"]).ok()?;
+    let message = message.trim_end();
+    (!message.is_empty()).then(|| message.to_string())
 }
 
 /// Remote branches that already contain `sha` (rewriting it will need a force push).
@@ -284,11 +299,19 @@ mod tests {
         let before = log(&root, "HEAD", 0, 10).unwrap();
         let info = reset_info(&root, &before[2].sha).unwrap();
         assert_eq!(info.commits, 2);
-        reset(&root, &before[2].sha, "mixed").unwrap();
+        assert_eq!(reset(&root, &before[2].sha, "mixed").unwrap(), None); // two commits: no single message
         assert_eq!(log(&root, "HEAD", 0, 10).unwrap()[0].sha, before[2].sha);
         assert_eq!(std::fs::read_to_string(root.join("d")).unwrap(), "3\n");
         assert!(g(&["status", "--porcelain"]).contains("?? d"));
         assert!(reset(&root, "HEAD", "bogus").is_err());
+
+        // Undoing just the last commit gives back its message, unless hard.
+        std::fs::write(root.join("e"), "4\n").unwrap();
+        g(&["add", "e"]);
+        g(&["commit", "-q", "-m", "add e\n\nwith a body"]);
+        assert_eq!(reset(&root, "HEAD~1", "soft").unwrap().as_deref(), Some("add e\n\nwith a body"));
+        g(&["commit", "-q", "-m", "add e"]);
+        assert_eq!(reset(&root, "HEAD~1", "hard").unwrap(), None);
 
         let _ = std::fs::remove_dir_all(&root);
     }

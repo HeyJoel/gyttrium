@@ -445,7 +445,7 @@ async fn reset_info(worktree: String, sha: String) -> Result<rewrite::ResetInfo,
 }
 
 #[tauri::command]
-async fn reset_to(worktree: String, sha: String, mode: String) -> Result<(), String> {
+async fn reset_to(worktree: String, sha: String, mode: String) -> Result<Option<String>, String> {
     blocking(move || rewrite::reset(Path::new(&worktree), &sha, &mode)).await
 }
 
@@ -550,6 +550,12 @@ async fn commit_paths(worktree: String, message: String, paths: Vec<String>, ame
     blocking(move || files::commit(Path::new(&worktree), &message, &paths, amend)).await
 }
 
+/// Who a commit in this worktree would be by ("Name <email>").
+#[tauri::command]
+async fn commit_identity(worktree: String) -> Result<String, String> {
+    blocking(move || files::commit_identity(Path::new(&worktree))).await
+}
+
 #[tauri::command]
 async fn scan_repos(root: String, depth: usize) -> Result<Vec<manage::repos::FoundRepo>, String> {
     blocking(move || Ok(manage::repos::scan_repos(&manage::expand_home(&root), depth.min(3)))).await
@@ -619,6 +625,17 @@ async fn worktree_remove_info(repo: String, path: String) -> Result<manage::work
 #[tauri::command]
 async fn remove_worktree(repo: String, path: String, force: bool, delete_branch: String) -> Result<(), String> {
     blocking(move || manage::worktrees::remove_worktree(Path::new(&repo), &path, force, &delete_branch)).await
+}
+
+/// Whether a branch, remote branch or tag has a commit (see git::commit_on_a_ref).
+#[tauri::command]
+async fn commit_on_a_ref(repo: String, sha: String) -> Result<bool, String> {
+    blocking(move || git::commit_on_a_ref(Path::new(&repo), &sha)).await
+}
+
+#[tauri::command]
+async fn clean_up_worktrees(repo: String, paths: Vec<String>) -> Result<usize, String> {
+    blocking(move || manage::worktrees::clean_up_worktrees(Path::new(&repo), &paths)).await
 }
 
 #[tauri::command]
@@ -1147,6 +1164,7 @@ pub fn run() {
             image_data_url,
             read_text_at,
             commit_paths,
+            commit_identity,
             scan_repos,
             repo_name_from_url,
             clone_repo,
@@ -1157,6 +1175,8 @@ pub fn run() {
             add_worktree,
             worktree_remove_info,
             remove_worktree,
+            clean_up_worktrees,
+            commit_on_a_ref,
             unlock_worktree,
             terminal_presets,
             fetch_repo,

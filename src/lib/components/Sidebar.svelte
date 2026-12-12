@@ -32,6 +32,7 @@
   import RepoSettingsDialog from "./manage/RepoSettingsDialog.svelte";
   import PullRequestDialog, { foundText } from "./manage/PullRequestDialog.svelte";
   import CleanUpBranchesDialog from "./manage/CleanUpBranchesDialog.svelte";
+  import CleanUpWorktreesDialog from "./manage/CleanUpWorktreesDialog.svelte";
   import {
     branchUrl,
     compareUrl,
@@ -57,7 +58,8 @@
     | { kind: "newBranch"; repo: string; worktree: Worktree; start: string | null }
     | { kind: "settings"; repo: string; remote?: string }
     | { kind: "pullRequest"; repo: string; initial?: string }
-    | { kind: "cleanUp"; repo: string };
+    | { kind: "cleanUp"; repo: string }
+    | { kind: "cleanUpWorktrees"; repo: string };
   let dialog = $state<Dialog | null>(null);
 
   // --- Branches section ---
@@ -420,6 +422,13 @@
     ];
     if (wts.length > 1)
       items.push({
+        label: "Clean up worktrees…",
+        separator: true,
+        title: "Remove worktrees that are missing, in the temp folder, or detached",
+        action: () => (dialog = { kind: "cleanUpWorktrees", repo: repoPath }),
+      });
+    if (wts.length > 1)
+      items.push({
         label: parkedOpen ? "Hide parked worktrees" : "Show parked worktrees",
         separator: true,
         action: () => (parkedOpen = !parkedOpen),
@@ -593,8 +602,35 @@
   let dropOver = $state<"main" | "parked" | null>(null);
   const matchesWt = (w: Worktree) =>
     matchesTerms(`${w.branch ?? ""} ${baseName(w.path)} ${w.path}`.toLowerCase(), searchTerms(wtFilter));
-  let activeWts = $derived(wts.filter((w) => !store.parked[w.path] && matchesWt(w)));
-  let parkedWts = $derived(wts.filter((w) => store.parked[w.path] && matchesWt(w)));
+  // Filtering searches hidden worktrees too; otherwise they're left out and counted.
+  let shownWts = $derived(wtFilter ? wts.filter(matchesWt) : wts.filter((w) => !wtHiddenReason(w)));
+  let activeWts = $derived(shownWts.filter((w) => !store.parked[w.path]));
+  let parkedWts = $derived(shownWts.filter((w) => store.parked[w.path]));
+
+  // --- hiding temporary / detached / missing worktrees (Worktrees options) ---
+  let showWtOpts = $state(false);
+  /** Why a worktree is hidden (null = shown). Never hides the main worktree,
+   *  the one on screen, or one with uncommitted changes. */
+  function wtHiddenReason(w: Worktree): "missing" | "temporary" | "detached" | null {
+    if (w.isMain || store.view.selectedWorktree === w.path || (store.dirty[w.path] ?? 0) > 0) return null;
+    if (store.prefs.wtHideMissing && w.prunable) return "missing";
+    if (store.prefs.wtHideTemporary && w.temporary) return "temporary";
+    if (store.prefs.wtHideDetached && w.detached) return "detached";
+    return null;
+  }
+  let wtHidden = $derived.by(() => {
+    if (wtFilter) return null;
+    const reasons = wts.map(wtHiddenReason).filter((r) => r !== null);
+    if (!reasons.length) return null;
+    const kinds = [...new Set(reasons)];
+    const n = reasons.length;
+    return `${n} ${kinds.join(" or ")} worktree${n === 1 ? "" : "s"} hidden`;
+  });
+  function showHiddenWts() {
+    store.setPref("wtHideTemporary", false);
+    store.setPref("wtHideDetached", false);
+    store.setPref("wtHideMissing", false);
+  }
   function dropWorktree(e: DragEvent, park: boolean) {
     e.preventDefault();
     const path = e.dataTransfer?.getData("text/x-gyttrium-worktree");
@@ -726,6 +762,7 @@
     data-copy={wt.path}
     class:selected
     class:prunable={wt.prunable}
+    class:dim={!!wtHiddenReason(wt)}
     class:parked={!!store.parked[wt.path]}
     role="button"
     tabindex="0"
@@ -762,6 +799,7 @@
           </span>{/if}
         {#if wt.locked}<span class="tag" title={wt.lockReason ?? "Locked"}>locked</span>{/if}
         {#if wt.prunable}<span class="tag">missing</span>{/if}
+        {#if wt.temporary}<span class="tag" title="In the system's temp folder">temp</span>{/if}
       </span>
     </span>
     {#if dirty > 0}<span class="dirty" title="{dirty} uncommitted change(s)">{dirty}</span>{/if}
@@ -890,7 +928,43 @@
       aria-label="Worktrees"
       oncontextmenu={(e) => bodyMenu(e, worktreesHeadMenu)}
     >
-      <FilterBar bind:value={wtFilter} placeholder="Filter worktrees" />
+      <FilterBar bind:value={wtFilter} placeholder="Filter worktrees">
+        <OptionsMenu
+          bind:open={showWtOpts}
+          title={"Which worktrees to show\n\nNever hides the main worktree, the one you're viewing, or one with " +
+            "uncommitted changes."}
+          label="Worktree options"
+        >
+          <div class="group">
+            <div class="label">Hide worktrees</div>
+            <label class="check" title="Linked worktrees in the system's temp folder, such as ones a tool checked out">
+              <input
+                type="checkbox"
+                checked={store.prefs.wtHideTemporary}
+                onchange={(e) => store.setPref("wtHideTemporary", e.currentTarget.checked)}
+              />
+              In the temp folder
+            </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={store.prefs.wtHideDetached}
+                onchange={(e) => store.setPref("wtHideDetached", e.currentTarget.checked)}
+              />
+              Detached
+            </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={store.prefs.wtHideMissing}
+                onchange={(e) => store.setPref("wtHideMissing", e.currentTarget.checked)}
+              />
+              Missing
+            </label>
+            <div class="hint">Filtering still searches hidden worktrees.</div>
+          </div>
+        </OptionsMenu>
+      </FilterBar>
       <div
         class="list"
         class:drop-target={dragFrom === "parked" && dropOver === "main"}
@@ -914,6 +988,18 @@
         {#each activeWts as wt (wt.path)}{@render worktreeRow(wt)}{/each}
         {#if wtFilter && !activeWts.length && !parkedWts.length}
           <div class="group-empty">No worktrees match “{wtFilter}”.</div>
+        {/if}
+        {#if wtHidden}
+          <div class="group-empty">
+            {wtHidden} ·
+            <button class="linkish" onclick={showHiddenWts}>show them</button> ·
+            <button
+              class="linkish"
+              onclick={() => (dialog = { kind: "cleanUpWorktrees", repo: store.view.selectedRepo! })}
+            >
+              clean up
+            </button>
+          </div>
         {/if}
 
         {#if wts.length > 1 && (!wtFilter || parkedWts.length)}
@@ -1179,6 +1265,8 @@
   <RemoveWorktreeDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "cleanUp"}
   <CleanUpBranchesDialog repo={dialog.repo} onclose={() => (dialog = null)} />
+{:else if dialog?.kind === "cleanUpWorktrees"}
+  <CleanUpWorktreesDialog repo={dialog.repo} onclose={() => (dialog = null)} />
 {/if}
 
 <style>
@@ -1348,7 +1436,7 @@
   .group-empty {
     padding: 4px 12px 4px 32px;
     font-size: 11.5px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
   }
   .repo-row {
     display: flex;
@@ -1504,7 +1592,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
   }
   .spin {
     display: inline-flex;
@@ -1518,7 +1606,8 @@
       opacity: 0.35;
     }
   }
-  .branch-row.dim .branch {
+  .branch-row.dim .branch,
+  .wt.dim .branch {
     color: var(--fg-dim);
   }
   .linkish {
@@ -1589,7 +1678,7 @@
   }
   .drop-hint {
     justify-content: center;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     text-transform: none;
     letter-spacing: 0;
     font-weight: 500;

@@ -71,6 +71,12 @@ export const DEFAULT_PREFS = {
   /** Branches section: hide branches with no commits for branchStaleMonths. */
   branchHideStale: true,
   branchStaleMonths: 3,
+  /** Worktrees section: hide linked worktrees in the system's temp folder. */
+  wtHideTemporary: true,
+  /** Worktrees section: hide worktrees not on a branch. */
+  wtHideDetached: false,
+  /** Worktrees section: hide worktrees whose folder no longer exists. */
+  wtHideMissing: false,
   /** Tabs: each holds its own view of a repo (see Store.views). Off: one view. */
   tabs: false,
   /** How tabs are labelled unless a tab says otherwise (see TitleStyle). */

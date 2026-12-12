@@ -587,6 +587,18 @@ pub fn rename_path(worktree: &Path, path: &str, new_path: &str) -> Result<String
 // Commit
 // ---------------------------------------------------------------------------
 
+/// Who a commit made here would be by, as "Name <email>": what git itself
+/// works out, from any config (global, the repo's, conditional includes) or
+/// the environment. Errs, with git's own message, when it can't tell.
+pub fn commit_identity(worktree: &Path) -> Result<String, String> {
+    let ident = run_str(worktree, &["var", "GIT_AUTHOR_IDENT"])?;
+    // "Name <email> 1700000000 +0100": drop the timestamp and zone.
+    let ident = ident.trim();
+    let mut parts = ident.rsplitn(3, ' ');
+    let (_, _, who) = (parts.next(), parts.next(), parts.next());
+    Ok(who.unwrap_or(ident).to_string())
+}
+
 /// Commit exactly `paths` with their working-tree contents (`git commit
 /// --only`), leaving anything else that's staged untouched. New files are
 /// added first. With `amend` and no paths, only the message changes.
@@ -808,6 +820,16 @@ pub const CHANGED_ON_DISK: &str = "The file has changed on disk since it was ope
 mod tests {
     use super::*;
     use crate::testutil::{git, init_repo, scratch_dir};
+
+    #[test]
+    fn commit_identity_is_what_git_would_use() {
+        let root = scratch_dir("commit-identity");
+        init_repo(&root);
+        assert_eq!(commit_identity(&root).unwrap(), "T <t@t>");
+        git(&root, &["config", "user.name", "Ada Lovelace"]);
+        assert_eq!(commit_identity(&root).unwrap(), "Ada Lovelace <t@t>");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn repo_icon_prefers_the_nearest_unignored_favicon() {

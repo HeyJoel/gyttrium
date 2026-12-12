@@ -71,6 +71,10 @@ export const api = {
   worktreeRemoveInfo: (repo: string, path: string) => invoke<RemoveInfo>("worktree_remove_info", { repo, path }),
   removeWorktree: (repo: string, path: string, force: boolean, deleteBranch: "none" | "safe" | "force") =>
     invoke<void>("remove_worktree", { repo, path, force, deleteBranch }),
+  /** Remove linked worktrees (not forced; branches kept); resolves to how many went. */
+  cleanUpWorktrees: (repo: string, paths: string[]) => invoke<number>("clean_up_worktrees", { repo, paths }),
+  /** Whether a branch, remote branch or tag has the commit. */
+  commitOnARef: (repo: string, sha: string) => invoke<boolean>("commit_on_a_ref", { repo, sha }),
   unlockWorktree: (repo: string, path: string) => invoke<void>("unlock_worktree", { repo, path }),
   listParked: () => invoke<string[]>("list_parked"),
   setParked: (path: string, parked: boolean) => invoke<void>("set_parked", { path, parked }),
@@ -98,8 +102,9 @@ export const api = {
   squashCommits: (worktree: string, oldest: string, newest: string, message: string) =>
     invoke<string>("squash_commits", { worktree, oldest, newest, message }),
   resetInfo: (worktree: string, sha: string) => invoke<ResetInfo>("reset_info", { worktree, sha }),
+  /** Returns the undone commit's message when a soft/mixed reset took off just the last commit. */
   resetTo: (worktree: string, sha: string, mode: "soft" | "mixed" | "hard") =>
-    invoke<void>("reset_to", { worktree, sha, mode }),
+    invoke<string | null>("reset_to", { worktree, sha, mode }),
   remotesContaining: (worktree: string, sha: string) => invoke<string[]>("remotes_containing", { worktree, sha }),
 
   // --- web pages (forge.rs) ---
@@ -137,6 +142,8 @@ export const api = {
     invoke<string>("rename_path", { worktree, path, newPath }),
   commitPaths: (worktree: string, message: string, paths: string[], amend: boolean) =>
     invoke<string>("commit_paths", { worktree, message, paths, amend }),
+  /** Who a commit here would be by, as "Name <email>"; errs if git can't tell. */
+  commitIdentity: (worktree: string) => invoke<string>("commit_identity", { worktree }),
 
   // --- branches ---
   listBranchNames: (worktree: string) => invoke<string[]>("list_branch_names", { worktree }),

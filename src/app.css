@@ -48,7 +48,9 @@
   --border-control: #a9b0b8;
   --fg: #1f2328;
   --fg-dim: #656d76;
-  --fg-faint: #8c959f;
+  /* Secondary detail (SHAs, counts, icons, disabled items): ≥3.5:1 on the backgrounds.
+     Text meant to be read, such as hints and notes, uses --fg-dim. */
+  --fg-faint: #737b85;
   /* Placeholder text: clearly not real input, but still readable (≥4.5:1 on --bg-input). */
   --fg-placeholder: #656d76;
   --accent: #2f6fd6;
@@ -90,7 +92,7 @@
     /* Slightly softened text to cut glare on the dark background. */
     --fg: #d9dce1;
     --fg-dim: #989ea8;
-    --fg-faint: #6b7079;
+    --fg-faint: #80868f;
     --fg-placeholder: #868c95;
     --accent: #5a9cf8;
     --add: #4ec26b;

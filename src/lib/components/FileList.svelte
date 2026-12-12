@@ -531,7 +531,7 @@
   }
   .hint {
     font-size: 11.5px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
   }
   .file {
     display: flex;
