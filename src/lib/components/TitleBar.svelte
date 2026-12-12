@@ -216,6 +216,13 @@
   .titlebar {
     background: var(--bg-strip, var(--bg-bar));
   }
+  /* On a strip colour, the strip's controls (the menu button, the window buttons) hover and border on that
+     colour, not on the header colour that .toolbar works them out from. */
+  :global(:root[data-strip-color]) .titlebar {
+    --bg-hover: var(--strip-hover);
+    --border: color-mix(in srgb, var(--bg-strip) 80%, var(--fg) 20%);
+    --border-control: color-mix(in srgb, var(--bg-strip) 65%, var(--fg) 35%);
+  }
   .titlebar.tabbed {
     background: var(--bg-strip, var(--bg-frame));
     border-bottom: none;

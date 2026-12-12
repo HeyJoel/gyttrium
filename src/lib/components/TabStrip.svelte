@@ -263,6 +263,8 @@
     background: var(--bg-bar);
     color: var(--fg);
     font-weight: 500;
+    /* It's on the header colour, not the strip's: its close button hovers as a header bar's buttons do. */
+    --bg-hover: color-mix(in srgb, var(--bg-bar) 88%, var(--fg) 12%);
   }
   /* On a coloured title strip (see --strip-tab-lift). */
   .tab.active:not(.dragging) {
