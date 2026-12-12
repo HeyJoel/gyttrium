@@ -131,8 +131,11 @@
   }
   /* With tabs: the darker frame behind them. The seam is a shadow, so the
      active tab can cover it. */
+  .titlebar {
+    background: var(--bg-strip, var(--bg-bar));
+  }
   .titlebar.tabbed {
-    background: var(--bg-frame);
+    background: var(--bg-strip, var(--bg-frame));
     border-bottom: none;
     box-shadow: inset 0 -1px var(--divider);
   }

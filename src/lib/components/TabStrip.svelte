@@ -281,13 +281,18 @@
     font-size: 12.5px;
   }
   .tab:hover {
-    background: color-mix(in srgb, var(--bg-bar) 70%, transparent);
+    background: var(--strip-hover, color-mix(in srgb, var(--bg-bar) 70%, transparent));
     color: var(--fg);
   }
   .tab.active {
     background: var(--bg-bar);
     color: var(--fg);
     font-weight: 500;
+  }
+  /* On a coloured title strip (see --strip-tab-lift). */
+  .tab.active:not(.dragging) {
+    box-shadow: var(--strip-tab-lift, none);
+    clip-path: inset(-16px -16px 0 -16px);
   }
   /* Pinned: as wide as their label needs (up to a limit), no close button. */
   .tab.pinned {
@@ -368,6 +373,9 @@
   .new {
     margin: 0 0 3px 4px;
     background: transparent;
+  }
+  .new:hover {
+    background: var(--strip-hover, var(--bg-hover));
   }
   /* The tab menu's icon row: none, the repository's icon, then the colours. */
   .icon-row {

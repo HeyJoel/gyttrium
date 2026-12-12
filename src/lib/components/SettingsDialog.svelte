@@ -334,6 +334,16 @@
               </button>
             {/each}
           </div>
+
+          <div class="label">Title strip</div>
+          <div class="swatches">
+            {#each [["theme", "Match theme"], ["green", "Green"], ["teal", "Teal"], ["blue", "Blue"], ["purple", "Purple"], ["red", "Red"], ["amber", "Amber"]] as [id, name]}
+              <button class="swatch" class:on={p.stripColor === id} onclick={() => set("stripColor", id)}>
+                {#if id !== "theme"}<span class="chip" style:background={`var(--strip-${id})`}></span>{/if}{name}
+              </button>
+            {/each}
+          </div>
+          <p class="hint">A bolder colour behind the tabs, to pick out Gyttrium's windows at a glance.</p>
         {:else if category === "tabs"}
           <h2>Tabs</h2>
           <label class="check">

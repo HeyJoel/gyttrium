@@ -19,6 +19,16 @@
   --tab-blue: #0090ff;
   --tab-purple: #8e4ec6;
   --tab-pink: #e93d82;
+  /* Title strip colours (Settings › Appearance › Title strip): bolder than
+     the header themes, so the window is easy to pick out from other apps.
+     The strip's text stays --fg / --fg-dim, so keep them about as light (or,
+     in dark mode, as dark) as --bg-frame. */
+  --strip-green: #a8d5b5;
+  --strip-teal: #9fd3cf;
+  --strip-blue: #aac6ee;
+  --strip-purple: #c9b6ec;
+  --strip-red: #efb3b3;
+  --strip-amber: #edcf8c;
   /* Letters on a tab icon's colour; yellow is too light for white ones. */
   --tab-letters: #ffffff;
   --tab-letters-on-yellow: #1f2328;
@@ -79,6 +89,12 @@
     --bg-bar: #313338;
     --bg-raised: #2d2f34;
     --bg-frame: color-mix(in srgb, var(--bg-bar), #000 48%);
+    --strip-green: #173d27;
+    --strip-teal: #11403f;
+    --strip-blue: #172f55;
+    --strip-purple: #33235a;
+    --strip-red: #4a1c20;
+    --strip-amber: #45300c;
     --divider: #141518;
     --bg-hover: #2c2e33;
     --bg-sel: #233a5b;
@@ -398,6 +414,46 @@ select:focus {
 select:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* Title strip colour (Settings › Appearance). Set via <html data-strip-color="…">;
+   unset, the strip follows the header theme. */
+:root[data-strip-color="green"] {
+  --bg-strip: var(--strip-green);
+}
+:root[data-strip-color="teal"] {
+  --bg-strip: var(--strip-teal);
+}
+:root[data-strip-color="blue"] {
+  --bg-strip: var(--strip-blue);
+}
+:root[data-strip-color="purple"] {
+  --bg-strip: var(--strip-purple);
+}
+:root[data-strip-color="red"] {
+  --bg-strip: var(--strip-red);
+}
+:root[data-strip-color="amber"] {
+  --bg-strip: var(--strip-amber);
+}
+
+/* Hovers on the strip (inactive tabs, the + button) shade its own colour:
+   the header colour they use otherwise is about as light as the strip. */
+:root[data-strip-color] {
+  --strip-hover: color-mix(in srgb, var(--bg-strip) 80%, var(--fg) 20%);
+  /* The active tab stands up from the colour: a rim along its top and sides,
+     and a soft shadow (TabStrip clips it at the bottom, where the tab joins
+     the header bars). */
+  --strip-tab-lift:
+    inset 1px 1px 0 color-mix(in srgb, var(--bg-bar) 82%, var(--fg) 18%),
+    inset -1px 0 0 color-mix(in srgb, var(--bg-bar) 82%, var(--fg) 18%), 0 0 10px rgb(0 0 0 / 0.14);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-strip-color] {
+    --strip-tab-lift:
+      inset 1px 1px 0 color-mix(in srgb, var(--bg-bar) 86%, var(--fg) 14%),
+      inset -1px 0 0 color-mix(in srgb, var(--bg-bar) 86%, var(--fg) 14%), 0 0 12px rgb(0 0 0 / 0.45);
+  }
 }
 
 /* Header bar colour (Settings › Appearance). Set via <html data-bar="…">. */

@@ -64,6 +64,8 @@ export const DEFAULT_PREFS = {
   checkUpdates: true,
   /** Header bar colour: graphite (default) | amber | blue | purple | teal. */
   barColor: "graphite",
+  /** Title strip colour: "theme" (follow the header bars) | green | teal | blue | purple | red | amber. */
+  stripColor: "theme",
   /** Worktree activity dot: "active" within this many hours… */
   activeHours: 24,
   /** …and "recent" within this many days. */
@@ -110,6 +112,12 @@ export function applyTheme(theme: Theme) {
 /** Header bar colour theme (see app.css). */
 export function applyBarColor(color: string) {
   document.documentElement.dataset.bar = color;
+}
+
+/** Title strip colour (see app.css); "theme" leaves it to the header theme. */
+export function applyStripColor(color: string) {
+  if (color === "theme") delete document.documentElement.dataset.stripColor;
+  else document.documentElement.dataset.stripColor = color;
 }
 
 /**
@@ -539,6 +547,7 @@ export class Store {
     this.prefs[key] = value;
     saveJson("gw.prefs", this.prefs);
     if (key === "barColor") applyBarColor(value as string);
+    if (key === "stripColor") applyStripColor(value as string);
     if (key === "theme") applyTheme(value as Theme);
   }
 
