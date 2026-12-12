@@ -9,7 +9,7 @@
   import { baseName, tildify } from "#lib/paths.ts";
   import { keys, mac, reviewTip, windows } from "#lib/shortcuts.ts";
   import { compactDate } from "#lib/historyFormat.ts";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import type { BranchRef, RepoInfo, WebKind } from "#lib/types.ts";
   import ContextMenu, { type LateItems, type MenuEntry, type MenuItem } from "./ContextMenu.svelte";
   import { trackItems } from "#lib/paneMenu.ts";
@@ -180,6 +180,17 @@
       lookingUp = false;
     }
   }
+  /** A branch's "worktree" tag: show that worktree, and its row in the Worktrees section. */
+  async function goToWorktree(e: MouseEvent, path: string) {
+    e.stopPropagation();
+    const repo = store.view.selectedRepo;
+    if (!repo) return;
+    store.view.sidebarPanel = "worktrees";
+    await store.view.selectWorktree(repo, path);
+    await tick();
+    document.querySelector(`.wt[data-copy="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+
   async function openPr(e: MouseEvent, pr: { n: number; remote: string }) {
     e.stopPropagation();
     const repo = store.view.selectedRepo;
@@ -1182,7 +1193,15 @@
                     gone
                   </span>
                 {/if}
-                {#if wtFor}<span class="tag" title="Checked out in {tildify(wtFor.path)}">worktree</span>
+                {#if wtFor}
+                  <button
+                    class="tag link"
+                    title="Checked out in {tildify(wtFor.path)}: go to that worktree"
+                    onclick={(e) => goToWorktree(e, wtFor.path)}
+                    onkeydown={(e) => e.stopPropagation()}
+                  >
+                    worktree
+                  </button>
                 {:else if hiddenReason(b)}<span class="tag">{hiddenReason(b)}</span>{/if}
               </div>
             {/each}
@@ -1586,7 +1605,8 @@
     color: var(--fg-dim);
   }
   /* A branch's pull request number, which opens it. */
-  .tag.pr {
+  .tag.pr,
+  .tag.link {
     height: auto;
     border: none;
     font: inherit;
@@ -1594,8 +1614,16 @@
     color: var(--accent);
     cursor: pointer;
   }
-  .tag.pr:hover {
+  .tag.pr:hover,
+  .tag.link:hover {
     text-decoration: underline;
+  }
+  .tag.link {
+    color: inherit;
+    background: var(--bg-hover);
+  }
+  .tag.link:hover {
+    color: var(--accent);
   }
   .main-mark {
     display: inline-flex;
