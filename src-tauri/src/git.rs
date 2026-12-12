@@ -1002,6 +1002,11 @@ pub fn branch_info_at(worktree: &Path, head: &str, current: Option<&str>, reques
     let options: Vec<String> = match requested.filter(|r| !r.is_empty() && !r.starts_with('-')) {
         Some(r) if refs.has(r) || rev_exists(worktree, r) => vec![r.to_string()],
         Some(_) => Vec::new(),
+        // A tag (and not a branch of the same name) is a point in history, not a line of work of its own:
+        // its whole history is shown, unless a base was picked to compare it with (an earlier release).
+        None if head != "HEAD" && !refs.has(head) && rev_exists(worktree, &format!("refs/tags/{head}")) => {
+            return info;
+        }
         None => match refs.default_branch() {
             Some(d) => {
                 if is_current(&d) {
@@ -2134,6 +2139,14 @@ mod tests {
         assert!(!names.iter().any(|n| n == "upstream" || n.ends_with("/HEAD")), "{names:?}");
         assert!(names.contains(&"side".to_string()) && !names.contains(&"heads/side".to_string()), "{names:?}");
         git(&repo, &["tag", "-d", "side"]);
+
+        // A tag has no base: its whole history is shown.
+        git(&repo, &["tag", "v1", "side"]);
+        let tag = branch_info_at(&repo, "v1", Some("v1"), None);
+        assert!(tag.base.is_none() && tag.merge_base.is_none() && !tag.on_base);
+        // …unless one is picked.
+        assert_eq!(branch_info_at(&repo, "v1", Some("v1"), Some("main")).base.as_deref(), Some("main"));
+        git(&repo, &["tag", "-d", "v1"]);
 
         // Exploring a branch without a worktree: compare `side` (merged) to main.
         let side = branch_info_at(&repo, "side", Some("side"), None);
