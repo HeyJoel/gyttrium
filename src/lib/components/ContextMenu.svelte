@@ -33,12 +33,15 @@
     y,
     items,
     onclose,
+    header,
     footer,
   }: {
     x: number;
     y: number;
     items: MenuEntry[];
     onclose: () => void;
+    /** Extra content before the items, such as rows of colours (see MenuSwatches). */
+    header?: Snippet;
     /** Extra content after the items, such as a row of colours. */
     footer?: Snippet;
   } = $props();
@@ -84,6 +87,10 @@
 />
 
 <div class="menu" bind:this={el} style="left:{pos.left}px; top:{pos.top}px" role="menu">
+  {#if header}
+    {@render header()}
+    {#if shown.length}<div class="sep"></div>{/if}
+  {/if}
   {#each shown as item, i}
     {#if item.separator && i > 0}<div class="sep"></div>{/if}
     <button

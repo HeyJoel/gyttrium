@@ -170,6 +170,11 @@ Svelte 5 frontend renders it.
     - `.bar-palette` (`app.css`): a small strip on the bar colour that isn't
       a header bar (a review card's header) takes the header bars' control
       colours, so its buttons' hovers and borders show on it.
+    - `MenuSwatches`: a labelled row of colours (or icons) to pick one of,
+      in a `ContextMenu`'s footer: a tab's icon, and the title strip menu's
+      theme and strip colours. Theme colours are `--theme-<id>` and strip
+      colours `--strip-<id>` (`app.css`), listed in `BAR_COLORS` and
+      `STRIP_COLORS` in the store.
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.

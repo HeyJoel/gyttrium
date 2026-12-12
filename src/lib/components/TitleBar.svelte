@@ -9,12 +9,13 @@
   import { onMount } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { api } from "#lib/api.ts";
-  import { mac, windows } from "#lib/shortcuts.ts";
+  import { mac, mod, windows } from "#lib/shortcuts.ts";
   import { APP_MENU, shortcutLabel } from "#lib/appMenu.ts";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import Icon from "./Icon.svelte";
   import TabStrip from "./TabStrip.svelte";
-  import { store } from "#lib/store.svelte.ts";
+  import { store, BAR_COLORS, STRIP_COLORS, type Theme } from "#lib/store.svelte.ts";
+  import MenuSwatches from "./MenuSwatches.svelte";
 
   /** Runs an app menu command (the menu button, on Windows and Linux). */
   let { onmenu }: { onmenu: (id: string) => void } = $props();
@@ -40,6 +41,18 @@
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     menu = { x: r.left, y: r.bottom };
   }
+  // A right-click on the strip's empty space (tabs have their own menu): the
+  // appearance (light or dark), the header theme and title strip colour, and
+  // the way into Settings.
+  let stripMenu = $state<{ x: number; y: number } | null>(null);
+  const stripItems: MenuItem[] = [{ label: "Settings…", hint: `${mod},`, action: () => onmenu("settings") }];
+  function onContextMenu(e: MouseEvent) {
+    if (e.defaultPrevented || (e.target as HTMLElement).closest("button, input")) return;
+    e.preventDefault();
+    stripMenu = { x: e.clientX, y: e.clientY };
+  }
+  const titled = ([value, title]: readonly [string, string]) => ({ value, title });
+
   let maximized = $state(false);
   let fullscreen = $state(false);
 
@@ -76,6 +89,7 @@
   data-strip
   data-tauri-drag-region={windows ? "" : undefined}
   ondblclick={onDblClick}
+  oncontextmenu={onContextMenu}
 >
   {#if !mac}
     <button class="app-menu" title="Menu" onclick={openMenu}><Icon name="menu" /></button>
@@ -112,6 +126,74 @@
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menuItems} onclose={() => (menu = null)} />
 {/if}
+{#if stripMenu}
+  <ContextMenu x={stripMenu.x} y={stripMenu.y} items={stripItems} onclose={() => (stripMenu = null)}>
+    {#snippet header()}
+      <div class="swatch-rows">
+        <MenuSwatches
+          label="Appearance"
+          value={store.prefs.theme}
+          swatches={[
+            { value: "system", title: "Match system", icon: systemIcon },
+            { value: "light", title: "Light", icon: lightIcon },
+            { value: "dark", title: "Dark", icon: darkIcon },
+          ]}
+          onpick={(theme) => store.setPref("theme", theme as Theme)}
+        />
+        <MenuSwatches
+          label="Theme"
+          value={store.prefs.barColor}
+          swatches={BAR_COLORS.map((c) => ({ ...titled(c), color: `var(--theme-${c[0]})` }))}
+          onpick={(id) => store.setPref("barColor", id)}
+        />
+        <MenuSwatches
+          label="Title strip"
+          value={store.prefs.stripColor}
+          swatches={[
+            { value: "theme", title: "Match theme", none: true },
+            ...STRIP_COLORS.map((c) => ({ ...titled(c), color: `var(--strip-${c[0]})` })),
+          ]}
+          onpick={(id) => store.setPref("stripColor", id)}
+        />
+      </div>
+    {/snippet}
+  </ContextMenu>
+{/if}
+
+<!-- Appearance: half light, half dark; a sun; a moon. -->
+{#snippet systemIcon()}
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4">
+    <circle cx="7" cy="7" r="5.6" />
+    <path d="M7 1.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor" stroke="none" />
+  </svg>
+{/snippet}
+{#snippet lightIcon()}
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 14 14"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.4"
+    stroke-linecap="round"
+  >
+    <circle cx="7" cy="7" r="2.6" />
+    <path d="M7 .9v1.5M7 11.6v1.5M.9 7h1.5M11.6 7h1.5M2.7 2.7l1 1M10.3 10.3l1 1M2.7 11.3l1-1M10.3 3.7l1-1" />
+  </svg>
+{/snippet}
+{#snippet darkIcon()}
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 14 14"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.4"
+    stroke-linejoin="round"
+  >
+    <path d="M11.9 8.6A5.3 5.3 0 0 1 5.4 2.1a5.3 5.3 0 1 0 6.5 6.5z" />
+  </svg>
+{/snippet}
 
 <style>
   .titlebar {
@@ -203,6 +285,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* Line up the menu's two rows of colours. */
+  .swatch-rows {
+    --swatch-label-w: 86px;
   }
   .app-menu {
     margin-left: 6px;

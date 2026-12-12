@@ -112,6 +112,24 @@ export function applyTheme(theme: Theme) {
   setTheme(theme === "system" ? null : theme).catch(() => {});
 }
 
+/** The header themes (Settings › Appearance › Theme): ids and names; each one's colour is --theme-<id>. */
+export const BAR_COLORS = [
+  ["graphite", "Graphite"],
+  ["amber", "Amber"],
+  ["blue", "Blue"],
+  ["purple", "Purple"],
+  ["teal", "Teal"],
+] as const;
+/** The title strip colours besides "theme" (matching the header theme); each one's colour is --strip-<id>. */
+export const STRIP_COLORS = [
+  ["green", "Green"],
+  ["teal", "Teal"],
+  ["blue", "Blue"],
+  ["purple", "Purple"],
+  ["red", "Red"],
+  ["amber", "Amber"],
+] as const;
+
 /** Header bar colour theme (see app.css). */
 export function applyBarColor(color: string) {
   document.documentElement.dataset.bar = color;

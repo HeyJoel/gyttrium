@@ -4,7 +4,13 @@
   /* Pane header bars: tweak these to change every header at once. */
   /* Neutral graphite: set apart by brightness, since every hue already
      means something (blue = selection, green/amber/red = file status). */
-  --bg-bar: #e5e8ec;
+  --bg-bar: var(--theme-graphite);
+  /* The header themes (Settings › Appearance › Theme, <html data-bar>). */
+  --theme-graphite: #e5e8ec;
+  --theme-amber: #f5e6c3;
+  --theme-blue: #d5e2f6;
+  --theme-purple: #e7dff6;
+  --theme-teal: #d3eceb;
   /* Seams between panes and under header bars. */
   --divider: #d6d9de;
   /* Behind the tabs: a shade darker than the header bars, which the active
@@ -90,7 +96,11 @@
     /* Surfaces, darkest to lightest: content → panes → header bars → popups. */
     --bg: #1e1f22;
     --bg-pane: #232529;
-    --bg-bar: #313338;
+    --theme-graphite: #313338;
+    --theme-amber: #4a3612;
+    --theme-blue: #213049;
+    --theme-purple: #3d3163;
+    --theme-teal: #1d4b4f;
     --bg-raised: #2d2f34;
     --bg-frame: color-mix(in srgb, var(--bg-bar), #000 48%);
     --strip-green: #173d27;
@@ -475,30 +485,16 @@ select:disabled {
 
 /* Header bar colour (Settings › Appearance). Set via <html data-bar="…">. */
 :root[data-bar="purple"] {
-  --bg-bar: #e7dff6;
+  --bg-bar: var(--theme-purple);
 }
 :root[data-bar="teal"] {
-  --bg-bar: #d3eceb;
+  --bg-bar: var(--theme-teal);
 }
 :root[data-bar="blue"] {
-  --bg-bar: #d5e2f6;
+  --bg-bar: var(--theme-blue);
 }
 :root[data-bar="amber"] {
-  --bg-bar: #f5e6c3;
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-bar="purple"] {
-    --bg-bar: #3d3163;
-  }
-  :root[data-bar="teal"] {
-    --bg-bar: #1d4b4f;
-  }
-  :root[data-bar="blue"] {
-    --bg-bar: #213049;
-  }
-  :root[data-bar="amber"] {
-    --bg-bar: #4a3612;
-  }
+  --bg-bar: var(--theme-amber);
 }
 
 /* Inside header bars, derive control colours from the bar colour so borders,

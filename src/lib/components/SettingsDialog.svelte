@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { store, DEFAULT_PREFS, clampDiffFontSize, clampUiScale, type Prefs } from "#lib/store.svelte.ts";
+  import {
+    store,
+    DEFAULT_PREFS,
+    BAR_COLORS,
+    STRIP_COLORS,
+    clampDiffFontSize,
+    clampUiScale,
+    type Prefs,
+  } from "#lib/store.svelte.ts";
   import { compileGlobs, globToRegex } from "#lib/globs.ts";
   import { DEFAULT_WORKTREE_PATTERN, worktreeFolder } from "#lib/worktreePath.ts";
   import { tildify } from "#lib/paths.ts";
@@ -337,18 +345,21 @@
 
           <div class="label">Theme</div>
           <div class="swatches">
-            {#each [["graphite", "Graphite"], ["amber", "Amber"], ["blue", "Blue"], ["purple", "Purple"], ["teal", "Teal"]] as [id, name]}
-              <button class="swatch" class:on={p.barColor === id} data-swatch={id} onclick={() => set("barColor", id)}>
-                <span class="chip"></span>{name}
+            {#each BAR_COLORS as [id, name]}
+              <button class="swatch" class:on={p.barColor === id} onclick={() => set("barColor", id)}>
+                <span class="chip" style:background={`var(--theme-${id})`}></span>{name}
               </button>
             {/each}
           </div>
 
           <div class="label">Title strip</div>
           <div class="swatches">
-            {#each [["theme", "Match theme"], ["green", "Green"], ["teal", "Teal"], ["blue", "Blue"], ["purple", "Purple"], ["red", "Red"], ["amber", "Amber"]] as [id, name]}
+            <button class="swatch" class:on={p.stripColor === "theme"} onclick={() => set("stripColor", "theme")}>
+              Match theme
+            </button>
+            {#each STRIP_COLORS as [id, name]}
               <button class="swatch" class:on={p.stripColor === id} onclick={() => set("stripColor", id)}>
-                {#if id !== "theme"}<span class="chip" style:background={`var(--strip-${id})`}></span>{/if}{name}
+                <span class="chip" style:background={`var(--strip-${id})`}></span>{name}
               </button>
             {/each}
           </div>
@@ -946,38 +957,6 @@
     height: 16px;
     border-radius: 4px;
     border: 1px solid var(--border);
-  }
-  [data-swatch="purple"] .chip {
-    background: #e7dff6;
-  }
-  [data-swatch="teal"] .chip {
-    background: #d3eceb;
-  }
-  [data-swatch="blue"] .chip {
-    background: #d5e2f6;
-  }
-  [data-swatch="amber"] .chip {
-    background: #f5e6c3;
-  }
-  [data-swatch="graphite"] .chip {
-    background: #e1e3e7;
-  }
-  @media (prefers-color-scheme: dark) {
-    [data-swatch="purple"] .chip {
-      background: #3d3163;
-    }
-    [data-swatch="teal"] .chip {
-      background: #1d4b4f;
-    }
-    [data-swatch="blue"] .chip {
-      background: #213049;
-    }
-    [data-swatch="amber"] .chip {
-      background: #4a3612;
-    }
-    [data-swatch="graphite"] .chip {
-      background: #33363d;
-    }
   }
   .thresholds {
     display: flex;
