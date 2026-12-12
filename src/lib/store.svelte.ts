@@ -570,7 +570,19 @@ export class Store {
     this.prefs.uiScale = next;
     saveJson("gw.prefs", this.prefs);
     applyZoom(next);
-    if (announce) this.showToast(`Text size ${Math.round(next * 100)}%`);
+    if (announce)
+      this.announceSize(`Text size ${Math.round(next * 100)}%`, next, DEFAULT_PREFS.uiScale, () =>
+        this.setUiScale(DEFAULT_PREFS.uiScale, true),
+      );
+  }
+
+  /**
+   * The toast after a size change: with a Reset button, and long enough to reach it, unless the size is back
+   * at its default.
+   */
+  private announceSize(msg: string, value: number, def: number, reset: () => void) {
+    if (value === def) this.showToast(msg);
+    else this.showToast(msg, 4000, { label: "Reset", run: reset });
   }
 
   setPref<K extends keyof typeof DEFAULT_PREFS>(key: K, value: (typeof DEFAULT_PREFS)[K]) {
@@ -586,7 +598,10 @@ export class Store {
     const next = clampDiffFontSize(v);
     this.prefs.diffFontSize = next;
     saveJson("gw.prefs", this.prefs);
-    if (announce) this.showToast(`Diff text ${next}px`);
+    if (announce)
+      this.announceSize(`Diff text ${next}px`, next, DEFAULT_PREFS.diffFontSize, () =>
+        this.setDiffFontSize(DEFAULT_PREFS.diffFontSize, true),
+      );
   }
 
   historyOptions = $state<HistoryOptions>(loadJson("gw.history", DEFAULT_HISTORY_OPTIONS));
