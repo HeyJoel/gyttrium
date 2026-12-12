@@ -561,7 +561,13 @@
       {store.toast}
       {#if store.toastAction}
         {@const action = store.toastAction}
-        <button onclick={() => action.run()}>{action.label}</button>
+        <button
+          onclick={() => action.run()}
+          onmouseenter={() => store.pauseToast()}
+          onmouseleave={() => store.resumeToast()}
+        >
+          {action.label}
+        </button>
       {/if}
     </div>
   {/if}

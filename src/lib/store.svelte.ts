@@ -648,12 +648,38 @@ export class Store {
   /** A button on the toast, e.g. Cancel on a fetch in progress. */
   toastAction = $state.raw<{ label: string; run: () => void } | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
-  /** `ms` 0: until another toast replaces it. */
-  showToast(msg: string, ms = 1600, action: { label: string; run: () => void } | null = null) {
+  /** When the toast is due to go (ms since the epoch), or null if it stays (or is paused). */
+  private toastEnds: number | null = null;
+  /** Time left on a paused toast. */
+  private toastLeft: number | null = null;
+  /**
+   * `ms` 0: until another toast replaces it. Left out, it's long enough to read `msg`: 2.5 seconds for a
+   * word or two, more for longer ones, up to 6.
+   */
+  showToast(msg: string, ms?: number, action: { label: string; run: () => void } | null = null) {
     this.toast = msg;
     this.toastAction = action;
+    this.toastLeft = null;
+    this.startToastTimer(ms ?? Math.min(6000, Math.max(2500, 1000 + msg.length * 60)));
+  }
+  private startToastTimer(ms: number) {
     clearTimeout(this.toastTimer);
+    this.toastEnds = ms > 0 ? Date.now() + ms : null;
     if (ms > 0) this.toastTimer = setTimeout(() => ((this.toast = null), (this.toastAction = null)), ms);
+  }
+  /** Hold the toast while the pointer is on its button, so it can't go as you reach for it. */
+  pauseToast() {
+    if (this.toastEnds === null) return;
+    clearTimeout(this.toastTimer);
+    this.toastLeft = this.toastEnds - Date.now();
+    this.toastEnds = null;
+  }
+  /** …and let it go again after, with at least a moment to spare. */
+  resumeToast() {
+    if (this.toastLeft === null) return;
+    const left = Math.max(this.toastLeft, 1500);
+    this.toastLeft = null;
+    this.startToastTimer(left);
   }
 
   // --- updates ----------------------------------------------------------------
