@@ -46,13 +46,13 @@
     {
       value: "redgreen",
       title: "Red and green",
-      detail: "Added in green and removed in red, in diffs and file status; errors and warnings in red.",
+      detail: "Green for what's added, and red for what's removed and for errors.",
     },
     {
       value: "blueorange",
       title: "Blue and orange",
       detail:
-        "Blue and orange in place of green and red, everywhere: diffs, file status, errors and warnings. For red-green colour blindness.",
+        "Blue for what's added, and orange for what's removed and for errors. Easier to tell apart with red-green colour blindness.",
     },
   ];
   const TAB_ICON_CHOICES: Choice<TabIconDefault>[] = [
