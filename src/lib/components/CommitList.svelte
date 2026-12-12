@@ -797,11 +797,12 @@
   .subject:not(.after) .refs {
     order: -1;
   }
-  /* Labels may shrink away, but the message always keeps at least 60%. */
+  /* Labels keep their room up to 40% (50% before the message), and the message, which always keeps the
+     rest, is shortened first. Shrinking them along with it lost them entirely to a long message. */
   .refs {
     display: flex;
     gap: 3px;
-    flex: 0 10 auto;
+    flex: none;
     min-width: 0;
     max-width: 40%;
     overflow: hidden;
