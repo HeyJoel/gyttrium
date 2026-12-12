@@ -43,11 +43,16 @@
   }));
 
   const DIFF_COLOR_CHOICES: Choice<DiffColors>[] = [
-    { value: "redgreen", title: "Red and green", detail: "Added lines in green, removed lines in red." },
+    {
+      value: "redgreen",
+      title: "Red and green",
+      detail: "Added in green and removed in red, in diffs and file status; errors and warnings in red.",
+    },
     {
       value: "blueorange",
       title: "Blue and orange",
-      detail: "Added lines in blue, removed lines in orange: easier to tell apart with red-green colour blindness.",
+      detail:
+        "Blue and orange in place of green and red, everywhere: diffs, file status, errors and warnings. For red-green colour blindness.",
     },
   ];
   const TAB_ICON_CHOICES: Choice<TabIconDefault>[] = [
@@ -364,8 +369,8 @@
             {/each}
           </div>
 
-          <div class="label">Diff colours</div>
-          <ChoiceList choices={DIFF_COLOR_CHOICES} bind:value={p.diffColors} label="Diff colours" />
+          <div class="label">Status colours</div>
+          <ChoiceList choices={DIFF_COLOR_CHOICES} bind:value={p.diffColors} label="Status colours" />
         {:else if category === "tabs"}
           <h2>Tabs</h2>
           <label class="check">

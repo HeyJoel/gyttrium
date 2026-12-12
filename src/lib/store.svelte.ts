@@ -67,7 +67,7 @@ export const DEFAULT_PREFS = {
   checkUpdates: true,
   /** Header bar colour: graphite (default) | amber | blue | purple | teal. */
   barColor: "graphite",
-  /** Diff colours: the usual red and green, or blue and orange (easier with red-green colour blindness). */
+  /** Status colours: the usual red and green, or blue and orange (easier with red-green colour blindness). */
   diffColors: "redgreen" as DiffColors,
   /** Title strip colour: "theme" (follow the header bars) | green | teal | blue | purple | red | amber. */
   stripColor: "theme",
@@ -137,7 +137,7 @@ export function applyBarColor(color: string) {
   document.documentElement.dataset.bar = color;
 }
 
-/** Diff colours, in app.css (data-diff) and Monaco's themes. */
+/** Status colours (added, removed, changed; success and danger), in app.css (data-diff) and Monaco's themes. */
 export function applyDiffColors(colors: DiffColors) {
   if (colors === "redgreen") delete document.documentElement.dataset.diff;
   else document.documentElement.dataset.diff = colors;

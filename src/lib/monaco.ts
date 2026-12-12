@@ -36,7 +36,7 @@ export type DiffColors = "redgreen" | "blueorange";
 let diffColors: DiffColors = "redgreen";
 let applyTheme: (() => void) | null = null;
 
-/** Switch the diff colours (Settings › Appearance) in every Monaco editor, now and when it loads. */
+/** Switch the status colours (Settings › Appearance) in every Monaco editor, now and when it loads. */
 export function setMonacoDiffColors(colors: DiffColors) {
   diffColors = colors;
   applyTheme?.();
@@ -44,9 +44,10 @@ export function setMonacoDiffColors(colors: DiffColors) {
 
 /**
  * Blue and orange diffs, as app.css's data-diff="blueorange": Monaco's red and green line and text
- * backgrounds, overridden with the same colours.
+ * backgrounds, overridden with `add` and `del` (a vivid blue and orange, as faint tints), and the
+ * whole-file view's marks in app.css's --add, --del and --mod (`marks`).
  */
-function blueOrange(add: string, del: string, mod: string, line: string, text: string) {
+function blueOrange(add: string, del: string, line: string, text: string, marks: [string, string, string]) {
   return {
     "diffEditor.insertedLineBackground": add + line,
     "diffEditor.insertedTextBackground": add + text,
@@ -56,7 +57,7 @@ function blueOrange(add: string, del: string, mod: string, line: string, text: s
     "diffEditorGutter.removedLineBackground": del + line,
     "diffEditorOverview.insertedForeground": add + "99",
     "diffEditorOverview.removedForeground": del + "99",
-    ...markColors(add, del, mod),
+    ...markColors(...marks),
   };
 }
 
@@ -81,7 +82,7 @@ export function loadMonaco(): Promise<Monaco> {
       rules: [],
       colors: {
         "editor.background": "#ffffff",
-        ...blueOrange("#0969da", "#bc4c00", "#9a6700", "1f", "40"),
+        ...blueOrange("#0969da", "#bc4c00", "1f", "40", ["#0a347f", "#801a00", "#9a6700"]),
       },
     });
     monaco.editor.defineTheme("gw-dark", {
@@ -101,7 +102,7 @@ export function loadMonaco(): Promise<Monaco> {
       colors: {
         "editor.background": "#1e1f22",
         "editorGutter.background": "#1e1f22",
-        ...blueOrange("#58a6ff", "#db6d28", "#e0b341", "26", "59"),
+        ...blueOrange("#58a6ff", "#db6d28", "26", "59", ["#8fd3ff", "#ef6a33", "#f9e49a"]),
       },
     });
     const media = window.matchMedia("(prefers-color-scheme: dark)");
