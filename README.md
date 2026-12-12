@@ -110,6 +110,6 @@ npm run format                 # format the code (Prettier + rustfmt)
 This PR exists only to test pull request comments in Gyttrium.
 It will be closed without merging.
 
-Line one of the test block.
+Line one of the test block, changed.
 Line two of the test block.
 Line three of the test block.
