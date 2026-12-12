@@ -47,18 +47,53 @@ export function formatAuthor(name: string, mode: HistoryOptions["author"]): stri
 export interface DisplayRef extends RefLabel {
   /** Remote branches folded into this local one (same commit). */
   alsoOn: string[];
+  /** What the label says: the name, without the remote's when the repo has only one; empty for the upstream. */
+  text: string;
+  /** The shown branch's upstream: just a cloud, wherever it is. */
+  upstream: boolean;
+}
+
+/** What the labels are for: the history shown, and the repo's remotes. */
+export interface LabelContext {
+  /** The branch whose history is shown (a local name, or a remote one's full name), if any. */
+  branch: string | null;
+  /** Its upstream, e.g. `origin/main`, if it has one. */
+  upstream: string | null;
+  /** The repo's only remote, when it has just one: its branches are shown without its name. */
+  oneRemote: string | null;
+}
+
+export interface CommitLabels {
+  refs: DisplayRef[];
+  /** The shown branch points here: marked on the commit's dot rather than with a label. */
+  tip: boolean;
 }
 
 /**
- * Filter labels per the display options and fold `origin/foo` into `foo`
- * when both point at the same commit (they're in sync, so one label will do).
+ * The labels for a commit's refs, per the display options:
+ * - `origin/foo` folds into `foo` when both point at the same commit (they're in sync, so one label will do).
+ * - The shown branch has no label (the header names it): `tip` marks where it is instead.
+ * - Its upstream is a cloud with no name, and other remote branches drop the remote's name when there's
+ *   only one remote.
  */
-export function displayRefs(refs: RefLabel[], opts: HistoryOptions): DisplayRef[] {
+export function displayRefs(refs: RefLabel[], opts: HistoryOptions, ctx: LabelContext): CommitLabels {
   const out: DisplayRef[] = [];
   const locals = new Map<string, DisplayRef>();
+  let tip = false;
+  const label = (r: RefLabel): DisplayRef => {
+    if (r.kind !== "remote") return { ...r, alsoOn: [], text: r.name, upstream: false };
+    const upstream = r.name === ctx.upstream;
+    const short = ctx.oneRemote && r.name.startsWith(ctx.oneRemote + "/");
+    return {
+      ...r,
+      alsoOn: [],
+      upstream,
+      text: upstream ? "" : short ? r.name.slice(ctx.oneRemote!.length + 1) : r.name,
+    };
+  };
   for (const r of refs) {
     if (r.kind === "branch" || r.kind === "head") {
-      const d = { ...r, alsoOn: [] };
+      const d = label(r);
       locals.set(r.name, d);
       out.push(d);
     }
@@ -66,16 +101,27 @@ export function displayRefs(refs: RefLabel[], opts: HistoryOptions): DisplayRef[
   for (const r of refs) {
     if (r.kind === "remote") {
       const local = locals.get(r.name.slice(r.name.indexOf("/") + 1));
-      if (local) local.alsoOn.push(r.name);
-      else out.push({ ...r, alsoOn: [] });
+      // The shown branch's upstream stays a label of its own: the branch's goes.
+      if (local && r.name !== ctx.upstream) local.alsoOn.push(r.name);
+      else out.push(label(r));
     } else if (r.kind === "tag") {
-      out.push({ ...r, alsoOn: [] });
+      out.push(label(r));
     }
   }
-  return out.filter((r) => {
+  // The shown branch's label goes; any other remote's copies folded into it get labels of their own.
+  const at = out.findIndex(
+    (r) => !!ctx.branch && r.name === ctx.branch && (r.kind === "branch" || r.kind === "remote"),
+  );
+  if (at >= 0) {
+    tip = true;
+    out.splice(at, 1, ...out[at].alsoOn.map((name) => label({ name, kind: "remote", current: false })));
+  }
+  const shown = out.filter((r) => {
     if (r.current) return true; // always show the checked-out branch
     if (r.kind === "remote") return opts.remoteBranches;
     if (r.kind === "tag") return opts.tags;
     return opts.localBranches;
   });
+  // The upstream first: of the remote labels, it's the one about the branch shown.
+  return { refs: [...shown.filter((r) => r.upstream), ...shown.filter((r) => !r.upstream)], tip };
 }

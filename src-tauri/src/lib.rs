@@ -728,6 +728,12 @@ async fn web_target(worktree: String, sha: String) -> Result<Option<forge::WebTa
 
 // --- pull request comments (review/) ---
 
+/// The repo's remotes' names.
+#[tauri::command]
+async fn remote_names(repo: String) -> Result<Vec<String>, String> {
+    blocking(move || Ok(manage::settings::remote_names(Path::new(&repo)))).await
+}
+
 /// The remote whose pull request comments the repo shows (set in Repository settings), if any.
 #[tauri::command]
 async fn review_remote(repo: String) -> Result<Option<String>, String> {
@@ -1261,6 +1267,7 @@ pub fn run() {
             remote_webs,
             web_target,
             review_remote,
+            remote_names,
             review_account,
             review_find,
             review_conversation,

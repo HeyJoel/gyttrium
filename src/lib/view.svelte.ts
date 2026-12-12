@@ -2,6 +2,7 @@ import { api } from "./api";
 import { buildFileRows, buildGroupedRows, type FileRow } from "./filetree";
 import { defaultBase, errMsg, saveJson, upstreamName } from "./helpers";
 import { code, msg } from "./richText";
+import type { LabelContext } from "./historyFormat";
 import type { Store } from "./store.svelte";
 import {
   EMPTY_TREE,
@@ -842,6 +843,22 @@ export class View {
   /** Branches of the selected repo (for the Branches sidebar section). */
   branchRefs = $state.raw<BranchRef[]>([]);
   tags = $state.raw<Tag[]>([]);
+
+  /** What the history's commit labels are for (`displayRefs`): the branch shown, its upstream, the remotes. */
+  labelContext = $derived.by<LabelContext>(() => {
+    const branch = this.viewRef ?? this.currentWorktree?.branch ?? null;
+    // Only a branch's upstream: a pull request's ref (`origin refs/pull/7/head`) has no remote branch to label.
+    let upstream: string | null = null;
+    if (this.viewRef) {
+      const ref = this.branchRefs.find((r) => r.name === branch && !r.remote);
+      if (ref?.upstreamRef?.startsWith("refs/heads/")) upstream = upstreamName(ref);
+    } else if (branch && this.pullInfo?.branch === branch) {
+      const up = this.pullInfo.info?.upstream;
+      if (up && !this.pullInfo.info?.gone && !up.includes(" ")) upstream = up;
+    }
+    const remotes = this.selectedRepo ? this.app.knownRemotes(this.selectedRepo) : undefined;
+    return { branch, upstream, oneRemote: remotes?.length === 1 ? remotes[0] : null };
+  });
 
   async loadBranches() {
     const repo = this.selectedRepo;

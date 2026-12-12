@@ -24,6 +24,7 @@
     openPreview: 0xeb28,
     chevronRight: 0xeab6,
     comment: 0xea6b,
+    cloud: 0xebaa,
     commentDiscussion: 0xeac7,
     // File kinds (lib/fileKinds.ts).
     fileCode: 0xeae9,

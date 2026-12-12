@@ -1052,17 +1052,42 @@ export class Store {
     return this.websKnown.get(repo);
   }
 
+  /** Each repo's remotes' names, read once a session (`knownRemotes`), and again when its config changes. */
+  private remoteNames = $state.raw<Record<string, string[]>>({});
+  /** The latest read of each repo's remote names asked for, so an older answer arriving late is dropped. */
+  private remoteNamesRead = new Map<string, number>();
+  private remoteNamesToken = 0;
+  /** A repo's remotes' names, or undefined until they've been read (which this asks for). */
+  knownRemotes(repo: string): string[] | undefined {
+    if (!this.remoteNamesRead.has(repo)) this.readRemoteNames(repo);
+    return this.remoteNames[repo];
+  }
+  private readRemoteNames(repo: string) {
+    const token = ++this.remoteNamesToken;
+    this.remoteNamesRead.set(repo, token);
+    const latest = () => this.remoteNamesRead.get(repo) === token;
+    api
+      .remoteNames(repo)
+      .then((names) => {
+        if (latest() && JSON.stringify(names) !== JSON.stringify(this.remoteNames[repo]))
+          this.remoteNames = { ...this.remoteNames, [repo]: names };
+      })
+      .catch(() => latest() && this.remoteNamesRead.delete(repo));
+  }
+
   /** Bumped when a repo's remotes are edited, for components that show its web pages. */
   webVersion = $state(0);
 
   /** Forget a repo's web pages after its remotes were edited. */
   remotesChanged(repo: string) {
+    if (this.remoteNamesRead.has(repo)) this.readRemoteNames(repo);
     this.webCache.delete(repo);
     this.webVersion++;
   }
 
   /** Look a repo's web pages up again, telling components only if they changed. */
   private async recheckWebs(repo: string) {
+    if (this.remoteNamesRead.has(repo)) this.readRemoteNames(repo);
     const before = this.webCache.get(repo);
     if (!before) return;
     this.webCache.delete(repo);

@@ -5,6 +5,7 @@
   import { displayRefs, formatAuthor, formatDate } from "#lib/historyFormat.ts";
   import type { Commit } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
+  import Codicon from "./Codicon.svelte";
   import HistoryOptionsMenu from "./HistoryOptionsMenu.svelte";
   import ModeToggle from "./ModeToggle.svelte";
   import FilterBar from "./FilterBar.svelte";
@@ -463,6 +464,7 @@
             {@const idx = first + i}
             {@const prev = rows[idx - 1]}
             {@const next = rows[idx + 1]}
+            {@const labels = row.kind === "commit" ? displayRefs(row.commit.refs, opts, store.view.labelContext) : null}
             <div
               class="row"
               class:sel={selected.has(row.id)}
@@ -494,6 +496,10 @@
                   {:else}
                     <circle cx="11" cy={ROW_H / 2} r="4" fill={color} />
                   {/if}
+                  <!-- Where the branch shown is (in place of its label, which would repeat the header). -->
+                  {#if labels?.tip}
+                    <circle class="tip" cx="11" cy={ROW_H / 2} r="7" fill="none" stroke={color} stroke-width="1.5" />
+                  {/if}
                 {:else}
                   {#if next?.kind === "commit"}
                     <line x1="11" y1={ROW_H / 2} x2="11" y2={ROW_H} stroke="var(--mod)" stroke-dasharray="2 2" />
@@ -502,7 +508,7 @@
                 {/if}
               </svg>
               {#if row.kind === "commit"}
-                {@const refs = displayRefs(row.commit.refs, opts)}
+                {@const refs = labels!.refs}
                 {@const shown = refs.slice(0, MAX_LABELS)}
                 {@const hidden = refs.slice(MAX_LABELS)}
                 <span class="subject" class:after={opts.labelsAfter}>
@@ -513,9 +519,16 @@
                         <span
                           class="ref {ref.kind}"
                           class:current={ref.current}
-                          title={ref.alsoOn.length ? `${ref.name} (= ${ref.alsoOn.join(", ")})` : ref.name}
+                          class:upstream={ref.upstream}
+                          title={ref.upstream
+                            ? `${ref.name}: this branch's upstream`
+                            : ref.alsoOn.length
+                              ? `${ref.name} (= ${ref.alsoOn.join(", ")})`
+                              : ref.name}
                         >
-                          {ref.name}{#if ref.alsoOn.length}<span class="synced">⇅</span>{/if}
+                          {#if ref.kind === "remote"}<Codicon name="cloud" size={12} />{/if}
+                          {#if ref.text}<span class="name">{ref.text}</span>{/if}
+                          {#if ref.alsoOn.length}<span class="synced">⇅</span>{/if}
                         </span>
                       {/each}
                       {#if hidden.length}
@@ -811,7 +824,6 @@
     max-width: 50%;
   }
   .synced {
-    margin-left: 3px;
     opacity: 0.7;
     font-size: 10px;
   }
@@ -852,6 +864,9 @@
 
   .ref {
     flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
     font-size: 11px;
     line-height: 16px;
     padding: 0 5px;
@@ -859,7 +874,16 @@
     font-weight: 500;
     max-width: 220px;
     overflow: hidden;
+  }
+  .ref .name {
+    min-width: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Just the cloud: a square chip. */
+  .ref.upstream {
+    padding: 0 3px;
   }
   .ref.branch {
     background: var(--badge-branch);

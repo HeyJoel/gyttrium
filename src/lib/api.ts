@@ -114,6 +114,8 @@ export const api = {
   remotesContaining: (worktree: string, sha: string) => invoke<string[]>("remotes_containing", { worktree, sha }),
 
   // --- web pages (forge.rs) ---
+  /** The repo's remotes' names. */
+  remoteNames: (repo: string) => invoke<string[]>("remote_names", { repo }),
   /** Each remote's repo on the web, for those that have one. */
   remoteWebs: (repo: string) => invoke<RemoteWeb[]>("remote_webs", { repo }),
   /** Where to link a commit: the remote that has it, or one to link a branch on instead. */
