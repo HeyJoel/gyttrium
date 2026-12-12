@@ -86,7 +86,16 @@
   onresize={onclose}
 />
 
-<div class="menu" bind:this={el} style="left:{pos.left}px; top:{pos.top}px" role="menu">
+<!-- A right-click inside the menu is for the menu: not the webview's own menu, nor the menu of what it opened
+     from (the title strip, whose tabs' menus sit inside it). -->
+<div
+  class="menu"
+  bind:this={el}
+  style="left:{pos.left}px; top:{pos.top}px"
+  role="menu"
+  tabindex="-1"
+  oncontextmenu={(e) => e.preventDefault()}
+>
   {#if header}
     {@render header()}
     {#if shown.length}<div class="sep"></div>{/if}
