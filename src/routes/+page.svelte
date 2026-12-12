@@ -1,7 +1,15 @@
 <script lang="ts">
   import "../app.css";
   import { onMount } from "svelte";
-  import { store, applyZoom, applyBarColor, applyStripColor, applyTheme, DEFAULT_PREFS } from "#lib/store.svelte.ts";
+  import {
+    store,
+    applyZoom,
+    applyBarColor,
+    applyStripColor,
+    applyDiffColors,
+    applyTheme,
+    DEFAULT_PREFS,
+  } from "#lib/store.svelte.ts";
   import { listen } from "@tauri-apps/api/event";
   import { api } from "#lib/api.ts";
   import { initHome } from "#lib/paths.ts";
@@ -355,6 +363,7 @@
     applyZoom(store.prefs.uiScale);
     applyBarColor(store.prefs.barColor);
     applyStripColor(store.prefs.stripColor);
+    applyDiffColors(store.prefs.diffColors);
     applyTheme(store.prefs.theme);
     // Dev builds aren't releases, so don't offer to replace them.
     const updateTimer =

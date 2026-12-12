@@ -64,8 +64,12 @@
   /* Placeholder text: clearly not real input, but still readable (≥4.5:1 on --bg-input). */
   --fg-placeholder: #656d76;
   --accent: #2f6fd6;
+  /* Added and removed differ in brightness as well as hue (removed is darker
+     here, added lighter in dark mode), so they're told apart without colour.
+     Settings › Appearance › Diff colours swaps them for blue and orange
+     (data-diff, below); keep monaco.ts's copies in step. */
   --add: #1a7f37;
-  --del: #cf222e;
+  --del: #a40e26;
   --mod: #9a6700;
   --ren: #8250df;
   --badge-branch: #dbeafe;
@@ -111,7 +115,7 @@
     --fg-faint: #80868f;
     --fg-placeholder: #868c95;
     --accent: #5a9cf8;
-    --add: #4ec26b;
+    --add: #6bdc85;
     --del: #f0656b;
     --mod: #e0b341;
     --ren: #b48cf2;
@@ -414,6 +418,19 @@ select:focus {
 select:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* Diff colours (Settings › Appearance): blue and orange, which red-green
+   colour blindness keeps apart. Set via <html data-diff="…">. */
+:root[data-diff="blueorange"] {
+  --add: #0969da;
+  --del: #bc4c00;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-diff="blueorange"] {
+    --add: #58a6ff;
+    --del: #db6d28;
+  }
 }
 
 /* Title strip colour (Settings › Appearance). Set via <html data-strip-color="…">;

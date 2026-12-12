@@ -769,8 +769,10 @@
   .monaco :global(.gw-mark.bar.del) {
     background: var(--del);
   }
+  /* Dashed, so modified differs from added by more than colour (green and amber look alike with red-green
+     colour blindness). */
   .monaco :global(.gw-mark.bar.mod) {
-    background: var(--mod);
+    background: repeating-linear-gradient(to bottom, var(--mod) 0 3px, transparent 3px 5px);
   }
   /* A notch on the line boundary where lines were removed. */
   /* What's shown in a zone: a card under its line, laid over the gap the zone leaves (see addZone). */

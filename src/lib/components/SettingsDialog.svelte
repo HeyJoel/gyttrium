@@ -10,6 +10,7 @@
   import { TITLE_STYLES, titleStyle, type TabIconDefault, type TitleStyle } from "#lib/view.svelte.ts";
   import { api } from "#lib/api.ts";
   import type { AppPreset, GitInfo } from "#lib/types.ts";
+  import type { DiffColors } from "#lib/monaco.ts";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import { getVersion } from "@tauri-apps/api/app";
 
@@ -33,6 +34,14 @@
     detail: `e.g. ${TITLE_EXAMPLES[t.id]}`,
   }));
 
+  const DIFF_COLOR_CHOICES: Choice<DiffColors>[] = [
+    { value: "redgreen", title: "Red and green", detail: "Added lines in green, removed lines in red." },
+    {
+      value: "blueorange",
+      title: "Blue and orange",
+      detail: "Added lines in blue, removed lines in orange: easier to tell apart with red-green colour blindness.",
+    },
+  ];
   const TAB_ICON_CHOICES: Choice<TabIconDefault>[] = [
     {
       value: "detect",
@@ -343,7 +352,9 @@
               </button>
             {/each}
           </div>
-          <p class="hint">A bolder colour behind the tabs, to pick out Gyttrium's windows at a glance.</p>
+
+          <div class="label">Diff colours</div>
+          <ChoiceList choices={DIFF_COLOR_CHOICES} bind:value={p.diffColors} label="Diff colours" />
         {:else if category === "tabs"}
           <h2>Tabs</h2>
           <label class="check">

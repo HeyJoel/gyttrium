@@ -27,7 +27,9 @@
   let info = $derived(STATUS[status] ?? { label: status, kind: "mod" as const });
 </script>
 
-<span class="status {info.kind}" title={info.label}>{status === "?" ? "U" : status}</span>
+<!-- Untracked shows as U, as editors do; unmerged then needs a letter of its own, or only its colour (red
+     rather than green) would set it apart. -->
+<span class="status {info.kind}" title={info.label}>{status === "?" ? "U" : status === "U" ? "!" : status}</span>
 
 <style>
   .status {

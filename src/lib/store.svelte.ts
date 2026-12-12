@@ -8,6 +8,7 @@ import { errMsg, loadJson, saveJson } from "./helpers";
 import { DEFAULT_WORKTREE_PATTERN } from "./worktreePath";
 import { windows } from "./shortcuts";
 import { tildify } from "./paths";
+import { setMonacoDiffColors, type DiffColors } from "./monaco";
 import {
   DEFAULT_LAYOUT,
   TAB_COLORS,
@@ -64,6 +65,8 @@ export const DEFAULT_PREFS = {
   checkUpdates: true,
   /** Header bar colour: graphite (default) | amber | blue | purple | teal. */
   barColor: "graphite",
+  /** Diff colours: the usual red and green, or blue and orange (easier with red-green colour blindness). */
+  diffColors: "redgreen" as DiffColors,
   /** Title strip colour: "theme" (follow the header bars) | green | teal | blue | purple | red | amber. */
   stripColor: "theme",
   /** Worktree activity dot: "active" within this many hours… */
@@ -112,6 +115,13 @@ export function applyTheme(theme: Theme) {
 /** Header bar colour theme (see app.css). */
 export function applyBarColor(color: string) {
   document.documentElement.dataset.bar = color;
+}
+
+/** Diff colours, in app.css (data-diff) and Monaco's themes. */
+export function applyDiffColors(colors: DiffColors) {
+  if (colors === "redgreen") delete document.documentElement.dataset.diff;
+  else document.documentElement.dataset.diff = colors;
+  setMonacoDiffColors(colors);
 }
 
 /** Title strip colour (see app.css); "theme" leaves it to the header theme. */
@@ -548,6 +558,7 @@ export class Store {
     saveJson("gw.prefs", this.prefs);
     if (key === "barColor") applyBarColor(value as string);
     if (key === "stripColor") applyStripColor(value as string);
+    if (key === "diffColors") applyDiffColors(value as DiffColors);
     if (key === "theme") applyTheme(value as Theme);
   }
 
