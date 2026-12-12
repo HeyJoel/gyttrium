@@ -1348,7 +1348,7 @@
   .group-empty {
     padding: 4px 12px 4px 32px;
     font-size: 11.5px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
   }
   .repo-row {
     display: flex;
@@ -1504,7 +1504,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
   }
   .spin {
     display: inline-flex;
@@ -1589,7 +1589,7 @@
   }
   .drop-hint {
     justify-content: center;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     text-transform: none;
     letter-spacing: 0;
     font-weight: 500;

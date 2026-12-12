@@ -738,7 +738,7 @@
     color: var(--fg-dim);
   }
   .row.note {
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     font-style: italic;
   }
 

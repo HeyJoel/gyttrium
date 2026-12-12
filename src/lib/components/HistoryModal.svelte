@@ -445,7 +445,7 @@
   }
   .renamed {
     font-size: 11px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -193,7 +193,7 @@
       -8px 0;
   }
   .none {
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     font-size: 12.5px;
   }
   .caption {

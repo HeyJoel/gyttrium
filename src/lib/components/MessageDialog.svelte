@@ -120,7 +120,7 @@
   .hint {
     flex: 1;
     font-size: 11.5px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
   }
   .actions button {
     border-color: var(--border-control);

@@ -87,7 +87,7 @@
     white-space: nowrap;
   }
   .opt {
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     font-weight: 400;
   }
   textarea {

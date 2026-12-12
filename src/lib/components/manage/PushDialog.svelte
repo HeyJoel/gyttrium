@@ -207,7 +207,7 @@
     -webkit-user-select: text;
   }
   .waiting {
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     font-style: italic;
   }
 </style>

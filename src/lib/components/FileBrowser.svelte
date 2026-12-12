@@ -476,7 +476,7 @@
   .more-note {
     padding: 6px 12px;
     font-size: 11.5px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
   }
   .vbox {
     position: relative;

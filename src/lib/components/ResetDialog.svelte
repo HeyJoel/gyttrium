@@ -175,7 +175,7 @@
   .hint {
     flex: 1;
     font-size: 11.5px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
   }
   .hint code {
     font-family: var(--mono);
