@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import { store, shortSha } from "#lib/store.svelte.ts";
   import { SINCE } from "#lib/types.ts";
-  import { displayRefs, formatAuthor, formatDate } from "#lib/historyFormat.ts";
+  import { displayRefs, formatAuthor, formatDate, refTitle } from "#lib/historyFormat.ts";
   import type { Commit } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";
@@ -515,19 +515,19 @@
                           class="ref {ref.kind}"
                           class:current={ref.current}
                           class:upstream={ref.upstream}
-                          title={ref.upstream
-                            ? `${ref.name}: this branch's upstream`
-                            : ref.alsoOn.length
-                              ? `${ref.name} (= ${ref.alsoOn.join(", ")})`
-                              : ref.name}
+                          title={refTitle(ref)}
                         >
                           {#if ref.kind === "remote"}<Codicon name="cloud" size={12} />{/if}
+                          {#if ref.kind === "tag"}<Codicon name="tag" size={12} />{/if}
                           {#if ref.text}<span class="name">{ref.text}</span>{/if}
                           {#if ref.alsoOn.length}<span class="synced">⇅</span>{/if}
+                          {#if ref.others.length}<span class="others">+{ref.others.length}</span>{/if}
                         </span>
                       {/each}
                       {#if hidden.length}
-                        <span class="ref more" title={hidden.map((r) => r.name).join("\n")}>+{hidden.length}</span>
+                        <span class="ref more" title={hidden.map(refTitle).join("\n")}>
+                          +{hidden.reduce((n, r) => n + 1 + r.others.length, 0)}
+                        </span>
                       {/if}
                     </span>
                   {/if}
@@ -820,6 +820,12 @@
   }
   .synced {
     opacity: 0.7;
+    font-size: 10px;
+  }
+  /* "+2": more like it on the commit, named in the tooltip. */
+  .others {
+    flex: none;
+    opacity: 0.75;
     font-size: 10px;
   }
   .refs .ref {

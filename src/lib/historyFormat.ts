@@ -51,6 +51,30 @@ export interface DisplayRef extends RefLabel {
   text: string;
   /** The shown branch's upstream: just a cloud, wherever it is. */
   upstream: boolean;
+  /** More of the same kind on this commit, folded into this label ("+2"); the tooltip names them. */
+  others: DisplayRef[];
+}
+
+/** Long names with folders keep their last part, which tells branches apart: `…/compact-labels`. */
+const SHORTEN_OVER = 16;
+function shorten(name: string, keep = ""): string {
+  const rest = name.slice(keep.length);
+  const cut = rest.lastIndexOf("/");
+  return rest.length > SHORTEN_OVER && cut > 0 ? `${keep}…/${rest.slice(cut + 1)}` : name;
+}
+
+/** Version tags compared as numbers, so `v1.10` comes after `v1.9`. */
+const byVersion = new Intl.Collator(undefined, { numeric: true });
+
+/** A label's tooltip: its full name, what's folded into it, and the others on the commit like it. */
+export function refTitle(r: DisplayRef): string {
+  const one = (x: DisplayRef) =>
+    x.upstream
+      ? `${x.name}: this branch's upstream`
+      : x.alsoOn.length
+        ? `${x.name} (= ${x.alsoOn.join(", ")})`
+        : x.name;
+  return [r, ...r.others].map(one).join("\n");
 }
 
 /** What the labels are for: the history shown, and the repo's remotes. */
@@ -69,20 +93,22 @@ export interface LabelContext {
  * - The shown branch has no label: the header names it, and its tip is always the top commit.
  * - Its upstream is a cloud with no name, and other remote branches drop the remote's name when there's
  *   only one remote.
+ * - Long names with folders show just their last part (`…/compact-labels`).
+ * - Several branches, remote branches or tags on one commit share a label ("+2"), the newest version tag
+ *   first. The checked-out branch and the upstream always have their own.
  */
 export function displayRefs(refs: RefLabel[], opts: HistoryOptions, ctx: LabelContext): DisplayRef[] {
   const out: DisplayRef[] = [];
   const locals = new Map<string, DisplayRef>();
   const label = (r: RefLabel): DisplayRef => {
-    if (r.kind !== "remote") return { ...r, alsoOn: [], text: r.name, upstream: false };
-    const upstream = r.name === ctx.upstream;
-    const short = ctx.oneRemote && r.name.startsWith(ctx.oneRemote + "/");
-    return {
-      ...r,
-      alsoOn: [],
-      upstream,
-      text: upstream ? "" : short ? r.name.slice(ctx.oneRemote!.length + 1) : r.name,
-    };
+    const base = { ...r, alsoOn: [], others: [], upstream: false };
+    if (r.kind === "tag") return { ...base, text: r.name };
+    if (r.kind !== "remote") return { ...base, text: shorten(r.name) };
+    if (r.name === ctx.upstream) return { ...base, upstream: true, text: "" };
+    if (ctx.oneRemote && r.name.startsWith(ctx.oneRemote + "/"))
+      return { ...base, text: shorten(r.name.slice(ctx.oneRemote.length + 1)) };
+    // Several remotes: keep the remote's name, shortening what follows it.
+    return { ...base, text: shorten(r.name, r.name.slice(0, r.name.indexOf("/") + 1)) };
   };
   for (const r of refs) {
     if (r.kind === "branch" || r.kind === "head") {
@@ -112,6 +138,24 @@ export function displayRefs(refs: RefLabel[], opts: HistoryOptions, ctx: LabelCo
     if (r.kind === "tag") return opts.tags;
     return opts.localBranches;
   });
-  // The upstream first: of the remote labels, it's the one about the branch shown.
-  return [...shown.filter((r) => r.upstream), ...shown.filter((r) => !r.upstream)];
+  // The upstream first: of the remote labels, it's the one about the branch shown. Tags newest version first.
+  const tags = shown.filter((r) => r.kind === "tag").sort((a, b) => byVersion.compare(b.name, a.name));
+  const ordered = [
+    ...shown.filter((r) => r.upstream),
+    ...shown.filter((r) => !r.upstream && r.kind !== "tag"),
+    ...tags,
+  ];
+  // Fold each kind into its first label, but for the checked-out branch, the upstream and HEAD.
+  const grouped: DisplayRef[] = [];
+  const lead = new Map<string, DisplayRef>();
+  for (const r of ordered) {
+    const own = r.current || r.upstream || r.kind === "head";
+    const first = own ? undefined : lead.get(r.kind);
+    if (first) first.others.push(r);
+    else {
+      if (!own) lead.set(r.kind, r);
+      grouped.push(r);
+    }
+  }
+  return grouped;
 }
