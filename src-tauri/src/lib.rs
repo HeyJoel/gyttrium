@@ -550,6 +550,12 @@ async fn commit_paths(worktree: String, message: String, paths: Vec<String>, ame
     blocking(move || files::commit(Path::new(&worktree), &message, &paths, amend)).await
 }
 
+/// Who a commit in this worktree would be by ("Name <email>").
+#[tauri::command]
+async fn commit_identity(worktree: String) -> Result<String, String> {
+    blocking(move || files::commit_identity(Path::new(&worktree))).await
+}
+
 #[tauri::command]
 async fn scan_repos(root: String, depth: usize) -> Result<Vec<manage::repos::FoundRepo>, String> {
     blocking(move || Ok(manage::repos::scan_repos(&manage::expand_home(&root), depth.min(3)))).await
@@ -1147,6 +1153,7 @@ pub fn run() {
             image_data_url,
             read_text_at,
             commit_paths,
+            commit_identity,
             scan_repos,
             repo_name_from_url,
             clone_repo,

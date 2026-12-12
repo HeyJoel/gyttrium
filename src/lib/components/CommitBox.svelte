@@ -1,12 +1,30 @@
 <script lang="ts">
   import { store } from "#lib/store.svelte.ts";
   import { mod } from "#lib/shortcuts.ts";
+  import { api } from "#lib/api.ts";
 
   let error = $state<string | null>(null);
   let wt = $derived(store.view.selectedWorktree!);
   let message = $derived(store.commitDrafts[wt] ?? "");
   let checked = $derived(store.view.changes.filter((f) => store.view.commitChecked[f.path]).length);
   let canCommit = $derived(!!message.trim() && (checked > 0 || store.view.commitAmend) && !store.view.committing);
+
+  // Who the commit will be by, for the button's tooltip. Looked up again when
+  // the message box is focused, so a change made since (outside the app, or in
+  // Repository settings) shows.
+  let identity = $state("");
+  function loadIdentity() {
+    const at = wt;
+    api.commitIdentity(at).then(
+      (who) => at === wt && (identity = `Commit as ${who}`),
+      (e) => at === wt && (identity = `Git can't tell who to commit as: ${String(e).trim()}`),
+    );
+  }
+  $effect(() => {
+    void wt;
+    identity = "";
+    loadIdentity();
+  });
 
   async function go() {
     if (!canCommit) return;
@@ -26,6 +44,7 @@
     spellcheck="true"
     rows="3"
     value={message}
+    onfocus={loadIdentity}
     oninput={(e) => (store.commitDrafts[wt] = e.currentTarget.value)}
     onkeydown={(e) => {
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -44,7 +63,7 @@
       Amend last commit
     </label>
     <span class="count">{checked} of {store.view.changes.length} file{store.view.changes.length === 1 ? "" : "s"}</span>
-    <button class="primary" disabled={!canCommit} onclick={go} title="Commit ({mod}↩)">
+    <button class="primary" disabled={!canCommit} onclick={go} title={`${identity || "Commit"} (${mod}↩)`}>
       {store.view.committing ? "Committing…" : store.view.commitAmend ? "Amend" : "Commit"}
     </button>
   </div>

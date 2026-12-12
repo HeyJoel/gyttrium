@@ -137,6 +137,8 @@ export const api = {
     invoke<string>("rename_path", { worktree, path, newPath }),
   commitPaths: (worktree: string, message: string, paths: string[], amend: boolean) =>
     invoke<string>("commit_paths", { worktree, message, paths, amend }),
+  /** Who a commit here would be by, as "Name <email>"; errs if git can't tell. */
+  commitIdentity: (worktree: string) => invoke<string>("commit_identity", { worktree }),
 
   // --- branches ---
   listBranchNames: (worktree: string) => invoke<string[]>("list_branch_names", { worktree }),
