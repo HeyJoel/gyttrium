@@ -643,13 +643,16 @@
   /** Mark the changes in the file view: bars beside added and changed lines, a notch where lines were removed. */
   function updateMarks() {
     if (!monaco || !marks || shown === "diff") return;
-    const lane = monaco.editor.OverviewRulerLane.Left;
+    // On the scrollbar, changed lines go in a lane of their own (added and removed on the left, changed on
+    // the right), so they're told apart by place as well as colour: removed and changed can look alike with
+    // colour blindness, and a mark there is too small for the gutter's shapes.
+    const { Left, Right } = monaco.editor.OverviewRulerLane;
     const mark = (kind: "add" | "del" | "mod", from: number, to: number, cls: string) => ({
       range: new monaco!.Range(from, 1, to, 1),
       options: {
         isWholeLine: true,
         linesDecorationsClassName: `gw-mark ${kind} ${cls}`,
-        overviewRuler: { color: { id: MARK_COLORS[kind] }, position: lane },
+        overviewRuler: { color: { id: MARK_COLORS[kind] }, position: kind === "mod" ? Right : Left },
       },
     });
     // A new file's old side is empty, which Monaco still counts as one (empty) line, so its lines come
