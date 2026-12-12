@@ -98,8 +98,9 @@ export const api = {
   squashCommits: (worktree: string, oldest: string, newest: string, message: string) =>
     invoke<string>("squash_commits", { worktree, oldest, newest, message }),
   resetInfo: (worktree: string, sha: string) => invoke<ResetInfo>("reset_info", { worktree, sha }),
+  /** Returns the undone commit's message when a soft/mixed reset took off just the last commit. */
   resetTo: (worktree: string, sha: string, mode: "soft" | "mixed" | "hard") =>
-    invoke<void>("reset_to", { worktree, sha, mode }),
+    invoke<string | null>("reset_to", { worktree, sha, mode }),
   remotesContaining: (worktree: string, sha: string) => invoke<string[]>("remotes_containing", { worktree, sha }),
 
   // --- web pages (forge.rs) ---

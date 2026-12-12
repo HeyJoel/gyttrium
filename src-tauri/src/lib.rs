@@ -445,7 +445,7 @@ async fn reset_info(worktree: String, sha: String) -> Result<rewrite::ResetInfo,
 }
 
 #[tauri::command]
-async fn reset_to(worktree: String, sha: String, mode: String) -> Result<(), String> {
+async fn reset_to(worktree: String, sha: String, mode: String) -> Result<Option<String>, String> {
     blocking(move || rewrite::reset(Path::new(&worktree), &sha, &mode)).await
 }
 
