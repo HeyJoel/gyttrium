@@ -82,8 +82,10 @@ pub fn remove_worktree(repo: &Path, path: &str, force: bool, delete_branch: &str
     }
     let branch = wt.branch.clone();
     if !Path::new(path).exists() {
-        // Folder already gone: just clean up git's record of it.
-        run(repo, &["worktree", "prune"])?;
+        // Folder already gone: just clean up git's record of it (and not other missing worktrees' records).
+        if !prune_one(repo, path)? {
+            return Err("couldn't find git's record of this worktree".into());
+        }
     } else {
         let mut args = vec!["worktree", "remove"];
         if force {
@@ -112,7 +114,6 @@ pub fn clean_up_worktrees(repo: &Path, paths: &[String]) -> Result<usize, String
     let wts = list_worktrees(repo)?;
     let mut removed = 0;
     let mut failed = Vec::new();
-    let mut prune = false;
     for path in paths {
         let Some(wt) = wts.iter().find(|w| &w.path == path && !w.is_main) else {
             failed.push(format!("{path}: not a linked worktree"));
@@ -120,15 +121,14 @@ pub fn clean_up_worktrees(repo: &Path, paths: &[String]) -> Result<usize, String
         };
         match run(repo, &["worktree", "remove", "--", path]) {
             Ok(_) => removed += 1,
-            // Older git can't remove a worktree whose folder is gone; pruning clears it.
-            Err(_) if wt.prunable && !wt.locked => prune = true,
+            // Older git can't remove a worktree whose folder is gone; clear its record as pruning would.
+            Err(e) if wt.prunable && !wt.locked => match prune_one(repo, path) {
+                Ok(true) => removed += 1,
+                Ok(false) => failed.push(format!("{path}: {e}")),
+                Err(e) => failed.push(format!("{path}: {e}")),
+            },
             Err(e) => failed.push(format!("{path}: {e}")),
         }
-    }
-    if prune {
-        let before = list_worktrees(repo)?.len();
-        run(repo, &["worktree", "prune"])?;
-        removed += before - list_worktrees(repo)?.len();
     }
     if failed.is_empty() {
         Ok(removed)
@@ -140,6 +140,31 @@ pub fn clean_up_worktrees(repo: &Path, paths: &[String]) -> Result<usize, String
 
 pub fn unlock_worktree(repo: &Path, path: &str) -> Result<(), String> {
     run(repo, &["worktree", "unlock", path]).map(|_| ())
+}
+
+/// Clear git's record of one linked worktree whose folder is gone, as `git worktree prune` would, but
+/// leaving other missing worktrees' records alone. Returns whether a record was found.
+fn prune_one(repo: &Path, path: &str) -> Result<bool, String> {
+    if Path::new(path).exists() {
+        return Ok(false);
+    }
+    let common = run_str(repo, &["rev-parse", "--git-common-dir"])?;
+    let admin = repo.join(common.trim()).join("worktrees");
+    let norm = |p: &str| {
+        let p = p.trim().replace('\\', "/");
+        let p = p.strip_suffix("/.git").unwrap_or(&p).trim_end_matches('/').to_string();
+        if cfg!(windows) { p.to_lowercase() } else { p }
+    };
+    let want = norm(path);
+    let Ok(entries) = std::fs::read_dir(&admin) else { return Ok(false) };
+    for entry in entries.flatten() {
+        let Ok(gitdir) = std::fs::read_to_string(entry.path().join("gitdir")) else { continue };
+        if norm(&gitdir) == want {
+            std::fs::remove_dir_all(entry.path()).map_err(|e| format!("couldn't clear the worktree's record: {e}"))?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]
@@ -212,6 +237,15 @@ mod tests {
         assert!(Path::new(&dirty).exists());
 
         assert_eq!(clean_up_worktrees(&a, &[gone2]).unwrap(), 1);
+
+        // Clearing one missing worktree's record leaves another's alone (unlike `git worktree prune`).
+        let (gone3, gone4) = (add("g3"), add("g4"));
+        std::fs::remove_dir_all(&gone3).unwrap();
+        std::fs::remove_dir_all(&gone4).unwrap();
+        assert!(prune_one(&a, &gone3).unwrap());
+        assert!(!prune_one(&a, &kept).unwrap(), "a worktree whose folder is there isn't pruned");
+        let left: Vec<String> = list_worktrees(&a).unwrap().into_iter().map(|w| w.path).collect();
+        assert!(!left.contains(&gone3) && left.contains(&gone4) && left.contains(&kept), "{left:?}");
         assert!(clean_up_worktrees(&a, &[a.to_string_lossy().into_owned()]).is_err(), "main can't be removed");
         let _ = std::fs::remove_dir_all(&root);
     }
