@@ -354,6 +354,13 @@ export class View {
   branch = $state.raw<CommitPager | null>(null);
   baseHistory = $state.raw<CommitPager | null>(null);
   baseExpanded = $state(false);
+  /**
+   * The earlier commits were opened because the branch has none of its own (a merged branch shows only them),
+   * not by hand: they close again if it gets some.
+   */
+  private baseAutoOpened = false;
+  /** Opened or closed by hand on this branch: left as it is. */
+  private baseChosen = false;
   logError = $state<string | null>(null);
   /** Search text for the history; when set, only matching commits are listed,
    *  from the base branch's history too. */
@@ -1121,7 +1128,7 @@ export class View {
     saveJson("gw.lastWt", this.app.lastWorktree);
     this.selectedRepo = repo;
     this.selectedWorktree = worktree;
-    this.baseExpanded = false;
+    this.baseExpanded = this.baseAutoOpened = this.baseChosen = false;
     this.previewPath = null;
     this.dirtyMap = {};
     this.commitChecked = {};
@@ -1173,7 +1180,7 @@ export class View {
       this.branchRefs = [];
       this.loadBranches();
     }
-    this.baseExpanded = false;
+    this.baseExpanded = this.baseAutoOpened = this.baseChosen = false;
     this.previewPath = null;
     this.commitChecked = {};
     this.app.saveTabs();
@@ -1417,7 +1424,8 @@ export class View {
     const clearing = !query.trim();
     // Cleared while on an older commit of the base branch: show that history.
     if (clearing && this.selection.some((id) => this.baseHistory?.commits.some((c) => c.sha === id))) {
-      this.baseExpanded = true;
+      this.baseExpanded = this.baseChosen = true;
+      this.baseAutoOpened = false;
     }
     this.historyFilter = query;
     await this.reloadLog(true, true);
@@ -1458,8 +1466,12 @@ export class View {
       const branch = new CommitPager(wtPath, range, true, query);
       const baseHistory = info.mergeBase ? new CommitPager(wtPath, info.mergeBase, false, query) : null;
       await branch.more(current);
-      if (this.baseExpanded || query) await baseHistory?.more(current);
       if (!current()) return;
+      const open = this.autoOpenBase(info.mergeBase && !info.onBase && !query ? branch : null, prevSelection);
+      if (open.expanded || query) await baseHistory?.more(current);
+      if (!current()) return;
+      this.baseExpanded = open.expanded;
+      this.baseAutoOpened = open.autoOpened;
       this.branchInfo = info;
       this.branch = branch;
       this.baseHistory = baseHistory;
@@ -1513,8 +1525,27 @@ export class View {
     }
   }
 
+  /**
+   * Whether to open the earlier commits: open when the branch has none of its own (`branch`, its commits since the
+   * base), so there's something to see; closed again if it gets some, unless one of them is selected. Only works it
+   * out, so the reload can apply it together with the history it's for.
+   */
+  private autoOpenBase(branch: CommitPager | null, selection: string[]) {
+    const keep = { expanded: this.baseExpanded, autoOpened: this.baseAutoOpened };
+    if (!branch || this.baseChosen) return keep;
+    const own = branch.commits.length > 0 || branch.hasMore;
+    if (!own && !this.baseExpanded) return { expanded: true, autoOpened: true };
+    if (own && this.baseAutoOpened) {
+      const onEarlier = selection.some((id) => this.baseHistory?.commits.some((c) => c.sha === id));
+      return { expanded: onEarlier, autoOpened: false };
+    }
+    return keep;
+  }
+
   async toggleBaseExpanded() {
     if (this.filteringHistory) return; // a search always lists the base branch's matches
+    this.baseAutoOpened = false;
+    this.baseChosen = true;
     this.baseExpanded = !this.baseExpanded;
     if (this.baseExpanded && this.baseHistory && !this.baseHistory.commits.length) {
       const token = this.logToken;
