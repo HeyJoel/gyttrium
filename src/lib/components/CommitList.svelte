@@ -464,7 +464,6 @@
             {@const idx = first + i}
             {@const prev = rows[idx - 1]}
             {@const next = rows[idx + 1]}
-            {@const labels = row.kind === "commit" ? displayRefs(row.commit.refs, opts, store.view.labelContext) : null}
             <div
               class="row"
               class:sel={selected.has(row.id)}
@@ -496,10 +495,6 @@
                   {:else}
                     <circle cx="11" cy={ROW_H / 2} r="4" fill={color} />
                   {/if}
-                  <!-- Where the branch shown is (in place of its label, which would repeat the header). -->
-                  {#if labels?.tip}
-                    <circle class="tip" cx="11" cy={ROW_H / 2} r="7" fill="none" stroke={color} stroke-width="1.5" />
-                  {/if}
                 {:else}
                   {#if next?.kind === "commit"}
                     <line x1="11" y1={ROW_H / 2} x2="11" y2={ROW_H} stroke="var(--mod)" stroke-dasharray="2 2" />
@@ -508,7 +503,7 @@
                 {/if}
               </svg>
               {#if row.kind === "commit"}
-                {@const refs = labels!.refs}
+                {@const refs = displayRefs(row.commit.refs, opts, store.view.labelContext)}
                 {@const shown = refs.slice(0, MAX_LABELS)}
                 {@const hidden = refs.slice(MAX_LABELS)}
                 <span class="subject" class:after={opts.labelsAfter}>

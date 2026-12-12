@@ -63,23 +63,16 @@ export interface LabelContext {
   oneRemote: string | null;
 }
 
-export interface CommitLabels {
-  refs: DisplayRef[];
-  /** The shown branch points here: marked on the commit's dot rather than with a label. */
-  tip: boolean;
-}
-
 /**
  * The labels for a commit's refs, per the display options:
  * - `origin/foo` folds into `foo` when both point at the same commit (they're in sync, so one label will do).
- * - The shown branch has no label (the header names it): `tip` marks where it is instead.
+ * - The shown branch has no label: the header names it, and its tip is always the top commit.
  * - Its upstream is a cloud with no name, and other remote branches drop the remote's name when there's
  *   only one remote.
  */
-export function displayRefs(refs: RefLabel[], opts: HistoryOptions, ctx: LabelContext): CommitLabels {
+export function displayRefs(refs: RefLabel[], opts: HistoryOptions, ctx: LabelContext): DisplayRef[] {
   const out: DisplayRef[] = [];
   const locals = new Map<string, DisplayRef>();
-  let tip = false;
   const label = (r: RefLabel): DisplayRef => {
     if (r.kind !== "remote") return { ...r, alsoOn: [], text: r.name, upstream: false };
     const upstream = r.name === ctx.upstream;
@@ -112,10 +105,7 @@ export function displayRefs(refs: RefLabel[], opts: HistoryOptions, ctx: LabelCo
   const at = out.findIndex(
     (r) => !!ctx.branch && r.name === ctx.branch && (r.kind === "branch" || r.kind === "remote"),
   );
-  if (at >= 0) {
-    tip = true;
-    out.splice(at, 1, ...out[at].alsoOn.map((name) => label({ name, kind: "remote", current: false })));
-  }
+  if (at >= 0) out.splice(at, 1, ...out[at].alsoOn.map((name) => label({ name, kind: "remote", current: false })));
   const shown = out.filter((r) => {
     if (r.current) return true; // always show the checked-out branch
     if (r.kind === "remote") return opts.remoteBranches;
@@ -123,5 +113,5 @@ export function displayRefs(refs: RefLabel[], opts: HistoryOptions, ctx: LabelCo
     return opts.localBranches;
   });
   // The upstream first: of the remote labels, it's the one about the branch shown.
-  return { refs: [...shown.filter((r) => r.upstream), ...shown.filter((r) => !r.upstream)], tip };
+  return [...shown.filter((r) => r.upstream), ...shown.filter((r) => !r.upstream)];
 }
