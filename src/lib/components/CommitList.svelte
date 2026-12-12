@@ -19,6 +19,7 @@
   import MessageDialog from "./MessageDialog.svelte";
   import ResetDialog from "./ResetDialog.svelte";
   import TagDialog from "./manage/TagDialog.svelte";
+  import NewWorktreeDialog from "./manage/NewWorktreeDialog.svelte";
   import PullButton from "./PullButton.svelte";
   import PushButton from "./PushButton.svelte";
   import { middlePaneItems } from "#lib/paneMenu.ts";
@@ -73,11 +74,16 @@
     menu = {
       x: e.clientX,
       y: e.clientY,
-      items: middlePaneItems(() => pushButton?.push()),
+      items: middlePaneItems(
+        () => pushButton?.push(),
+        (branch) => store.view.selectedRepo && (newWorktree = { repo: store.view.selectedRepo, branch }),
+      ),
     };
   }
 
   let resetTarget = $state<Commit | null>(null);
+  /** "New worktree from this branch…" in the header's menu, for a branch viewed without a worktree. */
+  let newWorktree = $state<{ repo: string; branch: string } | null>(null);
   let tagTarget = $state<Commit | null>(null);
 
   // --- reword / squash dialog -----------------------------------------------------
@@ -562,6 +568,9 @@
 {/if}
 {#if resetTarget}
   <ResetDialog commit={resetTarget} onclose={() => (resetTarget = null)} />
+{/if}
+{#if newWorktree}
+  <NewWorktreeDialog repo={newWorktree.repo} branch={newWorktree.branch} onclose={() => (newWorktree = null)} />
 {/if}
 
 {#if menu}

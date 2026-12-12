@@ -10,7 +10,7 @@ import { store } from "./store.svelte";
  * Refresh, and copying. Other header and filter-bar buttons aren't repeated.
  * `push` opens the header Push button's dialog.
  */
-export function middlePaneItems(push: () => void): MenuItem[] {
+export function middlePaneItems(push: () => void, newWorktree?: (branch: string) => void): MenuItem[] {
   const view = store.view;
   const items: MenuItem[] = [];
   const repo = view.selectedRepo;
@@ -41,10 +41,37 @@ export function middlePaneItems(push: () => void): MenuItem[] {
   items.push({ label: "Refresh", hint: `${mod}R`, action: () => store.refreshEverything() });
   const branch = view.viewRef ?? view.currentWorktree?.branch;
   if (branch) items.push({ label: "Copy branch name", separator: true, action: () => copyText(branch, "Copied name") });
+  // A branch viewed without its worktree: go to the one it's checked out in, or make one for it.
+  if (repo && view.viewRef) {
+    const remote = !!view.branchRefs.find((r) => r.name === view.viewRef)?.remote;
+    const item = worktreeItem(repo, view.viewRef, remote, newWorktree);
+    if (item) items.push(item);
+  }
   const wtPath = view.viewRef ? null : view.selectedWorktree;
   if (wtPath)
     items.push({ label: "Copy worktree path", separator: !branch, action: () => copyText(wtPath, "Copied path") });
   return items;
+}
+
+/**
+ * "Go to its worktree" for a branch checked out in one, else "New worktree from this branch…" (given
+ * `newWorktree`). A remote branch's worktree would be its local branch of the same name, so one checked out
+ * already counts. Shared by the history header's menu and the sidebar's branch menu.
+ */
+export function worktreeItem(
+  repo: string,
+  branch: string,
+  remote: boolean,
+  newWorktree?: (branch: string) => void,
+): MenuItem | null {
+  const local = remote ? branch.slice(branch.indexOf("/") + 1) : branch;
+  const wt = (store.worktrees[repo] ?? []).find((w) => w.branch === local);
+  if (wt)
+    return {
+      label: remote ? `Go to ${local}'s worktree` : "Go to its worktree",
+      action: () => store.view.selectWorktree(repo, wt.path),
+    };
+  return newWorktree ? { label: "New worktree from this branch…", action: () => newWorktree(branch) } : null;
 }
 
 /**

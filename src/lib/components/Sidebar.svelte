@@ -12,7 +12,7 @@
   import { tick, untrack } from "svelte";
   import type { BranchRef, RepoInfo, WebKind } from "#lib/types.ts";
   import ContextMenu, { type LateItems, type MenuEntry, type MenuItem } from "./ContextMenu.svelte";
-  import { trackItems } from "#lib/paneMenu.ts";
+  import { trackItems, worktreeItem } from "#lib/paneMenu.ts";
   import { copyText } from "#lib/clipboard.ts";
   import { upstreamName } from "#lib/helpers.ts";
   import { api } from "#lib/api.ts";
@@ -287,13 +287,8 @@
             : undefined,
           action: () => store.view.requestDeleteBranch(name),
         };
-    if (!hasWorktree) {
-      items.push({
-        label: "New worktree from this branch…",
-        separator: !store.view.currentWorktree,
-        action: () => (dialog = { kind: "newWorktree", repo: store.view.selectedRepo!, branch: name }),
-      });
-    }
+    const wtItem = worktreeItem(repo, name, remote, (branch) => (dialog = { kind: "newWorktree", repo, branch }));
+    if (wtItem) items.push({ ...wtItem, separator: !store.view.currentWorktree });
     items.push(lateWebItems(repo, branchWebItems(repo, b)));
     items.push(deleteItem);
     menu = { x: e.clientX, y: e.clientY, items };
