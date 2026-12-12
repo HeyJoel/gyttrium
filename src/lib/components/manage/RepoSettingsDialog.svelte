@@ -4,22 +4,27 @@
   import type { RepoSettings } from "#lib/types.ts";
   import { store } from "#lib/store.svelte.ts";
   import { baseName } from "#lib/paths.ts";
+  import { errMsg } from "#lib/helpers.ts";
   import Modal from "./Modal.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
   import Codicon from "../Codicon.svelte";
   import Icon from "../Icon.svelte";
 
-  // A repo's own settings: its remotes, where branches are pushed, and the
-  // identity its commits are made with. Changes are kept here until Save,
+  // A repo's own settings: its remotes, where branches are pushed, which
+  // remote's pull request comments to show, and the identity its commits are
+  // made with. Changes are kept here until Save,
   // which applies them all at once (`save_settings`); Cancel drops them.
   let {
     repo,
     editRemote = null,
+    section = null,
     onclose,
   }: {
     repo: string;
     /** A remote to start editing (opened from its group in the sidebar). */
     editRemote?: string | null;
+    /** A section to scroll to: pull request comments, when asked for on a repo that hasn't turned them on. */
+    section?: "reviews" | null;
     onclose: () => void;
   } = $props();
 
@@ -40,6 +45,9 @@
   /** The id of the row branches are pushed to ("" = same as pull). Kept by
    *  row, not name, so it follows a rename. */
   let pushRow = $state("");
+  /** The id of the row whose pull request comments are shown ("" = off), by row like `pushRow`. */
+  let reviewRow = $state("");
+  let reviewsEl = $state<HTMLDivElement | null>(null);
   let userName = $state("");
   let userEmail = $state("");
   let busy = $state(false);
@@ -63,6 +71,7 @@
       web: r.web ?? "",
     }));
     pushRow = rows.find((r) => r.original === s.pushDefault)?.id ?? "";
+    reviewRow = rows.find((r) => r.original === s.reviewRemote)?.id ?? "";
     userName = s.userName ?? "";
     userEmail = s.userEmail ?? "";
   }
@@ -72,6 +81,10 @@
       await load();
       const r = editRemote && rows.find((x) => x.original === editRemote);
       if (r) edit(r, "url");
+      if (section === "reviews") {
+        await tick();
+        reviewsEl?.scrollIntoView({ block: "center" });
+      }
     } catch (e) {
       error = String(e);
     }
@@ -101,6 +114,7 @@
     if (r.original === null) rows = rows.filter((x) => x !== r);
     else r.removed = true;
     if (pushRow === r.id) pushRow = "";
+    if (reviewRow === r.id) reviewRow = "";
   }
 
   // --- pushes ---
@@ -109,6 +123,36 @@
     ...rows
       .filter((r) => !r.removed && r.name.trim())
       .map((r, i) => ({ value: r.id, label: r.name.trim(), separator: i === 0 })),
+  ]);
+
+  // --- pull request comments ---
+  /** Why a remote's pull request comments can't be shown, from the kind of site it's on, if that's known. */
+  function reviewBlock(r: Row): string | null {
+    if (r.web === "none") return "It has no web site set (Web links).";
+    const old = settings?.remotes.find((x) => x.name === r.original);
+    const kind = r.web || (old && old.url === r.url.trim() ? old.detectedWeb : null);
+    // A new URL's site is worked out on Save, and checked then.
+    if (!kind) return old && old.url === r.url.trim() ? "It isn't on a site Gyttrium knows." : null;
+    return settings?.reviewSupport[kind] ?? null;
+  }
+  let reviewOptions = $derived<DropdownOption[]>([
+    { value: "", label: "Off" },
+    ...rows
+      .filter((r) => !r.removed && r.name.trim())
+      .map((r, i) => {
+        const why = reviewBlock(r);
+        const tag = !why ? [] : why.includes("CLI") ? ["needs its CLI"] : ["not supported"];
+        return { value: r.id, label: r.name.trim(), separator: i === 0, disabled: !!why, tags: tag };
+      }),
+  ]);
+  /** The reasons remotes can't be picked, once each. */
+  let reviewBlocks = $derived([
+    ...new Set(
+      rows
+        .filter((r) => !r.removed && r.name.trim())
+        .map(reviewBlock)
+        .filter((w) => w !== null),
+    ),
   ]);
 
   // --- web links ---
@@ -146,11 +190,13 @@
         })),
   );
   let pushName = $derived(rows.find((r) => r.id === pushRow)?.name.trim() || null);
+  let reviewName = $derived(rows.find((r) => r.id === reviewRow)?.name.trim() || null);
+  let reviewChanged = $derived(!!settings && reviewName !== (settings.reviewRemote ?? null));
   let identityChanged = $derived(
     !!settings && (userName.trim() !== (settings.userName ?? "") || userEmail.trim() !== (settings.userEmail ?? "")),
   );
   let changed = $derived(
-    remotesChanged || identityChanged || (!!settings && pushName !== (settings.pushDefault ?? null)),
+    remotesChanged || identityChanged || reviewChanged || (!!settings && pushName !== (settings.pushDefault ?? null)),
   );
   let complete = $derived(rows.every((r) => r.removed || (r.name.trim() && r.url.trim())));
 
@@ -158,6 +204,18 @@
     if (!changed || !complete || busy) return;
     busy = true;
     error = null;
+    // Turning pull request comments on checks the site's tool can see the repo: first, if the remote is
+    // already as it'll be saved (so nothing is saved if it can't); after saving, for a new or changed one.
+    const row = rows.find((r) => r.id === reviewRow);
+    const check = reviewChanged && reviewName ? reviewName : null;
+    const checkFirst = !!row && row.original === reviewName && remoteUnchanged(row);
+    try {
+      if (check && checkFirst) reviewSignedIn(await api.reviewAccount(repo, check));
+    } catch (e) {
+      error = `Pull request comments can't be turned on: ${errMsg(e)}`;
+      busy = false;
+      return;
+    }
     try {
       const added = await api.saveRepoSettings(repo, {
         remotes: rows.map((r) => ({
@@ -170,8 +228,15 @@
         pushDefault: pushName,
         userName: userName.trim() || null,
         userEmail: userEmail.trim() || null,
+        reviewRemote: reviewName,
       });
       afterSave();
+      if (check && !checkFirst)
+        await api
+          .reviewAccount(repo, check)
+          .then(reviewSignedIn, (e) =>
+            store.showToast(`Saved, but pull request comments may not work: ${errMsg(e)}`, 9000),
+          );
       // A new remote's branches aren't known until it's fetched.
       if (added.length) store.fetchRepo(repo);
       onclose();
@@ -186,8 +251,19 @@
       busy = false;
     }
   }
+  /** A remote as it is on disk: not renamed, re-pointed or given another kind of site. */
+  function remoteUnchanged(r: Row) {
+    const old = settings?.remotes.find((x) => x.name === r.original);
+    return !!old && old.url === r.url.trim() && (old.web ?? "") === r.web;
+  }
+  function reviewSignedIn(a: { login: string; tool: string; canWrite: boolean }) {
+    const access = a.canWrite ? "" : " (read only)";
+    store.showToast(`Pull request comments on: signed in as ${a.login} through ${a.tool}${access}`, 4000);
+  }
+
   /** Bring the rest of the window up to date with the saved settings. */
   function afterSave() {
+    if (reviewChanged) store.reviewRemoteChanged(repo, reviewName);
     if (remotesChanged) store.remotesChanged(repo);
     if (store.view.selectedRepo !== repo) return;
     if (remotesChanged) store.view.loadBranches();
@@ -300,6 +376,26 @@
       The kind of site a remote is on, for links to its pages and fetching pull requests by number. Set it for a server
       of your own whose name doesn't give it away.
     </p>
+  {/if}
+
+  {#if settings && reviewOptions.length > 1}
+    <div class="heading" bind:this={reviewsEl}>Pull request comments</div>
+    <div class="field">
+      Show pull requests from
+      <Dropdown
+        options={reviewOptions}
+        bind:value={reviewRow}
+        label="Show pull request comments from"
+        mono
+        disabled={busy}
+      />
+    </div>
+    <p class="note">
+      Read and reply to review comments, resolve threads and add your own, in diffs and in each pull request's
+      conversation. Gyttrium asks the site's own command-line tool (the GitHub CLI, <span class="mono">gh</span>, for
+      GitHub), so it uses that tool's sign-in and never sees a password or token.
+    </p>
+    {#each reviewBlocks as why (why)}<p class="note">{why}</p>{/each}
   {/if}
 
   {#if settings}

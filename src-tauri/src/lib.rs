@@ -7,6 +7,7 @@ mod manage;
 // Windows and Linux have no menu bar: the page draws the menu (lib/appMenu.ts).
 #[cfg(target_os = "macos")]
 mod menu;
+mod review;
 mod rewrite;
 mod roots;
 mod sysenv;
@@ -725,6 +726,75 @@ async fn web_target(worktree: String, sha: String) -> Result<Option<forge::WebTa
     blocking(move || forge::web_target(Path::new(&worktree), &sha)).await
 }
 
+// --- pull request comments (review/) ---
+
+/// The remote whose pull request comments the repo shows (set in Repository settings), if any.
+#[tauri::command]
+async fn review_remote(repo: String) -> Result<Option<String>, String> {
+    blocking(move || Ok(review::remote_setting(Path::new(&repo)))).await
+}
+
+/// Who the site's command-line tool is signed in as, checked online.
+#[tauri::command]
+async fn review_account(repo: String, remote: String) -> Result<review::Account, String> {
+    blocking(move || review::account(Path::new(&repo), &remote)).await
+}
+
+/// The pull request whose head is `branch` on the remote's site, if any.
+#[tauri::command]
+async fn review_find(
+    repo: String,
+    remote: String,
+    branch: String,
+) -> Result<Option<review::PullRequestSummary>, String> {
+    blocking(move || review::find(Path::new(&repo), &remote, &branch)).await
+}
+
+#[tauri::command]
+async fn review_conversation(repo: String, remote: String, number: u64) -> Result<review::Conversation, String> {
+    blocking(move || review::conversation(Path::new(&repo), &remote, number)).await
+}
+
+#[tauri::command]
+async fn review_reply(
+    repo: String,
+    remote: String,
+    thread: String,
+    body: String,
+) -> Result<review::ReviewComment, String> {
+    blocking(move || review::reply(Path::new(&repo), &remote, &thread, &body)).await
+}
+
+#[tauri::command]
+async fn review_set_resolved(repo: String, remote: String, thread: String, resolved: bool) -> Result<(), String> {
+    blocking(move || review::set_resolved(Path::new(&repo), &remote, &thread, resolved)).await
+}
+
+/// Post a review at `commit`: a summary and comments on lines (`pr` is its id from the conversation).
+#[tauri::command]
+async fn review_submit(
+    repo: String,
+    remote: String,
+    pr: String,
+    commit: String,
+    verdict: String,
+    summary: String,
+    threads: Vec<review::NewThread>,
+) -> Result<(), String> {
+    blocking(move || review::submit(Path::new(&repo), &remote, &pr, &commit, &verdict, &summary, &threads)).await
+}
+
+/// A comment on the pull request itself (`pr` is its id from the conversation).
+#[tauri::command]
+async fn review_comment(
+    repo: String,
+    remote: String,
+    pr: String,
+    body: String,
+) -> Result<review::ReviewComment, String> {
+    blocking(move || review::comment(Path::new(&repo), &remote, &pr, &body)).await
+}
+
 /// Stop the fetch or pull running under `key` (it then ends with "cancelled").
 #[tauri::command]
 fn cancel_network(key: String, state: State<'_, AppState>) {
@@ -1190,6 +1260,14 @@ pub fn run() {
             pull_request_heads,
             remote_webs,
             web_target,
+            review_remote,
+            review_account,
+            review_find,
+            review_conversation,
+            review_reply,
+            review_set_resolved,
+            review_comment,
+            review_submit,
             cancel_network,
             push_info,
             push_branch,

@@ -342,6 +342,128 @@ export interface FoundPullRequest {
   fromFork: boolean;
 }
 
+/** Who a site's command-line tool is signed in as. */
+export interface ReviewAccount {
+  /** E.g. "GitHub CLI". */
+  tool: string;
+  login: string;
+  /** May comment, reply and resolve, not only read. */
+  canWrite: boolean;
+}
+
+export type PullRequestState = "open" | "closed" | "merged";
+
+/** A pull request found for a branch. */
+export interface PullRequestSummary {
+  number: number;
+  title: string;
+  url: string;
+  state: PullRequestState;
+  draft: boolean;
+  headSha: string;
+}
+
+export interface ReviewPullRequest {
+  /** The site's id for it, passed back to comment on it. */
+  id: string;
+  number: number;
+  title: string;
+  url: string;
+  state: PullRequestState;
+  draft: boolean;
+  author: string;
+  /** The description (Markdown). */
+  body: string;
+  /** ISO 8601. */
+  created: string;
+  headBranch: string;
+  baseBranch: string;
+  headSha: string;
+}
+
+export interface ReviewComment {
+  id: string;
+  author: string;
+  /** Markdown. */
+  body: string;
+  /** ISO 8601. */
+  created: string;
+  url: string;
+}
+
+/** A thread of comments on some lines of a file, or on the whole file. */
+export interface ReviewThread {
+  id: string;
+  path: string;
+  fileLevel: boolean;
+  /** The side of the diff: removed lines ("old") or the new version. */
+  side: "old" | "new";
+  /** The lines (1-based, inclusive) in the pull request now; null if outdated or on the whole file. */
+  line: number | null;
+  startLine: number | null;
+  /** The lines when it was written, in `originalCommit`. */
+  originalLine: number | null;
+  originalStartLine: number | null;
+  commit: string | null;
+  originalCommit: string | null;
+  /** The review it was started in (its first comment's), if the site says. */
+  review: string | null;
+  outdated: boolean;
+  resolved: boolean;
+  resolvedBy: string | null;
+  canReply: boolean;
+  canResolve: boolean;
+  canUnresolve: boolean;
+  /** The diff around the lines when it was written, ending at its last line. */
+  diffHunk: string | null;
+  comments: ReviewComment[];
+}
+
+export interface Review {
+  id: string;
+  author: string;
+  body: string;
+  state: "approved" | "changes_requested" | "commented" | "dismissed" | "pending";
+  submitted: string | null;
+  url: string;
+}
+
+/** Everything said on a pull request (`review_conversation`). */
+export interface Conversation {
+  pullRequest: ReviewPullRequest;
+  /** Who's signed in. */
+  viewer: string;
+  canWrite: boolean;
+  threads: ReviewThread[];
+  /** Comments on the pull request itself. */
+  comments: ReviewComment[];
+  reviews: Review[];
+}
+
+/** A new comment on some lines, to post with a review (`review::NewThread`). */
+export interface NewThread {
+  path: string;
+  side: "old" | "new";
+  /** The last line, and the first if it's on several (1-based, in that side's text). Unused on a file. */
+  line: number;
+  startLine: number | null;
+  body: string;
+  /** On the whole file rather than some of its lines. */
+  fileLevel?: boolean;
+}
+
+/** What a review says about the pull request as a whole. */
+export type ReviewVerdict = "comment" | "approve" | "request_changes";
+
+/** A new comment not posted yet: kept (saved between runs) until its review is submitted or it's removed. */
+export interface DraftThread extends NewThread {
+  id: string;
+  /** The pull request's head it was written on: it only fits there. */
+  commit: string;
+  /** Added to the review in progress (pending), rather than still being written. */
+  inReview?: boolean;
+}
+
 /** Where to link a commit on the web (`forge::web_target`). */
 export interface WebTarget {
   web: RemoteWeb;
@@ -364,6 +486,10 @@ export interface RepoSettings {
   /** The global (or system) values, used when the repo sets none. */
   inheritedName: string | null;
   inheritedEmail: string | null;
+  /** The remote whose pull request comments are shown; null when off. */
+  reviewRemote: string | null;
+  /** For each kind of site, why its pull request comments can't be shown, or null if they can. */
+  reviewSupport: Record<string, string | null>;
 }
 
 /** The Repository settings dialog's changes, saved together. */
@@ -372,6 +498,8 @@ export interface SettingsEdit {
   pushDefault: string | null;
   userName: string | null;
   userEmail: string | null;
+  /** The remote (by its new name) whose pull request comments to show; null for off. */
+  reviewRemote: string | null;
 }
 
 export interface TagPushInfo {

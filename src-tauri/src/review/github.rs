@@ -1,0 +1,612 @@
+//! GitHub (and GitHub Enterprise), through the GitHub CLI's `gh api graphql`.
+//! GraphQL rather than REST, since only GraphQL has review threads and
+//! whether they're resolved. Requests go to gh on stdin, so comment text is
+//! never a command-line argument.
+
+use super::cli;
+use super::{
+    Account, Conversation, NewThread, Provider, PullRequest, PullRequestSummary, Review, ReviewComment, ReviewThread,
+    Target, Verdict,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+
+pub struct GitHub;
+
+const TOOL: &str = "GitHub CLI";
+
+/// Where gh's installers put it, for when it isn't on PATH.
+const KNOWN: &[&str] = &[
+    "/opt/homebrew/bin/gh",
+    "/usr/local/bin/gh",
+    "/usr/bin/gh",
+    "/home/linuxbrew/.linuxbrew/bin/gh",
+    "/snap/bin/gh",
+    "~/.local/bin/gh",
+    "%ProgramFiles%\\GitHub CLI\\gh.exe",
+    "%LOCALAPPDATA%\\Programs\\GitHub CLI\\gh.exe",
+];
+
+fn gh() -> Option<PathBuf> {
+    cli::find("gh", KNOWN)
+}
+
+fn split(t: &Target) -> Result<(&str, &str), String> {
+    t.path
+        .split_once('/')
+        .filter(|(o, n)| !o.is_empty() && !n.is_empty() && !n.contains('/'))
+        .ok_or_else(|| format!("{} isn't an owner/name repo on GitHub.", t.path))
+}
+
+/// Run a GraphQL query or mutation and return its `data`.
+fn graphql(t: &Target, query: &str, variables: Value) -> Result<Value, String> {
+    let gh = gh().ok_or_else(missing)?;
+    let request = json!({ "query": query, "variables": variables }).to_string();
+    let args = ["api", "graphql", "--hostname", &t.host, "--input", "-"];
+    let env = [("GH_PROMPT_DISABLED", "1"), ("GH_NO_UPDATE_NOTIFIER", "1"), ("GH_PAGER", "")];
+    match cli::run(&gh, &args, &env, request.as_bytes()) {
+        Ok(out) => {
+            let v: Value =
+                serde_json::from_str(&out).map_err(|e| format!("GitHub sent an answer that couldn't be read: {e}"))?;
+            if let Some(msg) = graphql_error(&v) {
+                return Err(explain(&msg, &t.host));
+            }
+            Ok(v.get("data").cloned().unwrap_or(Value::Null))
+        }
+        Err(f) => {
+            // GraphQL errors come back as JSON on stdout, with a summary on stderr.
+            let msg = serde_json::from_str::<Value>(&f.stdout).ok().and_then(|v| graphql_error(&v)).unwrap_or(f.stderr);
+            Err(explain(&msg, &t.host))
+        }
+    }
+}
+
+fn graphql_error(v: &Value) -> Option<String> {
+    let errors = v.get("errors")?.as_array()?;
+    let msgs: Vec<&str> = errors.iter().filter_map(|e| e.get("message")?.as_str()).collect();
+    (!msgs.is_empty()).then(|| msgs.join("\n"))
+}
+
+fn missing() -> String {
+    "Pull request comments on GitHub need the GitHub CLI (gh). Install it from https://cli.github.com, sign in with `gh auth login`, then try again.".into()
+}
+
+/// gh's error, as something to act on.
+fn explain(msg: &str, host: &str) -> String {
+    let msg = msg.trim();
+    let msg = msg.strip_prefix("gh: ").unwrap_or(msg);
+    let lower = msg.to_ascii_lowercase();
+    let login =
+        if host == "github.com" { "gh auth login".to_string() } else { format!("gh auth login --hostname {host}") };
+    if lower.contains("gh auth login") || lower.contains("not logged in") || lower.contains("no oauth token") {
+        format!("The GitHub CLI isn't signed in to {host}. Run `{login}` in a terminal, then try again.")
+    } else if lower.contains("bad credentials") || lower.contains("http 401") {
+        format!(
+            "The GitHub CLI's sign-in to {host} has expired or been revoked. Run `{login}` in a terminal, then try again."
+        )
+    } else if lower.contains("resource not accessible") || lower.contains("must have push access") {
+        format!("Your GitHub account can't do that in this repo ({msg}).")
+    } else if lower.contains("error connecting to") || lower.contains("could not resolve host") {
+        format!("Couldn't reach {host}. Check your connection, then try again.")
+    } else if msg.is_empty() {
+        "The GitHub CLI failed without saying why.".into()
+    } else {
+        msg.to_string()
+    }
+}
+
+// --- reading GitHub's answers ------------------------------------------------
+
+#[derive(Deserialize)]
+struct Actor {
+    login: String,
+}
+
+/// A deleted account shows as GitHub's "ghost".
+fn login(a: Option<Actor>) -> String {
+    a.map(|a| a.login).unwrap_or_else(|| "ghost".into())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GhComment {
+    id: String,
+    author: Option<Actor>,
+    body: String,
+    created_at: String,
+    url: String,
+    #[serde(default)]
+    diff_hunk: Option<String>,
+    #[serde(default)]
+    commit: Option<Oid>,
+    #[serde(default)]
+    original_commit: Option<Oid>,
+    #[serde(default)]
+    pull_request_review: Option<Id>,
+}
+
+#[derive(Deserialize)]
+struct Id {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct Oid {
+    oid: String,
+}
+
+impl GhComment {
+    fn into_comment(self) -> ReviewComment {
+        ReviewComment {
+            id: self.id,
+            author: login(self.author),
+            body: self.body,
+            created: self.created_at,
+            url: self.url,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Nodes<T> {
+    nodes: Vec<T>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GhThread {
+    id: String,
+    is_resolved: bool,
+    is_outdated: bool,
+    path: String,
+    line: Option<u32>,
+    start_line: Option<u32>,
+    original_line: Option<u32>,
+    original_start_line: Option<u32>,
+    diff_side: String,
+    subject_type: Option<String>,
+    viewer_can_reply: bool,
+    viewer_can_resolve: bool,
+    viewer_can_unresolve: bool,
+    resolved_by: Option<Actor>,
+    comments: Nodes<GhComment>,
+}
+
+fn side(s: &str) -> String {
+    if s == "LEFT" { "old" } else { "new" }.into()
+}
+
+impl GhThread {
+    fn into_thread(self) -> ReviewThread {
+        let file_level = self.subject_type.as_deref() == Some("FILE");
+        let first = self.comments.nodes.first();
+        let commit = first.and_then(|c| c.commit.as_ref()).map(|c| c.oid.clone());
+        let original_commit = first.and_then(|c| c.original_commit.as_ref()).map(|c| c.oid.clone());
+        let review = first.and_then(|c| c.pull_request_review.as_ref()).map(|r| r.id.clone());
+        // The hunk is the same on every comment of a thread; a file-level one has none worth showing.
+        let diff_hunk =
+            if file_level { None } else { first.and_then(|c| c.diff_hunk.clone()).filter(|h| !h.is_empty()) };
+        // GitHub gives a file-level thread line 1; it isn't on a line.
+        let (line, start_line, original_line, original_start_line) = if file_level {
+            (None, None, None, None)
+        } else {
+            (self.line, self.start_line, self.original_line, self.original_start_line)
+        };
+        ReviewThread {
+            id: self.id,
+            path: self.path,
+            file_level,
+            side: side(&self.diff_side),
+            line,
+            start_line,
+            original_line,
+            original_start_line,
+            commit,
+            original_commit,
+            review,
+            outdated: self.is_outdated,
+            resolved: self.is_resolved,
+            resolved_by: self.resolved_by.map(|a| a.login),
+            can_reply: self.viewer_can_reply,
+            can_resolve: self.viewer_can_resolve,
+            can_unresolve: self.viewer_can_unresolve,
+            diff_hunk,
+            comments: self.comments.nodes.into_iter().map(GhComment::into_comment).collect(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GhReview {
+    id: String,
+    author: Option<Actor>,
+    body: String,
+    state: String,
+    submitted_at: Option<String>,
+    url: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PageInfo {
+    has_next_page: bool,
+    end_cursor: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Page<T> {
+    page_info: PageInfo,
+    nodes: Vec<T>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GhPullRequest {
+    id: String,
+    number: u64,
+    title: String,
+    url: String,
+    state: String,
+    is_draft: bool,
+    author: Option<Actor>,
+    body: String,
+    created_at: String,
+    head_ref_name: String,
+    base_ref_name: String,
+    head_ref_oid: String,
+    review_threads: Page<GhThread>,
+    comments: Page<GhComment>,
+    reviews: Page<GhReview>,
+}
+
+fn state(s: &str) -> String {
+    s.to_ascii_lowercase()
+}
+
+/// A new comment as GitHub's `DraftPullRequestReviewThread`.
+fn draft_thread(th: &NewThread) -> Value {
+    let side = if th.side == "old" { "LEFT" } else { "RIGHT" };
+    let mut v = json!({ "path": th.path, "line": th.line, "side": side, "body": th.body });
+    if let Some(start) = th.start_line.filter(|&s| s != th.line) {
+        v["startLine"] = json!(start);
+        v["startSide"] = json!(side);
+    }
+    v
+}
+
+/// Whether a permission lets its holder comment (GitHub's `RepositoryPermission`).
+fn can_write(permission: &str) -> bool {
+    matches!(permission, "ADMIN" | "MAINTAIN" | "WRITE" | "TRIAGE")
+}
+
+const COMMENT: &str = "fragment C on PullRequestReviewComment { id author { login } body createdAt url diffHunk commit { oid } originalCommit { oid } pullRequestReview { id } }";
+const THREAD: &str = "fragment T on PullRequestReviewThread { id isResolved isOutdated path line startLine originalLine originalStartLine diffSide subjectType viewerCanReply viewerCanResolve viewerCanUnresolve resolvedBy { login } comments(first: 100) { nodes { ...C } } }";
+const ISSUE_COMMENT: &str = "fragment I on IssueComment { id author { login } body createdAt url }";
+const REVIEW: &str = "fragment R on PullRequestReview { id author { login } body state submittedAt url }";
+const PAGE: &str = "pageInfo { hasNextPage endCursor }";
+
+/// One of a pull request's lists, from `after` on (the first page comes with the pull request).
+fn more<T: for<'de> Deserialize<'de>>(
+    t: &Target,
+    number: u64,
+    (list, spread, fragments): List,
+    after: String,
+) -> Result<Page<T>, String> {
+    let (owner, name) = split(t)?;
+    let q = format!(
+        "query($owner: String!, $name: String!, $number: Int!, $after: String) {{ repository(owner: $owner, name: $name) {{ pullRequest(number: $number) {{ {list}(first: 100, after: $after) {{ {PAGE} nodes {{ ...{spread} }} }} }} }} }} {fragments}"
+    );
+    let data = graphql(t, &q, json!({ "owner": owner, "name": name, "number": number, "after": after }))?;
+    let page = data.pointer(&format!("/repository/pullRequest/{list}")).cloned().unwrap_or(Value::Null);
+    serde_json::from_value(page).map_err(|e| format!("GitHub sent an answer that couldn't be read: {e}"))
+}
+
+/// A pull request's list: its field, the fragment its nodes are read with, and the fragments' text.
+type List<'a> = (&'a str, &'a str, &'a str);
+
+/// The rest of a list whose first page is `page`.
+fn all<T: for<'de> Deserialize<'de>>(t: &Target, number: u64, list: List, mut page: Page<T>) -> Result<Vec<T>, String> {
+    let mut items = std::mem::take(&mut page.nodes);
+    while page.page_info.has_next_page
+        && let Some(after) = page.page_info.end_cursor.take()
+    {
+        page = more(t, number, list, after)?;
+        items.append(&mut page.nodes);
+    }
+    Ok(items)
+}
+
+/// The conversation from a pull request query's `data` (its first pages).
+fn parse_conversation(data: Value) -> Result<(Conversation, GhPullRequestRest), String> {
+    let bad = |e: serde_json::Error| format!("GitHub sent an answer that couldn't be read: {e}");
+    let viewer = data.pointer("/viewer/login").and_then(Value::as_str).unwrap_or("").to_string();
+    let permission = data.pointer("/repository/viewerPermission").and_then(Value::as_str).unwrap_or("").to_string();
+    let pr = data.pointer("/repository/pullRequest").cloned().unwrap_or(Value::Null);
+    if pr.is_null() {
+        return Err("GitHub has no such pull request in this repo.".into());
+    }
+    let pr: GhPullRequest = serde_json::from_value(pr).map_err(bad)?;
+    let rest = GhPullRequestRest { threads: pr.review_threads, comments: pr.comments, reviews: pr.reviews };
+    let conversation = Conversation {
+        pull_request: PullRequest {
+            id: pr.id,
+            number: pr.number,
+            title: pr.title,
+            url: pr.url,
+            state: state(&pr.state),
+            draft: pr.is_draft,
+            author: login(pr.author),
+            body: pr.body,
+            created: pr.created_at,
+            head_branch: pr.head_ref_name,
+            base_branch: pr.base_ref_name,
+            head_sha: pr.head_ref_oid,
+        },
+        viewer,
+        can_write: can_write(&permission),
+        threads: vec![],
+        comments: vec![],
+        reviews: vec![],
+    };
+    Ok((conversation, rest))
+}
+
+/// The first pages of a pull request's lists, still to be read to the end.
+struct GhPullRequestRest {
+    threads: Page<GhThread>,
+    comments: Page<GhComment>,
+    reviews: Page<GhReview>,
+}
+
+impl Provider for GitHub {
+    fn unavailable(&self) -> Option<String> {
+        gh().is_none().then(missing)
+    }
+
+    fn account(&self, t: &Target) -> Result<Account, String> {
+        let (owner, name) = split(t)?;
+        let q = "query($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { viewerPermission } }";
+        let data = graphql(t, q, json!({ "owner": owner, "name": name }))?;
+        let login = data.pointer("/viewer/login").and_then(Value::as_str).unwrap_or("").to_string();
+        if data.pointer("/repository").is_none_or(Value::is_null) {
+            return Err(format!("{login} can't see {} on {}.", t.path, t.host));
+        }
+        let permission = data.pointer("/repository/viewerPermission").and_then(Value::as_str).unwrap_or("");
+        Ok(Account { tool: TOOL.into(), login, can_write: can_write(permission) })
+    }
+
+    fn find(&self, t: &Target, branch: &str) -> Result<Vec<PullRequestSummary>, String> {
+        let (owner, name) = split(t)?;
+        let q = "query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 10, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number title url state isDraft headRefOid } } } }";
+        let data = graphql(t, q, json!({ "owner": owner, "name": name, "branch": branch }))?;
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Found {
+            number: u64,
+            title: String,
+            url: String,
+            state: String,
+            is_draft: bool,
+            head_ref_oid: String,
+        }
+        let nodes = data.pointer("/repository/pullRequests/nodes").cloned().unwrap_or(Value::Array(vec![]));
+        let found: Vec<Found> =
+            serde_json::from_value(nodes).map_err(|e| format!("GitHub sent an answer that couldn't be read: {e}"))?;
+        Ok(found
+            .into_iter()
+            .map(|f| PullRequestSummary {
+                number: f.number,
+                title: f.title,
+                url: f.url,
+                state: state(&f.state),
+                draft: f.is_draft,
+                head_sha: f.head_ref_oid,
+            })
+            .collect())
+    }
+
+    fn conversation(&self, t: &Target, number: u64) -> Result<Conversation, String> {
+        let (owner, name) = split(t)?;
+        let q = format!(
+            "query($owner: String!, $name: String!, $number: Int!) {{ viewer {{ login }} repository(owner: $owner, name: $name) {{ viewerPermission pullRequest(number: $number) {{ id number title url state isDraft author {{ login }} body createdAt headRefName baseRefName headRefOid reviewThreads(first: 100) {{ {PAGE} nodes {{ ...T }} }} comments(first: 100) {{ {PAGE} nodes {{ ...I }} }} reviews(first: 100) {{ {PAGE} nodes {{ ...R }} }} }} }} }} {THREAD} {COMMENT} {ISSUE_COMMENT} {REVIEW}"
+        );
+        let data = graphql(t, &q, json!({ "owner": owner, "name": name, "number": number }))?;
+        let (mut c, rest) = parse_conversation(data)?;
+        let thread_fragments = format!("{THREAD} {COMMENT}");
+        c.threads = all(t, number, ("reviewThreads", "T", &thread_fragments), rest.threads)?
+            .into_iter()
+            .map(GhThread::into_thread)
+            .collect();
+        c.comments = all(t, number, ("comments", "I", ISSUE_COMMENT), rest.comments)?
+            .into_iter()
+            .map(GhComment::into_comment)
+            .collect();
+        c.reviews = all(t, number, ("reviews", "R", REVIEW), rest.reviews)?
+            .into_iter()
+            .map(|r| Review {
+                id: r.id,
+                author: login(r.author),
+                body: r.body,
+                state: state(&r.state),
+                submitted: r.submitted_at,
+                url: r.url,
+            })
+            .collect();
+        Ok(c)
+    }
+
+    fn reply(&self, t: &Target, thread: &str, body: &str) -> Result<ReviewComment, String> {
+        let q = format!(
+            "mutation($id: ID!, $body: String!) {{ addPullRequestReviewThreadReply(input: {{ pullRequestReviewThreadId: $id, body: $body }}) {{ comment {{ ...C }} }} }} {COMMENT}"
+        );
+        let data = graphql(t, &q, json!({ "id": thread, "body": body }))?;
+        let c = data.pointer("/addPullRequestReviewThreadReply/comment").cloned().unwrap_or(Value::Null);
+        let c: GhComment = serde_json::from_value(c).map_err(|_| "GitHub didn't add the reply.".to_string())?;
+        Ok(c.into_comment())
+    }
+
+    fn set_resolved(&self, t: &Target, thread: &str, resolved: bool) -> Result<(), String> {
+        let op = if resolved { "resolveReviewThread" } else { "unresolveReviewThread" };
+        let q = format!("mutation($id: ID!) {{ {op}(input: {{ threadId: $id }}) {{ thread {{ isResolved }} }} }}");
+        let data = graphql(t, &q, json!({ "id": thread }))?;
+        let now = data.pointer(&format!("/{op}/thread/isResolved")).and_then(Value::as_bool);
+        if now == Some(resolved) { Ok(()) } else { Err("GitHub didn't change the thread.".into()) }
+    }
+
+    /// A review is posted in one go, unless it has comments on whole files: GitHub takes those only on a pending
+    /// review, so then it's started as one, they're added, and it's submitted (or, if that fails, deleted).
+    fn submit(
+        &self,
+        t: &Target,
+        pr: &str,
+        commit: &str,
+        verdict: Verdict,
+        body: &str,
+        threads: &[NewThread],
+    ) -> Result<(), String> {
+        let event = match verdict {
+            Verdict::Comment => "COMMENT",
+            Verdict::Approve => "APPROVE",
+            Verdict::RequestChanges => "REQUEST_CHANGES",
+        };
+        let (files, lines): (Vec<&NewThread>, Vec<&NewThread>) = threads.iter().partition(|th| th.file_level);
+        let q = "mutation($input: AddPullRequestReviewInput!) { addPullRequestReview(input: $input) { pullRequestReview { id } } }";
+        let mut input = json!({
+            "pullRequestId": pr,
+            "commitOID": commit,
+            "threads": lines.iter().map(|th| draft_thread(th)).collect::<Vec<_>>(),
+        });
+        if files.is_empty() {
+            input["event"] = json!(event);
+            input["body"] = json!(body);
+        }
+        let data = graphql(t, q, json!({ "input": input }))?;
+        let Some(id) = data.pointer("/addPullRequestReview/pullRequestReview/id").and_then(Value::as_str) else {
+            return Err("GitHub didn't post the review.".into());
+        };
+        if files.is_empty() {
+            return Ok(());
+        }
+        let finish = || -> Result<(), String> {
+            let q = "mutation($input: AddPullRequestReviewThreadInput!) { addPullRequestReviewThread(input: $input) { thread { id } } }";
+            for th in &files {
+                let input =
+                    json!({ "pullRequestReviewId": id, "path": th.path, "body": th.body, "subjectType": "FILE" });
+                graphql(t, q, json!({ "input": input }))?;
+            }
+            let q = "mutation($id: ID!, $event: PullRequestReviewEvent!, $body: String) { submitPullRequestReview(input: { pullRequestReviewId: $id, event: $event, body: $body }) { pullRequestReview { id } } }";
+            graphql(t, q, json!({ "id": id, "event": event, "body": body }))?;
+            Ok(())
+        };
+        finish().inspect_err(|_| {
+            let q = "mutation($id: ID!) { deletePullRequestReview(input: { pullRequestReviewId: $id }) { clientMutationId } }";
+            let _ = graphql(t, q, json!({ "id": id }));
+        })
+    }
+
+    fn comment(&self, t: &Target, pr: &str, body: &str) -> Result<ReviewComment, String> {
+        let q = format!(
+            "mutation($id: ID!, $body: String!) {{ addComment(input: {{ subjectId: $id, body: $body }}) {{ commentEdge {{ node {{ ...I }} }} }} }} {ISSUE_COMMENT}"
+        );
+        let data = graphql(t, &q, json!({ "id": pr, "body": body }))?;
+        let c = data.pointer("/addComment/commentEdge/node").cloned().unwrap_or(Value::Null);
+        let c: GhComment = serde_json::from_value(c).map_err(|_| "GitHub didn't add the comment.".to_string())?;
+        Ok(c.into_comment())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_conversation() {
+        let data: Value = serde_json::from_str(
+            r#"{
+            "viewer": { "login": "me" },
+            "repository": { "viewerPermission": "READ", "pullRequest": {
+                "id": "PR_1", "number": 6, "title": "T", "url": "u", "state": "OPEN", "isDraft": true,
+                "author": null, "body": "desc", "createdAt": "2026-01-01T00:00:00Z",
+                "headRefName": "feature", "baseRefName": "main", "headRefOid": "abc",
+                "reviewThreads": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [
+                    { "id": "T1", "isResolved": false, "isOutdated": true, "path": "a.md", "line": null, "startLine": null,
+                      "originalLine": 113, "originalStartLine": null, "diffSide": "RIGHT", "subjectType": "LINE",
+                      "viewerCanReply": true, "viewerCanResolve": true, "viewerCanUnresolve": false, "resolvedBy": null,
+                      "comments": { "nodes": [ { "id": "C1", "author": { "login": "x" }, "body": "b", "createdAt": "t", "pullRequestReview": { "id": "R1" },
+                        "url": "cu", "diffHunk": "@@ -1 +1 @@\n+x", "commit": { "oid": "c1" }, "originalCommit": { "oid": "c0" } } ] } },
+                    { "id": "T2", "isResolved": true, "isOutdated": false, "path": "a.md", "line": 1, "startLine": null,
+                      "originalLine": 1, "originalStartLine": null, "diffSide": "RIGHT", "subjectType": "FILE",
+                      "viewerCanReply": true, "viewerCanResolve": false, "viewerCanUnresolve": true, "resolvedBy": { "login": "me" },
+                      "comments": { "nodes": [ { "id": "C2", "author": { "login": "x" }, "body": "f", "createdAt": "t",
+                        "url": "cu", "diffHunk": "", "commit": null, "originalCommit": null } ] } }
+                ] },
+                "comments": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+                "reviews": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] }
+            } }
+        }"#,
+        )
+        .unwrap();
+        let (c, rest) = parse_conversation(data).unwrap();
+        assert_eq!((c.viewer.as_str(), c.can_write), ("me", false));
+        assert_eq!((c.pull_request.state.as_str(), c.pull_request.author.as_str()), ("open", "ghost"));
+        let threads: Vec<ReviewThread> = rest.threads.nodes.into_iter().map(GhThread::into_thread).collect();
+        let t = &threads[0];
+        assert!(t.outdated && !t.file_level);
+        assert_eq!((t.line, t.original_line, t.side.as_str()), (None, Some(113), "new"));
+        assert_eq!((t.commit.as_deref(), t.original_commit.as_deref()), (Some("c1"), Some("c0")));
+        assert_eq!(t.review.as_deref(), Some("R1"));
+        let f = &threads[1];
+        assert_eq!(f.review, None);
+        assert!(f.file_level && f.resolved);
+        assert_eq!((f.line, f.diff_hunk.as_deref(), f.resolved_by.as_deref()), (None, None, Some("me")));
+    }
+
+    #[test]
+    fn new_threads_for_github() {
+        let th = |side: &str, start: Option<u32>| NewThread {
+            path: "a.rs".into(),
+            side: side.into(),
+            line: 9,
+            start_line: start,
+            body: "b".into(),
+            file_level: false,
+        };
+        assert_eq!(draft_thread(&th("new", None)), json!({ "path": "a.rs", "line": 9, "side": "RIGHT", "body": "b" }));
+        assert_eq!(
+            draft_thread(&th("old", Some(7))),
+            json!({ "path": "a.rs", "line": 9, "side": "LEFT", "startLine": 7, "startSide": "LEFT", "body": "b" })
+        );
+        // One line given as a range of one is just that line.
+        assert_eq!(draft_thread(&th("new", Some(9))).get("startLine"), None);
+    }
+
+    #[test]
+    fn missing_pull_request() {
+        let data =
+            json!({ "viewer": { "login": "me" }, "repository": { "viewerPermission": "ADMIN", "pullRequest": null } });
+        assert!(parse_conversation(data).is_err());
+    }
+
+    #[test]
+    fn explains_sign_in_errors() {
+        assert!(
+            explain("gh: To get started with GitHub CLI, please run:  gh auth login", "github.com")
+                .contains("isn't signed in to github.com. Run `gh auth login`")
+        );
+        assert!(
+            explain("HTTP 401: Bad credentials", "ghe.example.com")
+                .contains("gh auth login --hostname ghe.example.com")
+        );
+        assert_eq!(explain("gh: Something else", "github.com"), "Something else");
+    }
+
+    #[test]
+    fn owner_and_name() {
+        let t = |p: &str| Target { host: "github.com".into(), path: p.into() };
+        assert_eq!(split(&t("o/n")).unwrap(), ("o", "n"));
+        assert!(split(&t("o/n/x")).is_err());
+    }
+}

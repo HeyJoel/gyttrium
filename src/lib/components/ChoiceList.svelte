@@ -8,6 +8,8 @@
     detail?: Rich;
     /** Shown in red when picked (e.g. a reset that discards work). */
     danger?: boolean;
+    /** Why it can't be picked: listed dimmed with this as its detail, rather than left out. */
+    disabled?: string;
   }
 
   let uid = 0;
@@ -35,11 +37,19 @@
 
 <div class="choices" role="radiogroup" aria-label={label}>
   {#each choices as c (c.value)}
-    <label class="choice" class:on={value === c.value} class:danger={c.danger}>
-      <input type="radio" {name} value={c.value} checked={value === c.value} onchange={() => (value = c.value)} />
+    <label class="choice" class:on={value === c.value} class:danger={c.danger} class:disabled={!!c.disabled}>
+      <input
+        type="radio"
+        {name}
+        value={c.value}
+        checked={value === c.value}
+        disabled={!!c.disabled}
+        onchange={() => (value = c.value)}
+      />
       <span>
         <span class="title">{c.title}</span>
-        {#if c.detail}<span class="detail"><RichText text={c.detail} /></span>{/if}
+        {#if c.disabled}<span class="detail">{c.disabled}</span>
+        {:else if c.detail}<span class="detail"><RichText text={c.detail} /></span>{/if}
       </span>
     </label>
   {/each}
@@ -59,6 +69,10 @@
     border: 1px solid var(--border-control);
     border-radius: 7px;
     cursor: pointer;
+  }
+  .choice.disabled {
+    cursor: default;
+    opacity: 0.6;
   }
   .choice.on {
     border-color: var(--accent);

@@ -11,6 +11,9 @@
   import AboutDialog from "#lib/components/AboutDialog.svelte";
   import FileBrowser from "#lib/components/FileBrowser.svelte";
   import HistoryModal from "#lib/components/HistoryModal.svelte";
+  import PullRequestComments from "#lib/components/review/PullRequestComments.svelte";
+  import FinishReviewDialog from "#lib/components/review/FinishReviewDialog.svelte";
+  import RepoSettingsDialog from "#lib/components/manage/RepoSettingsDialog.svelte";
   import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
   import PullDialog from "#lib/components/manage/PullDialog.svelte";
   import SquashCommitDialog from "#lib/components/manage/SquashCommitDialog.svelte";
@@ -493,6 +496,19 @@
         sha={store.view.historyTarget.sha}
       />
     {/key}
+  {/if}
+  {#if store.reviewShown}
+    {#key store.reviewShown}<PullRequestComments {...store.reviewShown} />{/key}
+  {/if}
+  {#if store.finishingReview}
+    <FinishReviewDialog session={store.finishingReview} onclose={() => (store.finishingReview = null)} />
+  {/if}
+  {#if store.reviewSettingsFor}
+    <RepoSettingsDialog
+      repo={store.reviewSettingsFor}
+      section="reviews"
+      onclose={() => (store.reviewSettingsFor = null)}
+    />
   {/if}
   {#if store.confirm}<ConfirmDialog />{/if}
   {#if store.squashCommit}

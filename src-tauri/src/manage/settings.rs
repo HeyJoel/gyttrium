@@ -3,6 +3,7 @@
 
 use crate::forge;
 use crate::git::{run, run_str};
+use crate::review;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
@@ -37,6 +38,10 @@ pub struct RepoSettings {
     /// repo doesn't set its own.
     pub inherited_name: Option<String>,
     pub inherited_email: Option<String>,
+    /// The remote whose pull request comments are shown (`review::REMOTE_KEY`); None when off.
+    pub review_remote: Option<String>,
+    /// For each kind of site, why its pull request comments can't be shown, or None if they can.
+    pub review_support: std::collections::BTreeMap<String, Option<String>>,
 }
 
 fn non_empty(s: String) -> Option<String> {
@@ -81,6 +86,8 @@ pub fn repo_settings(repo: &Path) -> Result<RepoSettings, String> {
         user_email: local(repo, "user.email"),
         inherited_name: inherited(repo, "user.name"),
         inherited_email: inherited(repo, "user.email"),
+        review_remote: local(repo, review::REMOTE_KEY),
+        review_support: review::support(),
     })
 }
 
@@ -106,6 +113,9 @@ pub struct SettingsEdit {
     pub push_default: Option<String>,
     pub user_name: Option<String>,
     pub user_email: Option<String>,
+    /// The remote whose pull request comments to show (its new name); None for off.
+    #[serde(default)]
+    pub review_remote: Option<String>,
 }
 
 fn check_name_format(repo: &Path, name: &str) -> Result<(), String> {
@@ -180,6 +190,12 @@ pub fn save_settings(repo: &Path, edit: &SettingsEdit) -> Result<Vec<String>, St
     {
         return Err(format!("The push remote {p} isn't one of the remotes."));
     }
+    let review_remote = trimmed(&edit.review_remote);
+    if let Some(r) = &review_remote
+        && !kept.iter().any(|(_, n, _)| n == r)
+    {
+        return Err(format!("The remote for pull request comments, {r}, isn't one of the remotes."));
+    }
 
     // --- apply ---
     let mut done = 0;
@@ -247,6 +263,13 @@ pub fn save_settings(repo: &Path, edit: &SettingsEdit) -> Result<Vec<String>, St
             None => unset(repo, "remote.pushDefault"),
         })?;
     }
+    // Git doesn't rename or remove this along with its remote, so it's always set as chosen.
+    if local(repo, review::REMOTE_KEY) != review_remote {
+        step(match &review_remote {
+            Some(r) => exec(repo, &["config", "--local", review::REMOTE_KEY, r]),
+            None => unset(repo, review::REMOTE_KEY),
+        })?;
+    }
     for (key, value, now) in [
         ("user.name", trimmed(&edit.user_name), &current.user_name),
         ("user.email", trimmed(&edit.user_email), &current.user_email),
@@ -289,6 +312,7 @@ mod tests {
             push_default: push.map(str::to_string),
             user_name: None,
             user_email: None,
+            review_remote: None,
         }
     }
     fn remotes(repo: &Path) -> Vec<(String, String)> {
@@ -360,6 +384,30 @@ mod tests {
         assert!(save_settings(&repo, &e).is_err());
         save_settings(&repo, &edit(&[(Some("up"), "up", o, false)], None)).unwrap();
         assert_eq!(repo_settings(&repo).unwrap().remotes[0].web, None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The remote for pull request comments follows a rename (the dialog sends the new name) and can be cleared.
+    #[test]
+    fn review_remote() {
+        let root = scratch_dir("settings-review");
+        init_repo(&root);
+        git(&root, &["remote", "add", "origin", "https://github.com/o/n.git"]);
+        let mut e = edit(&[(Some("origin"), "origin", "https://github.com/o/n.git", false)], None);
+        e.review_remote = Some("origin".into());
+        save_settings(&root, &e).unwrap();
+        assert_eq!(repo_settings(&root).unwrap().review_remote.as_deref(), Some("origin"));
+        let mut e = edit(&[(Some("origin"), "upstream", "https://github.com/o/n.git", false)], None);
+        e.review_remote = Some("upstream".into());
+        save_settings(&root, &e).unwrap();
+        assert_eq!(review::remote_setting(&root).as_deref(), Some("upstream"));
+        // Not one of the remotes (removed in the same edit): refused.
+        let mut e = edit(&[(Some("upstream"), "upstream", "https://github.com/o/n.git", true)], None);
+        e.review_remote = Some("upstream".into());
+        assert!(save_settings(&root, &e).is_err());
+        save_settings(&root, &edit(&[(Some("upstream"), "upstream", "https://github.com/o/n.git", false)], None))
+            .unwrap();
+        assert_eq!(review::remote_setting(&root), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 

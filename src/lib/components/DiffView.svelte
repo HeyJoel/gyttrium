@@ -10,6 +10,18 @@
     lines: [number, number] | null;
     selection: string;
   }
+
+  /**
+   * Something shown between a side's lines (a review thread): after `line` (1-based) of that side's text.
+   * `render` fills the element and returns how to clean it up. Kept while its `key` (with side and line) stays
+   * in the list, so it isn't rebuilt each time the list changes.
+   */
+  export interface LineZone {
+    key: string;
+    side: "original" | "modified";
+    line: number;
+    render: (el: HTMLElement) => () => void;
+  }
 </script>
 
 <script lang="ts">
@@ -28,6 +40,9 @@
     options,
     onLineMenu,
     live = false,
+    zones = [],
+    canComment,
+    onAddComment,
   }: {
     original: string;
     modified: string;
@@ -37,6 +52,12 @@
     onLineMenu?: (e: LineMenuEvent) => void;
     /** The new side is the working copy, so the text changes as the file is saved. */
     live?: boolean;
+    /** Shown between the lines (review threads). Removed lines' zones need the side-by-side layout. */
+    zones?: LineZone[];
+    /** Whether a line can take a new review comment; given, such lines show a + to add one on hover. */
+    canComment?: (side: LineZone["side"], line: number) => boolean;
+    /** The + was clicked: a comment on lines `from`–`to` (the selection, if the line is in it). */
+    onAddComment?: (side: LineZone["side"], from: number, to: number) => void;
   } = $props();
 
   type Monaco = Awaited<ReturnType<typeof loadMonaco>>;
@@ -165,6 +186,9 @@
       listen(editor.getModifiedEditor(), "modified");
       listen(fileEditor, "modified");
     }
+    addCommentButton(editor.getOriginalEditor(), "original");
+    addCommentButton(editor.getModifiedEditor(), "modified");
+    addCommentButton(fileEditor, "modified");
     ready = true;
   });
 
@@ -173,6 +197,8 @@
     clearTimeout(giveUpTimer);
     const top = scroller()?.getScrollTop();
     if (current && top !== undefined) view.scroll.diff = { key: placeKey(), top };
+    for (const p of placed) p.stop();
+    placed = [];
     fileEditor?.dispose();
     editor?.dispose();
     if (current) free(current);
@@ -239,6 +265,8 @@
     if (kept.length > KEEP) free(kept.shift()!);
   }
   function showLoaded(d: Loaded) {
+    // The editors drop their view zones with their model.
+    modelTick++;
     current = d;
     editor!.setModel(d.vm);
     fileEditor?.setModel(d.vm.model.modified);
@@ -363,6 +391,248 @@
     });
   });
 
+  // --- zones between the lines (review threads) ---
+  /** Bumped when the editors get another model, which drops their zones. */
+  let modelTick = $state(0);
+  interface Placed {
+    /** key, side and line together. */
+    id: string;
+    ed: MonacoEditor.ICodeEditor;
+    zoneId: string;
+    stop: () => void;
+  }
+  let placed: Placed[] = [];
+  let placedFor = "";
+
+  /** The editor a zone's side is shown in, if that side is on screen. */
+  function zoneEditor(side: LineZone["side"]): MonacoEditor.ICodeEditor | null {
+    if (shown === "file") return side === "modified" ? fileEditor : null;
+    if (side === "original") return options.layout === "inline" ? null : (editor?.getOriginalEditor() ?? null);
+    return editor?.getModifiedEditor() ?? null;
+  }
+
+  function removeZone(p: Placed) {
+    p.ed.changeViewZones((a) => a.removeZone(p.zoneId));
+    p.stop();
+  }
+
+  let overlaySeq = 0;
+
+  /** Pass a wheel over something laid on the editor on to the editor, so it scrolls as if over the text. */
+  function forwardWheel(el: HTMLElement, ed: MonacoEditor.ICodeEditor) {
+    el.addEventListener(
+      "wheel",
+      (e) => {
+        const delegate = (ed as unknown as { delegateScrollFromMouseWheelEvent?: (e: WheelEvent) => void })
+          .delegateScrollFromMouseWheelEvent;
+        if (delegate) delegate.call(ed, e);
+        else {
+          e.preventDefault();
+          ed.setScrollTop(ed.getScrollTop() + e.deltaY);
+        }
+      },
+      { passive: false },
+    );
+  }
+
+  /** A side of a split diff narrower than this has its cards span both sides. */
+  const SIDE_MIN = 480;
+
+  /**
+   * A zone is only space between the lines: Monaco draws zones under its text layer, where nothing in them can
+   * be clicked. What's shown is laid over the editor instead, in the diff's container, and moved to the zone's
+   * place as it scrolls (`onDomNodeTop`); off screen, Monaco moves it far away.
+   */
+  function addZone(z: LineZone, ed: MonacoEditor.ICodeEditor, id: string): Placed {
+    const overlay = document.createElement("div");
+    overlay.className = "gw-zone-overlay";
+    const inner = document.createElement("div");
+    inner.className = "gw-zone";
+    overlay.appendChild(inner);
+    // Clicks and keys in it are its own: Monaco would otherwise take them (moving its cursor, or running its key
+    // bindings while you type a reply). The wheel scrolls the editor.
+    const own = (e: Event) => e.stopPropagation();
+    for (const type of ["mousedown", "mouseup", "click", "dblclick", "contextmenu", "pointerdown", "keydown", "keyup"])
+      overlay.addEventListener(type, own);
+    forwardWheel(overlay, ed);
+    const cleanUp = z.render(inner);
+    // In the diff's own container rather than the editor, so in a side-by-side diff it can reach across both sides.
+    const box = (ed.getDomNode()?.closest(".monaco") as HTMLElement | null) ?? ed.getDomNode()!;
+    box.appendChild(overlay);
+    /** Where the editor is in the container (layout pixels, like Monaco's). */
+    const offset = () => {
+      let top = 0;
+      let left = 0;
+      for (let n: HTMLElement | null = ed.getDomNode(); n && n !== box; n = n.offsetParent as HTMLElement | null) {
+        top += n.offsetTop;
+        left += n.offsetLeft;
+      }
+      return { top, left };
+    };
+    let zoneTop = -100000;
+    // On its own side when that has room; across the whole diff when it's narrow (a small window, or a large
+    // interface size), as the other side has a gap of the same height there (Monaco lines the sides up). Over the
+    // line numbers too: the zone leaves them blank.
+    const place = () => {
+      const li = ed.getLayoutInfo();
+      const at = offset();
+      overlay.style.top = `${at.top + zoneTop}px`;
+      if (li.width >= SIDE_MIN || box.clientWidth - li.width < 40) {
+        overlay.style.left = `${at.left + 6}px`;
+        overlay.style.width = `${Math.max(160, li.width - li.verticalScrollbarWidth - 12)}px`;
+      } else {
+        overlay.style.left = "6px";
+        overlay.style.width = `${Math.max(160, box.clientWidth - li.verticalScrollbarWidth - 12)}px`;
+      }
+    };
+    place();
+    const layoutSub = ed.onDidLayoutChange(place);
+    const zone: MonacoEditor.IViewZone = {
+      afterLineNumber: Math.min(z.line, ed.getModel()?.getLineCount() ?? z.line),
+      heightInPx: 40,
+      domNode: document.createElement("div"),
+      suppressMouseDown: true,
+      onDomNodeTop: (top) => {
+        zoneTop = top;
+        overlay.style.top = `${offset().top + top}px`;
+      },
+    };
+    let zoneId = "";
+    ed.changeViewZones((a) => (zoneId = a.addZone(zone)));
+    // The zone takes its content's height, as it changes (a reply box opening, a new comment). In layout
+    // pixels, as Monaco's zone heights are (not the zoomed ones a bounding rect gives).
+    const fit = () => {
+      const h = inner.offsetHeight;
+      if (h <= 0 || Math.abs((zone.heightInPx ?? 0) - h) < 1) return;
+      zone.heightInPx = h;
+      ed.changeViewZones((a) => a.layoutZone(zoneId));
+    };
+    const ro = new ResizeObserver(fit);
+    ro.observe(inner);
+    return {
+      id,
+      ed,
+      zoneId,
+      stop: () => {
+        ro.disconnect();
+        layoutSub.dispose();
+        overlay.remove();
+        cleanUp();
+      },
+    };
+  }
+
+  /**
+   * The + beside a line that can take a review comment, shown while the pointer is on that line (as on GitHub).
+   * Clicking it starts a comment on the line, or on the selected lines if it's among them.
+   */
+  function addCommentButton(ed: MonacoEditor.ICodeEditor, side: LineZone["side"]) {
+    if (!monaco) return;
+    const T = monaco.editor.MouseTargetType;
+    const btn = document.createElement("button");
+    btn.className = "gw-add-comment";
+    btn.title = "Add a review comment (on the selected lines, if this line is one of them)";
+    btn.textContent = "+";
+    const id = `gw-add-${++overlaySeq}`;
+    ed.addOverlayWidget({ getId: () => id, getDomNode: () => btn, getPosition: () => null });
+    let line = 0;
+    const hide = () => {
+      btn.style.display = "none";
+      line = 0;
+    };
+    hide();
+    const over = [T.CONTENT_TEXT, T.CONTENT_EMPTY, T.GUTTER_LINE_NUMBERS, T.GUTTER_LINE_DECORATIONS];
+    ed.onMouseMove((e) => {
+      if (e.target.type === T.OVERLAY_WIDGET && e.target.element && btn.contains(e.target.element)) return;
+      const l = e.target.position?.lineNumber;
+      if (!l || !over.includes(e.target.type) || !canComment?.(side, l)) return hide();
+      if (l === line) return;
+      line = l;
+      const li = ed.getLayoutInfo();
+      const h = ed.getOption(monaco!.editor.EditorOption.lineHeight);
+      btn.style.display = "";
+      btn.style.top = `${ed.getTopForLineNumber(l) - ed.getScrollTop()}px`;
+      btn.style.left = `${Math.max(0, li.contentLeft - 20)}px`;
+      btn.style.height = btn.style.width = `${h}px`;
+    });
+    ed.onMouseLeave(hide);
+    ed.onDidScrollChange(hide);
+    forwardWheel(btn, ed);
+    btn.addEventListener("mousedown", (e) => {
+      e.preventDefault(); // keep the selection
+      e.stopPropagation();
+    });
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!line) return;
+      let from = line;
+      let to = line;
+      const sel = ed.getSelection();
+      if (sel && !sel.isEmpty()) {
+        // A selection ending at the start of a line doesn't take that line in.
+        const end =
+          sel.endColumn === 1 && sel.endLineNumber > sel.startLineNumber ? sel.endLineNumber - 1 : sel.endLineNumber;
+        if (line >= sel.startLineNumber && line <= end) [from, to] = [sel.startLineNumber, end];
+      }
+      hide();
+      onAddComment?.(side, from, to);
+    });
+  }
+
+  // Keep the zones in step with the list, the model and the layout: unchanged ones stay as they are.
+  $effect(() => {
+    const list = zones;
+    const at = `${modelTick}\n${shown}\n${options.layout}`;
+    if (!ready || !editor || !fileEditor) return;
+    untrack(() => {
+      if (at !== placedFor) {
+        for (const p of placed) removeZone(p);
+        placed = [];
+        placedFor = at;
+      }
+      const wanted = new Map<string, LineZone>();
+      for (const z of list) wanted.set(`${z.key}\n${z.side}\n${z.line}`, z);
+      const keep: Placed[] = [];
+      for (const p of placed) {
+        if (wanted.has(p.id)) {
+          keep.push(p);
+          wanted.delete(p.id);
+        } else removeZone(p);
+      }
+      for (const [id, z] of wanted) {
+        const ed = zoneEditor(z.side);
+        if (ed) keep.push(addZone(z, ed, id));
+      }
+      placed = keep;
+    });
+  });
+
+  /**
+   * Whether lines `from`–`to` of a side are in a change or within `context` lines of one: what sites take
+   * review comments on (the lines their diffs show). False until the diff is worked out.
+   */
+  export function nearChange(side: LineZone["side"], from: number, to: number, context = 3): boolean {
+    for (const c of editor?.getLineChanges() ?? []) {
+      const [start, end] =
+        side === "original"
+          ? [c.originalStartLineNumber, c.originalEndLineNumber]
+          : [c.modifiedStartLineNumber, c.modifiedEndLineNumber];
+      // A side with no lines in the change (end 0) has it after line `start`.
+      const hi = end || start;
+      if (to >= start - context && from <= hi + context) return true;
+    }
+    return false;
+  }
+
+  /** Bring a zone (by key) into view. */
+  export function revealZone(key: string) {
+    const p = placed.find((x) => x.id.startsWith(key + "\n"));
+    const line = p ? Number(p.id.split("\n")[2]) : null;
+    if (!p || line === null) return;
+    if (line === 0) p.ed.setScrollTop(0);
+    else p.ed.revealLineInCenter(line);
+  }
+
   // --- the whole-file view ---
 
   /** The first line of each change in the new version, in order (for a deletion, the line before it). */
@@ -459,6 +729,8 @@
   .monaco {
     position: absolute;
     inset: 0;
+    /* Cards placed over the editor (zones) are clipped to it. */
+    overflow: hidden;
     /* Keeps Monaco's own layers (z-indexes up to 50 or so) under the cover below. */
     isolation: isolate;
   }
@@ -501,6 +773,37 @@
     background: var(--mod);
   }
   /* A notch on the line boundary where lines were removed. */
+  /* What's shown in a zone: a card under its line, laid over the gap the zone leaves (see addZone). */
+  .monaco :global(.gw-zone-overlay) {
+    position: absolute;
+    top: -100000px;
+    /* Over the editor's layers, under the cover shown while a diff is worked out. */
+    z-index: 60;
+  }
+  /* The + that starts a review comment on the line under the pointer. */
+  .monaco :global(.gw-add-comment) {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: var(--accent);
+    color: var(--bg);
+    font: 600 14px/1 var(--sans);
+    cursor: pointer;
+    z-index: 5;
+  }
+  .monaco :global(.gw-add-comment:hover) {
+    filter: brightness(1.15);
+  }
+  .monaco :global(.gw-zone) {
+    max-width: 760px;
+    padding: 6px 12px 6px 4px;
+    cursor: auto;
+    user-select: text;
+    -webkit-user-select: text;
+  }
   .monaco :global(.gw-mark.below::after),
   .monaco :global(.gw-mark.above::after) {
     content: "";

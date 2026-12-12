@@ -154,6 +154,11 @@
       });
   });
   const prWebKind = (remote: string): WebKind => webKinds[remote] ?? "github";
+  // Whether the repo shows pull request comments, for the worktree menu (which can't wait to ask).
+  $effect(() => {
+    const repo = store.view.selectedRepo;
+    if (repo) store.reviewRemote(repo);
+  });
   /** The repo's remotes on sites with pull requests, for the "look it up" offers. */
   let prWebs = $derived(Object.keys(webKinds).filter((r) => fetchesPullRequests(webKinds[r])));
   /** Enter on "#123" in the filter: look the pull request up and show its branch (which the filter then lists). */
@@ -326,6 +331,22 @@
         separator: !items.length,
         title: prUrl,
         action: () => store.openWeb(prUrl),
+      });
+    }
+    // Its comments, here: offered once the repo has them on, or when it's known to have a pull request.
+    const reviews = await store.reviewRemote(repo);
+    if ((reviews || pr) && !b.isDefault && (there || !b.remote)) {
+      const head = there ?? b.name;
+      items.push({
+        // Not turned on for the repo: it opens Repository settings, to turn them on.
+        label: reviews ? "Pull request comments" : "Pull request comments…",
+        separator: !items.length,
+        title: !reviews
+          ? "Turn on pull request comments for this repository in its settings"
+          : pr
+            ? `The conversation on #${pr.n}`
+            : `The conversation on ${head}'s pull request`,
+        action: () => store.showPullRequestComments(repo, head, pr),
       });
     }
     return items;
@@ -522,6 +543,17 @@
         action: () => (dialog = { kind: "merge", repo: repoPath, into: wt.branch, from: null }),
       });
       items.push({ label: "Rebase onto…", action: () => (dialog = { kind: "rebase", repo: repoPath, worktree: wt }) });
+      if (store.reviewRemotes[repoPath]) {
+        const ref = store.view.branchRefs.find((r) => !r.remote && r.name === wt.branch);
+        // Its name on the site: its upstream's, if it tracks one.
+        const up = ref?.upstreamRef?.startsWith("refs/heads/") ? ref.upstreamRef.slice("refs/heads/".length) : null;
+        const head = up ?? wt.branch;
+        items.push({
+          label: "Pull request comments",
+          separator: true,
+          action: () => store.showPullRequestComments(repoPath, head, ref ? prFor(ref) : null),
+        });
+      }
     }
     if (!wt.prunable && !wt.bare) {
       items.push({

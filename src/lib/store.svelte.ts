@@ -20,6 +20,7 @@ import {
   type TitleStyle,
 } from "./view.svelte";
 import type {
+  DraftThread,
   AppPreset,
   FoundPullRequest,
   OtherCopy,
@@ -32,6 +33,7 @@ import type {
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { code, msg, type Rich } from "./richText";
 import { fetchesPullRequests } from "./forge";
+import { BranchReview, ReviewSession } from "./review.svelte";
 
 /** localStorage key for the folder new and cloned repos last went in. */
 const REPO_PARENT = "gw.cloneParent";
@@ -85,6 +87,8 @@ export const DEFAULT_PREFS = {
   tabIcon: "detect" as TabIconDefault,
   /** Fetch the open repos every this many minutes; 0 is off (see Store.autoFetch). */
   autoFetchMinutes: 0,
+  /** Show pull request comment threads in diffs (the comment button in the diff header). */
+  reviewThreads: true,
 };
 export type Prefs = typeof DEFAULT_PREFS;
 
@@ -1029,6 +1033,127 @@ export class Store {
     } finally {
       delete this.busy[key];
       if (repo === this.view.selectedRepo) await this.view.afterRefsMoved();
+    }
+  }
+
+  // --- pull request comments (review/) ---------------------------------------
+  /**
+   * The remote whose pull request comments each repo shows (null: off), as last read. A repo turns them on
+   * in Repository settings; the setting is kept in the repo's own config.
+   */
+  reviewRemotes = $state.raw<Record<string, string | null>>({});
+  private reviewReads = new Map<string, Promise<string | null>>();
+
+  /** The repo's pull request comments remote, read once a session (and after the dialog changes it). */
+  reviewRemote(repo: string): Promise<string | null> {
+    let p = this.reviewReads.get(repo);
+    if (!p) {
+      p = api.reviewRemote(repo).catch(() => null);
+      p.then((r) => (this.reviewRemotes = { ...this.reviewRemotes, [repo]: r }));
+      this.reviewReads.set(repo, p);
+    }
+    return p;
+  }
+
+  /** After Repository settings saved the repo's pull request comments remote. */
+  reviewRemoteChanged(repo: string, remote: string | null) {
+    if (this.reviewRemotes[repo] === remote) return;
+    for (const key of this.branchReviews.keys()) if (key.startsWith(repo + "\n")) this.branchReviews.delete(key);
+    this.reviewReads.set(repo, Promise.resolve(remote));
+    this.reviewRemotes = { ...this.reviewRemotes, [repo]: remote };
+  }
+
+  /** The Finish review dialog, for this pull request's review in progress. */
+  finishingReview = $state.raw<ReviewSession | null>(null);
+
+  /** Repository settings opened from elsewhere than the sidebar, at its pull request comments setting. */
+  reviewSettingsFor = $state.raw<string | null>(null);
+  private reviewSessions = new Map<string, ReviewSession>();
+  /** The conversation on a pull request, shared by everything that shows it, for the session. */
+  reviewSession(repo: string, remote: string, number: number): ReviewSession {
+    const key = `${repo}\n${remote}#${number}`;
+    let s = this.reviewSessions.get(key);
+    if (!s) this.reviewSessions.set(key, (s = new ReviewSession(this, repo, remote, number)));
+    return s;
+  }
+
+  private branchReviews = new Map<string, BranchReview>();
+  /**
+   * The pull request for a branch (`branch` is its name on the site) and its conversation, if the repo shows
+   * pull request comments; null if it doesn't. Looked up once, and again when `head` moves away from the pull
+   * request's head (after a push), so a diff can show its threads without waiting on anything else.
+   */
+  branchReview(repo: string, branch: string, head: string | null): BranchReview | null {
+    const remote = this.reviewRemotes[repo];
+    if (remote === undefined) this.reviewRemote(repo); // not read yet: ask, and the caller runs again
+    if (!remote) return null;
+    const key = `${repo}\n${remote}\n${branch}`;
+    let r = this.branchReviews.get(key);
+    if (!r) this.branchReviews.set(key, (r = new BranchReview()));
+    const stale = r.pr && head && r.pr.headSha !== head && r.checkedHead !== head;
+    if (r.pr === undefined || stale) {
+      if (r.checkedHead === null || stale) this.lookUpBranch(r, repo, remote, branch, head);
+    }
+    return r;
+  }
+  private async lookUpBranch(r: BranchReview, repo: string, remote: string, branch: string, head: string | null) {
+    r.checkedHead = head ?? "";
+    try {
+      const pr = await api.reviewFind(repo, remote, branch);
+      const moved = r.pr && pr && r.pr.headSha !== pr.headSha;
+      r.pr = pr;
+      r.error = null;
+      const session = pr ? this.reviewSession(repo, remote, pr.number) : null;
+      r.session = session;
+      if (session) await (moved ? session.load() : session.ensure());
+    } catch (e) {
+      r.pr = null;
+      r.error = errMsg(e);
+    }
+  }
+
+  /** New comments on lines not posted yet, by pull request: kept between runs, as they can take a while to write. */
+  draftThreads = $state<Record<string, DraftThread[]>>(loadJson("gw.reviewThreads", {}));
+  saveDraftThreads() {
+    saveJson("gw.reviewThreads", $state.snapshot(this.draftThreads));
+  }
+
+  /** Unsent replies and comments, by pull request and box, kept for the session (like commit drafts). */
+  reviewDrafts = $state<Record<string, string>>({});
+  /** The pull request whose conversation is shown (`PullRequestComments`). */
+  reviewShown = $state.raw<{ repo: string; remote: string; number: number } | null>(null);
+
+  /**
+   * Show the comments on a branch's pull request. `branch` is its name on the site; `known` is its pull request,
+   * if that's known already (from a fetch), which saves looking it up. If the repo hasn't turned pull request
+   * comments on, the dialog to do so opens first.
+   */
+  async showPullRequestComments(repo: string, branch: string, known: { n: number; remote: string } | null = null) {
+    const remote = await this.reviewRemote(repo);
+    if (!remote) {
+      this.reviewSettingsFor = repo;
+      return;
+    }
+    if (known) {
+      this.reviewShown = { repo, remote: known.remote, number: known.n };
+      return;
+    }
+    const found = this.branchReviews.get(`${repo}\n${remote}\n${branch}`)?.pr;
+    if (found) {
+      this.reviewShown = { repo, remote, number: found.number };
+      return;
+    }
+    const key = `review:${repo}:${branch}`;
+    if (this.busy[key]) return;
+    this.busy[key] = "Looking for a pull request";
+    try {
+      const pr = await api.reviewFind(repo, remote, branch);
+      if (pr) this.reviewShown = { repo, remote, number: pr.number };
+      else this.showToast(`There's no pull request for ${branch} on ${remote}`, 4000);
+    } catch (e) {
+      this.showToast(errMsg(e), 8000);
+    } finally {
+      delete this.busy[key];
     }
   }
 

@@ -1,7 +1,11 @@
 <script lang="ts">
   import { store } from "#lib/store.svelte.ts";
   import type { Blob } from "#lib/types.ts";
-  import DiffView, { type LineMenuEvent } from "./DiffView.svelte";
+  import { mount, unmount } from "svelte";
+  import DiffView, { type LineMenuEvent, type LineZone } from "./DiffView.svelte";
+  import ReviewThreadCard from "./review/ReviewThreadCard.svelte";
+  import DraftThreadCard from "./review/DraftThreadCard.svelte";
+  import { placeThreads } from "#lib/review.svelte.ts";
   import Codicon from "./Codicon.svelte";
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
@@ -67,6 +71,140 @@
       edit: editAccess(cmp, file.status),
     };
   });
+  // --- review threads, under their lines (lib/review.svelte.ts) ---
+  /** The shown branch's pull request conversation, if the repo shows them and it has one. */
+  let session = $derived(store.view.review?.session ?? null);
+  /**
+   * How this diff relates to the pull request: "head" when its new side is the pull request's head (or the
+   * working copy on it), a commit when it's that commit's, else null (its threads aren't placed).
+   */
+  let reviewAt = $derived.by(() => {
+    const conv = session?.conv;
+    const cmp = store.view.pairCmp;
+    if (!conv || !cmp) return null;
+    const head = store.view.headSha;
+    const tip =
+      cmp.target === WORKTREE || cmp.target === "HEAD" || cmp.target === store.view.viewRef || cmp.target === head;
+    if (tip) return head === conv.pullRequest.headSha ? ("head" as const) : null;
+    return /^[0-9a-f]{40}$/.test(cmp.target) ? { commit: cmp.target } : null;
+  });
+
+  /** New comments can go on this diff: the pull request's head, committed (and, for removed lines, its base). */
+  let commentable = $derived.by(() => {
+    const conv = session?.conv;
+    const cmp = store.view.pairCmp;
+    if (!conv || !cmp || reviewAt !== "head") return null;
+    if (!conv.canWrite) return { why: `${conv.viewer} can't comment on this pull request` };
+    if (cmp.target === WORKTREE)
+      return { why: "This diff includes uncommitted changes: comments go on the pull request's commits" };
+    return { oldSide: !!store.view.branchInfo?.mergeBase && cmp.base === store.view.branchInfo.mergeBase };
+  });
+
+  // Threads and new comments apart, so typing a new comment doesn't place every thread again.
+  // Threads on the whole file go at its top (after line 0), above any on its lines.
+  let threadZones = $derived.by<LineZone[]>(() => {
+    const conv = session?.conv;
+    if (!session || !conv || !file || !pair || !showText || !reviewAt || !store.prefs.reviewThreads) return [];
+    const s = session;
+    const path = file.path;
+    const onFile = conv.threads
+      .filter((t) => t.fileLevel && t.path === path)
+      .map((t) => ({ thread: t, side: "modified" as const, line: 0 }));
+    return [...onFile, ...placeThreads(conv.threads, path, reviewAt, original, modified)].map((p) => ({
+      key: p.thread.id,
+      side: p.side,
+      line: p.line,
+      render: (el: HTMLElement) => {
+        const card = mount(ReviewThreadCard, {
+          target: el,
+          props: { session: s, threadId: p.thread.id, inline: true },
+        });
+        return () => unmount(card);
+      },
+    }));
+  });
+  /** New comments, on the head they were written on. Keyed by id and line, so editing one keeps its card. */
+  let draftZones = $derived.by<LineZone[]>(() => {
+    const head = session?.conv?.pullRequest.headSha;
+    if (!session || !head || !file || !showText || reviewAt !== "head") return [];
+    const s = session;
+    return s.drafts
+      .filter((d) => d.path === file!.path && d.commit === head)
+      .map((d) => ({
+        key: d.id,
+        side: d.side === "old" && !d.fileLevel ? ("original" as const) : ("modified" as const),
+        line: d.fileLevel ? 0 : d.line,
+        render: (el: HTMLElement) => {
+          const card = mount(DraftThreadCard, { target: el, props: { session: s, draftId: d.id } });
+          return () => unmount(card);
+        },
+      }));
+  });
+  let zones = $derived([...threadZones, ...draftZones]);
+
+  /** Why lines `from`–`to` of a side can't take a new comment, or null if they can. */
+  function commentBlock(side: "original" | "modified", from: number, to: number): string | null {
+    if (!commentable) return "This diff isn't of the pull request's head";
+    if ("why" in commentable) return commentable.why ?? "This diff can't take comments";
+    if (side === "original" && (!commentable.oldSide || store.diffOptions.layout === "inline"))
+      return "Comments on removed lines need the side-by-side diff of all the branch's changes";
+    if (!view?.nearChange(side, from, to)) return "Only lines in or near a change can take a comment";
+    return null;
+  }
+
+  /** Start a new comment on lines `from`–`to` of a side, under the last of them. */
+  function addComment(side: "original" | "modified", from: number, to: number) {
+    const conv = session?.conv;
+    if (!session || !conv || !file || commentBlock(side, from, to)) return;
+    session.addDraft({
+      path: file.path,
+      side: side === "original" ? "old" : "new",
+      line: to,
+      startLine: from === to ? null : from,
+      commit: conv.pullRequest.headSha,
+    });
+  }
+
+  /** "Comment on this file": a new comment on the whole file, at its top. */
+  function fileCommentItem(): MenuEntry | null {
+    const conv = session?.conv;
+    if (!session || !conv || !commentable || !file) return null;
+    const why = "why" in commentable ? (commentable.why ?? "This diff can't take comments") : null;
+    const path = file.path;
+    const s = session;
+    return {
+      label: "Comment on this file",
+      disabled: !!why,
+      title: why ?? "A review comment on the whole file rather than some of its lines",
+      action: () => {
+        const id = s.addDraft({
+          path,
+          side: "new",
+          line: 0,
+          startLine: null,
+          commit: conv.pullRequest.headSha,
+          fileLevel: true,
+        });
+        setTimeout(() => view?.revealZone(id), 50);
+      },
+    };
+  }
+
+  /** "Add review comment" for the right-clicked lines, when the diff can take comments. */
+  function commentItem(e: LineMenuEvent): MenuEntry | null {
+    if (!session?.conv || !commentable || !file) return null;
+    const base = { label: "Add review comment", separator: true, action: () => {} };
+    if (!e.lines) return { ...base, disabled: true, title: "Right-click a line of the old or new version" };
+    const [from, to] = e.lines;
+    const why = commentBlock(e.side, from, to);
+    if (why) return { ...base, disabled: true, title: why };
+    return {
+      ...base,
+      label: from === to ? "Add review comment" : `Add review comment on lines ${from}–${to}`,
+      action: () => addComment(e.side, from, to),
+    };
+  }
+
   // A Markdown file gets a Preview button: of the working copy, or the version in the commit shown.
   let preview = $derived(shown && mdPreviewSource(shown));
 
@@ -76,14 +214,18 @@
     e.preventDefault();
     if (!shown) return;
     const items = await fileMenu(shown);
-    menu = { x: e.clientX, y: e.clientY, items };
+    const onFile = fileCommentItem();
+    menu = { x: e.clientX, y: e.clientY, items: onFile ? [...items, { ...onFile, separator: true }] : items };
   }
 
   // --- right-click on the text: what's about the lines clicked (the header's menu has the file's) ---
   function lineMenu(e: LineMenuEvent) {
     const cmp = store.view.pairCmp;
     if (!cmp || !file || !pair || !shown) return;
-    menu = { x: e.x, y: e.y, items: diffLineItems(e, { cmp, file, pair, onDisk: shown.onDisk, edit: shown.edit }) };
+    const items = diffLineItems(e, { cmp, file, pair, onDisk: shown.onDisk, edit: shown.edit });
+    const add = commentItem(e);
+    const onFile = fileCommentItem();
+    menu = { x: e.x, y: e.y, items: [...items, ...(add ? [add] : []), ...(onFile ? [onFile] : [])] };
   }
 
   function keydown(e: KeyboardEvent) {
@@ -119,8 +261,36 @@
       </button>
       <span class="sep" role="separator"></span>
     {/if}
+    {#if session?.conv}
+      {@const s = session}
+      <button
+        class:on={store.prefs.reviewThreads}
+        aria-pressed={store.prefs.reviewThreads}
+        title={store.prefs.reviewThreads
+          ? "Hide the pull request's comments in diffs (your own new ones stay)"
+          : "Show the pull request's comments in diffs"}
+        onclick={() => store.setPref("reviewThreads", !store.prefs.reviewThreads)}
+      >
+        <Codicon name="comment" />
+      </button>
+      <span class="sep" role="separator"></span>
+    {/if}
     <DiffControls {view} {showText} {wrapPath} />
   </div>
+
+  {#if session?.conv && session.pending.length}
+    {@const s = session}
+    <div class="review-strip" role="status">
+      <Codicon name="commentDiscussion" size={14} />
+      <span class="what">Review in progress</span>
+      <span class="dim">
+        {s.pending.length}
+        {s.pending.length === 1 ? "comment" : "comments"} pending on #{s.number}
+      </span>
+      <span class="spacer"></span>
+      <button class="primary" onclick={() => (store.finishingReview = s)}>Finish review…</button>
+    </div>
+  {/if}
 
   <div class="body">
     {#if mounted}
@@ -133,6 +303,11 @@
           options={store.diffOptions}
           onLineMenu={lineMenu}
           live={store.view.pairCmp?.target === WORKTREE}
+          {zones}
+          canComment={commentable && !("why" in commentable)
+            ? (side, line) => !commentBlock(side, line, line)
+            : undefined}
+          onAddComment={addComment}
         />
       </div>
     {/if}
@@ -154,6 +329,38 @@
 
 <style>
   /* Leading pane icon, like the branch icon on the history header. */
+  /* A review in progress: a strip under the header, with its one action. */
+  .review-strip {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px 0 12px;
+    font-size: 12px;
+    background: color-mix(in srgb, var(--accent) 12%, var(--bg-pane));
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+    color: var(--fg);
+  }
+  .review-strip .what {
+    font-weight: 600;
+  }
+  .review-strip .dim {
+    color: var(--fg-dim);
+  }
+  .review-strip .spacer {
+    flex: 1;
+  }
+  .review-strip button {
+    height: 24px;
+    padding: 0 12px;
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+  .review-strip button:hover {
+    filter: brightness(1.1);
+  }
   .lead {
     display: inline-flex;
     flex: none;

@@ -19,6 +19,12 @@ import type {
   FoundRepo,
   RemoteWeb,
   WebTarget,
+  Conversation,
+  PullRequestSummary,
+  ReviewAccount,
+  ReviewComment,
+  NewThread,
+  ReviewVerdict,
   InitResult,
   InitTarget,
   AppInfo,
@@ -112,6 +118,34 @@ export const api = {
   remoteWebs: (repo: string) => invoke<RemoteWeb[]>("remote_webs", { repo }),
   /** Where to link a commit: the remote that has it, or one to link a branch on instead. */
   webTarget: (worktree: string, sha: string) => invoke<WebTarget | null>("web_target", { worktree, sha }),
+
+  // --- pull request comments (review/), through the site's command-line tool ---
+  /** The remote whose pull request comments the repo shows (set in Repository settings), or null. */
+  reviewRemote: (repo: string) => invoke<string | null>("review_remote", { repo }),
+  /** Who the site's tool is signed in as (online). */
+  reviewAccount: (repo: string, remote: string) => invoke<ReviewAccount>("review_account", { repo, remote }),
+  /** The pull request for a branch: its open one, else the latest. */
+  reviewFind: (repo: string, remote: string, branch: string) =>
+    invoke<PullRequestSummary | null>("review_find", { repo, remote, branch }),
+  reviewConversation: (repo: string, remote: string, number: number) =>
+    invoke<Conversation>("review_conversation", { repo, remote, number }),
+  reviewReply: (repo: string, remote: string, thread: string, body: string) =>
+    invoke<ReviewComment>("review_reply", { repo, remote, thread, body }),
+  reviewSetResolved: (repo: string, remote: string, thread: string, resolved: boolean) =>
+    invoke<void>("review_set_resolved", { repo, remote, thread, resolved }),
+  /** A comment on the pull request itself; `pr` is `Conversation.pullRequest.id`. */
+  reviewComment: (repo: string, remote: string, pr: string, body: string) =>
+    invoke<ReviewComment>("review_comment", { repo, remote, pr, body }),
+  /** Post a review at `commit` (the pull request's head): a summary and comments on lines. */
+  reviewSubmit: (
+    repo: string,
+    remote: string,
+    pr: string,
+    commit: string,
+    verdict: ReviewVerdict,
+    summary: string,
+    threads: NewThread[],
+  ) => invoke<void>("review_submit", { repo, remote, pr, commit, verdict, summary, threads }),
 
   // --- working files: browse, blame, revert, commit ---
   listDir: (worktree: string, dir: string) => invoke<DirEntry[]>("list_dir", { worktree, dir }),

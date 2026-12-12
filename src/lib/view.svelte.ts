@@ -795,6 +795,32 @@ export class View {
   viewRef = $state<string | null>(null);
   /** The revision the history is of: the explored branch, else HEAD. */
   headRev = $derived(this.viewRef ?? "HEAD");
+  /** The commit the history is of (the explored branch's, else the worktree's HEAD), when known. */
+  get headSha(): string | null {
+    if (!this.viewRef) return this.currentWorktree?.head ?? null;
+    return this.branchRefs.find((r) => r.name === this.viewRef)?.sha ?? null;
+  }
+
+  /**
+   * The branch shown, by its name on the site its pull requests are on: a remote branch without its remote,
+   * a local one by its upstream's name (it may be called something else here). Null for a detached HEAD.
+   */
+  get siteBranch(): string | null {
+    const name = this.viewRef ?? this.currentWorktree?.branch ?? null;
+    if (!name) return null;
+    const ref = this.branchRefs.find((r) => r.name === name);
+    if (ref?.remote) return name.slice(name.indexOf("/") + 1);
+    const up = ref?.upstreamRef;
+    return up?.startsWith("refs/heads/") ? up.slice("refs/heads/".length) : name;
+  }
+
+  /** The shown branch's pull request and its conversation, when the repo shows pull request comments. */
+  get review() {
+    const repo = this.selectedRepo;
+    const branch = this.siteBranch;
+    return repo && branch ? this.app.branchReview(repo, branch, this.headSha) : null;
+  }
+
   /** Key for per-view settings (base branch overrides). */
   viewKey = $derived(this.viewRef ? `${this.selectedRepo}#${this.viewRef}` : (this.selectedWorktree ?? ""));
   /** Branch name shown in headers. */
@@ -1118,9 +1144,15 @@ export class View {
       this.app.saveTabs();
       return;
     }
+    const otherRepo = repo !== this.selectedRepo;
     this.selectedRepo = repo;
     this.selectedWorktree = main.path;
     this.viewRef = ref;
+    // Another repo's branches: its list (what the branch tracks, where it points) is needed to show it.
+    if (otherRepo) {
+      this.branchRefs = [];
+      this.loadBranches();
+    }
     this.baseExpanded = false;
     this.previewPath = null;
     this.commitChecked = {};

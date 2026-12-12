@@ -1,0 +1,315 @@
+/**
+ * Pull request comments on the frontend: a pull request's conversation and what can be done to it
+ * (`ReviewSession`), the pull request a branch has (`BranchReview`), and where a thread goes in a diff
+ * (`placeThreads`). The conversation modal and the threads shown in diffs share one session per pull
+ * request, so a reply in one shows in the other.
+ */
+import { api } from "./api";
+import { errMsg } from "./helpers";
+import type { Conversation, DraftThread, PullRequestSummary, ReviewThread, ReviewVerdict } from "./types";
+
+/** What a session needs from the app: the drafts it keeps, and where to say something went wrong. */
+export interface ReviewHost {
+  reviewDrafts: Record<string, string>;
+  /** New comments not posted yet, by session key; `saveDraftThreads` keeps them between runs. */
+  draftThreads: Record<string, DraftThread[]>;
+  saveDraftThreads(): void;
+  showToast(msg: string, ms?: number): void;
+}
+
+/** The box for a review's summary, in the drafts. */
+export const SUMMARY_BOX = "summary";
+
+/** The box for a comment on the pull request itself, in `sending` and the drafts. */
+export const PR_BOX = "pr";
+
+/** One pull request's conversation, and replying, resolving and commenting on it. */
+export class ReviewSession {
+  conv = $state.raw<Conversation | null>(null);
+  error = $state<string | null>(null);
+  loading = $state(false);
+  /** Threads (by id) being replied to or resolved, and PR_BOX while a comment is posted. */
+  sending = $state<Record<string, boolean>>({});
+  private loaded: Promise<void> | null = null;
+
+  constructor(
+    private host: ReviewHost,
+    readonly repo: string,
+    readonly remote: string,
+    readonly number: number,
+  ) {}
+
+  /** Load the conversation, unless it's loaded (or loading) already. */
+  ensure(): Promise<void> {
+    return (this.loaded ??= this.load());
+  }
+
+  /** Load it again (Reload), keeping what's shown until the new one comes. */
+  async load() {
+    this.loading = true;
+    this.error = null;
+    try {
+      this.conv = await api.reviewConversation(this.repo, this.remote, this.number);
+    } catch (e) {
+      this.error = errMsg(e);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  /** Says which pull request, in the host's drafts. */
+  get key() {
+    return `${this.repo}\n${this.remote}#${this.number}`;
+  }
+  private draftKey = (box: string) => `${this.key}\n${box}`;
+  draft(box: string): string {
+    return this.host.reviewDrafts[this.draftKey(box)] ?? "";
+  }
+  setDraft(box: string, text: string) {
+    if (text) this.host.reviewDrafts[this.draftKey(box)] = text;
+    else delete this.host.reviewDrafts[this.draftKey(box)];
+  }
+
+  /** Swap a thread for its changed copy. */
+  private updateThread(id: string, change: (t: ReviewThread) => ReviewThread) {
+    if (this.conv) this.conv = { ...this.conv, threads: this.conv.threads.map((t) => (t.id === id ? change(t) : t)) };
+  }
+
+  async reply(t: ReviewThread) {
+    const body = this.draft(t.id);
+    if (!body.trim() || this.sending[t.id]) return;
+    this.sending[t.id] = true;
+    try {
+      const c = await api.reviewReply(this.repo, this.remote, t.id, body);
+      this.updateThread(t.id, (x) => ({ ...x, comments: [...x.comments, c] }));
+      this.setDraft(t.id, "");
+    } catch (e) {
+      this.host.showToast(`Couldn't reply: ${errMsg(e)}`, 8000);
+    } finally {
+      delete this.sending[t.id];
+    }
+  }
+
+  async setResolved(t: ReviewThread, resolved: boolean) {
+    if (this.sending[t.id]) return;
+    this.sending[t.id] = true;
+    // Shown at once; put back if the site refuses.
+    const before = this.conv?.threads.find((x) => x.id === t.id) ?? t;
+    this.updateThread(t.id, (x) => ({
+      ...x,
+      resolved,
+      resolvedBy: resolved ? (this.conv?.viewer ?? null) : null,
+      canResolve: !resolved,
+      canUnresolve: resolved,
+    }));
+    try {
+      await api.reviewSetResolved(this.repo, this.remote, t.id, resolved);
+    } catch (e) {
+      this.updateThread(t.id, () => before);
+      this.host.showToast(`Couldn't ${resolved ? "resolve" : "unresolve"} the thread: ${errMsg(e)}`, 8000);
+    } finally {
+      delete this.sending[t.id];
+    }
+  }
+
+  async comment() {
+    const body = this.draft(PR_BOX);
+    if (!this.conv || !body.trim() || this.sending[PR_BOX]) return;
+    this.sending[PR_BOX] = true;
+    try {
+      const c = await api.reviewComment(this.repo, this.remote, this.conv.pullRequest.id, body);
+      if (this.conv) this.conv = { ...this.conv, comments: [...this.conv.comments, c] };
+      this.setDraft(PR_BOX, "");
+    } catch (e) {
+      this.host.showToast(`Couldn't comment: ${errMsg(e)}`, 8000);
+    } finally {
+      delete this.sending[PR_BOX];
+    }
+  }
+  // --- new comments (a review in progress) ---
+
+  /** New comments written here, not posted yet. */
+  get drafts(): DraftThread[] {
+    return this.host.draftThreads[this.key] ?? [];
+  }
+  private setDrafts(list: DraftThread[]) {
+    if (list.length) this.host.draftThreads[this.key] = list;
+    else delete this.host.draftThreads[this.key];
+    this.host.saveDraftThreads();
+  }
+
+  /** The comments added to the review in progress; a review is started once there's one. */
+  get pending(): DraftThread[] {
+    return this.drafts.filter((d) => d.inReview);
+  }
+
+  /**
+   * Start a new comment on some lines (or a whole file) at `commit`; returns its id. One still being written in
+   * the same place is reused.
+   */
+  addDraft(d: Omit<DraftThread, "id" | "body" | "inReview">): string {
+    const same = this.drafts.find(
+      (x) =>
+        !x.inReview &&
+        x.path === d.path &&
+        !!x.fileLevel === !!d.fileLevel &&
+        (d.fileLevel || (x.side === d.side && x.line === d.line)) &&
+        x.commit === d.commit,
+    );
+    if (same) return same.id;
+    const id = `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    this.setDrafts([...this.drafts, { ...d, id, body: "" }]);
+    return id;
+  }
+  setDraftBody(id: string, body: string) {
+    this.setDrafts(this.drafts.map((d) => (d.id === id ? { ...d, body } : d)));
+  }
+  /** Add a written comment to the review in progress (starting one if there's none). */
+  addToReview(id: string) {
+    this.setDrafts(this.drafts.map((d) => (d.id === id && d.body.trim() ? { ...d, inReview: true } : d)));
+  }
+  removeDraft(id: string) {
+    this.setDrafts(this.drafts.filter((d) => d.id !== id));
+  }
+  /** Drop the review in progress: its comments and its summary. */
+  discardReview() {
+    this.setDrafts(this.drafts.filter((d) => !d.inReview));
+    this.setDraft(SUMMARY_BOX, "");
+  }
+
+  /** The review being submitted, or the one comment posted on its own (its id). */
+  submitting = $state<string | null>(null);
+
+  /** Comments in the review that were written on an older head than the pull request's now. */
+  get stale(): DraftThread[] {
+    const head = this.conv?.pullRequest.headSha;
+    return head ? this.pending.filter((d) => d.commit !== head) : [];
+  }
+
+  /**
+   * Post the review in progress (its comments, summary and verdict), or `only` one comment on its own. Each
+   * comment must have been written on the pull request's head as it is now; the site would put it on the wrong
+   * lines otherwise. Returns whether it was posted.
+   */
+  async submit(only: string | null = null, verdict: ReviewVerdict = "comment"): Promise<boolean> {
+    const conv = this.conv;
+    if (!conv || this.submitting) return false;
+    const posting = only
+      ? this.drafts.filter((d) => d.id === only && d.body.trim())
+      : this.pending.filter((d) => d.body.trim());
+    const summary = only ? "" : this.draft(SUMMARY_BOX);
+    if (only && !posting.length) return false;
+    const head = conv.pullRequest.headSha;
+    const stale = posting.filter((d) => d.commit !== head);
+    if (stale.length) {
+      this.host.showToast(
+        `The pull request has changed since ${stale.length === 1 ? "that comment was" : `${stale.length} of these comments were`} written. Look at the code again, then write ${stale.length === 1 ? "it" : "them"} again or remove ${stale.length === 1 ? "it" : "them"}.`,
+        9000,
+      );
+      return false;
+    }
+    this.submitting = only ?? "review";
+    try {
+      const threads = posting.map(({ path, side, line, startLine, body, fileLevel }) => ({
+        path,
+        side,
+        line,
+        startLine,
+        body,
+        fileLevel: !!fileLevel,
+      }));
+      await api.reviewSubmit(this.repo, this.remote, conv.pullRequest.id, head, verdict, summary, threads);
+      const sent = new Set(posting.map((d) => d.id));
+      this.setDrafts(this.drafts.filter((d) => !sent.has(d.id)));
+      if (!only) this.setDraft(SUMMARY_BOX, "");
+      this.host.showToast(only ? "Comment posted" : "Review submitted");
+      await this.load();
+      return true;
+    } catch (e) {
+      this.host.showToast(`Couldn't post the ${only ? "comment" : "review"}: ${errMsg(e)}`, 9000);
+      return false;
+    } finally {
+      this.submitting = null;
+    }
+  }
+}
+
+// The new comments are on the class below, as `drafts` and friends.
+/** The pull request a branch has on the site (looked up once a session), and its conversation. */
+export class BranchReview {
+  /** undefined while looking; null when it has none (or the lookup failed: `error`). */
+  pr = $state.raw<PullRequestSummary | null | undefined>(undefined);
+  error = $state<string | null>(null);
+  session = $state.raw<ReviewSession | null>(null);
+  /** The head the lookup was last made for, so a new head (a push) looks again, but only once. */
+  checkedHead: string | null = null;
+}
+
+/** Where a thread goes in a diff: after this line, on this side. */
+export interface PlacedThread {
+  thread: ReviewThread;
+  side: "original" | "modified";
+  /** 1-based, in that side's text. */
+  line: number;
+}
+
+/** The text of the commented line, from the end of the thread's diff hunk (its `+`, `-` or ` ` dropped). */
+function commentedText(t: ReviewThread): string | null {
+  const last = t.diffHunk
+    ?.split("\n")
+    .filter((l) => !l.startsWith("@@") && l !== "\\ No newline at end of file")
+    .pop();
+  return last === undefined ? null : last.slice(1);
+}
+
+/**
+ * Find `want`'s line near `line` in `lines` (0-based array of the side's text): the line itself if it matches,
+ * else the nearest that does, within a window. Without text to check, `line` is trusted.
+ */
+function nearest(lines: string[], line: number, want: string | null, window = 300): number | null {
+  if (line < 1) return null;
+  if (want === null) return line <= lines.length ? line : null;
+  const at = (n: number) => n >= 1 && n <= lines.length && lines[n - 1].trimEnd() === want.trimEnd();
+  for (let d = 0; d <= window; d++) {
+    if (at(line - d)) return line - d;
+    if (d && at(line + d)) return line + d;
+  }
+  return null;
+}
+
+/**
+ * The threads on `path` that belong in a diff, and where. `at` says how the diff relates to the pull request:
+ * - "head": its new side is the pull request's head (or the working copy on it, which may have moved lines,
+ *   so each line is checked against the comment's text and looked for nearby). Current threads go on their
+ *   lines; ones on removed lines only if the old side has the same text there.
+ * - a commit: the diff of that one commit, which shows the threads written on it, on their original lines,
+ *   and current threads whose code is unchanged since it.
+ * Outdated threads and those on a whole file aren't placed (the conversation lists them).
+ */
+export function placeThreads(
+  threads: ReviewThread[],
+  path: string,
+  at: "head" | { commit: string },
+  original: string,
+  modified: string,
+): PlacedThread[] {
+  const sides = { original: original.split("\n"), modified: modified.split("\n") };
+  const out: PlacedThread[] = [];
+  for (const t of threads) {
+    if (t.path !== path || t.fileLevel) continue;
+    const side = t.side === "old" ? "original" : "modified";
+    const want = commentedText(t);
+    let line: number | null = null;
+    if (at === "head") {
+      if (!t.outdated && t.line !== null) line = t.line;
+    } else if (side === "modified") {
+      // Written on this commit (the hunk is from it), or still current and unchanged here.
+      if (t.originalCommit === at.commit && t.originalLine !== null) line = t.originalLine;
+      else if (!t.outdated && t.commit === at.commit && t.line !== null) line = t.line;
+    }
+    if (line === null) continue;
+    const found = nearest(sides[side], line, want);
+    if (found !== null) out.push({ thread: t, side, line: found });
+  }
+  return out;
+}

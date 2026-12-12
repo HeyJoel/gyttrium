@@ -26,6 +26,7 @@ A lightweight git GUI built for quick navigation and easy diffs across multiple 
 - View historical changes by file or folder; use blame for line-level annotations.
 - View diffs side by side or inline, with syntax highlighting.
 - Compare images, preview Markdown files and edit files to make minor amendments.
+- See a pull request's review comments under the lines they're on, then reply, resolve, or add comments of your own. This works for GitHub, through the GitHub CLI and its sign-in; turn it on per repository.
 
 ### Manage
 

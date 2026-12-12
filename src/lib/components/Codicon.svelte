@@ -22,6 +22,9 @@
     trash: 0xea81,
     discard: 0xeae2,
     openPreview: 0xeb28,
+    chevronRight: 0xeab6,
+    comment: 0xea6b,
+    commentDiscussion: 0xeac7,
     // File kinds (lib/fileKinds.ts).
     fileCode: 0xeae9,
     fileText: 0xec5e,

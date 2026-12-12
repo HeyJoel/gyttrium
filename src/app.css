@@ -429,8 +429,11 @@ select:disabled {
 }
 
 /* Inside header bars, derive control colours from the bar colour so borders,
-   outlines, hovers and toggles match whichever header colour is chosen. */
-.toolbar {
+   outlines, hovers and toggles match whichever header colour is chosen.
+   `.bar-palette` gives a smaller strip on the bar colour (a review card's
+   header) the same colours without the header bar's size. */
+.toolbar,
+.bar-palette {
   --border: color-mix(in srgb, var(--bg-bar) 80%, var(--fg) 20%);
   --border-control: color-mix(in srgb, var(--bg-bar) 65%, var(--fg) 35%);
   /* Inputs here sit on a tint of the bar colour: this keeps placeholders at
@@ -443,7 +446,8 @@ select:disabled {
 }
 /* …but popovers that open from a header keep the normal palette. */
 .toolbar .menu,
-.toolbar [role="dialog"] {
+.toolbar [role="dialog"],
+.bar-palette .menu {
   --border: var(--border-base);
   --border-control: var(--border-control-base);
   --fg-placeholder: var(--fg-placeholder-base);

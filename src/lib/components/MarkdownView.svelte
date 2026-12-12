@@ -18,12 +18,15 @@
     worktree,
     rev = null,
     onopen,
+    compact = false,
   }: {
     text: string;
     path: string;
     worktree: string;
     rev?: string | null;
     onopen?: (path: string) => void;
+    /** Short text in a card (a comment), rather than a page: no margins, smaller type. */
+    compact?: boolean;
   } = $props();
 
   let el: HTMLDivElement;
@@ -148,7 +151,7 @@
 
 <!-- Clicks are handled for the links inside; keys reach them as usual. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="markdown selectable" bind:this={el} {onclick}>{@html html}</div>
+<div class="markdown selectable" class:compact bind:this={el} {onclick}>{@html html}</div>
 
 <style>
   .markdown {
@@ -161,6 +164,16 @@
     word-wrap: break-word;
     user-select: text;
     -webkit-user-select: text;
+  }
+  .markdown.compact {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .markdown.compact :global(> :last-child) {
+    margin-bottom: 0;
   }
   .markdown :global(> :first-child) {
     margin-top: 0;

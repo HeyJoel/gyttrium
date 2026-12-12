@@ -21,6 +21,8 @@
 
   import CommitBox from "./CommitBox.svelte";
   import StatusBadge from "./StatusBadge.svelte";
+  import Codicon from "./Codicon.svelte";
+  import PullRequestChip from "./review/PullRequestChip.svelte";
 
   let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
 
@@ -104,6 +106,14 @@
 
   const INDENT = 14;
   // Escape (clear) is FilterBar's; these move into the list.
+  /** Open review threads by file, when the shown branch has a pull request (`PullRequestChip`). */
+  let threadsOn = $derived.by(() => {
+    const counts: Record<string, number> = {};
+    for (const t of store.view.review?.session?.conv?.threads ?? [])
+      if (!t.resolved) counts[t.path] = (counts[t.path] ?? 0) + 1;
+    return counts;
+  });
+
   function filterKey(e: KeyboardEvent) {
     if (e.key === "ArrowDown" || e.key === "Enter") {
       e.preventDefault();
@@ -163,6 +173,7 @@
       {#if store.view.comparison}{store.view.comparison.label}{:else}Changes{/if}
     </span>
     <span class="spacer"></span>
+    <PullRequestChip />
     {#if store.view.changes.length}
       <span class="stats">
         {store.view.changes.length} file{store.view.changes.length === 1 ? "" : "s"}
@@ -372,6 +383,14 @@
                 {#if f.oldPath}<span class="dir">← {f.oldPath}</span>{/if}
               </span>
               <span class="nums">
+                {#if threadsOn[f.path]}
+                  <span
+                    class="threads"
+                    title="{threadsOn[f.path]} open review {threadsOn[f.path] === 1 ? 'thread' : 'threads'}"
+                  >
+                    <Codicon name="comment" size={11} />{threadsOn[f.path]}
+                  </span>
+                {/if}
                 {#if f.binary}
                   <span class="bin">bin</span>
                 {:else if f.additions != null}
@@ -573,6 +592,12 @@
     font-size: 11px;
     display: flex;
     gap: 5px;
+  }
+  .threads {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--accent);
   }
   .bin {
     color: var(--fg-faint);
