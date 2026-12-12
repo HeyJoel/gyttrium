@@ -97,8 +97,12 @@
     if (!conv.canWrite) return { why: `${conv.viewer} can't comment on this pull request` };
     if (cmp.target === WORKTREE)
       return { why: "This diff includes uncommitted changes: comments go on the pull request's commits" };
-    return { oldSide: !!store.view.branchInfo?.mergeBase && cmp.base === store.view.branchInfo.mergeBase };
+    return { oldSide: baseShown };
   });
+  /** The diff's old side is the pull request's base (the merge base), where threads on removed lines are. */
+  let baseShown = $derived(
+    !!store.view.branchInfo?.mergeBase && store.view.pairCmp?.base === store.view.branchInfo.mergeBase,
+  );
 
   // Threads and new comments apart, so typing a new comment doesn't place every thread again.
   // Threads on the whole file go at its top (after line 0), above any on its lines.
@@ -110,7 +114,7 @@
     const onFile = conv.threads
       .filter((t) => t.fileLevel && t.path === path)
       .map((t) => ({ thread: t, side: "modified" as const, line: 0 }));
-    return [...onFile, ...placeThreads(conv.threads, path, reviewAt, original, modified)].map((p) => ({
+    return [...onFile, ...placeThreads(conv.threads, path, reviewAt, original, modified, baseShown)].map((p) => ({
       key: p.thread.id,
       side: p.side,
       line: p.line,

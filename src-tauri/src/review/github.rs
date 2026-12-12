@@ -380,7 +380,7 @@ impl Provider for GitHub {
 
     fn find(&self, t: &Target, branch: &str) -> Result<Vec<PullRequestSummary>, String> {
         let (owner, name) = split(t)?;
-        let q = "query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 10, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number title url state isDraft headRefOid } } } }";
+        let q = "query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { pullRequests(headRefName: $branch, first: 10, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number title url state isDraft headRefOid headRepository { nameWithOwner } } } } }";
         let data = graphql(t, q, json!({ "owner": owner, "name": name, "branch": branch }))?;
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
@@ -391,6 +391,12 @@ impl Provider for GitHub {
             state: String,
             is_draft: bool,
             head_ref_oid: String,
+            head_repository: Option<HeadRepo>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct HeadRepo {
+            name_with_owner: String,
         }
         let nodes = data.pointer("/repository/pullRequests/nodes").cloned().unwrap_or(Value::Array(vec![]));
         let found: Vec<Found> =
@@ -404,6 +410,7 @@ impl Provider for GitHub {
                 state: state(&f.state),
                 draft: f.is_draft,
                 head_sha: f.head_ref_oid,
+                head_repo: f.head_repository.map(|r| r.name_with_owner),
             })
             .collect())
     }

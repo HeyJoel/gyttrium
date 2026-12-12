@@ -4,6 +4,7 @@
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 /// How long one call may take before it's given up on.
@@ -55,20 +56,27 @@ pub fn run(program: &PathBuf, args: &[&str], env: &[(&str, &str)], stdin: &[u8])
         cmd.creation_flags(0x0800_0000);
     }
     let mut child = cmd.spawn().map_err(|e| fail(format!("Couldn't start {}: {e}", program.display())))?;
-    // Read both pipes as the tool writes, or a long answer would fill one and stall it.
+    // Read both pipes as the tool writes, or a long answer would fill one and stall it. They send what
+    // they read, so a pipe that a stuck child of the tool keeps open can't hold this call up.
     let pipe = |r: Option<Box<dyn Read + Send>>| {
+        let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let mut buf = Vec::new();
             if let Some(mut r) = r {
                 let _ = r.read_to_end(&mut buf);
             }
-            String::from_utf8_lossy(&buf).into_owned()
-        })
+            let _ = tx.send(String::from_utf8_lossy(&buf).into_owned());
+        });
+        rx
     };
     let out = pipe(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
     let err = pipe(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    // Write the request on a thread too: a tool that never reads it mustn't keep the time limit from starting.
     if let Some(mut input) = child.stdin.take() {
-        let _ = input.write_all(stdin);
+        let stdin = stdin.to_vec();
+        std::thread::spawn(move || {
+            let _ = input.write_all(&stdin);
+        });
     }
     let deadline = Instant::now() + TIMEOUT;
     let status = loop {
@@ -82,7 +90,9 @@ pub fn run(program: &PathBuf, args: &[&str], env: &[(&str, &str)], stdin: &[u8])
             }
         }
     };
-    let (stdout, stderr) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
+    // Once the tool has exited its output is all there; wait a little for the readers, not forever.
+    let read = |rx: mpsc::Receiver<String>| rx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
+    let (stdout, stderr) = (read(out), read(err));
     match status {
         Some(s) if s.success() => Ok(stdout),
         Some(_) => Err(Failure { stdout, stderr }),

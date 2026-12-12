@@ -64,6 +64,9 @@ pub struct PullRequestSummary {
     pub state: String,
     pub draft: bool,
     pub head_sha: String,
+    /// The repo its branch is in (`owner/name` on the same site), if the site still has it.
+    #[serde(skip)]
+    pub head_repo: Option<String>,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -276,15 +279,31 @@ pub fn account(repo: &Path, remote: &str) -> Result<Account, String> {
     p.account(&t)
 }
 
-/// The pull request for `branch`: its open one, else the most recent.
+/// The pull request for `branch`: its open one, else the most recent. Only pull requests from a repo
+/// that's one of this repo's remotes count, so a fork's branch of the same name isn't taken for ours.
 pub fn find(repo: &Path, remote: &str, branch: &str) -> Result<Option<PullRequestSummary>, String> {
     let (p, t) = target(repo, remote)?;
-    let mut found = p.find(&t, branch)?;
+    let ours: Vec<String> = forge::remote_webs(repo)
+        .iter()
+        .filter_map(Target::of)
+        .filter(|o| o.host.eq_ignore_ascii_case(&t.host))
+        .map(|o| o.path)
+        .collect();
+    Ok(pick(p.find(&t, branch)?, &ours))
+}
+
+/// Of the pull requests found for a branch, the one from one of `ours` (repo paths): its open one, else
+/// the most recent.
+fn pick(found: Vec<PullRequestSummary>, ours: &[String]) -> Option<PullRequestSummary> {
+    let mut found: Vec<_> = found
+        .into_iter()
+        .filter(|pr| pr.head_repo.as_ref().is_some_and(|h| ours.iter().any(|o| o.eq_ignore_ascii_case(h))))
+        .collect();
     let open = found.iter().position(|pr| pr.state == "open");
-    Ok(match open {
+    match open {
         Some(i) => Some(found.swap_remove(i)),
         None => found.into_iter().next(),
-    })
+    }
 }
 
 pub fn conversation(repo: &Path, remote: &str, number: u64) -> Result<Conversation, String> {
@@ -356,6 +375,27 @@ pub fn submit(
 mod tests {
     use super::*;
     use crate::testutil::{git, init_repo, scratch_dir};
+
+    #[test]
+    fn picks_our_own_pull_request() {
+        let pr = |number, state: &str, head: Option<&str>| PullRequestSummary {
+            number,
+            title: String::new(),
+            url: String::new(),
+            state: state.into(),
+            draft: false,
+            head_sha: String::new(),
+            head_repo: head.map(String::from),
+        };
+        let ours = vec!["me/app".to_string(), "Up/App".to_string()];
+        // A fork's open pull request from a branch of the same name is passed over for our closed one.
+        let found = vec![pr(3, "open", Some("stranger/app")), pr(2, "closed", Some("me/app")), pr(1, "merged", None)];
+        assert_eq!(pick(found, &ours).map(|p| p.number), Some(2));
+        // Our open one wins over our more recent closed one; repo names match whatever their case.
+        let found = vec![pr(5, "closed", Some("me/app")), pr(4, "open", Some("up/app"))];
+        assert_eq!(pick(found, &ours).map(|p| p.number), Some(4));
+        assert_eq!(pick(vec![pr(6, "open", Some("stranger/app"))], &ours), None);
+    }
 
     #[test]
     fn target_from_web_page() {

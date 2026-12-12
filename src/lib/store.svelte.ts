@@ -38,6 +38,8 @@ import { BranchReview, ReviewSession } from "./review.svelte";
 
 /** localStorage key for the folder new and cloned repos last went in. */
 const REPO_PARENT = "gw.cloneParent";
+/** How long a branch found without a pull request waits before it's looked up again. */
+const BRANCH_RECHECK_MS = 60_000;
 
 export { shortSha, type HistoryRow } from "./view.svelte";
 
@@ -1128,14 +1130,19 @@ export class Store {
     const key = `${repo}\n${remote}\n${branch}`;
     let r = this.branchReviews.get(key);
     if (!r) this.branchReviews.set(key, (r = new BranchReview()));
-    const stale = r.pr && head && r.pr.headSha !== head && r.checkedHead !== head;
-    if (r.pr === undefined || stale) {
-      if (r.checkedHead === null || stale) this.lookUpBranch(r, repo, remote, branch, head);
+    if (r.checkedHead === null) this.lookUpBranch(r, repo, remote, branch, head);
+    else if (r.pr !== undefined) {
+      // Look again when the head moves away from the pull request's (a push), or, with none found (or the
+      // lookup failed), when the head moves or a while later: it may have been opened, or gh signed in, since.
+      const moved = !!head && r.checkedHead !== head && r.pr?.headSha !== head;
+      const retry = r.pr === null && Date.now() - r.checkedAt > BRANCH_RECHECK_MS;
+      if (moved || retry) this.lookUpBranch(r, repo, remote, branch, head);
     }
     return r;
   }
   private async lookUpBranch(r: BranchReview, repo: string, remote: string, branch: string, head: string | null) {
     r.checkedHead = head ?? "";
+    r.checkedAt = Date.now();
     try {
       const pr = await api.reviewFind(repo, remote, branch);
       const moved = r.pr && pr && r.pr.headSha !== pr.headSha;

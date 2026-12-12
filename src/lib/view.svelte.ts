@@ -818,6 +818,9 @@ export class View {
   get review() {
     const repo = this.selectedRepo;
     const branch = this.siteBranch;
+    // The default branch is what pull requests go into, not one of them (a fork's `main` may have one).
+    const name = this.viewRef ?? this.currentWorktree?.branch;
+    if (this.branchRefs.find((r) => r.name === name)?.isDefault) return null;
     return repo && branch ? this.app.branchReview(repo, branch, this.headSha) : null;
   }
 

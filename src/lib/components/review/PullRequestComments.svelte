@@ -24,6 +24,16 @@
   let conv = $derived(session.conv);
   let hideResolved = $state(false);
   const close = () => (store.reviewShown = null);
+  let dialogEl: HTMLDivElement;
+  /**
+   * Esc closes the conversation, unless it's for something open over it (a menu, or a dialog opened from it,
+   * such as Finish review or a confirmation). Those see Esc after this does, so they can't stop it.
+   */
+  function onkey(e: KeyboardEvent) {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    const above = [...document.querySelectorAll('[role="menu"], [aria-modal="true"]')].some((el) => el !== dialogEl);
+    if (!above) close();
+  }
   const secs = (iso: string | null) => (iso ? Date.parse(iso) / 1000 : 0);
 
   type Item =
@@ -90,10 +100,10 @@
   );
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && !e.defaultPrevented && close()} />
+<svelte:window onkeydown={onkey} />
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Pull request #{number}">
+  <div class="dialog" role="dialog" aria-modal="true" aria-label="Pull request #{number}" bind:this={dialogEl}>
     <div class="head toolbar">
       <Codicon name="commentDiscussion" size={15} />
       <span class="title selectable" title={conv?.pullRequest.title}>

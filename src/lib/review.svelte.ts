@@ -41,7 +41,9 @@ export class ReviewSession {
 
   /** Load the conversation, unless it's loaded (or loading) already. */
   ensure(): Promise<void> {
-    return (this.loaded ??= this.load());
+    return (this.loaded ??= this.load().then(() => {
+      if (this.error) this.loaded = null; // failed: the next caller tries again
+    }));
   }
 
   /** Load it again (Reload), keeping what's shown until the new one comes. */
@@ -243,6 +245,8 @@ export class BranchReview {
   session = $state.raw<ReviewSession | null>(null);
   /** The head the lookup was last made for, so a new head (a push) looks again, but only once. */
   checkedHead: string | null = null;
+  /** When the lookup was last made (ms), so a branch without a pull request yet is looked at again later. */
+  checkedAt = 0;
 }
 
 /** Where a thread goes in a diff: after this line, on this side. */
@@ -292,6 +296,8 @@ export function placeThreads(
   at: "head" | { commit: string },
   original: string,
   modified: string,
+  /** The diff's old side is the pull request's base (its merge base), so threads on removed lines go there. */
+  baseShown: boolean,
 ): PlacedThread[] {
   const sides = { original: original.split("\n"), modified: modified.split("\n") };
   const out: PlacedThread[] = [];
@@ -301,7 +307,7 @@ export function placeThreads(
     const want = commentedText(t);
     let line: number | null = null;
     if (at === "head") {
-      if (!t.outdated && t.line !== null) line = t.line;
+      if (!t.outdated && t.line !== null && (side === "modified" || baseShown)) line = t.line;
     } else if (side === "modified") {
       // Written on this commit (the hunk is from it), or still current and unchanged here.
       if (t.originalCommit === at.commit && t.originalLine !== null) line = t.originalLine;
