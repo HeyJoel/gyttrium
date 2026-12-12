@@ -652,12 +652,15 @@
         overviewRuler: { color: { id: MARK_COLORS[kind] }, position: lane },
       },
     });
+    // A new file's old side is empty, which Monaco still counts as one (empty) line, so its lines come
+    // back as changing that line; they're added.
+    const wasEmpty = editor?.getModel()?.original.getValueLength() === 0;
     marks.set(
       (editor?.getLineChanges() ?? []).map((c) => {
         const start = c.modifiedStartLineNumber;
         // Removed lines: a notch under the line before them, or over line 1 if they were at the top.
         if (!c.modifiedEndLineNumber) return start ? mark("del", start, start, "below") : mark("del", 1, 1, "above");
-        return mark(c.originalEndLineNumber ? "mod" : "add", start, c.modifiedEndLineNumber, "bar");
+        return mark(c.originalEndLineNumber && !wasEmpty ? "mod" : "add", start, c.modifiedEndLineNumber, "bar");
       }),
     );
   }
