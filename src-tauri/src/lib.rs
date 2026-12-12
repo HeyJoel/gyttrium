@@ -627,6 +627,17 @@ async fn remove_worktree(repo: String, path: String, force: bool, delete_branch:
     blocking(move || manage::worktrees::remove_worktree(Path::new(&repo), &path, force, &delete_branch)).await
 }
 
+/// Whether a branch, remote branch or tag has a commit (see git::commit_on_a_ref).
+#[tauri::command]
+async fn commit_on_a_ref(repo: String, sha: String) -> Result<bool, String> {
+    blocking(move || git::commit_on_a_ref(Path::new(&repo), &sha)).await
+}
+
+#[tauri::command]
+async fn clean_up_worktrees(repo: String, paths: Vec<String>) -> Result<usize, String> {
+    blocking(move || manage::worktrees::clean_up_worktrees(Path::new(&repo), &paths)).await
+}
+
 #[tauri::command]
 async fn unlock_worktree(repo: String, path: String) -> Result<(), String> {
     blocking(move || manage::worktrees::unlock_worktree(Path::new(&repo), &path)).await
@@ -1164,6 +1175,8 @@ pub fn run() {
             add_worktree,
             worktree_remove_info,
             remove_worktree,
+            clean_up_worktrees,
+            commit_on_a_ref,
             unlock_worktree,
             terminal_presets,
             fetch_repo,

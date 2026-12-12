@@ -338,6 +338,37 @@ pub struct Worktree {
     pub lock_reason: Option<String>,
     pub prunable: bool,
     pub is_main: bool,
+    /// A linked worktree in the system's temp folder, such as one a tool
+    /// checked out to look at a commit. False when the repo itself is there.
+    pub temporary: bool,
+}
+
+/// The system's temp folders, as given and with symlinks resolved (macOS's
+/// `/tmp` is `/private/tmp`, and `$TMPDIR` is under `/var/folders`).
+fn temp_roots() -> &'static [PathBuf] {
+    static ROOTS: OnceLock<Vec<PathBuf>> = OnceLock::new();
+    ROOTS.get_or_init(|| {
+        let mut given = vec![std::env::temp_dir()];
+        if cfg!(unix) {
+            given.extend([PathBuf::from("/tmp"), PathBuf::from("/var/tmp")]);
+        }
+        let mut roots = Vec::new();
+        for p in given {
+            for r in [canonical(&p), p] {
+                if !roots.contains(&r) {
+                    roots.push(r);
+                }
+            }
+        }
+        roots
+    })
+}
+
+/// Whether `path` is inside one of `roots`. Windows paths compare without case.
+fn under_any(path: &str, roots: &[PathBuf]) -> bool {
+    let fold = |s: &str| if cfg!(windows) { s.to_lowercase() } else { s.to_string() };
+    let path = PathBuf::from(fold(path));
+    roots.iter().any(|r| path.starts_with(fold(&r.to_string_lossy())))
 }
 
 pub fn list_worktrees(repo: &Path) -> Result<Vec<Worktree>, String> {
@@ -371,6 +402,7 @@ pub fn list_worktrees(repo: &Path) -> Result<Vec<Worktree>, String> {
                 lock_reason: None,
                 prunable: false,
                 is_main: result.is_empty(),
+                temporary: false,
             });
             continue;
         }
@@ -390,6 +422,12 @@ pub fn list_worktrees(repo: &Path) -> Result<Vec<Worktree>, String> {
     }
     if let Some(wt) = cur.take() {
         result.push(wt);
+    }
+    let roots = temp_roots();
+    if !result.first().is_some_and(|m| under_any(&m.path, roots)) {
+        for wt in result.iter_mut().filter(|w| !w.is_main) {
+            wt.temporary = under_any(&wt.path, roots);
+        }
     }
     Ok(result)
 }
@@ -741,6 +779,20 @@ pub struct BranchInfo {
 /// Whether a full ref name (`refs/heads/main`, `refs/tags/v1`) exists.
 pub fn ref_exists(dir: &Path, full_ref: &str) -> bool {
     run(dir, &["show-ref", "--verify", "-q", full_ref]).is_ok()
+}
+
+/// Whether a branch, remote branch or tag has commit `sha`. A detached
+/// worktree's commit that none has is lost to garbage collection once the
+/// worktree goes.
+pub fn commit_on_a_ref(dir: &Path, sha: &str) -> Result<bool, String> {
+    if sha.is_empty() || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(format!("not a commit id: {sha}"));
+    }
+    let out = run_str(
+        dir,
+        &["for-each-ref", "--count=1", "--format=x", "--contains", sha, "refs/heads", "refs/remotes", "refs/tags"],
+    )?;
+    Ok(!out.trim().is_empty())
 }
 
 fn rev_exists(worktree: &Path, rev: &str) -> bool {
@@ -1598,6 +1650,39 @@ mod tests {
     use super::*;
     use crate::testutil::{git, init_repo, scratch_dir};
 
+    #[test]
+    fn commit_only_in_a_detached_worktree() {
+        let root = scratch_dir("on-a-ref");
+        let repo = root.join("repo");
+        init_repo(&repo);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let main_sha = git(&repo, &["rev-parse", "HEAD"]).trim().to_string();
+        let wt = root.join("wt");
+        git(&repo, &["worktree", "add", "-q", "--detach", wt.to_str().unwrap()]);
+        git(&wt, &["commit", "-q", "--allow-empty", "-m", "loose"]);
+        let loose = git(&wt, &["rev-parse", "HEAD"]).trim().to_string();
+        assert!(commit_on_a_ref(&repo, &main_sha).unwrap());
+        assert!(!commit_on_a_ref(&repo, &loose).unwrap());
+        git(&repo, &["tag", "keep", &loose]);
+        assert!(commit_on_a_ref(&repo, &loose).unwrap());
+        assert!(commit_on_a_ref(&repo, "--all").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn temp_folder_paths() {
+        let root = if cfg!(windows) { "C:\\Users\\me\\AppData\\Local\\Temp" } else { "/private/tmp" };
+        let roots = [PathBuf::from(root)];
+        let inside = format!("{root}{}wt", std::path::MAIN_SEPARATOR);
+        assert!(under_any(&inside, &roots));
+        assert!(!under_any(&format!("{root}x{}wt", std::path::MAIN_SEPARATOR), &roots), "a sibling isn't inside");
+        assert!(!under_any(if cfg!(windows) { "C:\\dev\\wt" } else { "/Users/me/wt" }, &roots));
+        if cfg!(windows) {
+            assert!(under_any(&inside.to_uppercase(), &roots));
+        }
+        assert!(under_any(&canonical(&std::env::temp_dir()).join("x").to_string_lossy(), temp_roots()));
+    }
+
     /// Squash-merged branches have all their changes on main, though git
     /// doesn't count them merged; unfinished or since-reverted ones don't.
     #[test]
@@ -1979,6 +2064,8 @@ mod tests {
         assert!(wts[0].is_main);
         assert_eq!(wts[0].branch.as_deref(), Some("main"));
         assert_eq!(wts[1].branch.as_deref(), Some("feat"));
+        // The repo is in the temp folder too, so its worktrees there aren't temporary.
+        assert!(!wts[1].temporary);
 
         let commits = log(&repo, "HEAD", 0, 100).unwrap();
         assert_eq!(commits.len(), 5);

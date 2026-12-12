@@ -71,6 +71,10 @@ export const api = {
   worktreeRemoveInfo: (repo: string, path: string) => invoke<RemoveInfo>("worktree_remove_info", { repo, path }),
   removeWorktree: (repo: string, path: string, force: boolean, deleteBranch: "none" | "safe" | "force") =>
     invoke<void>("remove_worktree", { repo, path, force, deleteBranch }),
+  /** Remove linked worktrees (not forced; branches kept); resolves to how many went. */
+  cleanUpWorktrees: (repo: string, paths: string[]) => invoke<number>("clean_up_worktrees", { repo, paths }),
+  /** Whether a branch, remote branch or tag has the commit. */
+  commitOnARef: (repo: string, sha: string) => invoke<boolean>("commit_on_a_ref", { repo, sha }),
   unlockWorktree: (repo: string, path: string) => invoke<void>("unlock_worktree", { repo, path }),
   listParked: () => invoke<string[]>("list_parked"),
   setParked: (path: string, parked: boolean) => invoke<void>("set_parked", { path, parked }),

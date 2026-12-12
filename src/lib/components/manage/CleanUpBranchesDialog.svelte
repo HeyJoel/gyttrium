@@ -2,6 +2,7 @@
   import { store } from "#lib/store.svelte.ts";
   import type { BranchRef } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import PickCategory from "./PickCategory.svelte";
   import { defaultBase, upstreamName } from "#lib/helpers.ts";
   import { compactDate } from "#lib/historyFormat.ts";
   import { tildify } from "#lib/paths.ts";
@@ -69,7 +70,6 @@
   );
   /** Branches the user has ticked or unticked, which a check result then leaves alone. */
   const touched = new Set<string>();
-  let open = $state<Record<string, boolean>>({});
   let busy = $state(false);
 
   // One branch at a time, newest first (the list's order); stops when the dialog closes.
@@ -147,30 +147,18 @@
 
 <Modal title="Clean up branches" width={560} {busy} {onclose}>
   {#each categories as c (c.id)}
-    {@const count = deletable(c).length}
-    {@const n = pickedIn(c)}
-    <div class="category">
-      <div class="head">
-        <label class="check">
-          <input
-            type="checkbox"
-            disabled={!count || busy}
-            checked={count > 0 && n === count}
-            indeterminate={n > 0 && n < count}
-            onchange={(e) => setCategory(c, e.currentTarget.checked)}
-          />
-          <b>{c.title}</b>
-          <span class="count">{count && n && n < count ? `${n} of ${count}` : count}</span>
-        </label>
-      </div>
-      <p class="note">{c.note}</p>
-      {#if open[c.id] && c.rows.length}{@render rows(c.rows)}{/if}
-      {#if c.rows.length}
-        <button class="linkish" onclick={() => (open[c.id] = !open[c.id])}>
-          {open[c.id] ? "Hide branches" : c.rows.length === 1 ? "Show the branch" : `Show ${c.rows.length} branches`}
-        </button>
-      {/if}
-    </div>
+    <PickCategory
+      title={c.title}
+      note={c.note}
+      total={c.rows.length}
+      count={deletable(c).length}
+      picked={pickedIn(c)}
+      noun={["branch", "branches"]}
+      {busy}
+      onset={(on) => setCategory(c, on)}
+    >
+      {@render rows(c.rows)}
+    </PickCategory>
   {/each}
   {#if inWorktrees}
     <p class="note">
@@ -203,39 +191,3 @@
     </button>
   {/snippet}
 </Modal>
-
-<style>
-  .category {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-  .head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .count {
-    color: var(--fg-dim);
-    font-variant-numeric: tabular-nums;
-  }
-  .category .note {
-    padding-left: 20px;
-  }
-  .linkish {
-    align-self: flex-start;
-    margin-left: 20px;
-    height: auto;
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--accent);
-    font-size: 12px;
-  }
-  .linkish:hover {
-    text-decoration: underline;
-  }
-  .category .pick-list {
-    margin-left: 20px;
-  }
-</style>

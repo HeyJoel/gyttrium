@@ -105,6 +105,39 @@ pub fn remove_worktree(repo: &Path, path: &str, force: bool, delete_branch: &str
     Ok(())
 }
 
+/// Remove several linked worktrees, leaving their branches alone. Ones with
+/// changes or a lock are refused by git rather than forced. Returns how many
+/// went, or an error naming each that didn't.
+pub fn clean_up_worktrees(repo: &Path, paths: &[String]) -> Result<usize, String> {
+    let wts = list_worktrees(repo)?;
+    let mut removed = 0;
+    let mut failed = Vec::new();
+    let mut prune = false;
+    for path in paths {
+        let Some(wt) = wts.iter().find(|w| &w.path == path && !w.is_main) else {
+            failed.push(format!("{path}: not a linked worktree"));
+            continue;
+        };
+        match run(repo, &["worktree", "remove", "--", path]) {
+            Ok(_) => removed += 1,
+            // Older git can't remove a worktree whose folder is gone; pruning clears it.
+            Err(_) if wt.prunable && !wt.locked => prune = true,
+            Err(e) => failed.push(format!("{path}: {e}")),
+        }
+    }
+    if prune {
+        let before = list_worktrees(repo)?.len();
+        run(repo, &["worktree", "prune"])?;
+        removed += before - list_worktrees(repo)?.len();
+    }
+    if failed.is_empty() {
+        Ok(removed)
+    } else {
+        let done = if removed > 0 { format!("Removed {removed}, but not these:\n") } else { String::new() };
+        Err(format!("{done}{}", failed.join("\n")))
+    }
+}
+
 pub fn unlock_worktree(repo: &Path, path: &str) -> Result<(), String> {
     run(repo, &["worktree", "unlock", path]).map(|_| ())
 }
@@ -149,6 +182,37 @@ mod tests {
         assert_eq!(list_worktrees(&a).unwrap().len(), 1);
         assert!(remove_worktree(&a, a.to_str().unwrap(), true, "none").is_err(), "main can't be removed");
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn clean_up_several() {
+        let root = scratch_dir("wt-cleanup");
+        let a = root.join("a");
+        init_repo(&a);
+        git(&a, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let add = |name: &str| {
+            let p = root.join(name);
+            git(&a, &["worktree", "add", "-q", "--detach", p.to_str().unwrap()]);
+            canonical(&p).to_string_lossy().into_owned()
+        };
+        let (gone1, gone2, clean, dirty, kept) = (add("g1"), add("g2"), add("c"), add("d"), add("k"));
+        std::fs::remove_dir_all(&gone1).unwrap();
+        std::fs::remove_dir_all(&gone2).unwrap();
+        std::fs::write(Path::new(&dirty).join("x"), "x").unwrap();
+
+        // The dirty one is refused, and the rest go; untouched ones stay, missing or not.
+        let err = clean_up_worktrees(&a, &[gone1.clone(), clean.clone(), dirty.clone()]).unwrap_err();
+        assert!(err.starts_with("Removed 2, but not these:") && err.contains(&dirty), "{err}");
+        let mut left: Vec<String> = list_worktrees(&a).unwrap().into_iter().skip(1).map(|w| w.path).collect();
+        left.sort();
+        let mut want = vec![gone2.clone(), dirty.clone(), kept.clone()];
+        want.sort();
+        assert_eq!(left, want);
+        assert!(Path::new(&dirty).exists());
+
+        assert_eq!(clean_up_worktrees(&a, &[gone2]).unwrap(), 1);
+        assert!(clean_up_worktrees(&a, &[a.to_string_lossy().into_owned()]).is_err(), "main can't be removed");
         let _ = std::fs::remove_dir_all(&root);
     }
 }
