@@ -75,6 +75,7 @@
     Commit message
     <textarea
       class="text-field"
+      aria-label="Commit message"
       rows="8"
       bind:this={field}
       bind:value={message}

@@ -41,6 +41,7 @@
   <textarea
     class="text-field"
     placeholder="Commit message"
+    aria-label="Commit message"
     spellcheck="true"
     rows="3"
     value={message}

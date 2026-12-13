@@ -91,6 +91,7 @@
         bind:this={field}
         class="text-field"
         placeholder={d.fileLevel ? "Write a comment on this file… (Markdown)" : "Write a comment… (Markdown)"}
+        aria-label={d.fileLevel ? "Comment on this file" : "Comment"}
         autocapitalize="off"
         autocorrect="off"
         spellcheck="true"

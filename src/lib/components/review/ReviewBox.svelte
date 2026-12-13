@@ -58,6 +58,7 @@
     bind:this={field}
     class="text-field"
     {placeholder}
+    aria-label={placeholder.replace(/…$/, "")}
     autocapitalize="off"
     autocorrect="off"
     spellcheck="true"

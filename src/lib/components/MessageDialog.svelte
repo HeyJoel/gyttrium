@@ -56,7 +56,13 @@
     <div class="title">{title}</div>
     {#if note}<div class="note">{note}</div>{/if}
     {#each warnings as w}<div class="warn">{w}</div>{/each}
-    <textarea class="text-field mono" bind:this={ta} bind:value={message} spellcheck="true" disabled={busy}></textarea>
+    <textarea
+      class="text-field mono"
+      aria-label={title}
+      bind:this={ta}
+      bind:value={message}
+      spellcheck="true"
+      disabled={busy}></textarea>
     {#if error}<div class="error">{error}</div>{/if}
     <div class="actions">
       <span class="hint">⌘↩ to save · Esc to cancel</span>

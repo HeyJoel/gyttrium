@@ -116,6 +116,7 @@
   <textarea
     class="text-field summary"
     placeholder="On the pull request as a whole (Markdown)…"
+    aria-label="Overall comment"
     autocapitalize="off"
     autocorrect="off"
     spellcheck="true"

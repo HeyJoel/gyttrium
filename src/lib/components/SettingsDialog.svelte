@@ -405,6 +405,7 @@
           </p>
           <textarea
             class="text-field mono patterns"
+            aria-label="Test file patterns"
             spellcheck="false"
             rows="10"
             value={patterns}
