@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from "#lib/dialogFocus.ts";
   import { store } from "#lib/store.svelte.ts";
   import { isSubmitKey } from "#lib/dialogKeys.ts";
   import RichText from "./RichText.svelte";
@@ -34,7 +35,7 @@
   role="presentation"
   onmousedown={(e) => e.target === e.currentTarget && !busy && (store.confirm = null)}
 >
-  <div class="dialog" role="alertdialog" aria-modal="true" aria-label={c.title}>
+  <div class="dialog" use:dialogFocus role="alertdialog" aria-modal="true" aria-label={c.title}>
     <div class="title">{c.title}</div>
     <div class="items">
       {#each c.items as i}<code>{i}</code>{/each}

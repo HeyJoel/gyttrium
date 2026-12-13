@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from "#lib/dialogFocus.ts";
   import ChoiceList, { type Choice } from "./ChoiceList.svelte";
   import { api } from "#lib/api.ts";
   import { store, shortSha } from "#lib/store.svelte.ts";
@@ -71,7 +72,7 @@
 <svelte:window onkeydown={key} />
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && onclose()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Reset branch">
+  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label="Reset branch">
     <div class="title">Reset <b>{branch}</b> to {shortSha(commit.sha)}</div>
     <div class="subject">{commit.subject}</div>
 

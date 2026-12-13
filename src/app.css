@@ -320,6 +320,12 @@ button.on {
     transform: rotate(360deg);
   }
 }
+/* A dialog takes the focus when it opens (lib/dialogFocus.ts), so keys reach it; it isn't a control, so no ring. */
+[role="dialog"]:focus,
+[role="alertdialog"]:focus {
+  outline: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation-duration: 2.4s;

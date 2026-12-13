@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from "#lib/dialogFocus.ts";
   import { onDestroy, onMount } from "svelte";
   import { api, commitDetails, loadedCommitDetails } from "#lib/api.ts";
   import type { Blame, CommitDetails } from "#lib/types.ts";
@@ -233,7 +234,7 @@
 {/if}
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Blame">
+  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label="Blame">
     <div class="head toolbar">
       <Icon name="file" />
       <span class="title selectable" title={path}>Blame: {path}</span>

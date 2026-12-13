@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from "#lib/dialogFocus.ts";
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
   import { shortSha, store } from "#lib/store.svelte.ts";
@@ -51,7 +52,7 @@
 <svelte:window onkeydown={(e) => e.key === "Escape" && !store.confirm && close()} />
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Markdown preview">
+  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label="Markdown preview">
     <div class="head toolbar">
       <Codicon name="markdown" />
       <span class="title selectable" title={path}>Preview: {path}</span>

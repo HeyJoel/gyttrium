@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from "#lib/dialogFocus.ts";
   import type { Snippet } from "svelte";
   import { isSubmitKey } from "#lib/dialogKeys.ts";
 
@@ -37,7 +38,14 @@
 <svelte:window onkeydown={onkey} />
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && onclose()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label={title} style="width:min({width}px, 100%)">
+  <div
+    class="dialog"
+    use:dialogFocus
+    role="dialog"
+    aria-modal="true"
+    aria-label={title}
+    style="width:min({width}px, 100%)"
+  >
     <div class="title">{title}</div>
     <div class="body">{@render children()}</div>
     <div class="actions" bind:this={actionsEl}>{@render actions()}</div>

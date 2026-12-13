@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from "#lib/dialogFocus.ts";
   import {
     store,
     DEFAULT_PREFS,
@@ -261,7 +262,7 @@
 <svelte:window onkeydown={(e) => e.key === "Escape" && !store.confirm && close()} />
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Settings">
+  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label="Settings">
     <nav>
       <div class="title">Settings</div>
       {#each CATEGORIES as c}

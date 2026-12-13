@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from "#lib/dialogFocus.ts";
   import { onMount, untrack } from "svelte";
 
   let {
@@ -51,7 +52,7 @@
 </script>
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && oncancel()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={key}>
+  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={key}>
     <div class="title">{title}</div>
     {#if note}<div class="note">{note}</div>{/if}
     {#each warnings as w}<div class="warn">{w}</div>{/each}

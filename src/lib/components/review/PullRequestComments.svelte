@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from "#lib/dialogFocus.ts";
   import { onMount } from "svelte";
   import { store } from "#lib/store.svelte.ts";
   import { compactDate, fullDate } from "#lib/historyFormat.ts";
@@ -103,7 +104,14 @@
 <svelte:window onkeydown={onkey} />
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Pull request #{number}" bind:this={dialogEl}>
+  <div
+    class="dialog"
+    use:dialogFocus
+    role="dialog"
+    aria-modal="true"
+    aria-label="Pull request #{number}"
+    bind:this={dialogEl}
+  >
     <div class="head toolbar">
       <Codicon name="commentDiscussion" size={15} />
       <span class="title selectable" title={conv?.pullRequest.title}>

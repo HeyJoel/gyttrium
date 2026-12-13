@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dialogFocus } from "#lib/dialogFocus.ts";
   import { onDestroy, onMount } from "svelte";
   import { api } from "#lib/api.ts";
   import { store, isProse } from "#lib/store.svelte.ts";
@@ -346,7 +347,7 @@
 <svelte:window onkeydown={onkey} />
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="Edit file">
+  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label="Edit file">
     <div class="head toolbar">
       <Icon name="file" />
       <span class="title selectable" title={path}>Edit: {path}</span>

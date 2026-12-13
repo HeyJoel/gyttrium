@@ -184,6 +184,10 @@ Svelte 5 frontend renders it.
       right-click menu, a `gyttrium://open?…` link to a repo, worktree,
       branch or commit, with the repo's remote so it works on another
       computer too. `Store.openRequest` opens one.
+    - `dialogFocus` (`lib/dialogFocus.ts`): `use:dialogFocus` on a modal
+      dialog's element. It takes the focus on opening (unless the dialog
+      focused a field itself), keeps Tab inside, and gives the focus back
+      on closing. `manage/Modal.svelte` has it; a dialog of its own needs it.
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.
