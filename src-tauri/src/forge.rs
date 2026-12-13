@@ -247,18 +247,29 @@ fn set_kinds(repo: &Path) -> Vec<(String, String)> {
 
 /// The web page of each remote that has one, in `git remote` order.
 pub fn remote_webs(repo: &Path) -> Vec<RemoteWeb> {
+    remotes(repo).webs
+}
+
+/// A repo's remotes: every one's name, and the web pages of those that have one.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Remotes {
+    pub names: Vec<String>,
+    pub webs: Vec<RemoteWeb>,
+}
+
+pub fn remotes(repo: &Path) -> Remotes {
     let set = set_kinds(repo);
-    run_str(repo, &["remote", "-v"])
-        .unwrap_or_default()
-        .lines()
-        .filter(|l| l.ends_with("(fetch)"))
-        .filter_map(|l| {
-            let mut parts = l.split_whitespace();
-            let (name, url) = (parts.next()?, parts.next()?);
-            let chosen = set.iter().find(|(n, _)| n == name).map(|(_, k)| k.as_str());
-            web_for(name, url, chosen)
-        })
-        .collect()
+    let listed = run_str(repo, &["remote", "-v"]).unwrap_or_default();
+    let mut out = Remotes { names: Vec::new(), webs: Vec::new() };
+    for line in listed.lines().filter(|l| l.ends_with("(fetch)")) {
+        let mut parts = line.split_whitespace();
+        let (Some(name), Some(url)) = (parts.next(), parts.next()) else { continue };
+        out.names.push(name.to_string());
+        let chosen = set.iter().find(|(n, _)| n == name).map(|(_, k)| k.as_str());
+        out.webs.extend(web_for(name, url, chosen));
+    }
+    out
 }
 
 /// What `web_for` detects for a URL, ignoring any kind set by hand, for the
@@ -504,6 +515,8 @@ mod tests {
 
         g(&["config", &kind_key("origin"), "none"]);
         assert!(remote_webs(&work).is_empty());
+        // Every remote is named, with or without a web page.
+        assert_eq!(remotes(&work).names, vec!["origin".to_string()]);
         g(&["config", &kind_key("origin"), "gitea"]);
         assert_eq!(remote_webs(&work)[0].kind, "gitea");
         let _ = std::fs::remove_dir_all(&root);

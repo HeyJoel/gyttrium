@@ -188,6 +188,11 @@ Svelte 5 frontend renders it.
       dialog's element. It takes the focus on opening (unless the dialog
       focused a field itself), keeps Tab inside, and gives the focus back
       on closing. `manage/Modal.svelte` has it; a dialog of its own needs it.
+    - `RepoMemo` (`lib/repoMemo.svelte.ts`): something looked up once per
+      repo and kept (its remotes, its pull request comments setting, its
+      icon), with `get` to wait for it, `known` to read it at once
+      (reactively), `refresh` and `set`. A new per-repo lookup on `Store`
+      should be one.
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.
@@ -313,7 +318,7 @@ Tabs are optional (Settings › Tabs, `prefs.tabs`).
   `moveTab`), which keep pinned tabs first and save.
   - The icon (`TabIcon.svelte`) is none, the repo's initials
     on a colour, or "detect" (shown as "Repository icon"): the repo's own favicon, found by `files::repo_icon` and looked up once a session
-    (`store.loadRepoIcon`), or the repo's initials if it has none.
+    (`store.repoIcons`), or the repo's initials if it has none.
     New tabs take the icon set in Settings ("detect" unless changed; `prefs.tabIcon`,
     `store.newTabIcon`), which may be a colour no other tab has.
 - **Keys:**

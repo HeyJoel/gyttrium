@@ -723,9 +723,10 @@ async fn pull_request_heads(
     network_op(&app, key, move |slot| manage::remote::pull_request_heads(Path::new(&repo), &remote, slot)).await
 }
 
+/// A repo's remotes' names, and the web pages of those that have one.
 #[tauri::command]
-async fn remote_webs(repo: String) -> Result<Vec<forge::RemoteWeb>, String> {
-    blocking(move || Ok(forge::remote_webs(Path::new(&repo)))).await
+async fn remotes(repo: String) -> Result<forge::Remotes, String> {
+    blocking(move || Ok(forge::remotes(Path::new(&repo)))).await
 }
 
 /// Where to link a commit on the web: see `forge::web_target`.
@@ -735,12 +736,6 @@ async fn web_target(worktree: String, sha: String) -> Result<Option<forge::WebTa
 }
 
 // --- pull request comments (review/) ---
-
-/// The repo's remotes' names.
-#[tauri::command]
-async fn remote_names(repo: String) -> Result<Vec<String>, String> {
-    blocking(move || Ok(manage::settings::remote_names(Path::new(&repo)))).await
-}
 
 /// The remote whose pull request comments the repo shows (set in Repository settings), if any.
 #[tauri::command]
@@ -1380,10 +1375,9 @@ pub fn run() {
             fetch_remote_branch,
             find_pull_request,
             pull_request_heads,
-            remote_webs,
+            remotes,
             web_target,
             review_remote,
-            remote_names,
             review_account,
             review_find,
             review_conversation,

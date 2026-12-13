@@ -65,8 +65,7 @@ fn inherited(repo: &Path, key: &str) -> Option<String> {
         .and_then(|(_, v)| non_empty(v.to_string()))
 }
 
-/// The repo's remotes' names.
-pub fn remote_names(repo: &Path) -> Vec<String> {
+fn remote_names(repo: &Path) -> Vec<String> {
     run_str(repo, &["remote"]).unwrap_or_default().lines().filter_map(|l| non_empty(l.to_string())).collect()
 }
 

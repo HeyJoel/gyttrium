@@ -156,11 +156,6 @@
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
   }
 
-  // Look for the icons of the repos the tabs show.
-  $effect(() => {
-    for (const v of store.views) if (v.selectedRepo) store.loadRepoIcon(v.selectedRepo);
-  });
-
   // Keep the active tab in sight when it changes.
   $effect(() => {
     const id = store.view.id;

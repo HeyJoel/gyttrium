@@ -348,6 +348,12 @@ export interface Remote {
 export type WebKind = "github" | "gitlab" | "gitea" | "bitbucket" | "azure" | "other";
 
 /** A remote's repo on the web. */
+/** A repo's remotes: every one's name, and the web pages of those that have one (forge::Remotes). */
+export interface Remotes {
+  names: string[];
+  webs: RemoteWeb[];
+}
+
 export interface RemoteWeb {
   remote: string;
   kind: WebKind;

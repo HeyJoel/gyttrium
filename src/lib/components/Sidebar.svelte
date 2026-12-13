@@ -551,7 +551,7 @@
         action: () => (dialog = { kind: "merge", repo: repoPath, into: wt.branch, from: null }),
       });
       items.push({ label: "Rebase onto…", action: () => (dialog = { kind: "rebase", repo: repoPath, worktree: wt }) });
-      if (store.reviewRemotes[repoPath]) {
+      if (store.knownReviewRemote(repoPath)) {
         const ref = store.view.branchRefs.find((r) => !r.remote && r.name === wt.branch);
         // Its name on the site: its upstream's, if it tracks one.
         const up = ref?.upstreamRef?.startsWith("refs/heads/") ? ref.upstreamRef.slice("refs/heads/".length) : null;

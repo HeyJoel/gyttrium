@@ -20,7 +20,7 @@ import type {
   FoundCommit,
   Located,
   OpenRequest,
-  RemoteWeb,
+  Remotes,
   WebTarget,
   Conversation,
   PullRequestSummary,
@@ -117,10 +117,8 @@ export const api = {
   remotesContaining: (worktree: string, sha: string) => invoke<string[]>("remotes_containing", { worktree, sha }),
 
   // --- web pages (forge.rs) ---
-  /** The repo's remotes' names. */
-  remoteNames: (repo: string) => invoke<string[]>("remote_names", { repo }),
-  /** Each remote's repo on the web, for those that have one. */
-  remoteWebs: (repo: string) => invoke<RemoteWeb[]>("remote_webs", { repo }),
+  /** The repo's remotes' names, and each one's repo on the web, for those that have one. */
+  remotes: (repo: string) => invoke<Remotes>("remotes", { repo }),
   /** Where to link a commit: the remote that has it, or one to link a branch on instead. */
   webTarget: (worktree: string, sha: string) => invoke<WebTarget | null>("web_target", { worktree, sha }),
   /** A remote URL's repo home page, to compare with `remoteWebs`' `base`; null if it has none. */

@@ -17,7 +17,7 @@
 
 <script lang="ts">
   // A tab's icon: the repo's initials on the colour chosen for it, or the
-  // repo's own icon (a favicon found in it, see Store.loadRepoIcon), falling
+  // repo's own icon (a favicon found in it, see Store.repoIcons), falling
   // back to its initials on a neutral tile. Nothing for "none". Like a browser's favicon, it sits closer
   // to the tab's edge than the text would, with a wider gap before the text.
   import { store } from "#lib/store.svelte.ts";
@@ -27,7 +27,7 @@
 
   let repo = $derived(view.icon === "detect" ? view.selectedRepo : null);
   // undefined while it's still being looked for, null if there's none.
-  let detected = $derived(repo ? store.repoIcons[repo] : undefined);
+  let detected = $derived(repo ? store.repoIcons.known(repo) : undefined);
 </script>
 
 {#if repo && detected}

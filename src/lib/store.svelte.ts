@@ -28,6 +28,7 @@ import type {
   OtherCopy,
   PullInfo,
   RemoteWeb,
+  Remotes,
   RepoInfo,
   WatchedRoot,
   Worktree,
@@ -36,6 +37,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { code, msg, type Rich } from "./richText";
 import { fetchesPullRequests } from "./forge";
 import { BranchReview, ReviewSession } from "./review.svelte";
+import { RepoMemo } from "./repoMemo.svelte";
 
 /** localStorage key for the folder new and cloned repos last went in. */
 const REPO_PARENT = "gw.cloneParent";
@@ -444,19 +446,8 @@ export class Store {
     return this.repos.find((r) => r.path === path)?.name ?? path.split(/[\\/]/).pop() ?? path;
   }
 
-  /** Each repo's own icon (Tauri's repo_icon), or null for none; absent until looked for. */
-  repoIcons = $state<Record<string, string | null>>({});
-  private iconLookups = new Set<string>();
-
-  /** Look for a repo's icon, once a session. */
-  loadRepoIcon(path: string) {
-    if (this.iconLookups.has(path)) return;
-    this.iconLookups.add(path);
-    api
-      .repoIcon(path)
-      .then((url) => (this.repoIcons[path] = url))
-      .catch(() => (this.repoIcons[path] = null));
-  }
+  /** Each repo's own icon (files::repo_icon), or null for none; looked for once a session. */
+  repoIcons = new RepoMemo<string | null>((path) => api.repoIcon(path), { fallback: null });
 
   /** Close a tab; the one used before it takes its place. */
   closeTab(v: View = this.view) {
@@ -1133,7 +1124,7 @@ export class Store {
   async removeRepo(path: string) {
     const fromRoot = !!this.repos.find((r) => r.path === path)?.root;
     await api.removeRepo(path, fromRoot);
-    this.webCache.delete(path);
+    this.remotes.forget(path);
     this.repos = this.repos.filter((r) => r.path !== path);
     delete this.worktrees[path];
     if (this.view.selectedRepo === path) this.view.clearSelection();
@@ -1211,69 +1202,37 @@ export class Store {
     }
   }
 
-  // --- the remotes' web pages (forge.ts) ---------------------------------------
-  private webCache = new Map<string, Promise<RemoteWeb[]>>();
-  /** The last answer `remoteWebs` gave for each repo, for what can't wait for one (menu placeholders). */
-  private websKnown = new Map<string, RemoteWeb[]>();
+  // --- the remotes and their web pages (forge.ts) ------------------------------
+  /** Each repo's remotes' names, and the web pages of those that have one; read once until the remotes change. */
+  private remotes = new RepoMemo<Remotes>((repo) => api.remotes(repo), { fallback: { names: [], webs: [] } });
 
-  /** Each remote's repo on the web, for those that have one; looked up once until the remotes change. */
-  remoteWebs(repo: string): Promise<RemoteWeb[]> {
-    let webs = this.webCache.get(repo);
-    if (!webs) {
-      webs = api.remoteWebs(repo).catch(() => []);
-      webs.then((w) => this.websKnown.set(repo, w));
-      this.webCache.set(repo, webs);
-    }
-    return webs;
+  /** Each remote's repo on the web, for those that have one. */
+  async remoteWebs(repo: string): Promise<RemoteWeb[]> {
+    return (await this.remotes.get(repo)).webs;
   }
 
   /** `remoteWebs` without waiting: the last answer, or undefined if there's been none yet (it's then asked for). */
   knownWebs(repo: string): RemoteWeb[] | undefined {
-    this.remoteWebs(repo);
-    return this.websKnown.get(repo);
+    return this.remotes.known(repo)?.webs;
   }
 
-  /** Each repo's remotes' names, read once a session (`knownRemotes`), and again when its config changes. */
-  private remoteNames = $state.raw<Record<string, string[]>>({});
-  /** The latest read of each repo's remote names asked for, so an older answer arriving late is dropped. */
-  private remoteNamesRead = new Map<string, number>();
-  private remoteNamesToken = 0;
   /** A repo's remotes' names, or undefined until they've been read (which this asks for). */
   knownRemotes(repo: string): string[] | undefined {
-    if (!this.remoteNamesRead.has(repo)) this.readRemoteNames(repo);
-    return this.remoteNames[repo];
-  }
-  private readRemoteNames(repo: string) {
-    const token = ++this.remoteNamesToken;
-    this.remoteNamesRead.set(repo, token);
-    const latest = () => this.remoteNamesRead.get(repo) === token;
-    api
-      .remoteNames(repo)
-      .then((names) => {
-        if (latest() && JSON.stringify(names) !== JSON.stringify(this.remoteNames[repo]))
-          this.remoteNames = { ...this.remoteNames, [repo]: names };
-      })
-      .catch(() => latest() && this.remoteNamesRead.delete(repo));
+    return this.remotes.known(repo)?.names;
   }
 
   /** Bumped when a repo's remotes are edited, for components that show its web pages. */
   webVersion = $state(0);
 
-  /** Forget a repo's web pages after its remotes were edited. */
+  /** Read a repo's remotes again after they were edited. */
   remotesChanged(repo: string) {
-    if (this.remoteNamesRead.has(repo)) this.readRemoteNames(repo);
-    this.webCache.delete(repo);
+    this.remotes.refresh(repo);
     this.webVersion++;
   }
 
-  /** Look a repo's web pages up again, telling components only if they changed. */
+  /** Read a repo's remotes again (its config changed), telling components only if they changed. */
   private async recheckWebs(repo: string) {
-    if (this.remoteNamesRead.has(repo)) this.readRemoteNames(repo);
-    const before = this.webCache.get(repo);
-    if (!before) return;
-    this.webCache.delete(repo);
-    const [old, now] = await Promise.all([before, this.remoteWebs(repo)]);
-    if (JSON.stringify(old) !== JSON.stringify(now)) this.webVersion++;
+    if (this.remotes.has(repo) && (await this.remotes.refresh(repo))) this.webVersion++;
   }
 
   /** The web page for something on no particular remote (the repo, a tag): origin's, else the first. */
@@ -1328,26 +1287,23 @@ export class Store {
    * The remote whose pull request comments each repo shows (null: off), as last read. A repo turns them on
    * in Repository settings; the setting is kept in the repo's own config.
    */
-  reviewRemotes = $state.raw<Record<string, string | null>>({});
-  private reviewReads = new Map<string, Promise<string | null>>();
+  private reviewRemotes = new RepoMemo<string | null>((repo) => api.reviewRemote(repo), { fallback: null });
 
-  /** The repo's pull request comments remote, read once a session (and after the dialog changes it). */
+  /** The repo's pull request comments remote, read once a session (and set when the dialog changes it). */
   reviewRemote(repo: string): Promise<string | null> {
-    let p = this.reviewReads.get(repo);
-    if (!p) {
-      p = api.reviewRemote(repo).catch(() => null);
-      p.then((r) => (this.reviewRemotes = { ...this.reviewRemotes, [repo]: r }));
-      this.reviewReads.set(repo, p);
-    }
-    return p;
+    return this.reviewRemotes.get(repo);
+  }
+
+  /** `reviewRemote` without waiting: undefined until it's been read (it's then asked for). */
+  knownReviewRemote(repo: string): string | null | undefined {
+    return this.reviewRemotes.known(repo);
   }
 
   /** After Repository settings saved the repo's pull request comments remote. */
   reviewRemoteChanged(repo: string, remote: string | null) {
-    if (this.reviewRemotes[repo] === remote) return;
+    if (this.reviewRemotes.known(repo) === remote) return;
     for (const key of this.branchReviews.keys()) if (key.startsWith(repo + "\n")) this.branchReviews.delete(key);
-    this.reviewReads.set(repo, Promise.resolve(remote));
-    this.reviewRemotes = { ...this.reviewRemotes, [repo]: remote };
+    this.reviewRemotes.set(repo, remote);
   }
 
   /** The Finish review dialog, for this pull request's review in progress. */
@@ -1371,8 +1327,8 @@ export class Store {
    * request's head (after a push), so a diff can show its threads without waiting on anything else.
    */
   branchReview(repo: string, branch: string, head: string | null): BranchReview | null {
-    const remote = this.reviewRemotes[repo];
-    if (remote === undefined) this.reviewRemote(repo); // not read yet: ask, and the caller runs again
+    // Not read yet: undefined, and asked for; the caller runs again when it's known.
+    const remote = this.reviewRemotes.known(repo);
     if (!remote) return null;
     const key = `${repo}\n${remote}\n${branch}`;
     let r = this.branchReviews.get(key);
