@@ -23,6 +23,7 @@
   import FinishReviewDialog from "#lib/components/review/FinishReviewDialog.svelte";
   import RepoSettingsDialog from "#lib/components/manage/RepoSettingsDialog.svelte";
   import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
+  import CloneDialog from "#lib/components/manage/CloneDialog.svelte";
   import PullDialog from "#lib/components/manage/PullDialog.svelte";
   import SquashCommitDialog from "#lib/components/manage/SquashCommitDialog.svelte";
   import BlameModal from "#lib/components/BlameModal.svelte";
@@ -393,6 +394,9 @@
       await store.reloadRepos();
       api.refreshRootWatch();
     });
+    // Links (gyttrium://open?…) and command lines from other apps: any that started the app, then each new one.
+    const unlistenOpen = listen("open-request", () => store.takeOpenRequests());
+    store.takeOpenRequests();
     const stopAutoFetch = store.startAutoFetch();
     const onFocus = () => store.onActivate();
     const onVisible = () => document.visibilityState === "visible" && store.onActivate();
@@ -416,6 +420,7 @@
       document.removeEventListener("visibilitychange", onVisible);
       unlistenFs.then((f) => f());
       unlistenRepos.then((f) => f());
+      unlistenOpen.then((f) => f());
       window.removeEventListener("wheel", onWheel, { capture: true });
       unlisten.then((f) => f());
     };
@@ -518,6 +523,15 @@
       repo={store.reviewSettingsFor}
       section="reviews"
       onclose={() => (store.reviewSettingsFor = null)}
+    />
+  {/if}
+  {#if store.cloneOffer}
+    <!-- A link to a repo with no clone here (Store.openRequest). -->
+    {@const offer = store.cloneOffer}
+    <CloneDialog
+      url={offer.url}
+      oncloned={(path) => store.cloned(path, offer.then)}
+      onclose={() => (store.cloneOffer = null)}
     />
   {/if}
   {#if store.confirm}<ConfirmDialog />{/if}

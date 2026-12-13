@@ -267,6 +267,12 @@ pub fn detected_kind(url: &str) -> Option<String> {
     web_for("", url, None).map(|w| w.kind)
 }
 
+/// The repo's home page for a remote URL, as [`remote_webs`] gives it for a
+/// remote: two URLs for the same repo (https and ssh, say) give the same page.
+pub fn web_home(url: &str) -> Option<String> {
+    web_for("", url, None).map(|w| w.base)
+}
+
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WebTarget {

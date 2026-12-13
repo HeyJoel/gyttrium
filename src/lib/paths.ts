@@ -1,4 +1,5 @@
 import { homeDir } from "@tauri-apps/api/path";
+import { windows } from "./shortcuts";
 
 let home = "";
 
@@ -26,4 +27,14 @@ export function tildify(p: string | null | undefined): string {
 /** The last part of an absolute path (`/dev/repo` → `repo`), split on either separator. */
 export function baseName(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+}
+
+/** Whether two absolute paths name the same place, whichever separators and trailing ones they have (and on
+ * Windows, whatever their case). */
+export function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => {
+    const n = p.replace(/[\\/]+/g, "/").replace(/\/$/, "");
+    return windows ? n.toLowerCase() : n;
+  };
+  return norm(a) === norm(b);
 }

@@ -124,3 +124,39 @@ export async function webOf(repo: string, remote: string | null): Promise<Remote
   if (!remote) return null;
   return (await store.remoteWebs(repo)).find((w) => w.remote === remote) ?? null;
 }
+
+/**
+ * A `gyttrium://open?…` link (launch.rs reads it). `path` opens it on this computer; `remote`, the repo's
+ * page on the web, finds the clone on another (or offers to clone it).
+ */
+export function gyttriumLink(target: {
+  path: string;
+  remote?: string | null;
+  branch?: string | null;
+  commit?: string | null;
+}): string {
+  const q = new URLSearchParams();
+  for (const key of ["path", "remote", "branch", "commit"] as const) {
+    const v = target[key];
+    if (v) q.set(key, v);
+  }
+  return `gyttrium://open?${q}`;
+}
+
+/** "Copy Gyttrium link" to a repo, worktree, branch or commit of `repo`. */
+export function gyttriumLinkItem(
+  repo: string | null,
+  target: { path: string; branch?: string | null; commit?: string | null },
+  separator = false,
+): MenuItem {
+  return {
+    label: "Copy Gyttrium link",
+    separator,
+    title: "A link that opens this in Gyttrium, here or (through its remote) on another computer",
+    // The remote is looked up on click, so the menu needn't wait for it.
+    action: async () => {
+      const web = repo ? await store.mainWeb(repo).catch(() => null) : null;
+      await copyText(gyttriumLink({ ...target, remote: web?.base }), "Copied Gyttrium link");
+    },
+  };
+}

@@ -53,6 +53,21 @@ Download the latest release from the
   unrecognised app, choose More info › Run anyway.
 - **Linux:** on Ubuntu or Debian, install the `.deb` with `sudo apt install ./Gyttrium_*.deb`. On other distributions, use the `.AppImage`. Both update themselves.
 
+## Command line
+
+Open a repository in Gyttrium from a terminal, optionally on a branch or commit:
+
+```sh
+gyttrium .                       # the repository you're in
+gyttrium ~/dev/app --branch main --commit 3f2a9c1
+```
+
+To add it to your PATH:
+
+- **macOS:** `ln -s /Applications/Gyttrium.app/Contents/MacOS/gyttrium /usr/local/bin/gyttrium`
+- **Windows:** add the install folder (with `gyttrium.exe`) to your PATH.
+- **Linux:** the `.deb` already installs `gyttrium` in `/usr/bin`.
+
 ## Building from source
 
 You need:

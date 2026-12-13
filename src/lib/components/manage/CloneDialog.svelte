@@ -7,9 +7,20 @@
   import Modal from "./Modal.svelte";
   import { tildify } from "#lib/paths.ts";
 
-  let { onclose }: { onclose: () => void } = $props();
+  let {
+    onclose,
+    url: given = "",
+    oncloned,
+  }: {
+    onclose: () => void;
+    /** A URL to start with (a link to a repo that isn't here); otherwise one on the clipboard is used. */
+    url?: string;
+    /** Instead of showing the new repo here, hand it on (it's not yet in the list). */
+    oncloned?: (path: string) => Promise<void>;
+  } = $props();
 
-  let url = $state("");
+  // svelte-ignore state_referenced_locally
+  let url = $state(given);
   let parent = $state(store.newRepoParent());
   let name = $state("");
   let nameEdited = $state(false);
@@ -53,9 +64,14 @@
     try {
       const path = await api.cloneRepo(url, dest);
       store.rememberRepoParent(parent);
+      store.showToast(`Cloned ${name}`);
+      if (oncloned) {
+        onclose();
+        await oncloned(path);
+        return;
+      }
       await store.addRepo(path);
       store.view.sidebarPanel = "worktrees";
-      store.showToast(`Cloned ${name}`);
       onclose();
     } catch (e) {
       error = String(e);

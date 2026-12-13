@@ -4,7 +4,7 @@
   import { store, shortSha } from "#lib/store.svelte.ts";
   import { compactDate, formatAuthor } from "#lib/historyFormat.ts";
   import { copyText } from "#lib/clipboard.ts";
-  import { commitWebItems, fileWebItems, lateWebItems } from "#lib/webMenu.ts";
+  import { commitWebItems, fileWebItems, gyttriumLinkItem, lateWebItems } from "#lib/webMenu.ts";
   import { EMPTY_TREE, type Commit, type FileChange, type FilePair, type HistoryEntry } from "#lib/types.ts";
   import DiffView, { type LineMenuEvent } from "./DiffView.svelte";
   import { diffLineItems } from "#lib/fileMenu.ts";
@@ -195,6 +195,7 @@
       items: [
         { label: "Copy SHA", action: () => copyText(sha, "Copied SHA") },
         { label: "Copy subject line", action: () => copyText(subject, "Copied subject") },
+        gyttriumLinkItem(repo, { path: wt, branch: store.view.viewName, commit: sha }),
         lateWebItems(repo, fileWebItems(wt, at, f?.path ?? path, isDir, null, what), { what }),
         lateWebItems(repo, commitWebItems(wt, sha, subject, "commit"), { what: "commit" }),
       ],

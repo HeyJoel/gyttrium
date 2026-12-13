@@ -42,7 +42,7 @@
     pullRequestUrl,
     tagUrl,
   } from "#lib/forge.ts";
-  import { lateWebItems, webItems } from "#lib/webMenu.ts";
+  import { gyttriumLinkItem, lateWebItems, webItems } from "#lib/webMenu.ts";
 
   type Dialog =
     | { kind: "scan" }
@@ -272,6 +272,7 @@
             { label: "Rename…", action: () => (dialog = { kind: "rename", repo, branch: name }) },
           ]),
       { label: "Copy branch name", separator: true, action: () => copyText(name, "Copied branch name") },
+      gyttriumLinkItem(repo, { path: repo, branch: name }),
     ];
     if (store.view.currentWorktree) {
       items.push({ label: "New branch from here…", separator: true, action: () => newBranch(name) });
@@ -374,6 +375,7 @@
         { label: "Open in New Tab", action: () => store.openInNewTab({ repo, ref: name }) },
         { label: "Push tag", separator: true, action: () => store.view.pushTag(name) },
         { label: "Copy tag name", separator: true, action: () => copyText(name, "Copied tag name") },
+        gyttriumLinkItem(repo, { path: repo, branch: name }),
         lateWebItems(repo, web),
         { label: "Delete tag…", separator: true, action: () => store.view.requestDeleteTag(name) },
       ],
@@ -411,6 +413,7 @@
     ];
     items.push(
       { label: "Copy path", separator: true, action: () => copyText(path, "Copied path") },
+      gyttriumLinkItem(path, { path }),
       { label: revealLabel, action: () => revealItemInDir(path).catch(() => {}) },
     );
     if (inList) items.push({ label: "Remove from list", separator: true, action: () => store.removeRepo(path) });
@@ -575,6 +578,7 @@
     }
     items.push({ label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") });
     if (!wt.prunable) {
+      items.push(gyttriumLinkItem(repoPath, { path: wt.path, branch: wt.branch }));
       items.push({ label: `Open in ${store.editorName}`, action: () => store.openEditor(wt.path) });
       items.push({ label: `Open in ${store.terminalName}`, action: () => store.openTerminal(wt.path) });
       items.push({ label: revealLabel, action: () => revealItemInDir(wt.path).catch(() => {}) });

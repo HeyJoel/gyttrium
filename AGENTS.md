@@ -42,6 +42,7 @@ Svelte 5 frontend renders it.
 | `manage/` | Everything that changes repos, worktrees and refs, one file per topic: `repos.rs` (scan folders, clone, create), `worktrees.rs`, `branches.rs`, `tags.rs`, `remote.rs` (fetch/pull/push), `settings.rs` (the Repository settings dialog: remotes, push remote, pull request comments and commit identity, saved together), `rebase.rs` and `merge.rs` (both stop on conflicts for the banner, `OperationBanner.svelte`). `mod.rs` holds what they share: running a long git command with streaming output, and checking new ref names. |
 | `watcher.rs` | File watching (`notify`). Emits debounced `fs-change` events per worktree, classified as git-dir vs working-file changes. |
 | `roots.rs` | Watches "watched folders" for repos appearing or disappearing (`repos-changed`). |
+| `launch.rs` | Opening from other apps: reads a `gyttrium://open?…` link or a command line into an `OpenRequest`, and finds what it names (the repo a path is in, a branch, a commit). `lib.rs` queues requests (`deliver_open_request`) for the page to take (`Store.takeOpenRequests`). On macOS links arrive through the deep-link plugin and the command line hands `open` a link; on Windows and Linux (release builds) the single-instance plugin passes a second copy's arguments to the first. |
 | `menu.rs` | The native menu bar, macOS only (Windows and Linux use `lib/appMenu.ts`). Items emit a `menu` event the frontend handles. |
 | `terminal.rs`, `editor.rs` | "Open in terminal / editor": presets per OS, plus custom `{path}` command templates. |
 | `sysenv.rs` | Imports the login shell's PATH at startup (GUI apps don't get it), and `which()`. |
@@ -175,6 +176,10 @@ Svelte 5 frontend renders it.
       theme and strip colours. Theme colours are `--theme-<id>` and strip
       colours `--strip-<id>` (`app.css`), listed in `BAR_COLORS` and
       `STRIP_COLORS` in the store.
+    - `gyttriumLinkItem` (`lib/webMenu.ts`): "Copy Gyttrium link" in a
+      right-click menu, a `gyttrium://open?…` link to a repo, worktree,
+      branch or commit, with the repo's remote so it works on another
+      computer too. `Store.openRequest` opens one.
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.

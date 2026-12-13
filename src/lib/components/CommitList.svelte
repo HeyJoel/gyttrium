@@ -24,7 +24,7 @@
   import PullButton from "./PullButton.svelte";
   import PushButton from "./PushButton.svelte";
   import { middlePaneItems } from "#lib/paneMenu.ts";
-  import { commitWebItems, lateWebItems } from "#lib/webMenu.ts";
+  import { commitWebItems, gyttriumLinkItem, lateWebItems } from "#lib/webMenu.ts";
 
   // The header's Push button, whose dialog the header menu's Push opens too.
   let pushButton = $state<ReturnType<typeof PushButton> | null>(null);
@@ -49,6 +49,8 @@
       { label: "Copy subject line", action: () => copyText(c.subject, "Copied subject") },
     ];
     const wt = store.view.selectedWorktree;
+    const repo = store.view.selectedRepo;
+    if (wt && repo) items.push(gyttriumLinkItem(repo, { path: wt, branch: store.view.viewName, commit: c.sha }));
     if (wt) items.push(lateWebItems(store.view.selectedRepo, commitWebItems(wt, c.sha, c.subject)));
     const canEdit = store.view.isBranchCommit(c.sha) && !!store.view.currentWorktree?.branch;
     const run = store.view.selectedRun;
@@ -218,6 +220,15 @@
     if (wt === shownWorktree) return;
     shownWorktree = wt;
     if (viewport) viewport.scrollTop = 0;
+  });
+
+  // A commit selected from another app (View.revealCommit): scroll to it, once the rows are drawn.
+  let revealSeen = view.revealTick;
+  $effect(() => {
+    const tick = store.view.revealTick;
+    if (tick === revealSeen) return;
+    revealSeen = tick;
+    requestAnimationFrame(scrollIntoView);
   });
 
   function onScroll() {

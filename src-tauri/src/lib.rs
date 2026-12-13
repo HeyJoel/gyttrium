@@ -3,6 +3,7 @@ mod editor;
 mod files;
 mod forge;
 mod git;
+mod launch;
 mod manage;
 // Windows and Linux have no menu bar: the page draws the menu (lib/appMenu.ts).
 #[cfg(target_os = "macos")]
@@ -23,6 +24,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
+// Used only by release builds (see run()).
+#[cfg(all(debug_assertions, any(windows, target_os = "linux")))]
+use tauri_plugin_single_instance as _;
 
 // ---------------------------------------------------------------------------
 // Persisted repo list
@@ -70,6 +74,9 @@ struct AppState {
     network: Mutex<std::collections::HashMap<String, manage::ChildSlot>>,
     /// Kept between the About dialog's samples, because CPU use is measured as a change.
     sysinfo: Arc<Mutex<sysinfo::System>>,
+    /// Requests from other apps to show a repo, branch or commit (`launch.rs`),
+    /// kept until the page takes them, since one may come before it's loaded.
+    open_requests: Mutex<Vec<launch::OpenRequest>>,
 }
 
 impl AppState {
@@ -87,6 +94,7 @@ impl AppState {
             push: Default::default(),
             network: Default::default(),
             sysinfo: Default::default(),
+            open_requests: Default::default(),
         }
     }
 
@@ -1176,12 +1184,87 @@ async fn watch_repo(app: AppHandle, repo: String, worktrees: Vec<String>) -> Res
     Ok(warning)
 }
 
+// --- opening from other apps (launch.rs) ---
+
+/// Queue a request from another app for the page, and bring the window forward.
+fn deliver_open_request(app: &AppHandle, req: Result<launch::OpenRequest, String>) {
+    let req = req.unwrap_or_else(launch::OpenRequest::failed);
+    if let Some(state) = app.try_state::<AppState>() {
+        state.open_requests.lock().unwrap().push(req);
+    }
+    let _ = app.emit("open-request", ());
+    focus_window(app);
+}
+
+fn focus_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// The requests from other apps that haven't been shown yet.
+#[tauri::command]
+fn take_open_requests(state: State<AppState>) -> Vec<launch::OpenRequest> {
+    std::mem::take(&mut *state.open_requests.lock().unwrap())
+}
+
+/// The repo and worktree a path is in.
+#[tauri::command]
+async fn locate_path(path: String) -> Result<launch::Located, String> {
+    blocking(move || launch::locate(&manage::expand_home(&path))).await
+}
+
+/// The name to show a branch or tag by (see `launch::find_branch`).
+#[tauri::command]
+async fn find_branch(repo: String, name: String) -> Result<Option<String>, String> {
+    blocking(move || Ok(launch::find_branch(Path::new(&repo), &name))).await
+}
+
+/// A commit and where it sits in `head`'s history (see `launch::find_commit`).
+#[tauri::command]
+async fn find_commit(
+    worktree: String,
+    rev: String,
+    head: String,
+    base: Option<String>,
+) -> Result<Option<launch::FoundCommit>, String> {
+    blocking(move || launch::find_commit(Path::new(&worktree), &rev, &head, base.as_deref())).await
+}
+
+/// A remote URL's repo home page, to match it with a repo's remotes.
+#[tauri::command]
+fn web_home(url: String) -> Option<String> {
+    forge::web_home(&url)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // First, while still single-threaded: pick up the user's shell PATH so
     // git, `code` etc. are found when launched from the Dock or a launcher.
     sysenv::import_login_shell_path();
-    tauri::Builder::default()
+    // macOS: a command line becomes a link for the system to hand to the app,
+    // so it starts as usual rather than tied to the terminal (see launch.rs).
+    #[cfg(target_os = "macos")]
+    if let Some(url) = launch::cli_url() {
+        let opened = std::process::Command::new("open").arg(&url).status();
+        std::process::exit(if opened.is_ok_and(|s| s.success()) { 0 } else { 1 });
+    }
+    let builder = tauri::Builder::default();
+    // Windows and Linux: a link or command line starts another copy of the app,
+    // which hands its arguments to this one and quits. Release builds only, so a
+    // dev build can run beside the installed app.
+    #[cfg(all(not(debug_assertions), any(windows, target_os = "linux")))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+        match launch::from_args(args, Path::new(&cwd)) {
+            Some(req) => deliver_open_request(app, req),
+            // Started again without arguments: bring the window forward.
+            None => focus_window(app),
+        }
+    }));
+    builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -1194,9 +1277,36 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             menu::install(app)?;
             restart_root_watch(app.handle());
+            // A link or command line this copy was started with (on macOS, links come as events).
+            if let Ok(cwd) = std::env::current_dir()
+                && let Some(req) = launch::from_args(std::env::args(), &cwd)
+            {
+                deliver_open_request(app.handle(), req);
+            }
+            #[cfg(target_os = "macos")]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let handle = app.handle().clone();
+                app.deep_link().on_open_url(move |e| {
+                    for url in e.urls() {
+                        deliver_open_request(&handle, launch::from_url(url.as_str()));
+                    }
+                });
+            }
+            // An AppImage isn't installed, so register the link scheme for it here.
+            #[cfg(all(target_os = "linux", not(debug_assertions)))]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let _ = app.deep_link().register_all();
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            take_open_requests,
+            locate_path,
+            find_branch,
+            find_commit,
+            web_home,
             list_repos,
             add_repo,
             remove_repo,

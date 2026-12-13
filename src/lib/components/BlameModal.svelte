@@ -8,7 +8,7 @@
   import { copyText } from "#lib/clipboard.ts";
   import Icon from "./Icon.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
-  import { commitWebItems, fileWebItems, lateWebItems, linesName } from "#lib/webMenu.ts";
+  import { commitWebItems, fileWebItems, gyttriumLinkItem, lateWebItems, linesName } from "#lib/webMenu.ts";
   import { commitUrl } from "#lib/forge.ts";
   import type { WebTarget } from "#lib/types.ts";
 
@@ -92,6 +92,7 @@
     if (committed) {
       items.push(
         { label: "Copy SHA", separator: true, action: () => copyText(c.sha, "Copied SHA") },
+        gyttriumLinkItem(repo, { path: wt, branch: store.view.viewName, commit: c.sha }),
         { label: "Show in history", action: () => showInHistory(c.sha) },
         lateWebItems(repo, commitWebItems(wt, c.sha, c.summary, "commit"), { what: "commit" }),
       );

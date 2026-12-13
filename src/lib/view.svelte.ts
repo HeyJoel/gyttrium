@@ -11,6 +11,7 @@ import {
   type BranchInfo,
   type BranchRef,
   type Commit,
+  type FoundCommit,
   type CommitDetails,
   type Comparison,
   type FileChange,
@@ -23,6 +24,8 @@ import {
 } from "./types";
 
 const PAGE_SIZE = 500;
+/** How many pages of history `revealCommit` loads looking for a commit before it shows it on its own. */
+const REVEAL_PAGES = 20;
 
 /**
  * A row in the history list. Commits are split into two sections: those on
@@ -369,6 +372,8 @@ export class View {
   /** Selected commits that the search hides, so the diff can stay on them. */
   private heldCommits: Commit[] = [];
   private logToken = 0;
+  /** Bumped to have the history list scroll to the cursor (a commit selected from another app). */
+  revealTick = $state(0);
 
   selection = $state<string[]>([]);
   /** Where a Shift-click range starts. */
@@ -1499,7 +1504,14 @@ export class View {
         .filter((c): c is Commit => !!c);
       return;
     }
-    if (valid.length) {
+    // Commits shown on their own, not being in this history (revealCommit), stay through a refresh.
+    const held = keepSelection ? this.heldCommits.filter((c) => prevSelection.includes(c.sha)) : [];
+    if (!valid.length && held.length && held.length === prevSelection.length) {
+      this.heldCommits = held;
+      this.selection = prevSelection;
+      this.anchor = this.cursor = prevSelection[prevSelection.length - 1];
+      await this.loadChanges(true);
+    } else if (valid.length) {
       this.selection = valid;
       this.anchor = this.cursor = valid[valid.length - 1];
       // A refresh (e.g. a commit made elsewhere): stay on the open file.
@@ -1632,6 +1644,44 @@ export class View {
   // --- selection ------------------------------------------------------------
   private posOf(id: string) {
     return this.navIds.indexOf(id);
+  }
+
+  /**
+   * Select a commit another app asked for (Store.openRequest). If it's in the history shown, the list loads as
+   * far as it (opening the earlier commits if it's among them) and scrolls to it. Otherwise, or past
+   * REVEAL_PAGES, it's selected on its own, so its changes still show. False if it isn't in this history.
+   */
+  async revealCommit(found: FoundCommit): Promise<boolean> {
+    const sha = found.commit.sha;
+    const token = this.logToken;
+    const current = () => token === this.logToken;
+    const listed = () => this.rows.some((r) => r.id === sha);
+    if (found.onHead && !this.filteringHistory) {
+      if (found.onBase && this.hasBase && !this.baseExpanded) {
+        this.baseExpanded = this.baseChosen = true;
+        this.baseAutoOpened = false;
+      }
+      for (let pages = 0; !listed() && this.hasMore && pages < REVEAL_PAGES && current();) {
+        // A page already on its way (the list scrolled near its end): wait for it rather than count it.
+        if (this.loadingLog) await new Promise((r) => setTimeout(r, 50));
+        else {
+          await this.loadMore();
+          pages++;
+        }
+      }
+      if (!current()) return false;
+      if (listed()) {
+        await this.selectRow(sha);
+        this.revealTick++;
+        return true;
+      }
+    }
+    if (!current()) return false;
+    this.heldCommits = [found.commit];
+    this.selection = [sha];
+    this.anchor = this.cursor = sha;
+    await this.loadChanges();
+    return found.onHead;
   }
 
   /** `keepFile`: stay on the open file if the new selection changed it too (live refreshes). */

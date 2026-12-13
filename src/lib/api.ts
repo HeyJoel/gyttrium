@@ -17,6 +17,9 @@ import type {
   FilePair,
   FoundPullRequest,
   FoundRepo,
+  FoundCommit,
+  Located,
+  OpenRequest,
   RemoteWeb,
   WebTarget,
   Conversation,
@@ -120,6 +123,19 @@ export const api = {
   remoteWebs: (repo: string) => invoke<RemoteWeb[]>("remote_webs", { repo }),
   /** Where to link a commit: the remote that has it, or one to link a branch on instead. */
   webTarget: (worktree: string, sha: string) => invoke<WebTarget | null>("web_target", { worktree, sha }),
+  /** A remote URL's repo home page, to compare with `remoteWebs`' `base`; null if it has none. */
+  webHome: (url: string) => invoke<string | null>("web_home", { url }),
+
+  // --- opening from other apps (launch.rs) ---
+  /** The `gyttrium://` links and command lines received and not yet shown. */
+  takeOpenRequests: () => invoke<OpenRequest[]>("take_open_requests"),
+  /** The repo and worktree a path is in; fails if it isn't in one. */
+  locatePath: (path: string) => invoke<Located>("locate_path", { path }),
+  /** The name to show a branch or tag by (a remote's branch if there's no local one), or null. */
+  findBranch: (repo: string, name: string) => invoke<string | null>("find_branch", { repo, name }),
+  /** A commit, and whether it's in `head`'s history (and `base`'s); null if there's no such commit. */
+  findCommit: (worktree: string, rev: string, head: string, base: string | null) =>
+    invoke<FoundCommit | null>("find_commit", { worktree, rev, head, base }),
 
   // --- pull request comments (review/), through the site's command-line tool ---
   /** The remote whose pull request comments the repo shows (set in Repository settings), or null. */

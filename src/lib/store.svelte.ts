@@ -7,7 +7,7 @@ import { compileGlobs, DEFAULT_TEST_PATTERNS } from "./globs";
 import { errMsg, loadJson, saveJson } from "./helpers";
 import { DEFAULT_WORKTREE_PATTERN } from "./worktreePath";
 import { windows } from "./shortcuts";
-import { tildify } from "./paths";
+import { samePath, tildify } from "./paths";
 import { setMonacoDiffColors, type DiffColors } from "./monaco";
 import {
   DEFAULT_LAYOUT,
@@ -24,6 +24,7 @@ import type {
   DraftThread,
   AppPreset,
   FoundPullRequest,
+  OpenRequest,
   OtherCopy,
   PullInfo,
   RemoteWeb,
@@ -856,6 +857,133 @@ export class Store {
     }
   }
 
+  // --- opening from other apps (launch.rs) -----------------------------------
+  /**
+   * Requests from `gyttrium://open?…` links and the command line. Each one opens in a new tab (with tabs on) or
+   * in the window, and shows as much as it can: a branch or commit that isn't there gets a toast offering to
+   * fetch and try again. A repo not in the list is never added without asking: a path's repo is offered to be
+   * added, and a remote with no clone here opens the Clone dialog filled in.
+   */
+  private markReady!: () => void;
+  /** Settles once the repo list has loaded (init), so a request that started the app waits for it. */
+  private ready = new Promise<void>((r) => (this.markReady = r));
+  /** Requests are shown one at a time, in the order they came. */
+  private openQueue = Promise.resolve();
+  /** A remote to clone, from a request for a repo that isn't here; `then` is shown once it's cloned. */
+  cloneOffer = $state.raw<{ url: string; then: OpenRequest } | null>(null);
+
+  /** Show the requests that have come in (the backend keeps them until asked). */
+  takeOpenRequests() {
+    this.openQueue = this.openQueue.then(async () => {
+      await this.ready;
+      for (const req of await api.takeOpenRequests().catch(() => [])) {
+        await this.openRequest(req).catch((e) => this.showToast(errMsg(e)));
+      }
+    });
+    return this.openQueue;
+  }
+
+  async openRequest(req: OpenRequest) {
+    if (req.error) return this.showToast(req.error, 8000);
+    if (req.path) {
+      try {
+        const at = await api.locatePath(req.path);
+        const listed = this.repos.find((r) => samePath(r.path, at.repo));
+        if (listed) return this.showRequest(listed.path, at.worktree, req);
+        // Not in the list: ask first, since any web page can open a link.
+        this.confirm = {
+          title: "Add repository",
+          message: msg`Add ${code(tildify(at.repo))} to Gyttrium to show it?`,
+          items: [],
+          confirmLabel: "Add",
+          safe: true,
+          run: async () => {
+            await this.registerRepo(at.repo);
+            this.confirm = null;
+            await this.showRequest(at.repo, at.worktree, req);
+          },
+        };
+        return;
+      } catch (e) {
+        if (!req.remote) return this.showToast(errMsg(e), 8000);
+      }
+    }
+    if (!req.remote) return;
+    const repo = await this.repoWithRemote(req.remote);
+    if (repo) return this.showRequest(repo, null, req);
+    this.cloneOffer = { url: req.remote, then: req };
+  }
+
+  /** After the Clone dialog offered for a request: show what it asked for in the new clone. */
+  async cloned(path: string, req: OpenRequest) {
+    await this.registerRepo(path);
+    await this.showRequest(path, null, req);
+  }
+
+  /** A repo with a remote for the same repo on the web as `url` (the one on screen first), or null. */
+  private async repoWithRemote(url: string): Promise<string | null> {
+    const home = (await api.webHome(url).catch(() => null))?.toLowerCase();
+    if (!home) return null;
+    const repos = [...this.repos.filter((r) => r.ok)].sort(
+      (a, b) => +(b.path === this.view.selectedRepo) - +(a.path === this.view.selectedRepo),
+    );
+    const webs = await Promise.all(repos.map((r) => this.remoteWebs(r.path)));
+    return repos.find((_, i) => webs[i].some((w) => w.base.toLowerCase() === home))?.path ?? null;
+  }
+
+  /**
+   * Open a request's repo in a new tab (with tabs on) or the window, then its branch and commit, as far as they
+   * exist. `view` is the view to retry in, after the toast's Fetch.
+   */
+  private async showRequest(repo: string, worktree: string | null, req: OpenRequest, view: View | null = null) {
+    const name = this.repoName(repo);
+    const notes: string[] = [];
+    let missing = false;
+    let ref: string | undefined;
+    if (req.branch) {
+      ref = (await api.findBranch(repo, req.branch).catch(() => null)) ?? undefined;
+      if (!ref) {
+        notes.push(`${name} has no branch or tag “${req.branch}”`);
+        missing = true;
+      }
+    }
+    const known = worktree ? this.worktrees[repo]?.find((w) => samePath(w.path, worktree))?.path : undefined;
+    const retry = !!view;
+    if (!view) {
+      if (this.prefs.tabs) {
+        view = new View(this);
+        this.insertTab(view, this.slotAfter(this.views.includes(this.view) ? this.view : undefined));
+      } else view = this.view;
+    }
+    if (view !== this.view) await this.activate(view);
+    await view.open({ repo, worktree: ref ? undefined : known, ref });
+    if (req.commit && view.selectedWorktree) {
+      const base = view.hasBase ? (view.branchInfo?.mergeBase ?? null) : null;
+      const found = await api.findCommit(view.selectedWorktree, req.commit, view.headRev, base).catch(() => null);
+      const short = req.commit.slice(0, 7);
+      if (!found) {
+        notes.push(`${name} has no commit ${short}`);
+        missing = true;
+      } else if (!(await view.revealCommit(found))) {
+        notes.push(
+          `${short} isn't in ${view.viewName ? `${view.viewName}'s` : "this"} history, so it's shown on its own`,
+        );
+      }
+    }
+    if (!notes.length) return;
+    const text = notes.join(". ");
+    if (!missing || retry) return this.showToast(retry ? `${text}, even after fetching` : text, 8000);
+    const shown = view;
+    this.showToast(`${text}.`, 0, {
+      label: "Fetch and retry",
+      run: async () => {
+        await this.fetchRepo(repo);
+        // Unless the tab has been closed meanwhile.
+        if (!this.prefs.tabs || this.views.includes(shown)) await this.showRequest(repo, worktree, req, shown);
+      },
+    });
+  }
+
   // --- the repo list --------------------------------------------------------
   async init() {
     this.repos = await api.listRepos();
@@ -874,6 +1002,7 @@ export class Store {
     await v.show();
     // Without tabs, the window always shows a repo if there is one.
     if (!this.prefs.tabs && !v.selectedRepo && this.repos[0]) await v.selectRepo(this.repos[0].path);
+    this.markReady();
   }
 
   /** Re-read the repo list (e.g. a watched folder gained or lost a repo). */
@@ -922,10 +1051,16 @@ export class Store {
     } catch {}
   }
 
-  async addRepo(path: string) {
+  /** Add a repo to the list (or show it again, if it was hidden from a watched folder), without showing it. */
+  async registerRepo(path: string) {
     const info = await api.addRepo(path);
     if (!this.repos.some((r) => r.path === info.path)) this.repos = [...this.repos, info];
     await this.refreshWorktrees(info.path);
+    return info;
+  }
+
+  async addRepo(path: string) {
+    const info = await this.registerRepo(path);
     const wts = this.worktrees[info.path] ?? [];
     // If the user picked a linked worktree folder, select that one.
     const wt = wts.find((w) => path.startsWith(w.path) && w.path !== info.path) ?? wts[0];

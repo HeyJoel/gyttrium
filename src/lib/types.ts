@@ -140,6 +140,30 @@ export interface Commit {
   subject: string;
 }
 
+/** What another app asked to show (launch.rs): a `gyttrium://open?…` link or a command line. */
+export interface OpenRequest {
+  path: string | null;
+  remote: string | null;
+  branch: string | null;
+  commit: string | null;
+  /** Set instead when the link or command line made no sense. */
+  error: string | null;
+}
+
+export interface Located {
+  repo: string;
+  /** Null for a bare repo. */
+  worktree: string | null;
+}
+
+export interface FoundCommit {
+  commit: Commit;
+  /** In the history shown (its head's). */
+  onHead: boolean;
+  /** Among the base branch's commits, listed under the branch's own. */
+  onBase: boolean;
+}
+
 export interface CommitDetails {
   sha: string;
   author: string;
