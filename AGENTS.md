@@ -108,6 +108,10 @@ Svelte 5 frontend renders it.
 
 - Use Svelte 5 runes only (`$state`, `$derived`, `$effect`, `$props`); no
   stores or legacy syntax.
+- A getter or `$derived` may start a lookup it needs (`RepoMemo.known`,
+  `Store.branchReview`), but must change no state there and then: Svelte
+  throws if a derived or template does. Change it when the answer comes,
+  after an `await`.
 - Use `$state.raw` for big arrays from the backend (commits, files), so
   they aren't deep-proxied.
 - Read state from, and send actions through, `store`. Components keep only

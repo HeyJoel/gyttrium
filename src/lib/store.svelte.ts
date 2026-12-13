@@ -1325,6 +1325,9 @@ export class Store {
    * The pull request for a branch (`branch` is its name on the site) and its conversation, if the repo shows
    * pull request comments; null if it doesn't. Looked up once, and again when `head` moves away from the pull
    * request's head (after a push), so a diff can show its threads without waiting on anything else.
+   *
+   * It's read from a getter (`View.review`) and so from templates and deriveds, where changing state throws:
+   * it and `lookUpBranch` only start lookups there and then, and change state once an answer comes.
    */
   branchReview(repo: string, branch: string, head: string | null): BranchReview | null {
     // Not read yet: undefined, and asked for; the caller runs again when it's known.
@@ -1344,6 +1347,7 @@ export class Store {
     return r;
   }
   private async lookUpBranch(r: BranchReview, repo: string, remote: string, branch: string, head: string | null) {
+    // Plain fields: this runs from a derived (see branchReview), so its state changes wait for the answer.
     r.checkedHead = head ?? "";
     r.checkedAt = Date.now();
     try {
