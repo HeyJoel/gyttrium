@@ -46,7 +46,8 @@ export function middlePaneItems(push: () => void, newWorktree?: (branch: string)
     if (item) items.push({ ...item, separator: true });
   }
   const branch = view.viewRef ?? view.currentWorktree?.branch;
-  if (branch) items.push({ label: "Copy branch name", separator: true, action: () => copyText(branch, "Copied name") });
+  if (branch)
+    items.push({ label: "Copy branch name", separator: true, action: () => copyText(branch, "Copied branch name") });
   const wtPath = view.viewRef ? null : view.selectedWorktree;
   if (wtPath)
     items.push({ label: "Copy worktree path", separator: !branch, action: () => copyText(wtPath, "Copied path") });
