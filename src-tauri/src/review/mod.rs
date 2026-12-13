@@ -374,7 +374,7 @@ pub fn submit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testutil::{git, init_repo, scratch_dir};
+    use crate::testutil::{init_repo, scratch_dir};
 
     #[test]
     fn picks_our_own_pull_request() {
