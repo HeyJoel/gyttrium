@@ -48,6 +48,7 @@
   <div class="field">
     <span>New name for <RichText text={code(branch)} /></span>
     <input
+      aria-label="New name for {branch}"
       autocapitalize="off"
       autocorrect="off"
       spellcheck="false"

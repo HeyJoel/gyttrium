@@ -64,6 +64,7 @@
   <div class="field">
     Name
     <input
+      aria-label="Branch name"
       autocapitalize="off"
       autocorrect="off"
       spellcheck="false"

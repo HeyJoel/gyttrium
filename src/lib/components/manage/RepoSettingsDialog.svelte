@@ -382,13 +382,7 @@
     <div class="heading" bind:this={reviewsEl}>Pull request comments</div>
     <div class="field">
       Show pull requests from
-      <Dropdown
-        options={reviewOptions}
-        bind:value={reviewRow}
-        label="Show pull request comments from"
-        mono
-        disabled={busy}
-      />
+      <Dropdown options={reviewOptions} bind:value={reviewRow} label="Show pull requests from" mono disabled={busy} />
     </div>
     <p class="note">
       Read and reply to review comments, resolve threads and add your own, in diffs and in each pull request's
@@ -404,6 +398,7 @@
       <div class="field">
         Name
         <input
+          aria-label="Name"
           autocapitalize="off"
           autocorrect="off"
           spellcheck="false"
@@ -417,6 +412,7 @@
       <div class="field">
         Email
         <input
+          aria-label="Email"
           autocapitalize="off"
           autocorrect="off"
           spellcheck="false"

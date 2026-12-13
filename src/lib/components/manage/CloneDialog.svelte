@@ -93,6 +93,7 @@
     Repository URL
     <!-- svelte-ignore a11y_autofocus -->
     <input
+      aria-label="Repository URL"
       autocapitalize="off"
       autocorrect="off"
       spellcheck="false"
@@ -108,6 +109,7 @@
     Into folder
     <div class="inline">
       <input
+        aria-label="Into folder"
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"
@@ -122,6 +124,7 @@
   <div class="field">
     Folder name
     <input
+      aria-label="Folder name"
       autocapitalize="off"
       autocorrect="off"
       spellcheck="false"

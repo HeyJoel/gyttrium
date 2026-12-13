@@ -108,6 +108,7 @@
     <div class="field">
       New branch from the current commit
       <input
+        aria-label="New branch from the current commit"
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"

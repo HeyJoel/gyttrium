@@ -82,6 +82,7 @@
     <div class="inline">
       <!-- svelte-ignore a11y_autofocus -->
       <input
+        aria-label="Folder"
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"
@@ -121,6 +122,7 @@
     <div class="field">
       Initial branch
       <input
+        aria-label="Initial branch"
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"
@@ -134,6 +136,7 @@
     <div class="field">
       Remote URL (optional)
       <input
+        aria-label="Remote URL (optional)"
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"

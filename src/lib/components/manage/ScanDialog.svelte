@@ -78,6 +78,7 @@
     Folder to scan
     <div class="inline">
       <input
+        aria-label="Folder to scan"
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"

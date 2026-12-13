@@ -59,6 +59,7 @@
   <div class="field">
     <span>New path for <span class="mono">{path}</span></span>
     <input
+      aria-label="New path for {path}"
       autocapitalize="off"
       autocorrect="off"
       spellcheck="false"

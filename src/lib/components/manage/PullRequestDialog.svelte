@@ -75,6 +75,7 @@
     <div class="field">
       Number or link
       <input
+        aria-label="Pull request number or link"
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"

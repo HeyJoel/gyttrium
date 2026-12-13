@@ -147,6 +147,7 @@
       Branch name
       <!-- svelte-ignore a11y_autofocus -->
       <input
+        aria-label="Branch name"
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"
@@ -191,6 +192,7 @@
     Folder
     <div class="inline">
       <input
+        aria-label="Folder"
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"

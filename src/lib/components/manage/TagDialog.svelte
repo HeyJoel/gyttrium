@@ -49,6 +49,7 @@
   <div class="field">
     Tag name
     <input
+      aria-label="Tag name"
       autocapitalize="off"
       autocorrect="off"
       spellcheck="false"
