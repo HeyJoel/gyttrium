@@ -165,6 +165,10 @@ Svelte 5 frontend renders it.
       Tooltips and toasts stay plain text.
     - `DiffView`'s `zones`: something shown between a diff's lines (review
       threads), kept while its key and line stay the same.
+    - `ChangeMarks` (`lib/changeMarks.ts`): change marks beside an editor's
+      lines (bars, removal notches, scrollbar marks), with a card of the old
+      lines on hover. The diff pane's whole-file view and the file editor
+      (against HEAD, worked out by a hidden diff editor) use it.
     - `ReviewCommentView`, `ReviewBox` and `ReviewThreadCard`
       (`components/review/`): a comment, the box to write a reply in, and
       a thread, the same in the conversation dialog and in a diff.

@@ -9,6 +9,7 @@
   import Codicon from "./Codicon.svelte";
   import MarkdownView from "./MarkdownView.svelte";
   import { isMarkdown } from "#lib/markdown.ts";
+  import { ChangeMarks } from "#lib/changeMarks.ts";
 
   // A quick editor for one working file: small tweaks before a commit.
   // `line`: where to put the cursor, if not where a kept draft had it.
@@ -16,13 +17,16 @@
 
   type Monaco = Awaited<ReturnType<typeof loadMonaco>>;
   type Editor = ReturnType<Monaco["editor"]["create"]>;
+  type TextModel = ReturnType<Monaco["editor"]["createModel"]>;
 
   // This tab's view: the editor belongs to it even if another tab is shown.
   const view = store.view;
   const wt = view.selectedWorktree;
 
   let el: HTMLDivElement;
+  let diffEl: HTMLDivElement;
   let editor: Editor | null = null;
+  let monaco: Monaco | null = null;
   let error = $state<string | null>(null);
   let loaded = $state(false);
   let saving = $state(false);
@@ -56,6 +60,12 @@
   const LIVE_PREVIEW_MAX = 1_000_000;
   let tooBigToPreview = $state(false);
 
+  // Lines changed since the last commit are marked beside the text (a hover shows what they were). The
+  // changes come from a diff editor that's never shown, between the committed text and the editor's own.
+  let differ: ReturnType<Monaco["editor"]["createDiffEditor"]> | null = null;
+  let headModel: TextModel | null = null;
+  let marks: ChangeMarks | null = null;
+
   const changedOnDisk = "The file has changed on disk since it was opened.";
 
   /** Line endings as Monaco would write them, and whether they were mixed. */
@@ -79,7 +89,7 @@
       bom = file.bom;
       version = file.version;
       eolNote = lineEndings(file.text);
-      const monaco = await loadMonaco();
+      monaco = await loadMonaco();
       const { diffFontSize, uiScale } = store.prefs;
       const ed = monaco.editor.create(el, {
         value: draft ? draft.original : file.text,
@@ -94,6 +104,7 @@
         lineHeight: Math.round(diffFontSize * 1.5) / uiScale,
         mouseWheelZoom: false, // handled app-wide (Cmd/Ctrl + scroll)
         scrollbar: { alwaysConsumeMouseWheel: false },
+        lineDecorationsWidth: 12, // room for the change marks
       });
       const model = ed.getModel()!;
       savedAlt = model.getAlternativeVersionId();
@@ -126,6 +137,15 @@
       }
       ed.focus();
       editor = ed;
+      differ = monaco.editor.createDiffEditor(diffEl, {
+        readOnly: true,
+        renderSideBySide: false,
+        diffAlgorithm: "advanced",
+        ignoreTrimWhitespace: false, // any change to a line marks it
+      });
+      marks = new ChangeMarks(monaco, ed, () => headModel);
+      differ.onDidUpdateDiff(() => marks?.set(differ?.getLineChanges() ?? null));
+      loadHead();
       view.closeEditor = close;
       loaded = true;
     } catch (e) {
@@ -149,6 +169,9 @@
     }
     if (view.closeEditor === close) view.closeEditor = null;
     clearTimeout(previewTimer);
+    marks?.dispose();
+    differ?.dispose();
+    headModel?.dispose();
     editor?.dispose();
     model?.dispose();
   });
@@ -171,7 +194,33 @@
     if (tick === lastTick || !loaded) return;
     lastTick = tick;
     if (!dirty && !saving) reload();
+    // A commit, checkout or reset changes what the file is compared with.
+    loadHead();
   });
+
+  /** Read the file as of the last commit and compare the text with it. A file not in it isn't marked. */
+  async function loadHead() {
+    if (!wt) return;
+    let text: string | null;
+    try {
+      text = (await api.readTextAt(wt, "HEAD", path)).replace(/^\uFEFF/, "");
+    } catch {
+      text = null; // new, or no commits yet: every line would be marked, which says nothing
+    }
+    if (!monaco || !editor || !differ) return;
+    if (text === null) {
+      if (!headModel) return;
+      differ.setModel(null);
+      marks?.clear();
+      headModel.dispose();
+      headModel = null;
+    } else if (headModel) {
+      if (headModel.getValueLength() !== text.length || headModel.getValue() !== text) headModel.setValue(text);
+    } else {
+      headModel = monaco.editor.createModel(text, editor.getModel()!.getLanguageId());
+      differ.setModel({ original: headModel, modified: editor.getModel()! });
+    }
+  }
 
   async function reload() {
     if (!wt || !editor) return;
@@ -309,6 +358,7 @@
     <div class="body" class:split={showPreview}>
       {#if error}<div class="error">{error}</div>{/if}
       <div class="editor" bind:this={el}></div>
+      <div class="differ" bind:this={diffEl} aria-hidden="true"></div>
       {#if showPreview && loaded && wt}
         <div class="preview">
           {#if tooBigToPreview}
@@ -382,6 +432,20 @@
     position: relative;
     flex: 1;
     min-height: 0;
+  }
+  /* The diff editor that works out the changes; it has to be laid out to run, but is never seen. */
+  .differ {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 400px;
+    height: 200px;
+    /* Monaco's GPU-composited layers can still draw through visibility: hidden in WebKit; opacity hides
+       them too. */
+    visibility: hidden;
+    opacity: 0;
+    z-index: -1;
+    pointer-events: none;
   }
   .body.split {
     display: grid;

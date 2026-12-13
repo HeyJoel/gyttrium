@@ -27,7 +27,8 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import type { editor as MonacoEditor } from "monaco-editor";
-  import { loadMonaco, languageFor, MARK_COLORS, menuLines } from "#lib/monaco.ts";
+  import { loadMonaco, languageFor, menuLines } from "#lib/monaco.ts";
+  import { ChangeMarks } from "#lib/changeMarks.ts";
   import { store, type DiffOptions } from "#lib/store.svelte.ts";
 
   // A text diff in Monaco, side by side or inline, or the whole file as it is after the change, in a
@@ -66,7 +67,7 @@
   let monaco: Monaco | null = null;
   let editor: ReturnType<Monaco["editor"]["createDiffEditor"]> | null = null;
   let fileEditor: ReturnType<Monaco["editor"]["create"]> | null = null;
-  let marks: MonacoEditor.IEditorDecorationsCollection | null = null;
+  let marks: ChangeMarks | null = null;
   let ready = $state(false);
   let pendingReveal = false;
 
@@ -123,7 +124,6 @@
       contextmenu: !onLineMenu,
     };
     fileEditor = monaco.editor.create(fileEl, { ...common, model: null, lineDecorationsWidth: 12 });
-    marks = fileEditor.createDecorationsCollection();
     editor = monaco.editor.createDiffEditor(el, {
       ...common,
       originalEditable: false,
@@ -136,6 +136,7 @@
       renderGutterMenu: false,
       experimental: { showMoves: true },
     });
+    marks = new ChangeMarks(monaco, fileEditor, () => editor?.getModel()?.original ?? null);
     editor.onDidUpdateDiff(() => {
       updateMarks();
       // The first event after a new file comes before its diff is computed.
@@ -199,6 +200,7 @@
     if (current && top !== undefined) view.scroll.diff = { key: placeKey(), top };
     for (const p of placed) p.stop();
     placed = [];
+    marks?.dispose();
     fileEditor?.dispose();
     editor?.dispose();
     if (current) free(current);
@@ -642,30 +644,8 @@
 
   /** Mark the changes in the file view: bars beside added and changed lines, a notch where lines were removed. */
   function updateMarks() {
-    if (!monaco || !marks || shown === "diff") return;
-    // On the scrollbar, changed lines go in a lane of their own (added and removed on the left, changed on
-    // the right), so they're told apart by place as well as colour: removed and changed can look alike with
-    // colour blindness, and a mark there is too small for the gutter's shapes.
-    const { Left, Right } = monaco.editor.OverviewRulerLane;
-    const mark = (kind: "add" | "del" | "mod", from: number, to: number, cls: string) => ({
-      range: new monaco!.Range(from, 1, to, 1),
-      options: {
-        isWholeLine: true,
-        linesDecorationsClassName: `gw-mark ${kind} ${cls}`,
-        overviewRuler: { color: { id: MARK_COLORS[kind] }, position: kind === "mod" ? Right : Left },
-      },
-    });
-    // A new file's old side is empty, which Monaco still counts as one (empty) line, so its lines come
-    // back as changing that line; they're added.
-    const wasEmpty = editor?.getModel()?.original.getValueLength() === 0;
-    marks.set(
-      (editor?.getLineChanges() ?? []).map((c) => {
-        const start = c.modifiedStartLineNumber;
-        // Removed lines: a notch under the line before them, or over line 1 if they were at the top.
-        if (!c.modifiedEndLineNumber) return start ? mark("del", start, start, "below") : mark("del", 1, 1, "above");
-        return mark(c.originalEndLineNumber && !wasEmpty ? "mod" : "add", start, c.modifiedEndLineNumber, "bar");
-      }),
-    );
+    if (shown === "diff") return;
+    marks?.set(editor?.getLineChanges() ?? null);
   }
 
   /** Put the file view's cursor on a line and bring it into view. */
@@ -764,23 +744,6 @@
     visibility: hidden;
     opacity: 0;
   }
-  /* The file view's change marks, in the space between the line numbers and the text. */
-  .monaco :global(.gw-mark.bar) {
-    width: 3px !important;
-    margin-left: 4px;
-  }
-  .monaco :global(.gw-mark.bar.add) {
-    background: var(--add);
-  }
-  .monaco :global(.gw-mark.bar.del) {
-    background: var(--del);
-  }
-  /* Dashed, so modified differs from added by more than colour (green and amber look alike with red-green
-     colour blindness). */
-  .monaco :global(.gw-mark.bar.mod) {
-    background: repeating-linear-gradient(to bottom, var(--mod) 0 3px, transparent 3px 5px);
-  }
-  /* A notch on the line boundary where lines were removed. */
   /* What's shown in a zone: a card under its line, laid over the gap the zone leaves (see addZone). */
   .monaco :global(.gw-zone-overlay) {
     position: absolute;
@@ -811,21 +774,5 @@
     cursor: auto;
     user-select: text;
     -webkit-user-select: text;
-  }
-  .monaco :global(.gw-mark.below::after),
-  .monaco :global(.gw-mark.above::after) {
-    content: "";
-    position: absolute;
-    left: 4px;
-    border-top: 4px solid transparent;
-    border-bottom: 4px solid transparent;
-    border-left: 5px solid var(--del);
-    z-index: 9;
-  }
-  .monaco :global(.gw-mark.below::after) {
-    bottom: -4px;
-  }
-  .monaco :global(.gw-mark.above::after) {
-    top: -4px;
   }
 </style>

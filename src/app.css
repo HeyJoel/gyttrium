@@ -542,3 +542,79 @@ select:disabled {
   --bg-input-base: var(--bg-input);
   --bg-sel-base: var(--bg-sel);
 }
+
+/* Change marks beside an editor's lines (lib/changeMarks.ts), between the line numbers and the text: the
+   diff pane's whole-file view and the file editor. */
+.gw-mark.bar {
+  width: 3px !important;
+  margin-left: 4px;
+}
+.gw-mark.bar.add {
+  background: var(--add);
+}
+.gw-mark.bar.del {
+  background: var(--del);
+}
+/* Dashed, so modified differs from added by more than colour (green and amber look alike with red-green
+   colour blindness). */
+.gw-mark.bar.mod {
+  background: repeating-linear-gradient(to bottom, var(--mod) 0 3px, transparent 3px 5px);
+}
+/* A notch on the line boundary where lines were removed. */
+.gw-mark.below::after,
+.gw-mark.above::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid var(--del);
+  z-index: 9;
+}
+.gw-mark.below::after {
+  bottom: -4px;
+}
+.gw-mark.above::after {
+  top: -4px;
+}
+/* The card a mark shows on hover: what the change did, and the lines as they were. Above dialogs, as the
+   file editor is one. */
+.gw-change-card {
+  position: fixed;
+  z-index: 1000;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-raised);
+  border-left: 3px solid var(--mod);
+  border-radius: 6px;
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+.gw-change-card.del {
+  border-left-color: var(--del);
+}
+.gw-change-card.add {
+  border-left-color: var(--add);
+}
+.gw-change-card .head {
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+.gw-change-card .old {
+  margin: 0;
+  padding: 4px 10px 6px;
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre;
+  user-select: text;
+  -webkit-user-select: text;
+  background: color-mix(in srgb, var(--del) 7%, transparent);
+}
+.gw-change-card .more {
+  padding: 4px 10px 6px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
