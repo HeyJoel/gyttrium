@@ -126,6 +126,14 @@
     const { first, last } = visibleRange(scrollTop, listHeight, ROW, rows.length);
     return rows.slice(first, last).map((r, k) => ({ r, i: first + k }));
   });
+  // The tree keeps the focus and the cursor's row is its active descendant, so a screen reader reads the row
+  // the arrow keys move to (while it's drawn: the tree is virtualised).
+  const uid = $props.id();
+  const rowId = (i: number) => `${uid}-row-${i}`;
+  let activeRow = $derived.by(() => {
+    const at = visibleRows.find((v) => v.r.entry.path === cursor);
+    return at ? rowId(at.i) : undefined;
+  });
 
   interface Row {
     entry: DirEntry;
@@ -366,6 +374,8 @@
     use:keepScroll={{ saved: view.scroll, name: "browser", key: `${wt}\n${filter}`, rows: rows.length }}
     tabindex="0"
     role="tree"
+    aria-label="Files"
+    aria-activedescendant={activeRow}
     data-copy={cursor ?? undefined}
     onkeydown={keydown}
   >
@@ -397,7 +407,9 @@
             class:sel={!entry.isDir && store.view.previewPath === entry.path}
             class="row {status && `changed ${statusKind(status)}`}"
             style="padding-left:{8 + depth * INDENT}px"
+            id={rowId(i)}
             role="treeitem"
+            aria-level={depth + 1}
             tabindex="-1"
             aria-selected={store.view.previewPath === entry.path}
             aria-expanded={entry.isDir

@@ -207,6 +207,12 @@
   let range = $derived(visibleRange(scrollTop, height, ROW_H, rows.length, 10));
   let first = $derived(range.first);
   let visible = $derived(rows.slice(range.first, range.last));
+  // The list keeps the focus and its cursor row is its active descendant, so a screen reader reads the row the
+  // arrow keys move to. Rows are drawn only near the view, so it's set only while the cursor's is.
+  const uid = $props.id();
+  const rowId = (index: number) => `${uid}-row-${index}`;
+  let cursorIndex = $derived(store.view.cursor ? rows.findIndex((r) => r.id === store.view.cursor) : -1);
+  let activeRow = $derived(cursorIndex >= range.first && cursorIndex < range.last ? rowId(cursorIndex) : undefined);
   let selected = $derived(new Set(store.view.selection));
   let wt = $derived(store.view.currentWorktree);
   let info = $derived(store.view.branchInfo);
@@ -427,7 +433,9 @@
       onmouseleave={hoverEnd}
       tabindex="0"
       role="listbox"
+      aria-label="History"
       aria-multiselectable="true"
+      aria-activedescendant={activeRow}
     >
       {#if store.view.logError}
         <div class="error">{store.view.logError}</div>
@@ -446,7 +454,10 @@
             <div
               class="divider"
               style="top:{top}px; height:{ROW_H}px"
-              role="button"
+              id={rowId(first + i)}
+              role="option"
+              aria-selected="false"
+              aria-label="{store.view.baseExpanded ? 'Hide' : 'Show'} earlier commits on {store.view.baseName}"
               tabindex="-1"
               class:searching={store.view.filteringHistory}
               onmousedown={(e) => {
@@ -468,7 +479,14 @@
               {/if}
             </div>
           {:else if row.kind === "empty-branch"}
-            <div class="row note" style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}">
+            <div
+              class="row note"
+              style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}"
+              id={rowId(first + i)}
+              role="option"
+              aria-selected="false"
+              aria-disabled="true"
+            >
               <span></span><span>
                 {store.view.filteringHistory ? "No matches on this branch" : "No commits on this branch yet"}
               </span>
@@ -483,6 +501,7 @@
               class:cursor={store.view.cursor === row.id}
               class:base={row.kind === "commit" && row.section === "base"}
               style="top:{top}px; height:{ROW_H}px; grid-template-columns:{cols}"
+              id={rowId(idx)}
               role="option"
               aria-selected={selected.has(row.id)}
               tabindex="-1"

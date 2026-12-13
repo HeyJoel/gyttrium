@@ -41,6 +41,18 @@
     return allRows.slice(first, last).map((row, k) => ({ row, i: first + k }));
   });
   let selSet = $derived(new Set(store.view.fileSel));
+  // Folders or the tests group make it a tree; otherwise it's a plain list of files.
+  let isTree = $derived(allRows.some((r) => r.kind !== "file"));
+  // The list keeps the focus and the current file's row is its active descendant, so a screen reader reads
+  // the file the arrow keys move to (while its row is drawn: the list is virtualised).
+  const uid = $props.id();
+  const rowId = (i: number) => `${uid}-row-${i}`;
+  let activeRow = $derived.by(() => {
+    const path = store.view.selectedFile?.path;
+    if (!path) return undefined;
+    const i = allRows.findIndex((r) => r.kind === "file" && r.file.path === path);
+    return visibleRows.some((v) => v.i === i) ? rowId(i) : undefined;
+  });
   /** Scroll so the row for `path` is visible (rows may not be in the DOM). */
   function ensureVisible(path: string | undefined) {
     if (!path || !list) return;
@@ -248,6 +260,7 @@
     </div>
   {/if}
 
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (a tree or a listbox, both interactive, by what it holds) -->
   <div
     class="list"
     bind:this={list}
@@ -260,7 +273,10 @@
       rows: allRows.length,
     }}
     tabindex="0"
-    role="listbox"
+    role={isTree ? "tree" : "listbox"}
+    aria-label="Changed files"
+    aria-multiselectable="true"
+    aria-activedescendant={activeRow}
     onkeydown={keydown}
   >
     {#if store.view.changesError}
@@ -291,6 +307,7 @@
             <!-- svelte-ignore a11y_click_events_have_key_events (keys handled by the listbox) -->
             <div
               class="section-row"
+              id={rowId(i)}
               role="treeitem"
               tabindex="-1"
               aria-selected="false"
@@ -305,6 +322,7 @@
                   type="checkbox"
                   checked={st.all}
                   use:indeterminate={st.some}
+                  aria-label="Include the tests in the commit"
                   onmousedown={(e) => e.stopPropagation()}
                   onclick={(e) => e.stopPropagation()}
                   onchange={(e) => store.view.setChecked(testFiles, e.currentTarget.checked)}
@@ -319,7 +337,9 @@
             <div
               class="dir-row"
               style="padding-left:{8 + row.depth * INDENT}px"
+              id={rowId(i)}
               role="treeitem"
+              aria-level={row.depth + 1}
               tabindex="-1"
               aria-selected="false"
               aria-expanded={row.open}
@@ -336,6 +356,7 @@
                   type="checkbox"
                   checked={st.all}
                   use:indeterminate={st.some}
+                  aria-label="Include {row.path} in the commit"
                   onclick={(e) => e.stopPropagation()}
                   onchange={(e) => store.view.setChecked(under, e.currentTarget.checked)}
                 />
@@ -352,7 +373,9 @@
               class:sel={selSet.has(f.path)}
               class:current={store.view.selectedFile?.path === f.path}
               style="padding-left:{8 + row.depth * INDENT + (store.fileView.tree ? 15 : 0)}px"
-              role="option"
+              id={rowId(i)}
+              role={isTree ? "treeitem" : "option"}
+              aria-level={isTree ? row.depth + 1 : undefined}
               tabindex="-1"
               aria-selected={selSet.has(f.path)}
               title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
@@ -368,6 +391,7 @@
                   class="check"
                   type="checkbox"
                   checked={!!store.view.commitChecked[f.path]}
+                  aria-label="Include {f.path} in the commit"
                   title={store.view.checkTargets(f.path).length > 1
                     ? `Applies to all ${store.view.checkTargets(f.path).length} selected files`
                     : undefined}
