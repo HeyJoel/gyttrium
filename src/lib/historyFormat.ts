@@ -108,6 +108,8 @@ export function displayRefs(refs: RefLabel[], opts: HistoryOptions, ctx: LabelCo
   for (const r of refs) {
     if (r.kind === "remote") {
       const local = locals.get(r.name.slice(r.name.indexOf("/") + 1));
+      // The shown branch has no label (below), even when it's a remote's branch folded into a local one.
+      if (r.name === ctx.branch && local) continue;
       // The shown branch's upstream stays a label of its own: the branch's goes.
       if (local && r.name !== ctx.upstream) local.alsoOn.push(r.name);
       else out.push(label(r));
