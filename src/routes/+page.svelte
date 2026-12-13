@@ -447,7 +447,14 @@
         <main class="app" style="grid-template-columns: {docked ? left : RAIL}px {SEP} {middle}px {SEP} minmax(0, 1fr)">
           {#if docked}
             <Sidebar />
-            <Splitter onresize={(d) => (left = clamp(left + d, 180, 520))} ondone={save} />
+            <Splitter
+              label="Sidebar width"
+              value={left}
+              min={180}
+              max={520}
+              onresize={(d) => (left = clamp(left + d, 180, 520))}
+              ondone={save}
+            />
           {:else}
             <button
               class="rail"
@@ -481,6 +488,10 @@
               {:else}
                 <Splitter
                   direction="horizontal"
+                  label="History height (percent)"
+                  value={history * 100}
+                  min={15}
+                  max={85}
                   onresize={(d) => (history = clamp(history + d / middleEl!.clientHeight, 0.15, 0.85))}
                   ondone={save}
                 />
@@ -488,7 +499,14 @@
               <FileList />
             {/if}
           </div>
-          <Splitter onresize={(d) => (middle = clamp(middle + d, 360, window.innerWidth - left - 300))} ondone={save} />
+          <Splitter
+            label="History and changes width"
+            value={middle}
+            min={360}
+            max={window.innerWidth - left - 300}
+            onresize={(d) => (middle = clamp(middle + d, 360, window.innerWidth - left - 300))}
+            ondone={save}
+          />
           <DiffPane />
         </main>
       {/key}

@@ -3,12 +3,35 @@
     direction = "vertical",
     onresize,
     ondone,
+    label,
+    value,
+    min,
+    max,
   }: {
     /** vertical = a vertical bar that resizes widths. */
     direction?: "vertical" | "horizontal";
     onresize: (delta: number) => void;
     ondone?: () => void;
+    /** What it resizes, for screen readers ("Sidebar width"). */
+    label: string;
+    /** The size it sets now, and its limits, for screen readers (in whatever unit the size is). */
+    value: number;
+    min: number;
+    max: number;
   } = $props();
+
+  /** The arrow keys move it this far (px); with Shift, further. */
+  const STEP = 16;
+  const BIG_STEP = 64;
+  function onkeydown(e: KeyboardEvent) {
+    const back = direction === "vertical" ? "ArrowLeft" : "ArrowUp";
+    const on = direction === "vertical" ? "ArrowRight" : "ArrowDown";
+    if (e.key !== back && e.key !== on) return;
+    e.preventDefault();
+    const step = e.shiftKey ? BIG_STEP : STEP;
+    onresize(e.key === on ? step : -step);
+    ondone?.();
+  }
 
   let last = 0;
   let dragging = $state(false);
@@ -32,11 +55,20 @@
   }
 </script>
 
+<!-- A focusable separator is a widget in ARIA (it moves with the arrow keys), though Svelte's check counts every
+     separator as static. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
   class="splitter {direction}"
   class:dragging
   role="separator"
+  tabindex="0"
+  aria-label={label}
   aria-orientation={direction}
+  aria-valuenow={Math.round(value)}
+  aria-valuemin={Math.round(min)}
+  aria-valuemax={Math.round(max)}
+  {onkeydown}
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
@@ -76,7 +108,9 @@
     inset: -3px 0;
   }
   .dragging,
-  .splitter:hover {
+  .splitter:hover,
+  .splitter:focus-visible {
     background: var(--accent);
+    outline: none;
   }
 </style>

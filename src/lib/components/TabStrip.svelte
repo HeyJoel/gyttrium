@@ -42,6 +42,34 @@
     window.addEventListener("mouseup", onmouseup, { once: true });
   }
 
+  // The keyboard: the active tab is in the Tab order; Left and Right (Home, End) go to the tab beside it (the
+  // ends), and Delete closes it, as in the ARIA tabs pattern.
+  async function onkeydown(e: KeyboardEvent, v: View) {
+    if ((e.target as HTMLElement).closest("input")) return;
+    const views = store.views;
+    const at = views.indexOf(v);
+    let to: View | undefined;
+    if (e.key === "ArrowRight") to = views[(at + 1) % views.length];
+    else if (e.key === "ArrowLeft") to = views[(at - 1 + views.length) % views.length];
+    else if (e.key === "Home") to = views[0];
+    else if (e.key === "End") to = views[views.length - 1];
+    else if (e.key === "Delete" && !v.pinned) {
+      e.preventDefault();
+      to = views[at + 1] ?? views[at - 1];
+      store.closeTab(v);
+      await tick();
+      if (to && store.views.includes(to)) focusTab(to);
+      return;
+    } else return;
+    e.preventDefault();
+    if (!to || to === v) return;
+    store.activate(to);
+    focusTab(to);
+  }
+  function focusTab(v: View) {
+    strip.querySelector<HTMLElement>(`[data-tab="${v.id}"]`)?.focus();
+  }
+
   async function onmousemove(e: MouseEvent) {
     const d = drag;
     if (!d || (!d.moved && Math.abs(e.clientX - d.startX) < DRAG_START)) return;
@@ -157,12 +185,13 @@
       class:dragging={drag?.v === v && drag.moved}
       style:transform={drag?.v === v && drag.moved ? `translateX(${drag.dx}px)` : undefined}
       role="tab"
-      tabindex="-1"
+      tabindex={active ? 0 : -1}
       aria-selected={active}
       data-tab={v.id}
       title={renaming === v.id ? undefined : tooltip(v)}
       onmousedown={(e) => onmousedown(e, v)}
       onauxclick={(e) => e.button === 1 && store.closeTab(v)}
+      onkeydown={(e) => onkeydown(e, v)}
       ondblclick={(e) => !(e.target as HTMLElement).closest(".close, input") && startRename(v)}
       oncontextmenu={(e) => {
         e.preventDefault();
@@ -189,11 +218,11 @@
       {/if}
       {#if v.pinned}
         <!-- In the close button's place: pinned tabs unpin from here instead. -->
-        <button class="close unpin" title="Unpin tab" onclick={() => store.setPinned(v, false)}>
+        <button class="close unpin" title="Unpin tab" tabindex="-1" onclick={() => store.setPinned(v, false)}>
           <Icon name="pin" size={12} />
         </button>
       {:else}
-        <button class="close" title={`Close tab (${closeKey})`} onclick={() => store.closeTab(v)}>
+        <button class="close" title={`Close tab (${closeKey})`} tabindex="-1" onclick={() => store.closeTab(v)}>
           <Icon name="close" />
         </button>
       {/if}
