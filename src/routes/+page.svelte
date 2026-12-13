@@ -574,21 +574,28 @@
     {/if}
   {/key}
 
-  {#if store.toast}
-    <div class="toast" role="status">
-      {store.toast}
-      {#if store.toastAction}
-        {@const action = store.toastAction}
-        <button
-          onclick={() => action.run()}
-          onmouseenter={() => store.pauseToast()}
-          onmouseleave={() => store.resumeToast()}
-        >
-          {action.label}
-        </button>
-      {/if}
-    </div>
-  {/if}
+  <!-- Always there, so screen readers announce each toast as it's put in (a live region added along with its
+       text often isn't read). -->
+  <div class="toast-region" role="status">
+    {#if store.toast}
+      <div class="toast">
+        {store.toast}
+        {#if store.toastAction}
+          {@const action = store.toastAction}
+          <!-- Held while the pointer or the focus is on it, so it can't go as you reach for it. -->
+          <button
+            onclick={() => action.run()}
+            onmouseenter={() => store.pauseToast()}
+            onmouseleave={() => store.resumeToast()}
+            onfocus={() => store.pauseToast()}
+            onblur={() => store.resumeToast()}
+          >
+            {action.label}
+          </button>
+        {/if}
+      </div>
+    {/if}
+  </div>
 
   {#if initError}<div class="error init">{initError}</div>{/if}
 

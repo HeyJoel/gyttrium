@@ -673,7 +673,7 @@ export class Store {
     this.toastEnds = ms > 0 ? Date.now() + ms : null;
     if (ms > 0) this.toastTimer = setTimeout(() => ((this.toast = null), (this.toastAction = null)), ms);
   }
-  /** Hold the toast while the pointer is on its button, so it can't go as you reach for it. */
+  /** Hold the toast while the pointer or the focus is on its button, so it can't go as you reach for it. */
   pauseToast() {
     if (this.toastEnds === null) return;
     clearTimeout(this.toastTimer);
