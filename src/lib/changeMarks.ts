@@ -28,11 +28,15 @@ export class ChangeMarks {
   private showTimer: ReturnType<typeof setTimeout> | undefined;
   private hideTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** `original`: the text the changes are from, whose lines the card shows. */
+  /**
+   * `original`: the text the changes are from, whose lines the card shows, coloured in `language` (by default
+   * the original's own).
+   */
   constructor(
     private monaco: Monaco,
     private ed: MonacoEditor.ICodeEditor,
     private original: () => MonacoEditor.ITextModel | null,
+    private language: (() => string) | null = null,
   ) {
     this.marks = ed.createDecorationsCollection();
     const { MouseTargetType } = monaco.editor;
@@ -162,7 +166,7 @@ export class ChangeMarks {
       pre.className = "old";
       this.ed.applyFontInfo(pre);
       // Colourised as the editor would show it; Monaco escapes the text.
-      pre.innerHTML = await this.monaco.editor.colorize(text, original.getLanguageId(), {
+      pre.innerHTML = await this.monaco.editor.colorize(text, this.language?.() ?? original.getLanguageId(), {
         tabSize: original.getOptions().tabSize,
       });
       card.append(pre);

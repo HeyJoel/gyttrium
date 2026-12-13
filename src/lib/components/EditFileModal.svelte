@@ -142,10 +142,24 @@
         renderSideBySide: false,
         diffAlgorithm: "advanced",
         ignoreTrimWhitespace: false, // any change to a line marks it
+        // Never seen, so it draws as little as it can.
+        minimap: { enabled: false },
+        renderOverviewRuler: false,
+        lineNumbers: "off",
+        folding: false,
+        renderIndicators: false,
+        renderMarginRevertIcon: false,
+        experimental: { showMoves: false },
       });
-      marks = new ChangeMarks(monaco, ed, () => headModel);
+      // The committed text is plain text (colouring it too would double the work on a big file); the card
+      // shown on a mark colours it in the editor's language.
+      marks = new ChangeMarks(
+        monaco,
+        ed,
+        () => headModel,
+        () => ed.getModel()?.getLanguageId() ?? "plaintext",
+      );
       differ.onDidUpdateDiff(() => marks?.set(differ?.getLineChanges() ?? null));
-      loadHead();
       view.closeEditor = close;
       loaded = true;
     } catch (e) {
@@ -194,20 +208,32 @@
     if (tick === lastTick || !loaded) return;
     lastTick = tick;
     if (!dirty && !saving) reload();
-    // A commit, checkout or reset changes what the file is compared with.
+  });
+
+  // What the file is compared with: read when the editor opens, and again when the worktree's HEAD moves (a
+  // commit, checkout or reset), not on every change on disk.
+  const head = $derived(store.worktrees[view.selectedRepo ?? ""]?.find((w) => w.path === wt)?.head ?? null);
+  let headSeen: string | null | undefined;
+  $effect(() => {
+    const h = head;
+    if (!loaded || h === headSeen) return;
+    headSeen = h;
     loadHead();
   });
+  /** Bumped by each loadHead, so an older read that answers late is dropped. */
+  let headRun = 0;
 
   /** Read the file as of the last commit and compare the text with it. A file not in it isn't marked. */
   async function loadHead() {
     if (!wt) return;
+    const run = ++headRun;
     let text: string | null;
     try {
       text = (await api.readTextAt(wt, "HEAD", path)).replace(/^\uFEFF/, "");
     } catch {
       text = null; // new, or no commits yet: every line would be marked, which says nothing
     }
-    if (!monaco || !editor || !differ) return;
+    if (run !== headRun || !monaco || !editor || !differ) return;
     if (text === null) {
       if (!headModel) return;
       differ.setModel(null);
@@ -217,7 +243,7 @@
     } else if (headModel) {
       if (headModel.getValueLength() !== text.length || headModel.getValue() !== text) headModel.setValue(text);
     } else {
-      headModel = monaco.editor.createModel(text, editor.getModel()!.getLanguageId());
+      headModel = monaco.editor.createModel(text, "plaintext");
       differ.setModel({ original: headModel, modified: editor.getModel()! });
     }
   }
