@@ -124,7 +124,7 @@ export function branchMenuItems(ui: SidebarMenus, b: BranchRef, hasWorktree: boo
   if (wtItem) items.push({ ...wtItem, separator: !newBranch });
   items.push(
     { label: "Copy branch name", separator: true, action: () => copyText(name, "Copied branch name") },
-    gyttriumLinkItem(repo, { path: repo, branch: name }),
+    gyttriumLinkItem(repo, { branch: name }),
     lateWebItems(repo, branchWebItems(repo, b)),
     deleteItem,
   );
@@ -204,7 +204,7 @@ export function tagMenuItems(name: string): MenuEntry[] {
     { label: "Open in New Tab", action: () => store.openInNewTab({ repo, ref: name }) },
     { label: "Push tag", separator: true, action: () => store.view.pushTag(name) },
     { label: "Copy tag name", separator: true, action: () => copyText(name, "Copied tag name") },
-    gyttriumLinkItem(repo, { path: repo, branch: name }),
+    gyttriumLinkItem(repo, { branch: name }),
     lateWebItems(repo, web),
     { label: "Delete tag…", separator: true, action: () => store.view.requestDeleteTag(name) },
   ];
@@ -219,7 +219,7 @@ export function repoMenuItems(ui: SidebarMenus, path: string, inList = true): Me
     { label: "Fetch", separator: true, action: () => store.fetchRepo(path) },
     { label: "Settings…", action: () => ui.open({ kind: "settings", repo: path }) },
     { label: "Copy path", separator: true, action: () => copyText(path, "Copied path") },
-    gyttriumLinkItem(path, { path }),
+    gyttriumLinkItem(path, {}),
     ...openElsewhereItems(path, true),
     lateWebItems(path, web),
   ];
@@ -297,7 +297,7 @@ export function worktreeMenuItems(ui: SidebarMenus, repoPath: string, wt: Worktr
   }
   items.push({ label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") });
   if (!wt.prunable) {
-    items.push(gyttriumLinkItem(repoPath, { path: wt.path, branch: wt.branch }));
+    items.push(gyttriumLinkItem(repoPath, { branch: wt.branch, commit: wt.branch ? null : wt.head }));
     items.push(...openElsewhereItems(wt.path, true));
   }
   if (wt.locked) {

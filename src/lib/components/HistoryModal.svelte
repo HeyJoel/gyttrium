@@ -196,7 +196,7 @@
       items: [
         { label: "Copy SHA", action: () => copyText(sha, "Copied SHA") },
         { label: "Copy subject line", action: () => copyText(subject, "Copied subject") },
-        gyttriumLinkItem(repo, { path: wt, branch: store.view.viewName, commit: sha }),
+        gyttriumLinkItem(repo, { branch: store.view.viewName, commit: sha }),
         lateWebItems(repo, fileWebItems(wt, at, f?.path ?? path, isDir, null, what), { what }),
         lateWebItems(repo, commitWebItems(wt, sha, subject, "commit"), { what: "commit" }),
       ],

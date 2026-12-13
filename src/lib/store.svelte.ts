@@ -35,7 +35,7 @@ import type {
 } from "./types";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { code, msg, type Rich } from "./richText";
-import { fetchesPullRequests } from "./forge";
+import { fetchesPullRequests, mainWebOf } from "./forge";
 import { BranchReview, ReviewSession } from "./review.svelte";
 import { RepoMemo } from "./repoMemo.svelte";
 
@@ -885,8 +885,8 @@ export class Store {
     if (req.path) {
       try {
         const at = await api.locatePath(req.path);
-        // A link from another computer names the path there (from the home folder): if the repo here is a
-        // different one, the remote finds the right one.
+        // A path comes from a link built on this computer (the app's own copied links name none). If it also
+        // names a remote the repo there doesn't have, the remote finds the right one.
         if (!req.remote || (await this.hasRemote(at.repo, req.remote))) {
           const listed = this.repos.find((r) => samePath(r.path, at.repo));
           if (listed) return this.showRequest(listed.path, at.worktree, req);
@@ -972,7 +972,14 @@ export class Store {
         missing = true;
       }
     }
-    const known = worktree ? this.worktrees[repo]?.find((w) => samePath(w.path, worktree))?.path : undefined;
+    let known = worktree ? this.worktrees[repo]?.find((w) => samePath(w.path, worktree))?.path : undefined;
+    // A branch checked out in a worktree opens as that worktree, with its uncommitted changes. Copied links name
+    // no path, so this is how a link to a worktree's branch finds it again.
+    if (ref) {
+      const wts = this.worktrees[repo] ?? (await api.listWorktrees(repo).catch(() => []));
+      const holder = wts.find((w) => usable(w) && w.branch === ref)?.path;
+      if (holder) [known, ref] = [holder, undefined];
+    }
     // A view already showing what's asked for (a link opened twice): use it rather than open another.
     const showing = (v: View) =>
       v.selectedRepo === repo &&
@@ -1237,8 +1244,7 @@ export class Store {
 
   /** The web page for something on no particular remote (the repo, a tag): origin's, else the first. */
   async mainWeb(repo: string): Promise<RemoteWeb | null> {
-    const webs = await this.remoteWebs(repo);
-    return webs.find((w) => w.remote === "origin") ?? webs[0] ?? null;
+    return mainWebOf(await this.remoteWebs(repo));
   }
 
   openWeb(url: string) {

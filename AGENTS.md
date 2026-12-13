@@ -186,9 +186,11 @@ Svelte 5 frontend renders it.
       colours `--strip-<id>` (`app.css`), listed in `BAR_COLORS` and
       `STRIP_COLORS` in the store.
     - `gyttriumLinkItem` (`lib/webMenu.ts`): "Copy Gyttrium link" in a
-      right-click menu, a `gyttrium://open?…` link to a repo, worktree,
-      branch or commit, with the repo's remote so it works on another
-      computer too. `Store.openRequest` opens one.
+      right-click menu, a `gyttrium://open?…` link to a repo, branch or
+      commit, found by the repo's remote, so it works on any computer with
+      a clone. Copied links never name a path (a branch checked out in a
+      worktree opens as that worktree); links that scripts on the same
+      computer build may. `Store.openRequest` opens one.
     - `dialogFocus` (`lib/dialogFocus.ts`): `use:dialogFocus` on a modal
       dialog's element. It takes the focus on opening (unless the dialog
       focused a field itself), keeps Tab inside, and gives the focus back

@@ -96,7 +96,7 @@
       items.push(
         { label: "Show in history", action: () => showInHistory(c.sha) },
         { label: "Copy SHA", separator: true, action: () => copyText(c.sha, "Copied SHA") },
-        gyttriumLinkItem(repo, { path: wt, branch: store.view.viewName, commit: c.sha }),
+        gyttriumLinkItem(repo, { branch: store.view.viewName, commit: c.sha }),
       );
     }
     items.push(lateWebItems(repo, lineItems, { what, separator: committed }));

@@ -201,3 +201,7 @@ export function parsePullRequest(text: string): number | null {
   const n = m ? Number(m[1]) : NaN;
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
+
+/** The web page for something on no particular remote (the repo, a tag): origin's, else the first. */
+export const mainWebOf = (webs: RemoteWeb[]): RemoteWeb | null =>
+  webs.find((w) => w.remote === "origin") ?? webs[0] ?? null;

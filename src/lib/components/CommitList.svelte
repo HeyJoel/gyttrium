@@ -59,7 +59,7 @@
     );
     const wt = store.view.selectedWorktree;
     const repo = store.view.selectedRepo;
-    if (wt && repo) items.push(gyttriumLinkItem(repo, { path: wt, branch: store.view.viewName, commit: c.sha }));
+    if (repo) items.push(gyttriumLinkItem(repo, { branch: store.view.viewName, commit: c.sha }));
     if (wt) items.push(lateWebItems(repo, commitWebItems(wt, c.sha, c.subject)));
     tags.forEach((t, i) =>
       items.push({

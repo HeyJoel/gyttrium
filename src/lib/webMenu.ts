@@ -3,12 +3,11 @@
  * the file, commit, branch, tag and repo menus. The links come from `forge.ts`.
  */
 import { copyText } from "./clipboard";
-import type { LateItems, MenuItem } from "./components/ContextMenu.svelte";
-import { commitUrl, fileUrl, pullRequestIn, pullRequestName, pullRequestUrl } from "./forge";
+import type { LateItems, MenuEntry, MenuItem } from "./components/ContextMenu.svelte";
+import { commitUrl, fileUrl, mainWebOf, pullRequestIn, pullRequestName, pullRequestUrl } from "./forge";
 import { api } from "./api";
 import { store } from "./store.svelte";
 import type { RemoteWeb } from "./types";
-import { tildify } from "./paths";
 
 type WebOpts = {
   /** Draw a divider above the items (the default). */
@@ -58,8 +57,7 @@ export function lateWebItems(
   late: Promise<MenuItem[]>,
   opts: { what?: string; separator?: boolean } = {},
 ): LateItems {
-  const webs = repo ? store.knownWebs(repo) : [];
-  const web = webs?.find((w) => w.remote === "origin") ?? webs?.[0];
+  const web = repo ? mainWebOf(store.knownWebs(repo) ?? []) : null;
   return {
     late: late.catch(() => []),
     placeholder: web ? greyed(web.site, "Looking for the link…", opts.what, opts.separator ?? true) : [],
@@ -127,39 +125,52 @@ export async function webOf(repo: string, remote: string | null): Promise<Remote
 }
 
 /**
- * A `gyttrium://open?…` link (launch.rs reads it). `path` opens it on this computer, or one with the same
- * layout; `remote`, the repo's page on the web, finds the clone on another (or offers to clone it). A path in
- * the home folder is written from `~`, so the link doesn't give away the user's name, and works for anyone
- * who keeps the repo in the same place.
+ * A `gyttrium://open?…` link (launch.rs reads it) to a repo, branch or commit, found by the repo's page on the
+ * web (`remote`), so it works on any computer with a clone. It never names a path: a copied link can end up
+ * anywhere, and a path tells where someone keeps things, and often their name. Links that name a path are still
+ * read, for scripts and apps on this computer that build one.
  */
-export function gyttriumLink(target: {
-  path: string;
-  remote?: string | null;
-  branch?: string | null;
-  commit?: string | null;
-}): string {
+export function gyttriumLink(target: { remote: string; branch?: string | null; commit?: string | null }): string {
   const q = new URLSearchParams();
-  for (const key of ["path", "remote", "branch", "commit"] as const) {
-    const v = key === "path" ? tildify(target.path) : target[key];
+  for (const key of ["remote", "branch", "commit"] as const) {
+    const v = target[key];
     if (v) q.set(key, v);
   }
   return `gyttrium://open?${q}`;
 }
 
-/** "Copy Gyttrium link" to a repo, worktree, branch or commit of `repo`. */
+/**
+ * "Copy Gyttrium link" to `repo`, or a branch or commit of it. Greyed out when none of its remotes has a web page
+ * to find it by. The menu doesn't wait for its remotes: until they're known the item is a greyed placeholder.
+ */
 export function gyttriumLinkItem(
   repo: string | null,
-  target: { path: string; branch?: string | null; commit?: string | null },
+  target: { branch?: string | null; commit?: string | null },
   separator = false,
-): MenuItem {
+): MenuEntry {
+  const label = "Copy Gyttrium link";
+  const item = (
+    web: RemoteWeb | null,
+    why = repo && store.knownRemotes(repo)?.length
+      ? "None of this repository's remotes is on a site Gyttrium knows, so a link couldn't find it"
+      : "This repository has no remote, so a link couldn't find it on another computer",
+  ): MenuItem =>
+    web
+      ? {
+          label,
+          separator,
+          title: `A link that opens this in Gyttrium, on any computer with a clone of ${web.base}`,
+          action: () => copyText(gyttriumLink({ ...target, remote: web.base }), "Copied Gyttrium link"),
+        }
+      : { label, separator, disabled: true, title: why, action: () => {} };
+  if (!repo) return item(null);
+  const webs = store.knownWebs(repo);
+  if (webs) return item(mainWebOf(webs));
   return {
-    label: "Copy Gyttrium link",
-    separator,
-    title: "A link that opens this in Gyttrium, here or (through its remote) on another computer",
-    // The remote is looked up on click, so the menu needn't wait for it.
-    action: async () => {
-      const web = repo ? await store.mainWeb(repo).catch(() => null) : null;
-      await copyText(gyttriumLink({ ...target, remote: web?.base }), "Copied Gyttrium link");
-    },
+    late: store.mainWeb(repo).then(
+      (w) => [item(w)],
+      () => [item(null)],
+    ),
+    placeholder: [item(null, "Looking for the repository's remote…")],
   };
 }
