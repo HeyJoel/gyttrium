@@ -29,12 +29,21 @@ export function baseName(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 }
 
+/** An absolute path with `/` separators and no trailing one (and on Windows, in lower case), for comparing. */
+const normPath = (p: string) => {
+  const n = p.replace(/[\\/]+/g, "/").replace(/\/$/, "");
+  return windows ? n.toLowerCase() : n;
+};
+
 /** Whether two absolute paths name the same place, whichever separators and trailing ones they have (and on
  * Windows, whatever their case). */
 export function samePath(a: string, b: string): boolean {
-  const norm = (p: string) => {
-    const n = p.replace(/[\\/]+/g, "/").replace(/\/$/, "");
-    return windows ? n.toLowerCase() : n;
-  };
-  return norm(a) === norm(b);
+  return normPath(a) === normPath(b);
+}
+
+/** Whether absolute path `p` is folder `dir` or inside it (`/x/wt2` isn't inside `/x/wt`). */
+export function isWithin(p: string, dir: string): boolean {
+  const a = normPath(p);
+  const d = normPath(dir);
+  return a === d || a.startsWith(d + "/");
 }

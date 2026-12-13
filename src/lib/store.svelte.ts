@@ -7,7 +7,7 @@ import { compileGlobs, DEFAULT_TEST_PATTERNS } from "./globs";
 import { errMsg, loadJson, saveJson } from "./helpers";
 import { DEFAULT_WORKTREE_PATTERN } from "./worktreePath";
 import { windows } from "./shortcuts";
-import { samePath, tildify } from "./paths";
+import { isWithin, samePath, tildify } from "./paths";
 import { setMonacoDiffColors, type DiffColors } from "./monaco";
 import {
   DEFAULT_LAYOUT,
@@ -1109,7 +1109,7 @@ export class Store {
     const info = await this.registerRepo(path);
     const wts = this.worktrees[info.path] ?? [];
     // If the user picked a linked worktree folder, select that one.
-    const wt = wts.find((w) => path.startsWith(w.path) && w.path !== info.path) ?? wts[0];
+    const wt = wts.find((w) => isWithin(path, w.path) && w.path !== info.path) ?? wts[0];
     if (wt) await this.view.selectWorktree(info.path, wt.path);
   }
 
