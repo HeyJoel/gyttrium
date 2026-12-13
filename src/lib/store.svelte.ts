@@ -644,6 +644,11 @@ export class Store {
 
   // --- dialogs & toasts -----------------------------------------------------
   confirm = $state<Confirm | null>(null);
+  /**
+   * The Clone dialog: `url` to start with (else one on the clipboard is used), and for a link to a repo that
+   * isn't here (`openRequest`), `then`, the request to show in the new clone.
+   */
+  cloneDialog = $state.raw<{ url?: string; then?: OpenRequest } | null>(null);
 
   toast = $state<string | null>(null);
   /** A button on the toast, e.g. Cancel on a fetch in progress. */
@@ -867,10 +872,11 @@ export class Store {
   private markReady!: () => void;
   /** Settles once the repo list has loaded (init), so a request that started the app waits for it. */
   private ready = new Promise<void>((r) => (this.markReady = r));
-  /** Requests are shown one at a time, in the order they came. */
+  /**
+   * Requests are shown one at a time, in the order they came. One that asks something (Add repository, the Clone
+   * dialog) waits for any question already open, and holds the next until it's answered.
+   */
   private openQueue = Promise.resolve();
-  /** A remote to clone, from a request for a repo that isn't here; `then` is shown once it's cloned. */
-  cloneOffer = $state.raw<{ url: string; then: OpenRequest } | null>(null);
 
   /** Show the requests that have come in (the backend keeps them until asked). */
   takeOpenRequests() {
@@ -888,22 +894,27 @@ export class Store {
     if (req.path) {
       try {
         const at = await api.locatePath(req.path);
-        const listed = this.repos.find((r) => samePath(r.path, at.repo));
-        if (listed) return this.showRequest(listed.path, at.worktree, req);
-        // Not in the list: ask first, since any web page can open a link.
-        this.confirm = {
-          title: "Add repository",
-          message: msg`Add ${code(tildify(at.repo))} to Gyttrium to show it?`,
-          items: [],
-          confirmLabel: "Add",
-          safe: true,
-          run: async () => {
-            await this.registerRepo(at.repo);
-            this.confirm = null;
-            await this.showRequest(at.repo, at.worktree, req);
-          },
-        };
-        return;
+        // A link from another computer names the path there (from the home folder): if the repo here is a
+        // different one, the remote finds the right one.
+        if (!req.remote || (await this.hasRemote(at.repo, req.remote))) {
+          const listed = this.repos.find((r) => samePath(r.path, at.repo));
+          if (listed) return this.showRequest(listed.path, at.worktree, req);
+          // Not in the list: ask first, since any web page can open a link.
+          await this.until(() => !this.confirm);
+          this.confirm = {
+            title: "Add repository",
+            message: msg`Add ${code(tildify(at.repo))} to Gyttrium to show it? Only add a repository you trust: git runs the commands its settings name.`,
+            items: [],
+            confirmLabel: "Add",
+            safe: true,
+            run: async () => {
+              await this.registerRepo(at.repo);
+              this.confirm = null;
+              await this.showRequest(at.repo, at.worktree, req);
+            },
+          };
+          return this.until(() => !this.confirm);
+        }
       } catch (e) {
         if (!req.remote) return this.showToast(errMsg(e), 8000);
       }
@@ -911,7 +922,30 @@ export class Store {
     if (!req.remote) return;
     const repo = await this.repoWithRemote(req.remote);
     if (repo) return this.showRequest(repo, null, req);
-    this.cloneOffer = { url: req.remote, then: req };
+    await this.until(() => !this.cloneDialog);
+    this.cloneDialog = { url: req.remote, then: req };
+    return this.until(() => !this.cloneDialog);
+  }
+
+  /** Settles once `done()` is true: it's checked now, and again whenever the state it reads changes. */
+  private until(done: () => boolean): Promise<void> {
+    if (done()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const stop = $effect.root(() => {
+        $effect(() => {
+          if (!done()) return;
+          resolve();
+          queueMicrotask(() => stop());
+        });
+      });
+    });
+  }
+
+  /** Whether one of a repo's remotes is the same repo on the web as `url`. */
+  private async hasRemote(repo: string, url: string): Promise<boolean> {
+    const home = (await api.webHome(url).catch(() => null))?.toLowerCase();
+    if (!home) return true; // nothing to compare with: take the path's word for it
+    return (await this.remoteWebs(repo)).some((w) => w.base.toLowerCase() === home);
   }
 
   /** After the Clone dialog offered for a request: show what it asked for in the new clone. */
@@ -948,15 +982,27 @@ export class Store {
       }
     }
     const known = worktree ? this.worktrees[repo]?.find((w) => samePath(w.path, worktree))?.path : undefined;
+    // A view already showing what's asked for (a link opened twice): use it rather than open another.
+    const showing = (v: View) =>
+      v.selectedRepo === repo &&
+      (ref
+        ? v.viewRef === ref || (!v.viewRef && v.currentWorktree?.branch === ref)
+        : !v.viewRef && (!known || (!!v.selectedWorktree && samePath(v.selectedWorktree, known))));
     const retry = !!view;
+    let same = false;
     if (!view) {
-      if (this.prefs.tabs) {
-        view = new View(this);
-        this.insertTab(view, this.slotAfter(this.views.includes(this.view) ? this.view : undefined));
-      } else view = this.view;
+      const open = this.prefs.tabs ? [this.view, ...this.views].filter((v) => this.views.includes(v)) : [this.view];
+      view = open.find(showing) ?? null;
+      same = !!view;
+      if (!view) {
+        if (this.prefs.tabs) {
+          view = new View(this);
+          this.insertTab(view, this.slotAfter(this.views.includes(this.view) ? this.view : undefined));
+        } else view = this.view;
+      }
     }
     if (view !== this.view) await this.activate(view);
-    await view.open({ repo, worktree: ref ? undefined : known, ref });
+    if (!same) await view.open({ repo, worktree: ref ? undefined : known, ref });
     if (req.commit && view.selectedWorktree) {
       const base = view.hasBase ? (view.branchInfo?.mergeBase ?? null) : null;
       const found = await api.findCommit(view.selectedWorktree, req.commit, view.headRev, base).catch(() => null);

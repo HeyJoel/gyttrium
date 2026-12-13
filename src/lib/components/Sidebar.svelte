@@ -19,7 +19,6 @@
   import { matchesTerms, searchTerms } from "#lib/search.ts";
   import { openElsewhereItems } from "#lib/fileMenu.ts";
   import ScanDialog from "./manage/ScanDialog.svelte";
-  import CloneDialog from "./manage/CloneDialog.svelte";
   import NewRepoDialog from "./manage/NewRepoDialog.svelte";
   import NewWorktreeDialog from "./manage/NewWorktreeDialog.svelte";
   import RemoveWorktreeDialog from "./manage/RemoveWorktreeDialog.svelte";
@@ -46,7 +45,6 @@
 
   type Dialog =
     | { kind: "scan" }
-    | { kind: "clone" }
     | { kind: "newRepo" }
     | { kind: "newWorktree"; repo: string; branch?: string }
     | { kind: "removeWorktree"; repo: string; worktree: Worktree }
@@ -386,7 +384,7 @@
   let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
 
   const addItems = (): MenuItem[] => [
-    { label: "Clone repository…", action: () => (dialog = { kind: "clone" }) },
+    { label: "Clone repository…", action: () => (store.cloneDialog = {}) },
     { label: "New repository…", action: () => (dialog = { kind: "newRepo" }) },
     { label: "Add existing repository…", action: addRepo },
     { label: "Add all repositories in a folder…", action: () => (dialog = { kind: "scan" }) },
@@ -1282,8 +1280,6 @@
 {/if}
 {#if dialog?.kind === "scan"}
   <ScanDialog onclose={() => (dialog = null)} />
-{:else if dialog?.kind === "clone"}
-  <CloneDialog onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "newRepo"}
   <NewRepoDialog onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "newWorktree"}

@@ -4,7 +4,8 @@
 //!
 //! A link's parameters (all optional, but it needs `path` or `remote`):
 //!
-//! - `path`: an absolute path in the repo or one of its worktrees.
+//! - `path`: an absolute path in the repo or one of its worktrees, or one from
+//!   the home folder (`~/…`). Network paths are refused (see [`on_network`]).
 //! - `remote`: a remote URL, to find a clone of it (or offer to clone it).
 //! - `branch`: a branch (local or a remote's) or a tag to show.
 //! - `commit`: a commit to select in the history.
@@ -305,6 +306,11 @@ mod tests {
         assert_eq!(req.commit.as_deref(), Some("abc1234"));
         let req = from_url("gyttrium://open?remote=git@github.com:o/r.git&future=1").unwrap();
         assert_eq!(req.remote.as_deref(), Some("git@github.com:o/r.git"));
+        // A path from the home folder, as "Copy Gyttrium link" writes one.
+        let req = from_url("gyttrium://open?path=~%2Fsrc%2Fr").unwrap();
+        assert_eq!(req.path, Some(crate::manage::expand_home("~/src/r").to_string_lossy().into_owned()));
+        assert!(Path::new(req.path.as_deref().unwrap()).is_absolute());
+        let req = from_url("gyttrium://open?remote=git@github.com:o/r.git&future=1").unwrap();
         // Round trip.
         assert_eq!(from_url(&to_url(&req)).unwrap(), req);
         // As the page's "Copy Gyttrium link" writes them (URLSearchParams: a space is `+`).

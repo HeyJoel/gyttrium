@@ -8,6 +8,7 @@ import { commitUrl, fileUrl, pullRequestIn, pullRequestName, pullRequestUrl } fr
 import { api } from "./api";
 import { store } from "./store.svelte";
 import type { RemoteWeb } from "./types";
+import { tildify } from "./paths";
 
 type WebOpts = {
   /** Draw a divider above the items (the default). */
@@ -126,8 +127,10 @@ export async function webOf(repo: string, remote: string | null): Promise<Remote
 }
 
 /**
- * A `gyttrium://open?…` link (launch.rs reads it). `path` opens it on this computer; `remote`, the repo's
- * page on the web, finds the clone on another (or offers to clone it).
+ * A `gyttrium://open?…` link (launch.rs reads it). `path` opens it on this computer, or one with the same
+ * layout; `remote`, the repo's page on the web, finds the clone on another (or offers to clone it). A path in
+ * the home folder is written from `~`, so the link doesn't give away the user's name, and works for anyone
+ * who keeps the repo in the same place.
  */
 export function gyttriumLink(target: {
   path: string;
@@ -137,7 +140,7 @@ export function gyttriumLink(target: {
 }): string {
   const q = new URLSearchParams();
   for (const key of ["path", "remote", "branch", "commit"] as const) {
-    const v = target[key];
+    const v = key === "path" ? tildify(target.path) : target[key];
     if (v) q.set(key, v);
   }
   return `gyttrium://open?${q}`;

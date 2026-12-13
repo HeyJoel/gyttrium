@@ -525,13 +525,12 @@
       onclose={() => (store.reviewSettingsFor = null)}
     />
   {/if}
-  {#if store.cloneOffer}
-    <!-- A link to a repo with no clone here (Store.openRequest). -->
-    {@const offer = store.cloneOffer}
+  {#if store.cloneDialog}
+    {@const clone = store.cloneDialog}
     <CloneDialog
-      url={offer.url}
-      oncloned={(path) => store.cloned(path, offer.then)}
-      onclose={() => (store.cloneOffer = null)}
+      url={clone.url}
+      oncloned={clone.then ? (path) => store.cloned(path, clone.then!) : undefined}
+      onclose={() => (store.cloneDialog = null)}
     />
   {/if}
   {#if store.confirm}<ConfirmDialog />{/if}

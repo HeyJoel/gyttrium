@@ -6,6 +6,7 @@
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
   import { tildify } from "#lib/paths.ts";
+  import { errMsg } from "#lib/helpers.ts";
 
   let {
     onclose,
@@ -61,23 +62,28 @@
     error = null;
     progress = "Starting…";
     const unlisten = await listen<string>("clone-progress", (e) => (progress = e.payload));
+    let path: string;
     try {
-      const path = await api.cloneRepo(url, dest);
-      store.rememberRepoParent(parent);
-      store.showToast(`Cloned ${name}`);
-      if (oncloned) {
-        onclose();
-        await oncloned(path);
-        return;
-      }
-      await store.addRepo(path);
-      store.view.sidebarPanel = "worktrees";
-      onclose();
+      path = await api.cloneRepo(url, dest);
     } catch (e) {
       error = String(e);
+      return;
     } finally {
       unlisten();
       cloning = false;
+    }
+    // Cloned: the dialog's done, so anything that goes wrong from here is a toast, not an error in it.
+    store.rememberRepoParent(parent);
+    store.showToast(`Cloned ${name}`);
+    onclose();
+    try {
+      if (oncloned) await oncloned(path);
+      else {
+        await store.addRepo(path);
+        store.view.sidebarPanel = "worktrees";
+      }
+    } catch (e) {
+      store.showToast(errMsg(e), 8000);
     }
   }
 </script>
