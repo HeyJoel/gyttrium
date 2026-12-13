@@ -294,14 +294,18 @@ mod tests {
     use super::*;
     use crate::testutil::{git, init_repo, scratch_dir};
 
+    /// What starts a full path: on Windows `/x` is only relative to the current drive.
+    const ROOT: &str = if cfg!(windows) { "C:" } else { "" };
+
     fn args(list: &[&str]) -> Vec<String> {
         std::iter::once("gyttrium").chain(list.iter().copied()).map(String::from).collect()
     }
 
     #[test]
     fn reads_links() {
-        let req = from_url("gyttrium://open?path=%2Fsrc%2Fmy%20repo&branch=feature%2Fx&commit=abc1234").unwrap();
-        assert_eq!(req.path.as_deref(), Some("/src/my repo"));
+        let req = from_url(&format!("gyttrium://open?path={ROOT}%2Fsrc%2Fmy%20repo&branch=feature%2Fx&commit=abc1234"))
+            .unwrap();
+        assert_eq!(req.path, Some(format!("{ROOT}/src/my repo")));
         assert_eq!(req.branch.as_deref(), Some("feature/x"));
         assert_eq!(req.commit.as_deref(), Some("abc1234"));
         let req = from_url("gyttrium://open?remote=git@github.com:o/r.git&future=1").unwrap();
@@ -314,10 +318,11 @@ mod tests {
         // Round trip.
         assert_eq!(from_url(&to_url(&req)).unwrap(), req);
         // As the page's "Copy Gyttrium link" writes them (URLSearchParams: a space is `+`).
-        let req =
-            from_url("gyttrium://open?path=%2Fsrc%2Fa+b&remote=https%3A%2F%2Fgithub.com%2Fo%2Fr&branch=feature%2Fx")
-                .unwrap();
-        assert_eq!(req.path.as_deref(), Some("/src/a b"));
+        let req = from_url(&format!(
+            "gyttrium://open?path={ROOT}%2Fsrc%2Fa+b&remote=https%3A%2F%2Fgithub.com%2Fo%2Fr&branch=feature%2Fx"
+        ))
+        .unwrap();
+        assert_eq!(req.path, Some(format!("{ROOT}/src/a b")));
         assert_eq!(req.remote.as_deref(), Some("https://github.com/o/r"));
     }
 
@@ -336,7 +341,10 @@ mod tests {
         assert!(from_url("gyttrium://open?path=%5C%5C%3F%5CUNC%5Cevil%5Cshare").is_err());
         #[cfg(target_os = "macos")]
         assert!(from_url("gyttrium://open?path=/net/evil.example/x").is_err());
-        assert!(from_url("gyttrium://open?path=/network-stuff/x").is_ok());
+        assert!(from_url(&format!("gyttrium://open?path={ROOT}/network-stuff/x")).is_ok());
+        // On Windows a path without a drive is relative to the current one.
+        #[cfg(windows)]
+        assert!(from_url("gyttrium://open?path=/x").is_err());
         // What a link says is cut short before it's shown.
         let long = format!("gyttrium://nope?{}", "x".repeat(5000));
         assert!(from_url(&long).unwrap_err().len() < 200);
@@ -363,8 +371,8 @@ mod tests {
         let req = from_args(args(&["git@github.com:o/r.git"]), &cwd).unwrap().unwrap();
         assert_eq!(req.remote.as_deref(), Some("git@github.com:o/r.git"));
 
-        let req = from_args(args(&["gyttrium://open?path=/x"]), &cwd).unwrap().unwrap();
-        assert_eq!(req.path.as_deref(), Some("/x"));
+        let req = from_args(args(&[&format!("gyttrium://open?path={ROOT}/x")]), &cwd).unwrap().unwrap();
+        assert_eq!(req.path, Some(format!("{ROOT}/x")));
 
         assert!(from_args(args(&["--branch"]), &cwd).unwrap().is_err());
         std::fs::remove_dir_all(&cwd).unwrap();
