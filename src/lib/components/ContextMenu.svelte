@@ -23,10 +23,41 @@
   }
 
   export type MenuEntry = MenuItem | LateItems;
+
+  /**
+   * When a menu was last opened from the keyboard (`openMenuFromKeyboard`), so it starts on its first item. A
+   * time, since the menu is drawn after the event that asked for it has finished.
+   */
+  let keyboardAt = -Infinity;
+
+  /**
+   * Shift+F10 or the menu key: open the right-click menu of what has the focus (a list's cursor row, which it
+   * names as its active descendant, or the focused element itself), as if it had been right-clicked. Text
+   * fields and Monaco's editors have menus of their own. True if it was handled.
+   */
+  export function openMenuFromKeyboard(e: KeyboardEvent): boolean {
+    if (!(e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))) return false;
+    const focused = document.activeElement as HTMLElement | null;
+    if (!focused || focused === document.body || focused.closest(".monaco-editor, input, textarea")) return false;
+    const id = focused.getAttribute("aria-activedescendant");
+    const target = (id && document.getElementById(id)) || focused;
+    const r = target.getBoundingClientRect();
+    e.preventDefault();
+    keyboardAt = performance.now();
+    target.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: r.left + Math.min(24, r.width / 2),
+        clientY: r.top + Math.min(r.height, 24),
+      }),
+    );
+    return true;
+  }
 </script>
 
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { onMount, tick, type Snippet } from "svelte";
 
   let {
     x,
@@ -77,6 +108,48 @@
   function outside(e: MouseEvent) {
     if (!el.contains(e.target as Node)) onclose();
   }
+
+  // The menu takes the keyboard while it's open, and gives it back to where it was when it closes. From the
+  // keyboard it starts on its first item; from a click, the arrow keys start there.
+  const keyboard = performance.now() - keyboardAt < 300;
+  onMount(() => {
+    const returnTo = document.activeElement as HTMLElement | null;
+    tick().then(() => (keyboard ? move(1, -1) : el.focus({ preventScroll: true })));
+    return () => {
+      // Unless an item moved it on (a dialog it opened, say).
+      const lost =
+        !document.activeElement || document.activeElement === document.body || el.contains(document.activeElement);
+      if (lost && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+    };
+  });
+
+  const enabled = () => [...el.querySelectorAll<HTMLButtonElement>("button[role^=menuitem]:not(:disabled)")];
+  /** Focus the item `step` from the one at `from` (by default the focused one), wrapping round. */
+  function move(step: number, from?: number) {
+    const list = enabled();
+    if (!list.length) return el.focus({ preventScroll: true });
+    const at = from ?? list.indexOf(document.activeElement as HTMLButtonElement);
+    list[(at + step + list.length) % list.length].focus();
+  }
+  function onkeydown(e: KeyboardEvent) {
+    const list = enabled();
+    if (e.key === "ArrowDown") move(1);
+    else if (e.key === "ArrowUp") move(-1, Math.max(0, list.indexOf(document.activeElement as HTMLButtonElement)));
+    else if (e.key === "Home") move(1, -1);
+    else if (e.key === "End") move(-1, 0);
+    else if (e.key === "Tab") onclose();
+    else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // Type a letter to go to the next item starting with it.
+      const at = list.indexOf(document.activeElement as HTMLButtonElement);
+      const next = [...list.slice(at + 1), ...list.slice(0, at + 1)].find((b) =>
+        b.dataset.label?.toLowerCase().startsWith(e.key.toLowerCase()),
+      );
+      if (!next) return;
+      next.focus();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
 </script>
 
 <svelte:window
@@ -95,15 +168,19 @@
   role="menu"
   tabindex="-1"
   oncontextmenu={(e) => e.preventDefault()}
+  {onkeydown}
 >
   {#if header}
     {@render header()}
     {#if shown.length}<div class="sep"></div>{/if}
   {/if}
   {#each shown as item, i}
-    {#if item.separator && i > 0}<div class="sep"></div>{/if}
+    {#if item.separator && i > 0}<div class="sep" role="separator"></div>{/if}
     <button
-      role="menuitem"
+      role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+      aria-checked={item.checked}
+      data-label={item.label}
+      tabindex="-1"
       disabled={item.disabled}
       title={item.title}
       onclick={() => {
@@ -112,7 +189,9 @@
       }}
     >
       <span>
-        {#if item.checked !== undefined}<span class="tick">{item.checked ? "✓" : ""}</span>{/if}{item.label}
+        {#if item.checked !== undefined}<span class="tick" aria-hidden="true">
+            {item.checked ? "✓" : ""}
+          </span>{/if}{item.label}
       </span>
       {#if item.hint}<span class="hint">{item.hint}</span>{/if}
     </button>
@@ -144,7 +223,8 @@
     text-align: left;
     gap: 16px;
   }
-  button:hover:not(:disabled) {
+  button:hover:not(:disabled),
+  button:focus {
     background: var(--accent);
     color: white;
   }

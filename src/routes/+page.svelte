@@ -17,6 +17,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import SettingsDialog from "#lib/components/SettingsDialog.svelte";
   import AboutDialog from "#lib/components/AboutDialog.svelte";
+  import { openMenuFromKeyboard } from "#lib/components/ContextMenu.svelte";
   import FileBrowser from "#lib/components/FileBrowser.svelte";
   import HistoryModal from "#lib/components/HistoryModal.svelte";
   import PullRequestComments from "#lib/components/review/PullRequestComments.svelte";
@@ -219,6 +220,8 @@
   // view, which opens a print dialog on Windows. Capture phase, so a handler that stops the key can't
   // let it through; the file lists don't check defaultPrevented.
   const noPrint = (e: KeyboardEvent) => isPreviewKey(e) && e.preventDefault();
+  /** Shift+F10 or the menu key opens the focused thing's right-click menu (see ContextMenu). */
+  const onMenuOpenKey = (e: KeyboardEvent) => openMenuFromKeyboard(e);
 
   // The OS window title (Dock, Mission Control, taskbar, Linux's title bar)
   // names what the window shows.
@@ -375,6 +378,7 @@
     window.addEventListener("keydown", onTabKey, { capture: true });
     window.addEventListener("keyup", onTabKeyUp, { capture: true });
     window.addEventListener("keydown", noPrint, { capture: true });
+    window.addEventListener("keydown", onMenuOpenKey);
     window.addEventListener("blur", finishSwitch);
     window.addEventListener("mousedown", onHeaderMouseDown);
     window.addEventListener("mousemove", onHeaderMouseMove);
@@ -411,6 +415,7 @@
       window.removeEventListener("keydown", onTabKey, { capture: true });
       window.removeEventListener("keyup", onTabKeyUp, { capture: true });
       window.removeEventListener("keydown", noPrint, { capture: true });
+      window.removeEventListener("keydown", onMenuOpenKey);
       window.removeEventListener("blur", finishSwitch);
       window.removeEventListener("mousedown", onHeaderMouseDown);
       window.removeEventListener("mousemove", onHeaderMouseMove);
