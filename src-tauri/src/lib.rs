@@ -1249,7 +1249,13 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     if let Some(url) = launch::cli_url() {
         let opened = std::process::Command::new("open").arg(&url).status();
-        std::process::exit(if opened.is_ok_and(|s| s.success()) { 0 } else { 1 });
+        if opened.is_ok_and(|s| s.success()) {
+            std::process::exit(0);
+        }
+        // Most likely the system doesn't know the gyttrium: scheme yet: the app hasn't been opened from
+        // Finder since it was installed (or this is a dev build).
+        eprintln!("gyttrium: couldn't hand {url} to the app. Open Gyttrium once from Finder, then try again.");
+        std::process::exit(1);
     }
     let builder = tauri::Builder::default();
     // Windows and Linux: a link or command line starts another copy of the app,

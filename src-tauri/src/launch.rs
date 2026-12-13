@@ -46,7 +46,8 @@ impl OpenRequest {
 
 /// Read a `gyttrium://open?…` link.
 pub fn from_url(link: &str) -> Result<OpenRequest, String> {
-    let bad = || format!("Gyttrium can't open this link: {link}");
+    // Any web page can open a link, so its text is shortened before it's shown in the app.
+    let bad = || format!("Gyttrium can't open this link: {}", shorten(link));
     let url = Url::parse(link).map_err(|_| bad())?;
     if !url.scheme().eq_ignore_ascii_case(SCHEME) {
         return Err(bad());
@@ -68,13 +69,38 @@ pub fn from_url(link: &str) -> Result<OpenRequest, String> {
         }
     }
     if let Some(p) = &req.path {
+        // Looking a network path up connects to its server (on Windows, signing in to it as the user), and a
+        // web page mustn't be able to make the app do that.
+        if on_network(p) {
+            return Err(format!("Gyttrium doesn't open network paths from links: {}", shorten(p)));
+        }
         let expanded = crate::manage::expand_home(p);
         if !expanded.is_absolute() {
-            return Err(format!("The link's path isn't a full path: {p}"));
+            return Err(format!("The link's path isn't a full path: {}", shorten(p)));
         }
         req.path = Some(expanded.to_string_lossy().into_owned());
     }
     check(req)
+}
+
+/// A path on another computer: a UNC path (`\\server\share`, `//server/share`), a `\\?\` or `\\.\` device path
+/// (which can name one too), or on macOS one under `/net` or `/Network`, which mount servers on demand.
+fn on_network(p: &str) -> bool {
+    let p = p.replace('\\', "/");
+    if p.starts_with("//") {
+        return true;
+    }
+    let under = |dir: &str| p == dir || p.starts_with(&format!("{dir}/"));
+    cfg!(target_os = "macos") && (under("/net") || under("/Network"))
+}
+
+/// Text from a link, cut short for a message.
+fn shorten(s: &str) -> String {
+    const MAX: usize = 100;
+    match s.char_indices().nth(MAX) {
+        Some((at, _)) => format!("{}…", &s[..at]),
+        None => s.to_string(),
+    }
 }
 
 /// Read a command line (`args` as `std::env::args` gives it, so the program
@@ -142,13 +168,13 @@ fn check(req: OpenRequest) -> Result<OpenRequest, String> {
         if let Some(v) = value
             && !fine(v)
         {
-            return Err(format!("Not a usable {what}: {v}"));
+            return Err(format!("Not a usable {what}: {}", shorten(v)));
         }
     }
     if let Some(c) = &req.commit
         && (!(4..=64).contains(&c.len()) || !c.chars().all(|ch| ch.is_ascii_hexdigit()))
     {
-        return Err(format!("Not a commit id: {c}"));
+        return Err(format!("Not a commit id: {}", shorten(c)));
     }
     Ok(req)
 }
@@ -298,6 +324,16 @@ mod tests {
         assert!(from_url("gyttrium://open?path=/x&branch=--force").is_err());
         assert!(from_url("gyttrium://open?path=/x&commit=HEAD~1").is_err());
         assert!(from_url("gyttrium://open?remote=--upload-pack=evil").is_err());
+        // Network paths: looking one up would connect to the server.
+        assert!(from_url("gyttrium://open?path=%5C%5Cevil.example%5Cshare").is_err());
+        assert!(from_url("gyttrium://open?path=//evil.example/share").is_err());
+        assert!(from_url("gyttrium://open?path=%5C%5C%3F%5CUNC%5Cevil%5Cshare").is_err());
+        #[cfg(target_os = "macos")]
+        assert!(from_url("gyttrium://open?path=/net/evil.example/x").is_err());
+        assert!(from_url("gyttrium://open?path=/network-stuff/x").is_ok());
+        // What a link says is cut short before it's shown.
+        let long = format!("gyttrium://nope?{}", "x".repeat(5000));
+        assert!(from_url(&long).unwrap_err().len() < 200);
     }
 
     #[test]
