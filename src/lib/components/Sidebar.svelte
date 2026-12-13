@@ -11,13 +11,21 @@
   import { compactDate } from "#lib/historyFormat.ts";
   import { tick, untrack } from "svelte";
   import type { BranchRef, RepoInfo, WebKind } from "#lib/types.ts";
-  import ContextMenu, { type LateItems, type MenuEntry, type MenuItem } from "./ContextMenu.svelte";
-  import { trackItems, worktreeItem } from "#lib/paneMenu.ts";
-  import { copyText } from "#lib/clipboard.ts";
+  import ContextMenu, { type MenuEntry, type MenuItem } from "./ContextMenu.svelte";
+  import {
+    branchMenuItems,
+    newBranchDialog,
+    prFor,
+    pullRequestItem,
+    remoteGroupMenuItems,
+    repoMenuItems,
+    tagMenuItems,
+    worktreeMenuItems,
+    type SidebarDialog,
+    type SidebarMenus,
+  } from "#lib/sidebarMenus.ts";
   import { upstreamName } from "#lib/helpers.ts";
-  import { api } from "#lib/api.ts";
   import { matchesTerms, searchTerms } from "#lib/search.ts";
-  import { openElsewhereItems } from "#lib/fileMenu.ts";
   import ScanDialog from "./manage/ScanDialog.svelte";
   import NewRepoDialog from "./manage/NewRepoDialog.svelte";
   import NewWorktreeDialog from "./manage/NewWorktreeDialog.svelte";
@@ -32,33 +40,11 @@
   import PullRequestDialog, { foundText } from "./manage/PullRequestDialog.svelte";
   import CleanUpBranchesDialog from "./manage/CleanUpBranchesDialog.svelte";
   import CleanUpWorktreesDialog from "./manage/CleanUpWorktreesDialog.svelte";
-  import {
-    branchUrl,
-    compareUrl,
-    fetchesPullRequests,
-    pullRequestName,
-    pullRequestNumber,
-    pullRequestUrl,
-    tagUrl,
-  } from "#lib/forge.ts";
-  import { gyttriumLinkItem, lateWebItems, webItems } from "#lib/webMenu.ts";
+  import { fetchesPullRequests, pullRequestName, pullRequestUrl } from "#lib/forge.ts";
 
-  type Dialog =
-    | { kind: "scan" }
-    | { kind: "newRepo" }
-    | { kind: "newWorktree"; repo: string; branch?: string }
-    | { kind: "removeWorktree"; repo: string; worktree: Worktree }
-    | { kind: "push"; repo: string; branch: string }
-    | { kind: "rename"; repo: string; branch: string }
-    | { kind: "switch"; repo: string; worktree: Worktree }
-    | { kind: "rebase"; repo: string; worktree: Worktree }
-    | { kind: "merge"; repo: string; into: string | null; from: string | null }
-    | { kind: "newBranch"; repo: string; worktree: Worktree; start: string | null }
-    | { kind: "settings"; repo: string; remote?: string }
-    | { kind: "pullRequest"; repo: string; initial?: string }
-    | { kind: "cleanUp"; repo: string }
-    | { kind: "cleanUpWorktrees"; repo: string };
-  let dialog = $state<Dialog | null>(null);
+  let dialog = $state<SidebarDialog | null>(null);
+  /** What the right-click menus (lib/sidebarMenus.ts) need from here. */
+  const ui: SidebarMenus = { open: (d) => (dialog = d), error: (m) => (error = m) };
 
   // --- Branches section ---
   let branchFilter = $state("");
@@ -127,17 +113,6 @@
   let totalMatches = $derived(branchGroups.reduce((n, g) => n + g.matches, 0) + tagGroup.matches);
 
   // --- pull requests ---
-  /**
-   * The pull request a branch is for: a fetched pr/<n> branch's upstream, or one whose head it is (known after a
-   * fetch). A default branch, or one just made, only shares the commit: after a fast-forward merge the pull
-   * request's head is main's tip, and so is every branch just made from main.
-   */
-  function prFor(b: BranchRef): { n: number; remote: string } | null {
-    const n = b.upstreamRef ? pullRequestNumber(b.upstreamRef) : null;
-    if (n !== null && b.upstreamRemote) return { n, remote: b.upstreamRemote };
-    if (b.isDefault || b.freshSince !== null) return null;
-    return store.pullRequests[store.view.selectedRepo ?? ""]?.[b.sha] ?? null;
-  }
   /** "#123" or "!123" typed in the filter: a pull request to look for, or offer to fetch. */
   let filterPr = $derived(/^[#!]\d+$/.test(branchFilter.trim()) ? Number(branchFilter.trim().slice(1)) : null);
   /** The kind of site each remote is on (for naming pull requests: GitLab's are merge requests). */
@@ -227,159 +202,24 @@
 
   /** New branch, made in (and optionally switching) the selected worktree. */
   function newBranch(start: string | null = null) {
-    const worktree = store.view.currentWorktree;
-    if (store.view.selectedRepo && worktree)
-      dialog = { kind: "newBranch", repo: store.view.selectedRepo, worktree, start };
+    const d = newBranchDialog(start);
+    if (d) dialog = d;
   }
 
-  /** In a fork, "Track upstream/main…" and the like, after a quick local look at the branch's upstream. */
-  function lateTrackItems(repo: string, branch: string): LateItems {
-    return {
-      late: api
-        .pullInfo(repo, branch)
-        .then((i) => trackItems(repo, branch, i))
-        .catch(() => []),
-      placeholder: [],
-    };
-  }
-
-  function branchMenu(e: MouseEvent, b: BranchRef, hasWorktree: boolean) {
+  /** Open a right-click menu at the pointer. */
+  function showMenu(e: MouseEvent, items: MenuEntry[]) {
     e.preventDefault();
-    const { name, remote } = b;
-    const repo = store.view.selectedRepo!;
-    // Merge this branch into the one checked out in the selected worktree; on that
-    // branch itself, merge something into it. Either can be changed in the dialog.
-    const current = store.view.viewRef ? null : (store.view.currentWorktree?.branch ?? null);
-    const mergeItem: MenuItem = {
-      label: "Merge…",
-      action: () =>
-        (dialog =
-          current === name && !remote
-            ? { kind: "merge", repo, into: name, from: null }
-            : { kind: "merge", repo, into: current, from: name }),
-    };
-    const items: MenuEntry[] = [
-      { label: "Open in New Tab", action: () => openBranchInTab(repo, name) },
-      ...(remote
-        ? [{ label: "Fetch", separator: true, action: () => store.fetchRemoteBranch(repo, name) }, mergeItem]
-        : [
-            { label: "Pull (fast-forward)", separator: true, action: () => store.pullBranch(repo, name) },
-            lateTrackItems(repo, name),
-            { label: "Push…", action: () => (dialog = { kind: "push", repo, branch: name }) },
-            mergeItem,
-            { label: "Rename…", action: () => (dialog = { kind: "rename", repo, branch: name }) },
-          ]),
-    ];
-    if (store.view.currentWorktree) {
-      items.push({ label: "New branch from here…", separator: true, action: () => newBranch(name) });
-    }
-    const deleteItem: MenuItem = remote
-      ? { label: "Delete from remote…", separator: true, action: () => store.view.requestDeleteRemoteBranch(name) }
-      : {
-          label: "Delete…",
-          separator: true,
-          disabled: hasWorktree,
-          title: hasWorktree
-            ? "It's checked out in a worktree: switch that worktree to another branch first"
-            : undefined,
-          action: () => store.view.requestDeleteBranch(name),
-        };
-    const wtItem = worktreeItem(repo, name, remote, (branch) => (dialog = { kind: "newWorktree", repo, branch }));
-    if (wtItem) items.push({ ...wtItem, separator: !store.view.currentWorktree });
-    items.push(
-      { label: "Copy branch name", separator: true, action: () => copyText(name, "Copied branch name") },
-      gyttriumLinkItem(repo, { path: repo, branch: name }),
-      lateWebItems(repo, branchWebItems(repo, b)),
-    );
-    items.push(deleteItem);
     menu = { x: e.clientX, y: e.clientY, items };
   }
-  /** "Open on GitHub", Compare and the branch's pull request, for the branch as it is on its remote. */
-  async function branchWebItems(repo: string, b: BranchRef): Promise<MenuItem[]> {
-    const webs = await store.remoteWebs(repo);
-    // A remote branch is on its remote; a local one where its upstream is.
-    let web = webs.find((w) => (b.remote ? b.name.startsWith(w.remote + "/") : w.remote === b.upstreamRemote));
-    let there = b.remote
-      ? web && b.name.slice(web.remote.length + 1)
-      : b.upstreamRef?.startsWith("refs/heads/")
-        ? b.upstreamRef.slice("refs/heads/".length)
-        : undefined;
-    const items: MenuItem[] = [];
-    const pr = prFor(b);
-    const prWeb = pr && webs.find((w) => w.remote === pr.remote);
-    if (!web && !b.remote && !b.upstreamRemote) {
-      // Not pushed yet: say so, if the repo has a site to push to.
-      const main = await store.mainWeb(repo);
-      if (main)
-        items.push({
-          label: `Open on ${main.site}`,
-          separator: true,
-          disabled: true,
-          title: "This branch isn't on a remote yet: push it first",
-          action: () => {},
-        });
-    }
-    if (web && there) {
-      const def = store.view.branchRefs.find((r) => r.remote && r.isDefault && r.name.startsWith(web!.remote + "/"));
-      const base = def?.name.slice(web.remote.length + 1);
-      items.push(...webItems(web.site, branchUrl(web, there)));
-      const cmp = base && base !== there ? compareUrl(web, base, there) : null;
-      if (cmp)
-        items.push({
-          label: `Compare on ${web.site}`,
-          title: `${there} against ${base}, where a ${pullRequestName(web.kind)} can be opened`,
-          action: () => store.openWeb(cmp),
-        });
-    }
-    const prUrl = pr && prWeb && pullRequestUrl(prWeb, pr.n);
-    if (pr && prWeb && prUrl) {
-      items.push({
-        label: `Open ${pullRequestName(prWeb.kind, pr.n)}`,
-        separator: !items.length,
-        title: prUrl,
-        action: () => store.openWeb(prUrl),
-      });
-    }
-    // Its comments, here: offered once the repo has them on, or when it's known to have a pull request.
-    const reviews = await store.reviewRemote(repo);
-    if ((reviews || pr) && !b.isDefault && (there || !b.remote)) {
-      const head = there ?? b.name;
-      items.push({
-        // Not turned on for the repo: it opens Repository settings, to turn them on.
-        label: reviews ? "Pull request comments" : "Pull request comments…",
-        separator: !items.length,
-        title: !reviews
-          ? "Turn on pull request comments for this repository in its settings"
-          : pr
-            ? `The conversation on #${pr.n}`
-            : `The conversation on ${head}'s pull request`,
-        action: () => store.showPullRequestComments(repo, head, pr),
-      });
-    }
-    return items;
-  }
-  /** A branch checked out in a worktree opens that worktree; others are explored. */
-  function openBranchInTab(repo: string, name: string) {
-    const wt = store.worktrees[repo]?.find((w) => w.branch === name);
-    store.openInNewTab(wt ? { repo, worktree: wt.path } : { repo, ref: name });
-  }
-
-  function tagMenu(e: MouseEvent, name: string) {
-    e.preventDefault();
-    const repo = store.view.selectedRepo!;
-    const web = store.mainWeb(repo).then((w) => (w ? webItems(w.site, tagUrl(w, name)) : []));
-    menu = {
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        { label: "Open in New Tab", action: () => store.openInNewTab({ repo, ref: name }) },
-        { label: "Push tag", separator: true, action: () => store.view.pushTag(name) },
-        { label: "Copy tag name", separator: true, action: () => copyText(name, "Copied tag name") },
-        gyttriumLinkItem(repo, { path: repo, branch: name }),
-        lateWebItems(repo, web),
-        { label: "Delete tag…", separator: true, action: () => store.view.requestDeleteTag(name) },
-      ],
-    };
+  const branchMenu = (e: MouseEvent, b: BranchRef, hasWorktree: boolean) =>
+    showMenu(e, branchMenuItems(ui, b, hasWorktree));
+  const tagMenu = (e: MouseEvent, name: string) => showMenu(e, tagMenuItems(name));
+  const repoMenu = (e: MouseEvent, path: string, inList = true) => showMenu(e, repoMenuItems(ui, path, inList));
+  const worktreeMenu = (e: MouseEvent, repoPath: string, wt: Worktree) =>
+    showMenu(e, worktreeMenuItems(ui, repoPath, wt));
+  function remoteGroupMenu(e: MouseEvent, remote: string) {
+    const repo = store.view.selectedRepo;
+    if (repo) showMenu(e, remoteGroupMenuItems(ui, repo, remote));
   }
   let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
 
@@ -392,31 +232,6 @@
   function addMenu(e: MouseEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     menu = { x: r.left, y: r.bottom + 4, items: addItems() };
-  }
-
-  /** Repo actions; `inList` adds the list-only "Remove from list". */
-  function repoMenu(e: MouseEvent, path: string, inList = true) {
-    e.preventDefault();
-    const web = store.mainWeb(path).then((w) => (w ? webItems(w.site, w.base) : []));
-    const items: MenuEntry[] = repoItems(path, inList);
-    // After the open items, before Remove from list.
-    items.splice(inList ? items.length - 1 : items.length, 0, lateWebItems(path, web));
-    menu = { x: e.clientX, y: e.clientY, items };
-  }
-  function repoItems(path: string, inList: boolean): MenuItem[] {
-    // Push lives on worktrees and branches, not the repo.
-    const items: MenuItem[] = [
-      { label: "Open in New Tab", action: () => store.openInNewTab({ repo: path }) },
-      { label: "Fetch", separator: true, action: () => store.fetchRepo(path) },
-      { label: "Settings…", action: () => (dialog = { kind: "settings", repo: path }) },
-    ];
-    items.push(
-      { label: "Copy path", separator: true, action: () => copyText(path, "Copied path") },
-      gyttriumLinkItem(path, { path }),
-      ...openElsewhereItems(path, true),
-    );
-    if (inList) items.push({ label: "Remove from list", separator: true, action: () => store.removeRepo(path) });
-    return items;
   }
 
   // --- section headers ---
@@ -464,35 +279,6 @@
       });
     menu = { x: e.clientX, y: e.clientY, items };
   }
-  /** A remote's group in the branches list (the Local group has none). */
-  function remoteGroupMenu(e: MouseEvent, remote: string) {
-    e.preventDefault();
-    const repo = store.view.selectedRepo;
-    if (!repo) return;
-    const web = store.remoteWebs(repo).then((ws) => {
-      const w = ws.find((x) => x.remote === remote);
-      if (!w) return [];
-      return [
-        ...webItems(w.site, w.base),
-        ...(fetchesPullRequests(w.kind) ? [{ ...pullRequestItem(repo, w.kind), separator: true }] : []),
-      ];
-    });
-    const items: MenuEntry[] = [
-      { label: `Fetch ${remote}`, action: () => store.fetchRemote(repo, remote) },
-      { label: "Edit remote…", separator: true, action: () => (dialog = { kind: "settings", repo, remote }) },
-      lateWebItems(repo, web),
-    ];
-    menu = { x: e.clientX, y: e.clientY, items };
-  }
-  function pullRequestItem(repo: string, kind: WebKind): MenuItem {
-    const name = pullRequestName(kind);
-    return {
-      label: `Find ${name}…`,
-      title: `Find a ${name} by its number and fetch its branch (tip: type #123 in the branch filter and press Enter)`,
-      action: () => (dialog = { kind: "pullRequest", repo }),
-    };
-  }
-
   function branchesHeadMenu(e: MouseEvent) {
     e.preventDefault();
     const repoPath = store.view.selectedRepo;
@@ -500,7 +286,7 @@
     const groups = [...branchGroups.map((g) => g.label), "Tags"];
     const items: MenuItem[] = [];
     if (store.view.currentWorktree) items.push({ label: "New branch…", action: () => newBranch() });
-    if (prWebs.length) items.push(pullRequestItem(repoPath, prWebKind(prWebs[0])));
+    if (prWebs.length) items.push(pullRequestItem(ui, repoPath, prWebKind(prWebs[0])));
     items.push(
       {
         label: "Clean up branches…",
@@ -524,91 +310,6 @@
         },
       },
     );
-    menu = { x: e.clientX, y: e.clientY, items };
-  }
-
-  function worktreeMenu(e: MouseEvent, repoPath: string, wt: Worktree) {
-    e.preventDefault();
-    const items: MenuEntry[] = [];
-    if (!wt.prunable && !wt.bare) {
-      items.push({ label: "Open in New Tab", action: () => store.openInNewTab({ repo: repoPath, worktree: wt.path }) });
-    }
-    items.push({
-      label: "New worktree…",
-      separator: items.length > 0,
-      action: () => (dialog = { kind: "newWorktree", repo: repoPath }),
-    });
-    if (wt.branch && !wt.prunable) {
-      items.push({
-        label: "Pull",
-        separator: true,
-        action: () => store.pull(repoPath, wt.path, wt.branch!),
-      });
-      items.push(lateTrackItems(repoPath, wt.branch));
-      items.push({ label: "Push…", action: () => (dialog = { kind: "push", repo: repoPath, branch: wt.branch! }) });
-      items.push({
-        label: "Merge…",
-        action: () => (dialog = { kind: "merge", repo: repoPath, into: wt.branch, from: null }),
-      });
-      items.push({ label: "Rebase onto…", action: () => (dialog = { kind: "rebase", repo: repoPath, worktree: wt }) });
-      if (store.knownReviewRemote(repoPath)) {
-        const ref = store.view.branchRefs.find((r) => !r.remote && r.name === wt.branch);
-        // Its name on the site: its upstream's, if it tracks one.
-        const up = ref?.upstreamRef?.startsWith("refs/heads/") ? ref.upstreamRef.slice("refs/heads/".length) : null;
-        const head = up ?? wt.branch;
-        items.push({
-          label: "Pull request comments",
-          separator: true,
-          action: () => store.showPullRequestComments(repoPath, head, ref ? prFor(ref) : null),
-        });
-      }
-    }
-    if (!wt.prunable && !wt.bare) {
-      items.push({
-        label: "Switch branch…",
-        separator: true,
-        action: () => (dialog = { kind: "switch", repo: repoPath, worktree: wt }),
-      });
-      if (wt.branch)
-        items.push({
-          label: "Rename branch…",
-          action: () => (dialog = { kind: "rename", repo: repoPath, branch: wt.branch! }),
-        });
-    }
-    items.push({ label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") });
-    if (!wt.prunable) {
-      items.push(gyttriumLinkItem(repoPath, { path: wt.path, branch: wt.branch }));
-      items.push(...openElsewhereItems(wt.path, true));
-    }
-    if (wt.locked) {
-      items.push({
-        label: "Unlock",
-        separator: true,
-        action: async () => {
-          await api.unlockWorktree(repoPath, wt.path).catch((err) => (error = String(err)));
-          await store.worktreesChanged(repoPath);
-        },
-      });
-    }
-    {
-      const isParked = !!store.parked[wt.path];
-      items.push({
-        label: isParked ? "Unpark" : "Park",
-        separator: true,
-        disabled: wt.isMain,
-        title: wt.isMain
-          ? "The main worktree is the repository itself, so it can't be parked"
-          : "Move to the Parked group (nothing on disk changes)",
-        action: () => store.setParked(wt.path, !isParked),
-      });
-    }
-    if (!wt.isMain) {
-      items.push({
-        label: wt.prunable ? "Clean up missing worktree…" : "Remove worktree…",
-        separator: !wt.locked,
-        action: () => (dialog = { kind: "removeWorktree", repo: repoPath, worktree: wt }),
-      });
-    }
     menu = { x: e.clientX, y: e.clientY, items };
   }
 
