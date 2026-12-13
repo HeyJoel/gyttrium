@@ -19,6 +19,7 @@
     rev = null,
     onopen,
     compact = false,
+    holdRemote = false,
   }: {
     text: string;
     path: string;
@@ -27,10 +28,17 @@
     onopen?: (path: string) => void;
     /** Short text in a card (a comment), rather than a page: no margins, smaller type. */
     compact?: boolean;
+    /**
+     * Text from strangers (a pull request comment): its images from the web wait for a click, since loading
+     * one tells its server who read it, and when.
+     */
+    holdRemote?: boolean;
   } = $props();
 
   let el: HTMLDivElement;
-  let html = $derived(renderMarkdown(text));
+  /** The reader asked for this text's images from the web. */
+  let showRemote = $state(false);
+  let html = $derived(renderMarkdown(text, { holdRemote: holdRemote && !showRemote }));
 
   // Images read from the worktree (or `rev`), by repo-relative path, for this view's
   // life: being read, and read (so a re-render shows them at once).
@@ -94,6 +102,24 @@
         }
       });
     }
+    // Images held back (holdRemote): a button in each one's place, saying where it's from.
+    for (const img of el.querySelectorAll<HTMLImageElement>("img[data-remote-src], img[data-remote-srcset]")) {
+      const url = img.dataset.remoteSrc ?? img.dataset.remoteSrcset ?? "";
+      let host = "the web";
+      try {
+        host = new URL(url.trim().split(/\s/)[0], "https://x").host;
+      } catch {}
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "remote-image";
+      button.textContent = img.alt ? `Image: ${img.alt}` : "Image";
+      const from = document.createElement("span");
+      from.className = "from";
+      from.textContent = ` · Load from ${host}`;
+      button.append(from);
+      button.title = "Images in comments load only when asked, since loading one tells its site you've read it";
+      img.replaceWith(button);
+    }
     highlight(el);
   });
 
@@ -125,6 +151,10 @@
   }
 
   async function onclick(e: MouseEvent) {
+    if ((e.target as HTMLElement).closest(".remote-image")) {
+      showRemote = true;
+      return;
+    }
     const a = (e.target as HTMLElement).closest("a");
     if (!a) return;
     // The page itself never navigates.
@@ -220,6 +250,31 @@
   .markdown :global(pre),
   .markdown :global(details) {
     margin: 0 0 16px;
+  }
+  /* An image from the web, held back until asked for (holdRemote). */
+  .markdown :global(.remote-image) {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 2px 8px;
+    border: 1px dashed var(--border-control);
+    border-radius: 4px;
+    background: none;
+    color: var(--fg-dim);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .markdown :global(.remote-image:hover) {
+    color: var(--fg);
+    border-color: var(--accent);
+  }
+  .markdown :global(.remote-image .from) {
+    color: var(--accent);
+    white-space: pre;
   }
   .markdown :global(a) {
     color: var(--accent);

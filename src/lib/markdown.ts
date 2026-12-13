@@ -9,11 +9,18 @@ const marked = new Marked({ gfm: true, async: false });
 /** Whether an image URL names a file in the repo, rather than the web or inline data. */
 export const isRelative = (url: string) => !/^(https?:|data:)/i.test(url);
 
+/** Whether a URL is on the web (or could be: `//host/…` takes the page's scheme). */
+const isRemote = (url: string) => /^(https?:)?\/\//i.test(url.trim());
+
+/** Set while `renderMarkdown` holds back what would load from the web (see its `holdRemote`). */
+let holding = false;
+
 // Relative image sources name files in the repo, which the page can't load
 // itself: move them to data-src / data-srcset, for the preview to fill in
 // from the repo. A <picture>'s <source srcset> counts too: a README's
 // light and dark screenshots are usually one.
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  if (holding) holdRemote(node);
   if (node.tagName !== "IMG" && node.tagName !== "SOURCE") return;
   const src = node.getAttribute("src");
   if (node.tagName === "IMG" && src && isRelative(src)) {
@@ -43,14 +50,44 @@ export function parseSrcset(srcset: string): { url: string; descriptor: string }
     });
 }
 
-/** Markdown rendered to HTML with anything active removed. */
-export function renderMarkdown(text: string): string {
+/**
+ * Keep an element from loading anything from the web: its URL moves to a `data-remote-` attribute, where
+ * nothing reads it. An image keeps it as `data-remote-src`, for the view to offer to load.
+ */
+function holdRemote(node: Element) {
+  for (const attr of ["src", "poster", "href", "xlink:href"]) {
+    const v = node.getAttribute(attr);
+    // Links (an <a>'s href) load nothing until clicked; an SVG <image> or <use> loads its href at once.
+    if (attr.endsWith("href") && !/^(image|use|feimage)$/i.test(node.tagName)) continue;
+    if (v && isRemote(v)) {
+      node.removeAttribute(attr);
+      node.setAttribute(`data-remote-${attr.replace(":", "-")}`, v);
+    }
+  }
+  const srcset = node.getAttribute("srcset");
+  if (srcset && parseSrcset(srcset).some((c) => isRemote(c.url))) {
+    node.removeAttribute("srcset");
+    node.setAttribute("data-remote-srcset", srcset);
+  }
+}
+
+/**
+ * Markdown rendered to HTML with anything active removed. `holdRemote`: nothing in it loads from the web
+ * (images, video posters): for text from strangers, such as pull request comments, whose images would tell
+ * their server who read them, and when.
+ */
+export function renderMarkdown(text: string, { holdRemote = false } = {}): string {
   const html = marked.parse(text) as string;
-  return DOMPurify.sanitize(html, {
-    // Styles could restyle the whole app; forms and buttons do nothing here.
-    FORBID_TAGS: ["style", "form", "button", "textarea", "select", "dialog"],
-    FORBID_ATTR: ["style", "id", "name", "target"],
-  });
+  holding = holdRemote;
+  try {
+    return DOMPurify.sanitize(html, {
+      // Styles could restyle the whole app; forms and buttons do nothing here.
+      FORBID_TAGS: ["style", "form", "button", "textarea", "select", "dialog"],
+      FORBID_ATTR: ["style", "id", "name", "target"],
+    });
+  } finally {
+    holding = false;
+  }
 }
 
 /** GitHub's heading anchors: lower case, punctuation dropped, spaces to dashes. */

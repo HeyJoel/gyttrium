@@ -193,7 +193,9 @@
               </button>
               {#if !folded}
                 {#if r.body.trim()}
-                  <div class="review-body"><MarkdownView text={r.body} path="" worktree={repo} compact /></div>
+                  <div class="review-body">
+                    <MarkdownView text={r.body} path="" worktree={repo} compact holdRemote />
+                  </div>
                 {/if}
                 {#if item.threads.length}
                   <div class="review-threads">

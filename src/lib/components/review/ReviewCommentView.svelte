@@ -37,7 +37,7 @@
     {/if}
   </div>
   {#if comment.body.trim()}
-    <MarkdownView text={comment.body} path="" worktree={repo} compact />
+    <MarkdownView text={comment.body} path="" worktree={repo} compact holdRemote />
   {/if}
 </div>
 
