@@ -1,8 +1,12 @@
 name: CI
 
 on:
+  # Branches only: a release tag runs these checks through release.yml instead.
   push:
+    branches: ["**"]
   pull_request:
+  # release.yml runs these checks before it builds anything.
+  workflow_call:
 
 jobs:
   check:

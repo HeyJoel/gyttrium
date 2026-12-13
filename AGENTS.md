@@ -425,7 +425,9 @@ It's listed only in `tauri.macos.conf.json`, so other platforms never see it.
 
 ## Releases and updates
 
-- Pushing a `v*` tag runs `.github/workflows/release.yml`. It stamps the tag's
+- Pushing a `v*` tag runs `.github/workflows/release.yml`. It first runs the
+  CI checks (`ci.yml`, called as a reusable workflow) on every platform, and
+  builds nothing unless they all pass. Then it stamps the tag's
   version into `tauri.conf.json`, builds every platform into a draft release,
   and publishes the release once all of them succeed. A tag with a suffix,
   like `v0.2.0-beta.1`, makes a pre-release, which installed apps don't

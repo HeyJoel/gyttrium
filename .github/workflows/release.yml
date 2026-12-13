@@ -12,9 +12,17 @@ permissions:
   contents: write
 
 jobs:
+  # The same checks as CI, on every platform. Nothing is built or published
+  # unless they all pass.
+  checks:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   # A draft release for the builds to upload into. It's published only once
   # every platform has finished, so the updater never sees a half-built one.
   create:
+    needs: checks
     runs-on: ubuntu-latest
     outputs:
       id: ${{ steps.create.outputs.id }}
