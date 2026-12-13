@@ -62,7 +62,7 @@ Svelte 5 frontend renders it.
 | `lib/types.ts` | Shared types; these mirror the Rust structs, which serialise as camelCase. |
 | `lib/forge.ts`, `lib/webMenu.ts` | Web links: the URL patterns for each kind of site (`forge.ts`), and the shared "Open on GitHub" / "Copy GitHub link" menu items (`webMenu.ts`). |
 | `lib/review.svelte.ts`, `lib/components/review/` | Pull request comments. `ReviewSession` is one pull request's conversation and its actions (reply, resolve, new comments and the review they're posted in), shared by the conversation dialog (`PullRequestComments`) and the threads shown in diffs (`DiffPane` places them with `placeThreads`, in `DiffView` zones). `BranchReview` is the pull request a branch has, looked up once (`store.branchReview`, read as `store.view.review`). New comments are drafts on `Store`, kept between runs: added to a review they're pending (`ReviewSession.pending`) until `FinishReviewDialog` submits it. |
-| `lib/markdown.ts` | Markdown to HTML for the preview (`MarkdownView.svelte`). Everything goes through DOMPurify: a README may come from anyone, and script in the webview could call the app's commands. |
+| `lib/markdown.ts` | Markdown to HTML for the preview (`MarkdownView.svelte`). Everything goes through DOMPurify: a README may come from anyone, and script in the webview could call the app's commands. Pull request comments render with `holdRemote`, so their images from the web load only when clicked. |
 | `lib/helpers.ts`, `lib/search.ts`, `lib/virtualList.ts`, `lib/paths.ts`, `lib/shortcuts.ts` | Small shared helpers: saving JSON to localStorage and error messages, filter-box matching, the visible slice of a virtualised list, path display, and the OS (`mac`, `windows`) with its shortcut labels. |
 | `lib/crash.ts`, `hooks.client.ts`, `routes/+error.svelte` | The crash screen (`CrashScreen.svelte`), shown when a component throws. `+page.svelte` wraps the window in a `<svelte:boundary>` so "Try again" can recover; the hook keeps the original error, which SvelteKit otherwise reduces to `{ status, message }`. |
 | `lib/components/` | UI components. `manage/` holds the dialogs (built on `manage/Modal.svelte`). |
@@ -246,6 +246,19 @@ Svelte 5 frontend renders it.
   - Layering: dialogs sit at z-index 350–450. Anything that can open from a
     dialog (right-click menus, dropdowns, tooltips) goes above them, or it
     opens out of sight behind the dialog.
+
+### Content Security Policy
+
+`app.security.csp` in `tauri.conf.json` limits what the page may load and run:
+scripts only from the app (Tauri hashes the page's own inline script), no
+frames or plugins, images and media from the app, `data:`, `blob:` and the
+web, and connections only to the app and its IPC. It's the second line of
+defence behind DOMPurify. Inline styles are allowed (Svelte and Monaco set
+them), which is why `dangerousDisableAssetCspModification` keeps Tauri from
+adding hashes to `style-src`, which would turn `'unsafe-inline'` off. The
+policy applies to built apps only (`tauri dev` loads the Vite server
+directly), so check anything that loads a new kind of resource in a
+`npm run tauri build -- --debug --bundles app` build.
 
 ### Cross-platform
 
