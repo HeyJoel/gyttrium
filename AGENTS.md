@@ -183,6 +183,14 @@ Svelte 5 frontend renders it.
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.
+    - A menu for one thing (repo, worktree, branch, tag, commit, file) lists
+      its items in groups, each after a separator, in this order: Open in
+      New Tab (or a file's Quick edit, Open and Preview); its own actions; copying
+      (its name, path or SHA, then Copy Gyttrium link); opening elsewhere
+      (`openElsewhereItems` in `lib/fileMenu.ts`: Open in the editor, the
+      terminal and Finder); its pages on the web (`webItems`); then
+      anything destructive or tidying (Revert, Delete, Reset, Remove). A
+      file's plain Open opens the file itself, so it goes under Quick edit.
     - A menu opens at once and never waits on a lookup for a nice-to-have
       item, such as a link to the remote's site. Pass those as `LateItems`
       (`lateWebItems` for web links): greyed-out placeholders that the

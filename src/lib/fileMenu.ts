@@ -6,7 +6,8 @@ import { api } from "./api";
 import { fileWebItems, lateWebItems, linesName } from "./webMenu";
 import { EMPTY_TREE, WORKTREE, type Comparison, type FileChange, type FilePair } from "./types";
 import type { LineMenuEvent } from "./components/DiffView.svelte";
-import { mac, mod } from "./shortcuts";
+import { mac, mod, windows } from "./shortcuts";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 type FileMenuOpts = {
   path: string;
@@ -73,7 +74,7 @@ export async function fileMenu(opts: FileMenuOpts): Promise<MenuEntry[]> {
       : await api.textEditRefusal(wt!, opts.path, edit.rev).catch(() => null);
   const items: MenuEntry[] = fileMenuItems({ ...opts, edit, editRefusal });
   if (wt) {
-    // After the copy items, before Revert.
+    // After the open items, before Revert.
     const at = items.findIndex((i) => "label" in i && i.label.startsWith("Revert"));
     const web = lateWebItems(store.view.selectedRepo, fileWebItems(wt, opts.rev, opts.path, opts.isDir));
     items.splice(at < 0 ? items.length : at, 0, web);
@@ -123,6 +124,27 @@ export function previewMarkdown(opts: Parameters<typeof mdPreviewSource>[0]) {
   else store.showToast("This version of the file can't be previewed", 2500);
 }
 
+/** What the OS calls its file manager, for "Open in Finder". */
+const fileManager = mac ? "Finder" : windows ? "Explorer" : "file manager";
+
+/**
+ * The "open elsewhere" group of a right-click menu, the same in every menu (repo, worktree, file): Open in
+ * <editor>, Open in <terminal> (a folder) and Open in Finder (a folder opens there; a file is shown in its
+ * folder). `path` is absolute and on disk. A file's plain Open isn't here: it opens the file itself, so it sits
+ * with Quick edit at the top of the file menu.
+ */
+export function openElsewhereItems(path: string, isDir: boolean): MenuItem[] {
+  const items: MenuItem[] = [
+    { label: `Open in ${store.editorName}`, separator: true, action: () => store.openEditor(path) },
+  ];
+  if (isDir) items.push({ label: `Open in ${store.terminalName}`, action: () => store.openTerminal(path) });
+  items.push({
+    label: `Open in ${fileManager}`,
+    action: () => (isDir ? store.openFile(path) : revealItemInDir(path).catch(() => {})),
+  });
+  return items;
+}
+
 /**
  * The standard right-click menu for a file or folder (repo-relative path).
  * `onDisk`: it's in the working copy, so it can be renamed and opened there.
@@ -141,22 +163,20 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
       action: () => (store.view.editTarget = { path }),
     });
   }
+  // Opens the file itself (in the app the OS picks for it), so it's with Quick edit rather than the other opens.
+  if (!isDir) items.push({ label: "Open", action: () => store.openFile(store.view.absolutePath(path)) });
   const preview = mdPreviewSource(opts);
   if (preview) {
     items.push({ label: "Preview…", hint: previewKey, action: () => (store.view.mdPreviewTarget = preview) });
   }
   if (onDisk) items.push({ label: "Rename…", action: () => (store.view.renameTarget = { path, isDir }) });
-  // Files open in whatever app the OS associates with them.
-  if (!isDir) items.push({ label: "Open", action: () => store.openFile(store.view.absolutePath(path)) });
-  if (onDisk) {
-    items.push({ label: `Open in ${store.editorName}`, action: () => store.openEditor(store.view.absolutePath(path)) });
-  }
   items.push(
-    { label: "Show history…", separator: !isDir, action: () => (store.view.historyTarget = { path, isDir }) },
+    { label: "Show history…", separator: true, action: () => (store.view.historyTarget = { path, isDir }) },
     ...(isDir ? [] : [{ label: "Blame…", action: () => (store.view.blameTarget = { path }) }]),
     { label: "Copy relative path", separator: true, action: () => copyText(path, "Copied path") },
     { label: isDir ? "Copy folder name" : "Copy file name", action: () => copyText(name, "Copied name") },
     { label: "Copy full path", action: () => copyText(store.view.absolutePath(path), "Copied full path") },
+    ...(onDisk ? openElsewhereItems(store.view.absolutePath(path), isDir) : []),
   );
   if (canRevert) {
     items.push({

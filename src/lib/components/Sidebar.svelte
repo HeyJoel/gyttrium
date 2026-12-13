@@ -7,7 +7,7 @@
   import FilterBar from "./FilterBar.svelte";
   import OptionsMenu from "./OptionsMenu.svelte";
   import { baseName, tildify } from "#lib/paths.ts";
-  import { keys, mac, reviewTip, windows } from "#lib/shortcuts.ts";
+  import { keys, reviewTip } from "#lib/shortcuts.ts";
   import { compactDate } from "#lib/historyFormat.ts";
   import { tick, untrack } from "svelte";
   import type { BranchRef, RepoInfo, WebKind } from "#lib/types.ts";
@@ -17,7 +17,7 @@
   import { upstreamName } from "#lib/helpers.ts";
   import { api } from "#lib/api.ts";
   import { matchesTerms, searchTerms } from "#lib/search.ts";
-  import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { openElsewhereItems } from "#lib/fileMenu.ts";
   import ScanDialog from "./manage/ScanDialog.svelte";
   import CloneDialog from "./manage/CloneDialog.svelte";
   import NewRepoDialog from "./manage/NewRepoDialog.svelte";
@@ -271,8 +271,6 @@
             mergeItem,
             { label: "Rename…", action: () => (dialog = { kind: "rename", repo, branch: name }) },
           ]),
-      { label: "Copy branch name", separator: true, action: () => copyText(name, "Copied branch name") },
-      gyttriumLinkItem(repo, { path: repo, branch: name }),
     ];
     if (store.view.currentWorktree) {
       items.push({ label: "New branch from here…", separator: true, action: () => newBranch(name) });
@@ -290,7 +288,11 @@
         };
     const wtItem = worktreeItem(repo, name, remote, (branch) => (dialog = { kind: "newWorktree", repo, branch }));
     if (wtItem) items.push({ ...wtItem, separator: !store.view.currentWorktree });
-    items.push(lateWebItems(repo, branchWebItems(repo, b)));
+    items.push(
+      { label: "Copy branch name", separator: true, action: () => copyText(name, "Copied branch name") },
+      gyttriumLinkItem(repo, { path: repo, branch: name }),
+      lateWebItems(repo, branchWebItems(repo, b)),
+    );
     items.push(deleteItem);
     menu = { x: e.clientX, y: e.clientY, items };
   }
@@ -382,7 +384,6 @@
     };
   }
   let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
-  const revealLabel = mac ? "Reveal in Finder" : windows ? "Show in Explorer" : "Show in file manager";
 
   const addItems = (): MenuItem[] => [
     { label: "Clone repository…", action: () => (dialog = { kind: "clone" }) },
@@ -398,10 +399,10 @@
   /** Repo actions; `inList` adds the list-only "Remove from list". */
   function repoMenu(e: MouseEvent, path: string, inList = true) {
     e.preventDefault();
-    const web = store.mainWeb(path).then((w) => (w ? webItems(w.site, w.base, { separator: false }) : []));
+    const web = store.mainWeb(path).then((w) => (w ? webItems(w.site, w.base) : []));
     const items: MenuEntry[] = repoItems(path, inList);
-    // With the other "open elsewhere" items, before Remove from list.
-    items.splice(inList ? items.length - 1 : items.length, 0, lateWebItems(path, web, { separator: false }));
+    // After the open items, before Remove from list.
+    items.splice(inList ? items.length - 1 : items.length, 0, lateWebItems(path, web));
     menu = { x: e.clientX, y: e.clientY, items };
   }
   function repoItems(path: string, inList: boolean): MenuItem[] {
@@ -414,7 +415,7 @@
     items.push(
       { label: "Copy path", separator: true, action: () => copyText(path, "Copied path") },
       gyttriumLinkItem(path, { path }),
-      { label: revealLabel, action: () => revealItemInDir(path).catch(() => {}) },
+      ...openElsewhereItems(path, true),
     );
     if (inList) items.push({ label: "Remove from list", separator: true, action: () => store.removeRepo(path) });
     return items;
@@ -579,9 +580,7 @@
     items.push({ label: "Copy path", separator: true, action: () => copyText(wt.path, "Copied path") });
     if (!wt.prunable) {
       items.push(gyttriumLinkItem(repoPath, { path: wt.path, branch: wt.branch }));
-      items.push({ label: `Open in ${store.editorName}`, action: () => store.openEditor(wt.path) });
-      items.push({ label: `Open in ${store.terminalName}`, action: () => store.openTerminal(wt.path) });
-      items.push({ label: revealLabel, action: () => revealItemInDir(wt.path).catch(() => {}) });
+      items.push(...openElsewhereItems(wt.path, true));
     }
     if (wt.locked) {
       items.push({

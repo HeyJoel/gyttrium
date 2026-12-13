@@ -39,14 +39,14 @@ export function middlePaneItems(push: () => void, newWorktree?: (branch: string)
     action: push,
   });
   items.push({ label: "Refresh", hint: `${mod}R`, action: () => store.refreshEverything() });
-  const branch = view.viewRef ?? view.currentWorktree?.branch;
-  if (branch) items.push({ label: "Copy branch name", separator: true, action: () => copyText(branch, "Copied name") });
   // A branch viewed without its worktree: go to the one it's checked out in, or make one for it.
   if (repo && view.viewRef) {
     const remote = !!view.branchRefs.find((r) => r.name === view.viewRef)?.remote;
     const item = worktreeItem(repo, view.viewRef, remote, newWorktree);
-    if (item) items.push(item);
+    if (item) items.push({ ...item, separator: true });
   }
+  const branch = view.viewRef ?? view.currentWorktree?.branch;
+  if (branch) items.push({ label: "Copy branch name", separator: true, action: () => copyText(branch, "Copied name") });
   const wtPath = view.viewRef ? null : view.selectedWorktree;
   if (wtPath)
     items.push({ label: "Copy worktree path", separator: !branch, action: () => copyText(wtPath, "Copied path") });

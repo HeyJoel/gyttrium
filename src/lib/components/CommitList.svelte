@@ -39,35 +39,37 @@
     // Right-clicking outside the selection selects that commit first.
     if (!store.view.selection.includes(c.sha)) store.view.selectRow(c.sha);
 
-    const items: MenuEntry[] = [
-      { label: "Copy SHA", hint: shortSha(c.sha) + "…", action: () => copyText(c.sha, "Copied SHA") },
+    const items: MenuEntry[] = [];
+    const canEdit = store.view.isBranchCommit(c.sha) && !!store.view.currentWorktree?.branch;
+    const run = store.view.selectedRun;
+    if (canEdit && run) items.push({ label: `Combine ${run.length} commits…`, action: () => openSquash(run) });
+    if (canEdit) items.push({ label: "Edit message…", action: () => openReword(c) });
+    // Tags: create one here, or push the ones already on it (deleting them is with Reset, at the end).
+    const tags = c.refs.filter((r) => r.kind === "tag");
+    items.push({ label: "Create tag…", separator: true, action: () => (tagTarget = c) });
+    for (const t of tags) items.push({ label: `Push tag ${t.name}`, action: () => store.view.pushTag(t.name) });
+    items.push(
+      { label: "Copy SHA", separator: true, hint: shortSha(c.sha) + "…", action: () => copyText(c.sha, "Copied SHA") },
       {
         label: "Copy short SHA",
         hint: c.sha.slice(0, 7),
         action: () => copyText(c.sha.slice(0, 7), "Copied short SHA"),
       },
       { label: "Copy subject line", action: () => copyText(c.subject, "Copied subject") },
-    ];
+    );
     const wt = store.view.selectedWorktree;
     const repo = store.view.selectedRepo;
     if (wt && repo) items.push(gyttriumLinkItem(repo, { path: wt, branch: store.view.viewName, commit: c.sha }));
-    if (wt) items.push(lateWebItems(store.view.selectedRepo, commitWebItems(wt, c.sha, c.subject)));
-    const canEdit = store.view.isBranchCommit(c.sha) && !!store.view.currentWorktree?.branch;
-    const run = store.view.selectedRun;
-    if (canEdit && run) {
-      items.push({ label: `Combine ${run.length} commits…`, separator: true, action: () => openSquash(run) });
-    }
-    if (canEdit) {
-      items.push({ label: "Edit message…", separator: !run, action: () => openReword(c) });
-    }
-    // Tags: create one here; push or delete the ones already on it.
-    items.push({ label: "Create tag…", separator: true, action: () => (tagTarget = c) });
-    for (const t of c.refs.filter((r) => r.kind === "tag")) {
-      items.push({ label: `Push tag ${t.name}`, action: () => store.view.pushTag(t.name) });
-      items.push({ label: `Delete tag ${t.name}…`, action: () => store.view.requestDeleteTag(t.name) });
-    }
+    if (wt) items.push(lateWebItems(repo, commitWebItems(wt, c.sha, c.subject)));
+    tags.forEach((t, i) =>
+      items.push({
+        label: `Delete tag ${t.name}…`,
+        separator: i === 0,
+        action: () => store.view.requestDeleteTag(t.name),
+      }),
+    );
     if (!store.view.viewRef && c.sha !== store.view.currentWorktree?.head) {
-      items.push({ label: "Reset to this commit…", separator: true, action: () => (resetTarget = c) });
+      items.push({ label: "Reset to this commit…", separator: !tags.length, action: () => (resetTarget = c) });
     }
     menu = { x: e.clientX, y: e.clientY, items };
   }

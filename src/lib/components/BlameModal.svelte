@@ -91,9 +91,9 @@
     const items: MenuEntry[] = [lateWebItems(repo, lineItems, { what, separator: false })];
     if (committed) {
       items.push(
+        { label: "Show in history", separator: true, action: () => showInHistory(c.sha) },
         { label: "Copy SHA", separator: true, action: () => copyText(c.sha, "Copied SHA") },
         gyttriumLinkItem(repo, { path: wt, branch: store.view.viewName, commit: c.sha }),
-        { label: "Show in history", action: () => showInHistory(c.sha) },
         lateWebItems(repo, commitWebItems(wt, c.sha, c.summary, "commit"), { what: "commit" }),
       );
     }
