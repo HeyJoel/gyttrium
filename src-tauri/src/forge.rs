@@ -10,6 +10,7 @@
 //! so renaming or removing the remote takes it along.
 
 use crate::git::{run, run_str};
+use crate::panics::Lock;
 use serde::Serialize;
 use std::path::Path;
 
@@ -161,11 +162,11 @@ fn ssh_hostname(alias: &str) -> Option<String> {
         return None;
     }
     let cache = CACHE.get_or_init(Default::default);
-    if let Some(found) = cache.lock().unwrap().get(alias) {
+    if let Some(found) = cache.locked().get(alias) {
         return found.clone();
     }
     let found = ssh_g(None, alias);
-    cache.lock().unwrap().insert(alias.to_string(), found.clone());
+    cache.locked().insert(alias.to_string(), found.clone());
     found
 }
 

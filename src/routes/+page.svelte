@@ -401,6 +401,8 @@
     // Links (gyttrium://open?…) and command lines from other apps: any that started the app, then each new one.
     const unlistenOpen = listen("open-request", () => store.takeOpenRequests());
     store.takeOpenRequests();
+    // A panic outside a command (a watcher thread, say), which nothing else would report.
+    const unlistenPanic = listen<string>("internal-error", (e) => store.showToast(e.payload, 10000));
     const stopAutoFetch = store.startAutoFetch();
     const onFocus = () => store.onActivate();
     const onVisible = () => document.visibilityState === "visible" && store.onActivate();
@@ -425,6 +427,7 @@
       document.removeEventListener("visibilitychange", onVisible);
       unlistenFs.then((f) => f());
       unlistenRepos.then((f) => f());
+      unlistenPanic.then((f) => f());
       unlistenOpen.then((f) => f());
       window.removeEventListener("wheel", onWheel, { capture: true });
       unlisten.then((f) => f());

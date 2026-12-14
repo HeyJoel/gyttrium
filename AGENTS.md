@@ -47,6 +47,7 @@ Svelte 5 frontend renders it.
 | `terminal.rs`, `editor.rs` | "Open in terminal / editor": presets per OS, plus custom `{path}` command templates. |
 | `sysenv.rs` | Imports the login shell's PATH at startup (GUI apps don't get it), and `which()`. |
 | `titlebar.rs` | macOS only: carries out the system's title bar double-click action (zoom, minimise or nothing) when the page's title strip asks. |
+| `panics.rs` | Surviving a panic (release builds unwind): `Lock::locked` takes a mutex a panic poisoned, and a panic outside a command (a watcher thread, say) is shown as a toast (`internal-error`). `blocking` reports one inside a command as its error. |
 | `testutil.rs` | Test-only helpers: a scratch folder per test, and a new repo with a test identity. |
 
 ### Frontend (`src`)
@@ -93,6 +94,8 @@ Svelte 5 frontend renders it.
   for new git behaviour. Build temp repos with `testutil.rs`
   (`scratch_dir`, `init_repo`, `git`); the existing tests show how, including
   a bare "origin" for network operations.
+- Take mutexes with `.locked()` (`panics::Lock`), not `.lock().unwrap()`, so
+  one panic doesn't break everything that uses the mutex afterwards.
 - Return errors as `String`s meant for people to read; they're shown in toasts
   and dialogs.
 

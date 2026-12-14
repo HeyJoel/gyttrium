@@ -3,6 +3,7 @@
 
 use super::{ChildSlot, branches::valid_branch_name, for_each_line};
 use crate::git::{canonical, resolve_repo_root, run, run_str};
+use crate::panics::Lock;
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -155,7 +156,7 @@ pub fn clone(url: &str, dest: &Path, slot: ChildSlot, mut progress: impl FnMut(&
         .stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| crate::git::spawn_error(parent, e))?;
     let stderr = child.stderr.take().ok_or("no stderr")?;
-    *slot.lock().unwrap() = Some(child);
+    *slot.locked() = Some(child);
 
     let mut all = String::new();
     for_each_line(stderr, |line| {
@@ -164,7 +165,7 @@ pub fn clone(url: &str, dest: &Path, slot: ChildSlot, mut progress: impl FnMut(&
         all.push_str(line);
         all.push('\n');
     });
-    let status = slot.lock().unwrap().take().map(|mut c| c.wait());
+    let status = slot.locked().take().map(|mut c| c.wait());
     let ok = matches!(status, Some(Ok(s)) if s.success());
     if ok {
         return Ok(dest.to_path_buf());

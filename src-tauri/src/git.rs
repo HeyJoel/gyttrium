@@ -4,6 +4,7 @@
 //! config, credential helpers, attributes etc. all behave exactly as they do
 //! on the command line.
 
+use crate::panics::Lock;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -20,14 +21,14 @@ const MAX_BLOB_BYTES: usize = 10 * 1024 * 1024;
 static OVERRIDE: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
 
 pub fn set_binary_override(path: Option<String>) {
-    *OVERRIDE.write().unwrap() = path.filter(|p| !p.trim().is_empty());
+    *OVERRIDE.write().unwrap_or_else(|e| e.into_inner()) = path.filter(|p| !p.trim().is_empty());
 }
 
 /// The git to run: the Settings choice, else `GYTTRIUM_GIT`, else the first
 /// on PATH (which includes the login shell's PATH; see `sysenv`), else a
 /// well-known install location.
 pub fn binary() -> String {
-    if let Some(p) = OVERRIDE.read().unwrap().clone() {
+    if let Some(p) = OVERRIDE.read().unwrap_or_else(|e| e.into_inner()).clone() {
         return p;
     }
     auto_binary().to_string()
@@ -170,7 +171,7 @@ fn fsmonitor_running(cwd: &Path) -> bool {
     use std::time::{Duration, Instant};
     static SEEN: OnceLock<Mutex<HashMap<PathBuf, (bool, Instant)>>> = OnceLock::new();
     let seen = SEEN.get_or_init(Default::default);
-    if let Some(&(running, at)) = seen.lock().unwrap().get(cwd)
+    if let Some(&(running, at)) = seen.locked().get(cwd)
         && at.elapsed() < Duration::from_secs(10)
     {
         return running;
@@ -184,7 +185,7 @@ fn fsmonitor_running(cwd: &Path) -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success());
-    seen.lock().unwrap().insert(cwd.to_path_buf(), (running, Instant::now()));
+    seen.locked().insert(cwd.to_path_buf(), (running, Instant::now()));
     running
 }
 
@@ -1410,7 +1411,7 @@ fn untracked_changes(worktree: &Path, paths: Vec<String>) -> Vec<FileChange> {
     let counted = COUNTED.get_or_init(Default::default);
     // Taken out while counting, so other worktrees don't wait; put back with
     // only the files still untracked.
-    let before = counted.lock().unwrap().remove(worktree).unwrap_or_default();
+    let before = counted.locked().remove(worktree).unwrap_or_default();
     let mut after = HashMap::with_capacity(paths.len());
     let undiffable = undiffable(worktree, &paths);
     let mut budget = UNTRACKED_COUNT_BUDGET;
@@ -1448,7 +1449,7 @@ fn untracked_changes(worktree: &Path, paths: Vec<String>) -> Vec<FileChange> {
             FileChange { path, old_path: None, status: "?".into(), additions, deletions: additions.map(|_| 0), binary }
         })
         .collect();
-    counted.lock().unwrap().insert(worktree.to_path_buf(), after);
+    counted.locked().insert(worktree.to_path_buf(), after);
     changes
 }
 

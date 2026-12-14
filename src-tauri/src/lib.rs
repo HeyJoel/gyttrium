@@ -5,6 +5,7 @@ mod forge;
 mod git;
 mod launch;
 mod manage;
+mod panics;
 // Windows and Linux have no menu bar: the page draws the menu (lib/appMenu.ts).
 #[cfg(target_os = "macos")]
 mod menu;
@@ -19,6 +20,7 @@ mod testutil;
 mod titlebar;
 mod watcher;
 
+use panics::Lock;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -143,18 +145,10 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
-    match tauri::async_runtime::spawn_blocking(f).await {
+    match tauri::async_runtime::spawn_blocking(move || panics::in_command(f)).await {
         Ok(result) => result,
-        Err(tauri::Error::JoinError(e)) if e.is_panic() => {
-            // The panic hook has already printed the details to stderr.
-            let payload = e.into_panic();
-            let detail = payload
-                .downcast_ref::<&str>()
-                .map(|s| s.to_string())
-                .or_else(|| payload.downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "unknown error".into());
-            Err(format!("Something went wrong inside Gyttrium (internal error: {detail})."))
-        }
+        // The panic hook has already printed the details to stderr.
+        Err(tauri::Error::JoinError(e)) if e.is_panic() => Err(panics::describe(&*e.into_panic())),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -168,7 +162,7 @@ where
 async fn list_repos(app: AppHandle) -> Result<Vec<RepoInfo>, String> {
     let (manual, roots, hidden) = {
         let state = app.state::<AppState>();
-        let cfg = state.config.lock().unwrap();
+        let cfg = state.config.locked();
         (cfg.repos.clone(), cfg.roots.clone(), cfg.hidden.clone())
     };
     blocking(move || {
@@ -196,9 +190,8 @@ async fn list_repos(app: AppHandle) -> Result<Vec<RepoInfo>, String> {
 /// folder such as ~/dev would otherwise stall the UI.
 fn restart_root_watch(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let roots: Vec<_> =
-        state.config.lock().unwrap().roots.iter().map(|r| (manage::expand_home(&r.path), r.depth)).collect();
-    let mut slot = state.roots_watch.lock().unwrap();
+    let roots: Vec<_> = state.config.locked().roots.iter().map(|r| (manage::expand_home(&r.path), r.depth)).collect();
+    let mut slot = state.roots_watch.locked();
     slot.take();
     *slot = roots::start(app.clone(), &roots);
 }
@@ -208,7 +201,7 @@ fn restart_root_watch(app: &AppHandle) {
 async fn add_root(app: AppHandle, path: String, depth: usize, hidden: Vec<String>) -> Result<(), String> {
     {
         let state = app.state::<AppState>();
-        let mut cfg = state.config.lock().unwrap();
+        let mut cfg = state.config.locked();
         cfg.roots.retain(|r| r.path != path);
         cfg.roots.push(RootCfg { path, depth: depth.min(3) });
         for h in hidden {
@@ -229,7 +222,7 @@ async fn add_root(app: AppHandle, path: String, depth: usize, hidden: Vec<String
 async fn remove_root(app: AppHandle, path: String) -> Result<(), String> {
     {
         let state = app.state::<AppState>();
-        let mut cfg = state.config.lock().unwrap();
+        let mut cfg = state.config.locked();
         cfg.roots.retain(|r| r.path != path);
         state.save(&cfg)?;
     }
@@ -242,7 +235,7 @@ async fn remove_root(app: AppHandle, path: String) -> Result<(), String> {
 
 #[tauri::command]
 fn list_roots(state: State<'_, AppState>) -> Vec<RootCfg> {
-    state.config.lock().unwrap().roots.clone()
+    state.config.locked().roots.clone()
 }
 
 /// Re-register folder watches (new sub-folders may have appeared).
@@ -260,7 +253,7 @@ async fn refresh_root_watch(app: AppHandle) -> Result<(), String> {
 /// kept on the list of repos added by hand.
 #[tauri::command]
 async fn add_repo(app: AppHandle, path: String) -> Result<RepoInfo, String> {
-    let roots = app.state::<AppState>().config.lock().unwrap().roots.clone();
+    let roots = app.state::<AppState>().config.locked().roots.clone();
     let (root, watched) = blocking(move || {
         let picked = Path::new(&path);
         let root = git::resolve_repo_root(picked)?;
@@ -269,7 +262,7 @@ async fn add_repo(app: AppHandle, path: String) -> Result<RepoInfo, String> {
     })
     .await?;
     let state = app.state::<AppState>();
-    let mut cfg = state.config.lock().unwrap();
+    let mut cfg = state.config.locked();
     let before = (cfg.repos.len(), cfg.hidden.len());
     if watched.is_some() {
         cfg.hidden.retain(|h| h != &root);
@@ -286,7 +279,7 @@ async fn add_repo(app: AppHandle, path: String) -> Result<RepoInfo, String> {
 /// hidden instead, so they don't reappear on the next scan.
 #[tauri::command]
 fn remove_repo(path: String, from_root: bool, state: State<'_, AppState>) -> Result<(), String> {
-    let mut cfg = state.config.lock().unwrap();
+    let mut cfg = state.config.locked();
     cfg.repos.retain(|r| r != &path);
     if from_root && !cfg.hidden.contains(&path) {
         cfg.hidden.push(path);
@@ -318,12 +311,12 @@ async fn worktree_status(worktree: String) -> Result<git::WorktreeStatus, String
 
 #[tauri::command]
 fn list_parked(state: State<'_, AppState>) -> Vec<String> {
-    state.config.lock().unwrap().parked.clone()
+    state.config.locked().parked.clone()
 }
 
 #[tauri::command]
 fn set_parked(path: String, parked: bool, state: State<'_, AppState>) -> Result<(), String> {
-    let mut cfg = state.config.lock().unwrap();
+    let mut cfg = state.config.locked();
     cfg.parked.retain(|p| p != &path);
     if parked {
         cfg.parked.push(path);
@@ -673,9 +666,9 @@ where
     F: FnOnce(manage::ChildSlot) -> Result<T, String> + Send + 'static,
 {
     let slot = manage::ChildSlot::default();
-    app.state::<AppState>().network.lock().unwrap().insert(key.clone(), slot.clone());
+    app.state::<AppState>().network.locked().insert(key.clone(), slot.clone());
     let result = blocking(move || op(slot)).await;
-    app.state::<AppState>().network.lock().unwrap().remove(&key);
+    app.state::<AppState>().network.locked().remove(&key);
     result
 }
 
@@ -820,7 +813,7 @@ async fn review_comment(
 /// Stop the fetch or pull running under `key` (it then ends with "cancelled").
 #[tauri::command]
 fn cancel_network(key: String, state: State<'_, AppState>) {
-    let slot = state.network.lock().unwrap().get(&key).cloned();
+    let slot = state.network.locked().get(&key).cloned();
     if let Some(slot) = slot {
         manage::cancel(&slot);
     }
@@ -976,7 +969,7 @@ fn app_info(app: AppHandle, state: State<'_, AppState>) -> diagnostics::AppInfo 
 async fn app_usage(state: State<'_, AppState>) -> Result<diagnostics::Usage, String> {
     let sys = state.sysinfo.clone();
     // Reading every process takes a few milliseconds, so it stays off the UI thread like the rest.
-    blocking(move || Ok(diagnostics::usage(&mut sys.lock().unwrap()))).await
+    blocking(move || Ok(diagnostics::usage(&mut sys.locked()))).await
 }
 
 #[tauri::command]
@@ -1005,7 +998,7 @@ async fn set_git_path(state: State<'_, AppState>, path: String) -> Result<git::G
     if let Some(e) = &info.error {
         return Err(e.clone());
     }
-    let mut cfg = state.config.lock().unwrap();
+    let mut cfg = state.config.locked();
     cfg.git_path = (!p.is_empty()).then_some(p);
     git::set_binary_override(cfg.git_path.clone());
     state.save(&cfg)?;
@@ -1179,13 +1172,13 @@ async fn watch_repo(app: AppHandle, repo: String, worktrees: Vec<String>) -> Res
     let state = app.state::<AppState>();
     let ticket = state.watch_gen.fetch_add(1, Ordering::SeqCst) + 1;
     // Stop the old watcher first so we never hold two sets of watches.
-    state.watch.lock().unwrap().take();
+    state.watch.locked().take();
     let (session, warning) = blocking(move || watcher::start(handle, Path::new(&repo), &worktrees)).await?;
     // Calls overlap when the worktree list changes quickly (an agent adding
     // worktrees, or switching repos). Keep this watcher only if no newer call
     // started meanwhile: otherwise it watches an out-of-date set of worktrees
     // and would replace the current one if it finished last.
-    let mut slot = state.watch.lock().unwrap();
+    let mut slot = state.watch.locked();
     if state.watch_gen.load(Ordering::SeqCst) == ticket {
         *slot = Some(session);
     }
@@ -1198,7 +1191,7 @@ async fn watch_repo(app: AppHandle, repo: String, worktrees: Vec<String>) -> Res
 fn deliver_open_request(app: &AppHandle, req: Result<launch::OpenRequest, String>) {
     let req = req.unwrap_or_else(launch::OpenRequest::failed);
     if let Some(state) = app.try_state::<AppState>() {
-        state.open_requests.lock().unwrap().push(req);
+        state.open_requests.locked().push(req);
     }
     let _ = app.emit("open-request", ());
     focus_window(app);
@@ -1215,7 +1208,7 @@ fn focus_window(app: &AppHandle) {
 /// The requests from other apps that haven't been shown yet.
 #[tauri::command]
 fn take_open_requests(state: State<AppState>) -> Vec<launch::OpenRequest> {
-    std::mem::take(&mut *state.open_requests.lock().unwrap())
+    std::mem::take(&mut *state.open_requests.locked())
 }
 
 /// The repo and worktree a path is in.
@@ -1286,8 +1279,9 @@ pub fn run() {
             #[cfg(desktop)]
             app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             let state = AppState::load(app.handle());
-            git::set_binary_override(state.config.lock().unwrap().git_path.clone());
+            git::set_binary_override(state.config.locked().git_path.clone());
             app.manage(state);
+            panics::install(app.handle().clone());
             #[cfg(target_os = "macos")]
             menu::install(app)?;
             restart_root_watch(app.handle());

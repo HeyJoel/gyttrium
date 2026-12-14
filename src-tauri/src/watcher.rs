@@ -14,6 +14,7 @@
 //! per directory, so there we walk the tree ourselves, skipping gitignored
 //! and heavy folders, and add watches for new directories as they appear.
 
+use crate::panics::Lock;
 use ignore::Match;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -88,7 +89,7 @@ impl Ignores {
 
     /// The matcher for `dir`'s own `.gitignore` (repo-relative folder).
     fn for_dir(&self, dir: &Path) -> Option<Arc<Gitignore>> {
-        let mut dirs = self.dirs.lock().unwrap();
+        let mut dirs = self.dirs.locked();
         dirs.entry(dir.to_path_buf())
             .or_insert_with(|| {
                 let file = self.root.join(dir).join(".gitignore");
@@ -99,7 +100,7 @@ impl Ignores {
 
     /// A `.gitignore` changed: read it again when next needed.
     fn forget(&self, dir: &Path) {
-        self.dirs.lock().unwrap().remove(dir);
+        self.dirs.locked().remove(dir);
     }
 
     /// Whether git ignores `rel` (repo-relative).
@@ -253,7 +254,7 @@ pub fn start<R: Runtime>(
     // limit on a huge repo) degrades to git-dir-only watching.
     let mut warning = None;
     {
-        let mut w = watcher.lock().unwrap();
+        let mut w = watcher.locked();
         for t in &layout.trees {
             if let Err(e) = watch_tree(&mut w, &t.root, true) {
                 warning = Some(format!(
@@ -305,7 +306,7 @@ pub fn start<R: Runtime>(
                             && path.is_dir()
                             && let Some((Target::Tree(_), Kind::Files)) = layout.classify(path)
                         {
-                            let _ = watch_tree(&mut watcher_for_thread.lock().unwrap(), path, true);
+                            let _ = watch_tree(&mut watcher_for_thread.locked(), path, true);
                         }
                         let Some((target, kind)) = layout.classify(path) else { continue };
                         let id = match target {

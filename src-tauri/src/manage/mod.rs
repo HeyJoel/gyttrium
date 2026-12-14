@@ -21,6 +21,7 @@ pub mod tags;
 pub mod worktrees;
 
 use crate::git::run_str;
+use crate::panics::Lock;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
@@ -90,7 +91,7 @@ fn own_group(cmd: &mut std::process::Command) {
 /// that running, and the app waiting for it, so the whole tree is stopped:
 /// git's process group on Unix (see [`own_group`]), `taskkill /T` on Windows.
 pub fn cancel(slot: &ChildSlot) {
-    let Some(mut child) = slot.lock().unwrap().take() else { return };
+    let Some(mut child) = slot.locked().take() else { return };
     let pid = child.id().to_string();
     #[cfg(unix)]
     let _ = std::process::Command::new("kill")
@@ -179,7 +180,7 @@ fn run_streaming(
     };
     let out_reader = spawn_reader(Box::new(child.stdout.take().ok_or("no stdout")?), tx.clone());
     let err_reader = spawn_reader(Box::new(child.stderr.take().ok_or("no stderr")?), tx);
-    *slot.lock().unwrap() = Some(child);
+    *slot.locked() = Some(child);
 
     let mut all = String::new();
     for line in rx {
@@ -189,7 +190,7 @@ fn run_streaming(
     }
     let _ = out_reader.join();
     let _ = err_reader.join();
-    let status = slot.lock().unwrap().take().map(|mut c| c.wait());
+    let status = slot.locked().take().map(|mut c| c.wait());
     match status {
         Some(Ok(s)) if s.success() => Ok(all),
         None => Err("cancelled".into()),
