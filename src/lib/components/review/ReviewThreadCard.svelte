@@ -160,21 +160,24 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 4px 8px 4px 12px;
+    padding: 0 8px 0 0;
     min-height: 30px;
     background: var(--bg-bar);
   }
   .body {
     border-top: 1px solid var(--border);
   }
+  /* The whole header but its buttons takes the click, edges included. */
   .fold {
     flex: 1 1 auto;
+    align-self: stretch;
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
     height: auto;
-    padding: 0;
+    padding: 4px 0 4px 12px;
+    border-radius: 0;
     background: none;
     border: none;
     font-size: 12px;

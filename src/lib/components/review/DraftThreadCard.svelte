@@ -161,14 +161,18 @@
     border-bottom: 1px solid var(--border);
     font-size: 12px;
   }
+  /* Out to the header's edges, so the whole header but its buttons takes the click. */
   .fold {
     flex: 1 1 auto;
+    align-self: stretch;
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
     height: auto;
-    padding: 0;
+    margin: -4px 0 -4px -12px;
+    padding: 4px 0 4px 12px;
+    border-radius: 0;
     border: none;
     font-size: 12px;
     text-align: left;
