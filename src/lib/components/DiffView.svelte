@@ -439,6 +439,8 @@
 
   /** A side of a split diff narrower than this has its cards span both sides. */
   const SIDE_MIN = 480;
+  /** A card narrower than this past the line numbers covers them instead. */
+  const CARD_MIN = 360;
 
   /**
    * A zone is only space between the lines: Monaco draws zones under its text layer, where nothing in them can
@@ -473,19 +475,19 @@
     };
     let zoneTop = -100000;
     // On its own side when that has room; across the whole diff when it's narrow (a small window, or a large
-    // interface size), as the other side has a gap of the same height there (Monaco lines the sides up). Over the
-    // line numbers too: the zone leaves them blank.
+    // interface size), as the other side has a gap of the same height there (Monaco lines the sides up). It
+    // starts past the line numbers, so they still mark where the lines are, unless that leaves it too narrow:
+    // then it covers them (the zone leaves them blank).
     const place = () => {
       const li = ed.getLayoutInfo();
       const at = offset();
       overlay.style.top = `${at.top + zoneTop}px`;
-      if (li.width >= SIDE_MIN || box.clientWidth - li.width < 40) {
-        overlay.style.left = `${at.left + 6}px`;
-        overlay.style.width = `${Math.max(160, li.width - li.verticalScrollbarWidth - 12)}px`;
-      } else {
-        overlay.style.left = "6px";
-        overlay.style.width = `${Math.max(160, box.clientWidth - li.verticalScrollbarWidth - 12)}px`;
-      }
+      const span = li.width < SIDE_MIN && box.clientWidth - li.width >= 40;
+      const left = span ? 0 : at.left;
+      const room = (span ? box.clientWidth : li.width) - li.verticalScrollbarWidth;
+      const indent = room - li.contentLeft >= CARD_MIN ? li.contentLeft : 6;
+      overlay.style.left = `${left + indent}px`;
+      overlay.style.width = `${Math.max(160, room - indent - 6)}px`;
     };
     place();
     const layoutSub = ed.onDidLayoutChange(place);
