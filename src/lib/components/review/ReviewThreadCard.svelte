@@ -54,6 +54,14 @@
   }
 </script>
 
+{#snippet count()}
+  {@const n = t?.comments.length ?? 0}
+  {@const label = `${n} ${n === 1 ? "comment" : "comments"}`}
+  <span class="count" title={label} aria-label={label}>
+    <Codicon name={n === 1 ? "comment" : "commentDiscussion"} size={13} />{n}
+  </span>
+{/snippet}
+
 {#if t}
   <div class="thread" class:inline class:resolved={t.resolved}>
     <div class="head bar-palette">
@@ -65,26 +73,17 @@
       >
         <span class="chevron" class:open={!folded}><Codicon name="chevronRight" size={12} /></span>
         {#if inline}
-          {@const n = t.comments.length}
-          <span
-            class="count"
-            title="{n} {n === 1 ? 'comment' : 'comments'}"
-            aria-label="{n} {n === 1 ? 'comment' : 'comments'}"
-          >
-            <Codicon name={n === 1 ? "comment" : "commentDiscussion"} size={13} />{n}
-          </span>
+          {@render count()}
           {#if t.startLine !== null && t.line !== null && t.startLine !== t.line}
             <span class="dim nowrap">Lines {t.startLine}–{t.line}</span>
           {/if}
         {:else}
           <span class="path">{t.path}</span>
-          <span class="dim">{where(t)}</span>
+          {#if where(t)}<span class="dim nowrap">{where(t)}</span>{/if}
+          {#if folded}{@render count()}{/if}
         {/if}
         {#if t.outdated}<span class="tag">Outdated</span>{/if}
         {#if t.resolved}<span class="tag ok">Resolved{t.resolvedBy ? ` by ${t.resolvedBy}` : ""}</span>{/if}
-        {#if folded && !inline}
-          <span class="dim">· {t.comments.length} {t.comments.length === 1 ? "comment" : "comments"}</span>
-        {/if}
         {#if folded && gist}<span class="gist">{gist}</span>{/if}
       </button>
       {#if t.resolved ? t.canUnresolve : t.canResolve}
@@ -196,8 +195,9 @@
   .chevron.open {
     transform: rotate(90deg);
   }
+  /* Takes only the room left over, so it's the gist that's cut short, never the path or the line. */
   .gist {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -214,8 +214,8 @@
     flex: none;
     white-space: nowrap;
   }
-  /* A thread in a diff: its comment count as an icon and a number, kept on one line. A pill, so it reads as one
-     item apart from the chevron and the line range beside it. */
+  /* A thread's comment count as an icon and a number, kept on one line. A pill, so it reads as one
+     item apart from the text beside it. */
   .count {
     flex: none;
     display: inline-flex;
@@ -231,12 +231,13 @@
     white-space: nowrap;
   }
   .path {
+    flex: 0 1 auto;
     font-family: var(--mono);
     font-size: 11.5px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    min-width: 0;
+    min-width: 4em;
   }
   .tag {
     flex: none;
