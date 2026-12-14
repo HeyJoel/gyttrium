@@ -156,12 +156,12 @@
     align-items: center;
     gap: 8px;
     min-height: 30px;
-    padding: 4px 8px 4px 12px;
+    padding: 0 8px 0 0;
     background: var(--bg-bar);
     border-bottom: 1px solid var(--border);
     font-size: 12px;
   }
-  /* Out to the header's edges, so the whole header but its buttons takes the click. */
+  /* The whole header but its buttons takes the click, edges included. */
   .fold {
     flex: 1 1 auto;
     align-self: stretch;
@@ -170,7 +170,6 @@
     gap: 8px;
     min-width: 0;
     height: auto;
-    margin: -4px 0 -4px -12px;
     padding: 4px 0 4px 12px;
     border-radius: 0;
     border: none;
@@ -197,7 +196,10 @@
     white-space: nowrap;
     color: var(--fg-dim);
   }
+  /* The header has no padding of its own (the fold button carries it), so the label starts where the button's
+     content does. */
   .label {
+    padding-left: 12px;
     font-weight: 600;
   }
   .dim {

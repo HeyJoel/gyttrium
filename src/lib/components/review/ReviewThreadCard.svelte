@@ -64,7 +64,8 @@
     const span = first !== null && last !== null ? last - first + 1 : 1;
     const lines: HunkLine[] = [];
     for (const l of raw) {
-      if (l.startsWith("@@")) continue;
+      // "\ No newline at end of file" is a note about the line before it, not a line of its own.
+      if (l.startsWith("@@") || l.startsWith("\\")) continue;
       const kind = l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "ctx";
       const no = kind === "del" ? oldNo : newNo;
       // A line is on the thread's side unless it's only on the other one.
@@ -94,7 +95,7 @@
 {#snippet count()}
   {@const n = t?.comments.length ?? 0}
   {@const label = `${n} ${n === 1 ? "comment" : "comments"}`}
-  <span class="count" title={label} aria-label={label}>
+  <span class="count" role="img" title={label} aria-label={label}>
     <Codicon name={n === 1 ? "comment" : "commentDiscussion"} size={13} />{n}
   </span>
 {/snippet}
