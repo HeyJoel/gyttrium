@@ -36,15 +36,50 @@
     return was ? `was ${was}${side}` : "";
   }
 
-  /** The end of the thread's diff hunk: the lines it's on, and a few before them. */
-  function hunkLines(t: ReviewThread): { text: string; kind: "add" | "del" | "ctx" }[] {
+  const SIGN = { add: "+", del: "−", ctx: "" };
+
+  interface HunkLine {
+    text: string;
+    kind: "add" | "del" | "ctx";
+    /** Its number: in the old version for a removed line, else in the new one. Null if the hunk has no header. */
+    no: number | null;
+    /** One of the lines the thread is on. */
+    on: boolean;
+  }
+
+  /**
+   * The end of the thread's diff hunk: the lines it's on, and a few before them, with their numbers, and blank
+   * lines at either end left out. The hunk and the thread's original lines are both from when it was written.
+   */
+  function hunkLines(t: ReviewThread): HunkLine[] {
     if (!t.diffHunk) return [];
-    const lines = t.diffHunk.split("\n").filter((l) => !l.startsWith("@@"));
-    const span = t.originalStartLine !== null && t.originalLine !== null ? t.originalLine - t.originalStartLine + 1 : 1;
-    return lines.slice(-Math.max(4, span + 3)).map((l) => ({
-      text: l.slice(1),
-      kind: l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "ctx",
-    }));
+    const raw = t.diffHunk.split("\n");
+    const header = raw[0]?.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    let oldNo = header ? Number(header[1]) : null;
+    let newNo = header ? Number(header[2]) : null;
+    const last = t.originalLine;
+    const first = t.originalStartLine ?? last;
+    const span = first !== null && last !== null ? last - first + 1 : 1;
+    const lines: HunkLine[] = [];
+    for (const l of raw) {
+      if (l.startsWith("@@")) continue;
+      const kind = l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "ctx";
+      const no = kind === "del" ? oldNo : newNo;
+      // A line is on the thread's side unless it's only on the other one.
+      const mine = t.side === "old" ? kind !== "add" : kind !== "del";
+      const sideNo = t.side === "old" ? oldNo : newNo;
+      const on = mine && sideNo !== null && first !== null && last !== null && sideNo >= first && sideNo <= last;
+      lines.push({ text: l.slice(1), kind, no, on });
+      if (kind !== "add" && oldNo !== null) oldNo++;
+      if (kind !== "del" && newNo !== null) newNo++;
+    }
+    // Without numbers to go by, the hunk ends at the thread's lines.
+    if (!header || !lines.some((l) => l.on)) for (const l of lines.slice(-span)) l.on = true;
+    const shown = lines.slice(-Math.max(4, span + 3));
+    const blank = (l: HunkLine) => !l.on && !l.text.trim();
+    while (shown.length && blank(shown[0])) shown.shift();
+    while (shown.length && blank(shown[shown.length - 1])) shown.pop();
+    return shown;
   }
 
   function toggle(resolved: boolean) {
@@ -97,8 +132,17 @@
         {#if !inline}
           {@const hunk = hunkLines(t)}
           {#if hunk.length}
-            <div class="hunk">
-              {#each hunk as l, i (i)}<div class="hl {l.kind}">{l.text || " "}</div>{/each}
+            {@const width = Math.max(2, ...hunk.map((l) => String(l.no ?? "").length))}
+            <div class="hunk" style:--num-w="{width}ch">
+              <div class="hunk-lines">
+                {#each hunk as l, i (i)}
+                  <div class="hl {l.kind}" class:on={l.on}>
+                    <span class="no">{l.no ?? ""}</span><span class="sign">{SIGN[l.kind]}</span><span class="text">
+                      {l.text || " "}
+                    </span>
+                  </div>
+                {/each}
+              </div>
             </div>
           {/if}
         {/if}
@@ -287,24 +331,74 @@
     font-size: 11.5px;
     border-color: var(--border-control);
   }
+  /* The code a thread was written on: numbers and −/+ in a gutter, and its own lines marked with a bar and a
+     stronger tint, so they stand out from the context before them. */
   .hunk {
     font-family: var(--mono);
-    font-size: 11.5px;
-    line-height: 1.5;
-    padding: 4px 0;
+    font-size: 11px;
+    line-height: 1.45;
     border-bottom: 1px solid var(--border);
     overflow-x: auto;
     background: var(--bg);
   }
+  .hunk-lines {
+    width: max-content;
+    min-width: 100%;
+    padding: 3px 0;
+  }
   .hl {
-    padding: 0 12px;
+    display: flex;
     white-space: pre;
+    box-shadow: inset 3px 0 0 transparent;
+  }
+  .hl .no {
+    flex: none;
+    width: var(--num-w);
+    margin: 0 8px 0 12px;
+    text-align: right;
+    color: var(--fg-faint);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .hl .sign {
+    flex: none;
+    width: 1ch;
+    margin-right: 8px;
+    color: var(--fg-faint);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .hl .text {
+    padding-right: 12px;
+    color: var(--fg-dim);
   }
   .hl.add {
-    background: color-mix(in srgb, var(--add) 14%, transparent);
+    background: color-mix(in srgb, var(--add) 6%, transparent);
   }
   .hl.del {
-    background: color-mix(in srgb, var(--del) 14%, transparent);
+    background: color-mix(in srgb, var(--del) 6%, transparent);
+  }
+  .hl.add .sign {
+    color: var(--add);
+  }
+  .hl.del .sign {
+    color: var(--del);
+  }
+  .hl.on {
+    box-shadow: inset 3px 0 0 var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+  .hl.on.add {
+    background: color-mix(in srgb, var(--add) 16%, transparent);
+  }
+  .hl.on.del {
+    background: color-mix(in srgb, var(--del) 16%, transparent);
+  }
+  .hl.on .text {
+    color: var(--fg);
+  }
+  .hl.on .no {
+    color: var(--fg-dim);
   }
   .thread :global(.comment + .comment),
   .reply {
