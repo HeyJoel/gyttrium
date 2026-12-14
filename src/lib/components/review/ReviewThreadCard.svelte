@@ -65,11 +65,17 @@
       >
         <span class="chevron" class:open={!folded}><Codicon name="chevronRight" size={12} /></span>
         {#if inline}
-          <span class="dim">
-            {t.comments.length}
-            {t.comments.length === 1 ? "comment" : "comments"}
-            {#if t.startLine !== null && t.line !== null && t.startLine !== t.line}on lines {t.startLine}–{t.line}{/if}
+          {@const n = t.comments.length}
+          <span
+            class="count"
+            title="{n} {n === 1 ? 'comment' : 'comments'}"
+            aria-label="{n} {n === 1 ? 'comment' : 'comments'}"
+          >
+            <Codicon name={n === 1 ? "comment" : "commentDiscussion"} size={13} />{n}
           </span>
+          {#if t.startLine !== null && t.line !== null && t.startLine !== t.line}
+            <span class="dim nowrap">Lines {t.startLine}–{t.line}</span>
+          {/if}
         {:else}
           <span class="path">{t.path}</span>
           <span class="dim">{where(t)}</span>
@@ -200,6 +206,26 @@
   }
   .dim {
     color: var(--fg-dim);
+  }
+  .nowrap {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* A thread in a diff: its comment count as an icon and a number, kept on one line. A pill, so it reads as one
+     item apart from the chevron and the line range beside it. */
+  .count {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 18px;
+    padding: 0 7px 0 6px;
+    border-radius: 9px;
+    background: var(--bg-hover);
+    color: var(--fg);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .path {
     font-family: var(--mono);
