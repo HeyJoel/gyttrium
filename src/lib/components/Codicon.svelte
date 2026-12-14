@@ -27,6 +27,8 @@
     cloud: 0xebaa,
     tag: 0xea66,
     commentDiscussion: 0xeac7,
+    fold: 0xeaf5,
+    unfold: 0xeb73,
     // File kinds (lib/fileKinds.ts).
     fileCode: 0xeae9,
     fileText: 0xec5e,

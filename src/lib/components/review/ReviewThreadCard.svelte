@@ -24,7 +24,9 @@
   // A long thread shows its first comment and its last few, with the rest behind a button.
   const KEEP_LAST = 3;
   let showAll = $state(false);
-  let hidden = $derived(!t || showAll || t.comments.length <= KEEP_LAST + 2 ? 0 : t.comments.length - KEEP_LAST - 1);
+  /** How many comments in the middle can be folded away. */
+  let middle = $derived(!t || t.comments.length <= KEEP_LAST + 2 ? 0 : t.comments.length - KEEP_LAST - 1);
+  let hidden = $derived(showAll ? 0 : middle);
 
   function where(t: ReviewThread): string {
     if (t.fileLevel) return "file";
@@ -150,9 +152,11 @@
           {#if !hidden || i === 0 || i > hidden}
             <ReviewCommentView comment={c} repo={session.repo} mine={c.author === session.conv?.viewer} />
           {/if}
-          {#if hidden && i === 0}
-            <button class="more" onclick={() => (showAll = true)}>
-              Show {hidden} more {hidden === 1 ? "comment" : "comments"}
+          {#if middle && i === 0}
+            <button class="more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
+              <Codicon name={showAll ? "fold" : "unfold"} size={14} />
+              {showAll ? `Hide ${middle}` : `Show ${middle} more`}
+              {middle === 1 ? "comment" : "comments"}
             </button>
           {/if}
         {/each}
@@ -296,7 +300,9 @@
     color: var(--add);
   }
   .more {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     width: 100%;
     height: 28px;
     padding: 0 12px;
