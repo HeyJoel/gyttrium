@@ -28,14 +28,20 @@
   let middle = $derived(!t || t.comments.length <= KEEP_LAST + 2 ? 0 : t.comments.length - KEEP_LAST - 1);
   let hidden = $derived(showAll ? 0 : middle);
 
+  /** "line 5", "lines 3–5" or "lines 3 (removed)–5": a range may start on one side and end on the other. */
+  function range(t: ReviewThread, a: number | null, b: number | null): string {
+    if (b === null) return "";
+    const mark = (side: string) => (side === "old" ? " (removed)" : "");
+    if (a === null || (a === b && t.startSide === t.side)) return `line ${b}${mark(t.side)}`;
+    if (t.startSide === t.side) return `lines ${a}–${b}${mark(t.side)}`;
+    return `lines ${a}${mark(t.startSide)}–${b}${mark(t.side)}`;
+  }
+
   function where(t: ReviewThread): string {
     if (t.fileLevel) return "file";
-    const range = (a: number | null, b: number | null) =>
-      b === null ? "" : a !== null && a !== b ? `lines ${a}–${b}` : `line ${b}`;
-    const side = t.side === "old" ? " (removed)" : "";
-    if (t.line !== null) return range(t.startLine, t.line) + side;
-    const was = range(t.originalStartLine, t.originalLine);
-    return was ? `was ${was}${side}` : "";
+    if (t.line !== null) return range(t, t.startLine, t.line);
+    const was = range(t, t.originalStartLine, t.originalLine);
+    return was ? `was ${was}` : "";
   }
 
   const SIGN = { add: "+", del: "−", ctx: "" };
@@ -61,24 +67,35 @@
     let newNo = header ? Number(header[2]) : null;
     const last = t.originalLine;
     const first = t.originalStartLine ?? last;
-    const span = first !== null && last !== null ? last - first + 1 : 1;
+    const crossSide = t.startSide !== t.side;
     const lines: HunkLine[] = [];
+    // Each line's number on either side, null where it isn't on that side.
+    const nos: { old: number | null; new: number | null }[] = [];
     for (const l of raw) {
       // "\ No newline at end of file" is a note about the line before it, not a line of its own.
       if (l.startsWith("@@") || l.startsWith("\\")) continue;
       const kind = l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "ctx";
-      const no = kind === "del" ? oldNo : newNo;
-      // A line is on the thread's side unless it's only on the other one.
-      const mine = t.side === "old" ? kind !== "add" : kind !== "del";
-      const sideNo = t.side === "old" ? oldNo : newNo;
-      const on = mine && sideNo !== null && first !== null && last !== null && sideNo >= first && sideNo <= last;
-      lines.push({ text: l.slice(1), kind, no, on });
+      lines.push({ text: l.slice(1), kind, no: kind === "del" ? oldNo : newNo, on: false });
+      nos.push({ old: kind === "add" ? null : oldNo, new: kind === "del" ? null : newNo });
       if (kind !== "add" && oldNo !== null) oldNo++;
       if (kind !== "del" && newNo !== null) newNo++;
     }
-    // Without numbers to go by, the hunk ends at the thread's lines.
-    if (!header || !lines.some((l) => l.on)) for (const l of lines.slice(-span)) l.on = true;
-    const shown = lines.slice(-Math.max(4, span + 3));
+    // The thread runs from its first line (on `startSide`) to its last (on `side`). Within it, a range on one
+    // side leaves out the other side's lines; one that crosses from removed lines to added ones takes them all.
+    const end = last === null ? -1 : nos.findLastIndex((n) => n[t.side] === last);
+    if (end >= 0) {
+      let start = first === null ? -1 : nos.findIndex((n, i) => i <= end && n[t.startSide] === first);
+      // A start before the hunk: the thread runs from its top.
+      if (start < 0) start = first !== null && first !== last ? 0 : end;
+      for (let i = start; i <= end; i++) if (crossSide || nos[i][t.side] !== null) lines[i].on = true;
+    } else {
+      // Without numbers to go by, the hunk ends at the thread's lines.
+      const span = !crossSide && first !== null && last !== null ? Math.max(1, last - first + 1) : 1;
+      for (const l of lines.slice(-span)) l.on = true;
+    }
+    // From a few lines before the thread's first, and at least four lines.
+    const firstOn = lines.findIndex((l) => l.on);
+    const shown = lines.slice(Math.max(0, Math.min(firstOn - 3, lines.length - 4)));
     const blank = (l: HunkLine) => !l.on && !l.text.trim();
     while (shown.length && blank(shown[0])) shown.shift();
     while (shown.length && blank(shown[shown.length - 1])) shown.pop();
@@ -112,8 +129,9 @@
         <span class="chevron" class:open={!folded}><Codicon name="chevronRight" size={12} /></span>
         {#if inline}
           {@render count()}
-          {#if t.startLine !== null && t.line !== null && t.startLine !== t.line}
-            <span class="dim nowrap">Lines {t.startLine}–{t.line}</span>
+          {#if t.startLine !== null && t.line !== null && (t.startLine !== t.line || t.startSide !== t.side)}
+            {@const lines = range(t, t.startLine, t.line)}
+            <span class="dim nowrap">{lines[0].toUpperCase() + lines.slice(1)}</span>
           {/if}
         {:else}
           <span class="path">{t.path}</span>

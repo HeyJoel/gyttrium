@@ -428,6 +428,8 @@ export interface ReviewThread {
   fileLevel: boolean;
   /** The side of the diff: removed lines ("old") or the new version. */
   side: "old" | "new";
+  /** The side of the first line, which may differ from `side`: a range can start on removed lines and end on added ones. */
+  startSide: "old" | "new";
   /** The lines (1-based, inclusive) in the pull request now; null if outdated or on the whole file. */
   line: number | null;
   startLine: number | null;

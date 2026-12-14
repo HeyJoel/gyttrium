@@ -112,6 +112,9 @@ pub struct ReviewThread {
     pub file_level: bool,
     /// The side of the diff: "old" (removed lines) or "new".
     pub side: String,
+    /// The side of the first line, which may differ from `side`: a range can start on a removed line and end on
+    /// an added one.
+    pub start_side: String,
     /// The lines (1-based, inclusive) in the pull request as it is now; None
     /// when the code has changed since (`outdated`) or it's on the whole file.
     pub line: Option<u32>,

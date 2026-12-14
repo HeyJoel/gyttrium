@@ -165,6 +165,7 @@ struct GhThread {
     original_line: Option<u32>,
     original_start_line: Option<u32>,
     diff_side: String,
+    start_diff_side: Option<String>,
     subject_type: Option<String>,
     viewer_can_reply: bool,
     viewer_can_resolve: bool,
@@ -198,6 +199,7 @@ impl GhThread {
             path: self.path,
             file_level,
             side: side(&self.diff_side),
+            start_side: side(self.start_diff_side.as_deref().unwrap_or(&self.diff_side)),
             line,
             start_line,
             original_line,
@@ -283,7 +285,7 @@ fn can_write(permission: &str) -> bool {
 }
 
 const COMMENT: &str = "fragment C on PullRequestReviewComment { id author { login } body createdAt url diffHunk commit { oid } originalCommit { oid } pullRequestReview { id } }";
-const THREAD: &str = "fragment T on PullRequestReviewThread { id isResolved isOutdated path line startLine originalLine originalStartLine diffSide subjectType viewerCanReply viewerCanResolve viewerCanUnresolve resolvedBy { login } comments(first: 100) { nodes { ...C } } }";
+const THREAD: &str = "fragment T on PullRequestReviewThread { id isResolved isOutdated path line startLine originalLine originalStartLine diffSide startDiffSide subjectType viewerCanReply viewerCanResolve viewerCanUnresolve resolvedBy { login } comments(first: 100) { nodes { ...C } } }";
 const ISSUE_COMMENT: &str = "fragment I on IssueComment { id author { login } body createdAt url }";
 const REVIEW: &str = "fragment R on PullRequestReview { id author { login } body state submittedAt url }";
 const PAGE: &str = "pageInfo { hasNextPage endCursor }";
@@ -563,6 +565,7 @@ mod tests {
         let t = &threads[0];
         assert!(t.outdated && !t.file_level);
         assert_eq!((t.line, t.original_line, t.side.as_str()), (None, Some(113), "new"));
+        assert_eq!(t.start_side, "new", "a thread without a start side starts on its own side");
         assert_eq!((t.commit.as_deref(), t.original_commit.as_deref()), (Some("c1"), Some("c0")));
         assert_eq!(t.review.as_deref(), Some("R1"));
         let f = &threads[1];
