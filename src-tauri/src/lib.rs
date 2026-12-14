@@ -143,7 +143,20 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+    match tauri::async_runtime::spawn_blocking(f).await {
+        Ok(result) => result,
+        Err(tauri::Error::JoinError(e)) if e.is_panic() => {
+            // The panic hook has already printed the details to stderr.
+            let payload = e.into_panic();
+            let detail = payload
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "unknown error".into());
+            Err(format!("Something went wrong inside Gyttrium (internal error: {detail})."))
+        }
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1432,4 +1445,18 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::blocking;
+
+    #[test]
+    fn blocking_turns_a_panic_into_an_error() {
+        let result: Result<(), String> = tauri::async_runtime::block_on(blocking(|| panic!("bad line")));
+        let err = result.unwrap_err();
+        assert!(err.contains("internal error: bad line"), "{err}");
+        let ok = tauri::async_runtime::block_on(blocking(|| Ok::<_, String>(7)));
+        assert_eq!(ok, Ok(7));
+    }
 }
