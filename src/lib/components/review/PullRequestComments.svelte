@@ -309,10 +309,12 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px 18px 24px;
+    /* The same space above the first item as between items. */
+    padding: 20px 18px 24px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    /* Wider than the gap between a review's own threads, so each review reads as one block. */
+    gap: 20px;
   }
   .body > :global(*) {
     flex: none;
@@ -405,14 +407,14 @@
     border-top: 1px solid var(--border);
   }
   .review-body {
-    padding: 8px 12px;
+    padding: 10px 12px;
   }
   /* The review's threads, indented under it. */
   .review-threads {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 8px 10px 10px;
+    gap: 12px;
+    padding: 14px 16px 16px;
     border-top: 1px solid var(--border);
     background: var(--bg);
   }
