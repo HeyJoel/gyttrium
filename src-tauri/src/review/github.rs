@@ -5,8 +5,8 @@
 
 use super::cli;
 use super::{
-    Account, Conversation, NewThread, Provider, PullRequest, PullRequestSummary, REACTIONS, Reaction, Review,
-    ReviewComment, ReviewThread, Target, Verdict,
+    Account, Attachment, Conversation, NewThread, Provider, PullRequest, PullRequestSummary, REACTIONS, Reaction,
+    Review, ReviewComment, ReviewThread, Target, Verdict,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -114,14 +114,46 @@ fn explain(msg: &str, host: &str) -> String {
     }
 }
 
-/// Read an attachment with gh's sign-in (which gh sends only to the site, not to where it redirects).
-fn attachment(t: &Target, url: &str) -> Result<Vec<u8>, String> {
+/// Read an attachment, in the comment `from` (by id) if it's known.
+///
+/// An attachment's URL on the site needs a browser's sign-in, and an organization's single sign-on, which gh's
+/// token can't pass, makes the site answer with its sign-in page instead. So the comment's rendered HTML is
+/// read through the API first: it names each attachment by a signed URL on GitHub's content host, which loads
+/// with no sign-in for a few minutes. Failing that, the attachment is read with gh's sign-in (which gh sends
+/// only to the site, not to where it redirects).
+fn attachment(t: &Target, url: &str, from: Option<&str>) -> Result<Attachment, String> {
     if !is_attachment(&t.host, url) {
         return Err(format!("{url} isn't a file attached to a comment on {}.", t.host));
     }
+    if let Some(id) = from
+        && let Ok(data) =
+            graphql(t, "query($id: ID!) { node(id: $id) { ... on Comment { bodyHTML } } }", json!({ "id": id }))
+        && let Some(signed) = data.pointer("/node/bodyHTML").and_then(Value::as_str).and_then(|h| signed_url(h, url))
+    {
+        return Ok(Attachment::Url(signed));
+    }
     let gh = gh().ok_or_else(missing)?;
     let env = [("GH_PROMPT_DISABLED", "1"), ("GH_NO_UPDATE_NOTIFIER", "1"), ("GH_PAGER", "")];
-    cli::run_bytes(&gh, &["api", url], &env, b"").map_err(|f| explain(&f.stderr, &t.host))
+    cli::run_bytes(&gh, &["api", url], &env, b"").map(Attachment::Bytes).map_err(|f| explain(&f.stderr, &t.host))
+}
+
+/// Where GitHub's rendered HTML serves private attachments from, signed.
+const SIGNED_IMAGES: &str = "https://private-user-images.githubusercontent.com/";
+
+/// The signed URL `html` (a comment's rendered HTML) gives the attachment at `url`: one on GitHub's content
+/// host whose file is named `<n>-<the attachment's id>`, as the HTML writes it.
+fn signed_url(html: &str, url: &str) -> Option<String> {
+    let id = url.rsplit('/').next().filter(|id| !id.is_empty())?;
+    html.match_indices(SIGNED_IMAGES).find_map(|(at, _)| {
+        let rest = &html[at..];
+        let end = rest.find(|c: char| c == '"' || c == '\'' || c == '<' || c == '>' || c.is_whitespace())?;
+        let found = rest[..end].replace("&amp;", "&");
+        let path = found[SIGNED_IMAGES.len()..].split(['?', '#']).next()?;
+        let name = path.rsplit('/').next()?;
+        let (n, file) = name.split_once('-')?;
+        let named = file.strip_prefix(id).is_some_and(|ext| ext.is_empty() || ext.starts_with('.'));
+        (named && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then_some(found)
+    })
 }
 
 // --- reading GitHub's answers ------------------------------------------------
@@ -604,8 +636,8 @@ impl Provider for GitHub {
         Ok(reactions(groups))
     }
 
-    fn attachment(&self, t: &Target, url: &str) -> Result<Vec<u8>, String> {
-        attachment(t, url)
+    fn attachment(&self, t: &Target, url: &str, from: Option<&str>) -> Result<Attachment, String> {
+        attachment(t, url, from)
     }
 }
 
@@ -712,6 +744,29 @@ mod tests {
             ]
         );
         assert_eq!(reactions(None), vec![]);
+    }
+
+    #[test]
+    fn finds_an_attachments_signed_url() {
+        let url = "https://github.com/user-attachments/assets/951a3914-aa64";
+        let signed = "https://private-user-images.githubusercontent.com/2780344/742514476-951a3914-aa64.png?jwt=ab.cd";
+        let html = format!(
+            r#"<p><a href="{signed}" rel="noopener"><img src="{signed}" alt="shot" style="max-width: 100%;"></a></p>"#
+        );
+        assert_eq!(signed_url(&html, url).as_deref(), Some(signed));
+        // The HTML's escaping is undone.
+        let html = r#"<img src="https://private-user-images.githubusercontent.com/1/2-951a3914-aa64.png?a=1&amp;b=2">"#;
+        assert_eq!(
+            signed_url(html, url).as_deref(),
+            Some("https://private-user-images.githubusercontent.com/1/2-951a3914-aa64.png?a=1&b=2")
+        );
+        // Another attachment, one whose id only starts the same, or another host.
+        let other = r#"<img src="https://private-user-images.githubusercontent.com/1/2-0000.png?jwt=x">"#;
+        assert_eq!(signed_url(other, url), None);
+        let longer = r#"<img src="https://private-user-images.githubusercontent.com/1/2-951a3914-aa64ff.png?jwt=x">"#;
+        assert_eq!(signed_url(longer, url), None);
+        let elsewhere = r#"<img src="https://evil.com/1/2-951a3914-aa64.png">"#;
+        assert_eq!(signed_url(elsewhere, url), None);
     }
 
     #[test]

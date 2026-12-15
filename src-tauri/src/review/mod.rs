@@ -242,9 +242,17 @@ trait Provider {
     /// Add (`on`) or take back the signed-in user's reaction to `subject` (a comment, review or pull request,
     /// by id), and return its reactions after.
     fn react(&self, t: &Target, subject: &str, content: &str, on: bool) -> Result<Vec<Reaction>, String>;
-    /// A file attached to a comment, at `url` on the site, read with the tool's sign-in: in a private repo
-    /// the page can't load it itself. Only attachments are read, never any other page of the site.
-    fn attachment(&self, t: &Target, url: &str) -> Result<Vec<u8>, String>;
+    /// A file attached to a comment (`from`, by id, if known), at `url` on the site: in a private repo the
+    /// page can't load it itself. Only attachments are read, never any other page of the site.
+    fn attachment(&self, t: &Target, url: &str, from: Option<&str>) -> Result<Attachment, String>;
+}
+
+/// An attachment, as a provider can give it.
+enum Attachment {
+    /// Its contents, read with the tool's sign-in.
+    Bytes(Vec<u8>),
+    /// A URL on the site's content host that loads it without a sign-in, for a while (a signed URL).
+    Url(String),
 }
 
 /// The provider for a kind of site, or why there isn't one.
@@ -409,16 +417,27 @@ pub fn react(repo: &Path, remote: &str, subject: &str, content: &str, on: bool) 
 /// The largest attachment shown.
 const IMAGE_MAX_BYTES: usize = 20 * 1024 * 1024;
 
-/// An image attached to a pull request comment, as a data URL. Read through the site's tool, since in a
-/// private repo only someone signed in can see it.
-pub fn image(repo: &Path, remote: &str, url: &str) -> Result<String, String> {
+/// An image attached to a pull request comment (`from`, by id, if known): a data URL, or a signed URL on the
+/// site's content host that loads it for a few minutes. Read through the site's tool, since in a private repo
+/// only someone signed in can see it.
+pub fn image(repo: &Path, remote: &str, url: &str, from: Option<&str>) -> Result<String, String> {
     use base64::Engine;
     let (p, t) = target(repo, remote)?;
-    let bytes = p.attachment(&t, url)?;
+    let bytes = match p.attachment(&t, url, from)? {
+        Attachment::Url(signed) => return Ok(signed),
+        Attachment::Bytes(bytes) => bytes,
+    };
     if bytes.len() > IMAGE_MAX_BYTES {
         return Err("The image is too large to show.".into());
     }
-    let mime = image_mime(&bytes).ok_or("That attachment isn't an image.")?;
+    let mime = image_mime(&bytes).ok_or_else(|| {
+        if bytes.trim_ascii_start().starts_with(b"<") {
+            // An organization's single sign-on answers a tool's sign-in with its sign-in page.
+            format!("{} sent a web page (its sign-in page, perhaps) instead of the image.", t.host)
+        } else {
+            "That attachment isn't an image.".into()
+        }
+    })?;
     Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
 }
 

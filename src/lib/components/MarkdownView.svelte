@@ -147,6 +147,7 @@
   function show(img: HTMLImageElement, at: Element = img, fresh = false) {
     const url = img.dataset.url!;
     delete img.dataset.failed;
+    delete img.dataset.error;
     const frame = document.createElement("span");
     frame.className = "image";
     frame.title = `${url}\nClick to open it in your browser`;
@@ -155,9 +156,13 @@
     img.onerror = () => frame.isConnected && hold(img, frame, true);
     img.removeAttribute("src");
     if (site && imageOnSite(url, site) === "site") {
+      // Not read: tried as it is (a public repo's loads), keeping why for the tooltip if that fails too.
       site.attachment(url, fresh).then(
         (data) => (img.src = data),
-        () => (img.src = url),
+        (e) => {
+          img.dataset.error = errMsg(e);
+          img.src = url;
+        },
       );
     } else {
       img.src = url;
@@ -182,7 +187,7 @@
     from.textContent = failed ? ` · Couldn't load from ${host}, try again` : ` · Load from ${host}`;
     button.append(from);
     button.title = failed
-      ? url
+      ? [url, img.dataset.error].filter(Boolean).join("\n")
       : `${url}\nImages in comments from other sites load only when asked, since loading one tells its site you've read it`;
     at.replaceWith(button);
     for (const [b] of heldImages) if (!b.isConnected) heldImages.delete(b);

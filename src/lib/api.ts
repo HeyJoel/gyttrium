@@ -158,7 +158,8 @@ export const api = {
   reviewReact: (repo: string, remote: string, subject: string, content: ReactionContent, on: boolean) =>
     invoke<Reaction[]>("review_react", { repo, remote, subject, content, on }),
   /** An image attached to a pull request comment, as a data URL: read with the site's tool, which is signed in. */
-  reviewImage: (repo: string, remote: string, url: string) => invoke<string>("review_image", { repo, remote, url }),
+  reviewImage: (repo: string, remote: string, url: string, from?: string) =>
+    invoke<string>("review_image", { repo, remote, url, from: from ?? null }),
   /** Post a review at `commit` (the pull request's head): a summary and comments on lines. */
   reviewSubmit: (
     repo: string,

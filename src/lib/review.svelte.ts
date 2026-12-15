@@ -46,7 +46,7 @@ export const REACTIONS: Record<ReactionContent, { emoji: string; name: string }>
 const reactionOrder = Object.keys(REACTIONS);
 
 /**
- * Attachments read through a site's tool (`ReviewSession.images`), by repo, remote and URL, for the session,
+ * Attachments read through a site's tool (`ReviewSession.imagesFor`), by repo, remote and URL, for the session,
  * least recently used first; and the sizes of those read, which together stay under ATTACHMENTS_MAX_BYTES.
  */
 const attachments = new Map<string, Promise<string>>();
@@ -54,6 +54,8 @@ const attachmentSizes = new Map<string, number>();
 const ATTACHMENTS_MAX = 100;
 /** In data URL characters: a single image can be 27M of them (20 MB in base64). */
 const ATTACHMENTS_MAX_BYTES = 100 * 1024 * 1024;
+/** How long a signed URL for an attachment is used: less than the five minutes GitHub's last. */
+const SIGNED_URL_KEEP_MS = 4 * 60 * 1000;
 
 function forgetAttachment(key: string) {
   attachments.delete(key);
@@ -124,18 +126,32 @@ export class ReviewSession {
     }
   });
 
-  /**
-   * Where the conversation's images are from: the site's own load at once, its attachments read through
-   * its tool (a private repo's need the sign-in). Null until the conversation has loaded. The same object
-   * for as long as the host is, so a new `conv` (a reaction, say) doesn't make every comment's view redo
-   * its images.
-   */
-  images = $derived<ImageSite | null>(
-    this.imageHost ? { host: this.imageHost, attachment: (src, fresh) => this.attachment(src, fresh) } : null,
-  );
+  /** `imagesFor`'s answers, by host and comment. */
+  private imageSites = new Map<string, ImageSite>();
 
-  /** An attachment as a data URL, read through the site's tool once (again if `fresh`). */
-  private attachment(src: string, fresh = false): Promise<string> {
+  /**
+   * Where the images in a comment (`from`, by id; none for one not posted) are from: the site's own load at
+   * once, its attachments read through its tool (a private repo's need the sign-in). Null until the
+   * conversation has loaded. The same object for as long as the host is, so a new `conv` (a reaction, say)
+   * doesn't make every comment's view redo its images.
+   */
+  imagesFor(from?: string): ImageSite | null {
+    const host = this.imageHost;
+    if (!host) return null;
+    const key = `${host}\n${from ?? ""}`;
+    let site = this.imageSites.get(key);
+    if (!site) {
+      site = { host, attachment: (src, fresh) => this.attachment(src, fresh, from) };
+      this.imageSites.set(key, site);
+    }
+    return site;
+  }
+
+  /**
+   * An attachment, read through the site's tool once (again if `fresh`): a data URL, or a signed URL that
+   * loads it for a few minutes, after which it's read again.
+   */
+  private attachment(src: string, fresh = false, from?: string): Promise<string> {
     const key = `${this.repo}\n${this.remote}\n${src}`;
     if (fresh) forgetAttachment(key);
     const p = attachments.get(key);
@@ -146,13 +162,17 @@ export class ReviewSession {
       return p;
     }
     trimAttachments(key, true);
-    const read = api.reviewImage(this.repo, this.remote, src);
+    const read = api.reviewImage(this.repo, this.remote, src, from);
     attachments.set(key, read);
     read.then(
       (data) => {
         if (attachments.get(key) !== read) return;
         attachmentSizes.set(key, data.length);
         trimAttachments(key);
+        // A signed URL: forgotten before it expires (GitHub's last five minutes).
+        if (!data.startsWith("data:")) {
+          setTimeout(() => attachments.get(key) === read && forgetAttachment(key), SIGNED_URL_KEEP_MS);
+        }
       },
       // Failed: the next try (Reload) asks again.
       () => attachments.get(key) === read && forgetAttachment(key),

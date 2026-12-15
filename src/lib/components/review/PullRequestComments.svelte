@@ -205,7 +205,14 @@
               {#if !folded}
                 {#if r.body.trim()}
                   <div class="review-body">
-                    <MarkdownView text={r.body} path="" worktree={repo} compact holdRemote site={session.images} />
+                    <MarkdownView
+                      text={r.body}
+                      path=""
+                      worktree={repo}
+                      compact
+                      holdRemote
+                      site={session.imagesFor(r.id)}
+                    />
                   </div>
                 {/if}
                 <!-- Not one still pending: the site takes reactions only to reviews it has posted. -->

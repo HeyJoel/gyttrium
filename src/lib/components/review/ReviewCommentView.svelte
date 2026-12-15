@@ -41,7 +41,14 @@
     {/if}
   </div>
   {#if comment.body.trim()}
-    <MarkdownView text={comment.body} path="" worktree={session.repo} compact holdRemote site={session.images} />
+    <MarkdownView
+      text={comment.body}
+      path=""
+      worktree={session.repo}
+      compact
+      holdRemote
+      site={session.imagesFor(comment.id)}
+    />
   {/if}
   {#if comment.id}
     <Reactions {session} subject={comment.id} reactions={comment.reactions ?? []} />
