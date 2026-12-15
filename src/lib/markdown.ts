@@ -79,10 +79,11 @@ export interface ImageSite {
   /** The site's host, e.g. `github.com` (with its port, if it has one). */
   host: string;
   /**
-   * A file attached on the site, as a data URL, read with the site's sign-in (kept, unless `fresh`).
+   * A file attached on the site, read with the site's sign-in (kept, unless `fresh`): a data URL, or unless
+   * `data`, perhaps a signed URL that loads it for a few minutes, which the page can show but not read back.
    * Rejects for anything else.
    */
-  attachment(url: string, fresh?: boolean): Promise<string>;
+  attachment(url: string, fresh?: boolean, data?: boolean): Promise<string>;
 }
 
 /**

@@ -141,19 +141,24 @@ export class ReviewSession {
     const key = `${host}\n${from ?? ""}`;
     let site = this.imageSites.get(key);
     if (!site) {
-      site = { host, attachment: (src, fresh) => this.attachment(src, fresh, from) };
+      site = { host, attachment: (src, fresh, data) => this.attachment(src, fresh, from, data) };
       this.imageSites.set(key, site);
     }
     return site;
   }
 
   /**
-   * An attachment, read through the site's tool once (again if `fresh`): a data URL, or a signed URL that
-   * loads it for a few minutes, after which it's read again.
+   * An attachment, read through the site's tool once (again if `fresh`): a data URL, or unless `data`, a
+   * signed URL that loads it for a few minutes, after which it's read again.
    */
-  private attachment(src: string, fresh = false, from?: string): Promise<string> {
-    const key = `${this.repo}\n${this.remote}\n${src}`;
-    if (fresh) forgetAttachment(key);
+  private attachment(src: string, fresh = false, from?: string, data = false): Promise<string> {
+    const shown = `${this.repo}\n${this.remote}\n${src}`;
+    const key = data ? `${shown}\ndata` : shown;
+    if (fresh) {
+      forgetAttachment(key);
+      // Its signed URL (if it has one) failed too, or is about to be replaced.
+      forgetAttachment(shown);
+    }
     const p = attachments.get(key);
     if (p) {
       // Used again: last to be dropped.
@@ -162,15 +167,15 @@ export class ReviewSession {
       return p;
     }
     trimAttachments(key, true);
-    const read = api.reviewImage(this.repo, this.remote, src, from);
+    const read = api.reviewImage(this.repo, this.remote, src, from, data);
     attachments.set(key, read);
     read.then(
-      (data) => {
+      (url) => {
         if (attachments.get(key) !== read) return;
-        attachmentSizes.set(key, data.length);
+        attachmentSizes.set(key, url.length);
         trimAttachments(key);
         // A signed URL: forgotten before it expires (GitHub's last five minutes).
-        if (!data.startsWith("data:")) {
+        if (!url.startsWith("data:")) {
           setTimeout(() => attachments.get(key) === read && forgetAttachment(key), SIGNED_URL_KEEP_MS);
         }
       },

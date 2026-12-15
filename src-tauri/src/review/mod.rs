@@ -243,8 +243,9 @@ trait Provider {
     /// by id), and return its reactions after.
     fn react(&self, t: &Target, subject: &str, content: &str, on: bool) -> Result<Vec<Reaction>, String>;
     /// A file attached to a comment (`from`, by id, if known), at `url` on the site: in a private repo the
-    /// page can't load it itself. Only attachments are read, never any other page of the site.
-    fn attachment(&self, t: &Target, url: &str, from: Option<&str>) -> Result<Attachment, String>;
+    /// page can't load it itself. Only attachments are read, never any other page of the site. With `bytes`,
+    /// never a signed URL: its contents.
+    fn attachment(&self, t: &Target, url: &str, from: Option<&str>, bytes: bool) -> Result<Attachment, String>;
 }
 
 /// An attachment, as a provider can give it.
@@ -417,13 +418,14 @@ pub fn react(repo: &Path, remote: &str, subject: &str, content: &str, on: bool) 
 /// The largest attachment shown.
 const IMAGE_MAX_BYTES: usize = 20 * 1024 * 1024;
 
-/// An image attached to a pull request comment (`from`, by id, if known): a data URL, or a signed URL on the
-/// site's content host that loads it for a few minutes. Read through the site's tool, since in a private repo
-/// only someone signed in can see it.
-pub fn image(repo: &Path, remote: &str, url: &str, from: Option<&str>) -> Result<String, String> {
+/// An image attached to a pull request comment (`from`, by id, if known): a data URL, or (unless `data`) a
+/// signed URL on the site's content host that loads it for a few minutes. Read through the site's tool, since
+/// in a private repo only someone signed in can see it. `data` is for when the page can't use a signed URL:
+/// it expired before it loaded, or the image is being copied (the page can't read back another site's).
+pub fn image(repo: &Path, remote: &str, url: &str, from: Option<&str>, data: bool) -> Result<String, String> {
     use base64::Engine;
     let (p, t) = target(repo, remote)?;
-    let bytes = match p.attachment(&t, url, from)? {
+    let bytes = match p.attachment(&t, url, from, data)? {
         Attachment::Url(signed) => return Ok(signed),
         Attachment::Bytes(bytes) => bytes,
     };
@@ -439,6 +441,41 @@ pub fn image(repo: &Path, remote: &str, url: &str, from: Option<&str>) -> Result
         }
     })?;
     Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+}
+
+/// Download a signed URL on a site's content host, which carries its own permission: nothing of the user's
+/// sign-in is sent. At most IMAGE_MAX_BYTES, and redirects aren't followed, so it can't lead anywhere else.
+/// Uses the system's proxy settings, as the page would.
+fn download(url: &str) -> Result<Vec<u8>, String> {
+    use std::time::Duration;
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // The one the updater uses. Deprecated only for lacking post-quantum key exchange, which needs aws-lc-rs:
+        // a second crypto library in the app. Fails only if another thread has just installed one, which will do.
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    // Without the URL, whose signature shouldn't end up in a toast.
+    let failed = |e: reqwest::Error| format!("Couldn't download the image: {}", e.without_url());
+    tauri::async_runtime::block_on(async {
+        let client = reqwest::Client::builder()
+            .user_agent("Gyttrium")
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(60))
+            .build()
+            .map_err(failed)?;
+        let mut res = client.get(url).send().await.map_err(failed)?;
+        if !res.status().is_success() {
+            return Err(format!("Couldn't download the image: its link answered {}.", res.status()));
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = res.chunk().await.map_err(failed)? {
+            bytes.extend_from_slice(&chunk);
+            if bytes.len() > IMAGE_MAX_BYTES {
+                return Err("The image is too large to show.".into());
+            }
+        }
+        Ok(bytes)
+    })
 }
 
 /// What kind of image `bytes` are, from how they start (attachments' URLs don't say).

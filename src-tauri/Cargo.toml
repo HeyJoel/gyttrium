@@ -30,6 +30,9 @@ notify = "9"
 ignore = "0.4"
 trash = "5"
 base64 = "0.23"
+# Both already built for the updater (tauri-plugin-updater), with these features, so they add nothing to the app.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 dunce = "1.0.5"
 tauri-plugin-clipboard-manager = "2"
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }

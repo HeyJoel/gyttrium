@@ -142,7 +142,8 @@
   /**
    * Show `img` (in place of `at`), in a frame that takes its clicks and right-clicks: the image itself
    * doesn't, so macOS doesn't offer to select the text in it (Live Text). The site's attachments are read
-   * through its tool (`fresh`: again); if one can't be, or isn't one, the image loads as usual.
+   * through its tool (`fresh`: again); if one can't be, or isn't one, the image loads as usual. One given
+   * as a signed URL that doesn't load (it expired, say) is read again as data.
    */
   function show(img: HTMLImageElement, at: Element = img, fresh = false) {
     const url = img.dataset.url!;
@@ -153,12 +154,29 @@
     frame.title = `${url}\nClick to open it in your browser`;
     at.replaceWith(frame);
     frame.append(img);
-    img.onerror = () => frame.isConnected && hold(img, frame, true);
+    const failed = () => frame.isConnected && hold(img, frame, true);
+    img.onerror = failed;
     img.removeAttribute("src");
     if (site && imageOnSite(url, site) === "site") {
+      const from = site;
       // Not read: tried as it is (a public repo's loads), keeping why for the tooltip if that fails too.
-      site.attachment(url, fresh).then(
-        (data) => (img.src = data),
+      from.attachment(url, fresh).then(
+        (data) => {
+          if (!data.startsWith("data:")) {
+            img.onerror = () => {
+              if (!frame.isConnected) return;
+              img.onerror = failed;
+              from.attachment(url, true, true).then(
+                (bytes) => (img.src = bytes),
+                (e) => {
+                  img.dataset.error = errMsg(e);
+                  failed();
+                },
+              );
+            };
+          }
+          img.src = data;
+        },
         (e) => {
           img.dataset.error = errMsg(e);
           img.src = url;
@@ -236,34 +254,63 @@
     menu = { x: e.clientX, y: e.clientY, items };
   }
 
-  /** Put an image on the clipboard. One from another site that doesn't allow it can't be read back. */
+  /**
+   * Put an image on the clipboard. One from another site that doesn't allow it can't be read back, so the
+   * site's own attachments (shown from a signed URL on its content host) are read again as data to copy.
+   */
   function copyImage(img: HTMLImageElement) {
     const fail = (why: string) => store.showToast(`Couldn't copy this image: ${why}. Copy its address instead.`, 5000);
     if (!img.complete || !img.naturalWidth) return fail("it hasn't loaded");
-    const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext("2d")!;
-    ctx.drawImage(img, 0, 0);
-    try {
-      // Throws if the image is from a site that doesn't allow reading it back (the canvas is tainted).
-      ctx.getImageData(0, 0, 1, 1);
-    } catch {
-      return fail("its site doesn't allow it");
-    }
-    const png = new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("no image"))), "image/png"),
-    );
+    const url = img.dataset.url!;
+    // Why the PNG couldn't be made, if it couldn't: the clipboard's rejection doesn't say.
+    let why: string | undefined;
+    const source =
+      site && !img.src.startsWith("data:") && imageOnSite(url, site) === "site"
+        ? site
+            .attachment(url, false, true)
+            .then(loadImage)
+            .catch((e) => {
+              why = errMsg(e);
+              throw e;
+            })
+        : Promise.resolve(img);
+    const png = source.then((from) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = from.naturalWidth;
+      canvas.height = from.naturalHeight;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(from, 0, 0);
+      try {
+        // Throws if the image is from a site that doesn't allow reading it back (the canvas is tainted).
+        ctx.getImageData(0, 0, 1, 1);
+      } catch (e) {
+        why ??= "its site doesn't allow it";
+        throw e;
+      }
+      return new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("no image"))), "image/png"),
+      );
+    });
     try {
       // The item takes the promise, so the copy still counts as the click's.
       navigator.clipboard.write([new ClipboardItem({ "image/png": png })]).then(
         () => store.showToast("Copied image", 2000),
-        () => fail("the clipboard refused it"),
+        () => fail(why ?? "the clipboard refused it"),
       );
     } catch {
       // A webview without ClipboardItem (or one that won't take a promise).
       fail("this system can't copy images from here");
     }
+  }
+
+  /** An image element with `src` loaded. */
+  function loadImage(src: string) {
+    return new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("The image couldn't be read."));
+      img.src = src;
+    });
   }
 
   /** Colour fenced code blocks with Monaco's highlighter. */

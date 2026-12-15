@@ -797,10 +797,17 @@ async fn review_react(
     blocking(move || review::react(Path::new(&repo), &remote, &subject, &content, on)).await
 }
 
-/// An image attached to a pull request comment (`from`, by id, if known), as a data URL or a signed URL.
+/// An image attached to a pull request comment (`from`, by id, if known), as a data URL or (unless `data`) a
+/// signed URL.
 #[tauri::command]
-async fn review_image(repo: String, remote: String, url: String, from: Option<String>) -> Result<String, String> {
-    blocking(move || review::image(Path::new(&repo), &remote, &url, from.as_deref())).await
+async fn review_image(
+    repo: String,
+    remote: String,
+    url: String,
+    from: Option<String>,
+    data: bool,
+) -> Result<String, String> {
+    blocking(move || review::image(Path::new(&repo), &remote, &url, from.as_deref(), data)).await
 }
 
 /// Post a review at `commit`: a summary and comments on lines (`pr` is its id from the conversation).

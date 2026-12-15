@@ -119,9 +119,9 @@ fn explain(msg: &str, host: &str) -> String {
 /// An attachment's URL on the site needs a browser's sign-in, and an organization's single sign-on, which gh's
 /// token can't pass, makes the site answer with its sign-in page instead. So the comment's rendered HTML is
 /// read through the API first: it names each attachment by a signed URL on GitHub's content host, which loads
-/// with no sign-in for a few minutes. Failing that, the attachment is read with gh's sign-in (which gh sends
-/// only to the site, not to where it redirects).
-fn attachment(t: &Target, url: &str, from: Option<&str>) -> Result<Attachment, String> {
+/// with no sign-in for a few minutes (downloaded here if `bytes`). Failing that, the attachment is read with
+/// gh's sign-in (which gh sends only to the site, not to where it redirects).
+fn attachment(t: &Target, url: &str, from: Option<&str>, bytes: bool) -> Result<Attachment, String> {
     if !is_attachment(&t.host, url) {
         return Err(format!("{url} isn't a file attached to a comment on {}.", t.host));
     }
@@ -130,7 +130,12 @@ fn attachment(t: &Target, url: &str, from: Option<&str>) -> Result<Attachment, S
             graphql(t, "query($id: ID!) { node(id: $id) { ... on Comment { bodyHTML } } }", json!({ "id": id }))
         && let Some(signed) = data.pointer("/node/bodyHTML").and_then(Value::as_str).and_then(|h| signed_url(h, url))
     {
-        return Ok(Attachment::Url(signed));
+        if !bytes {
+            return Ok(Attachment::Url(signed));
+        }
+        if let Ok(data) = super::download(&signed) {
+            return Ok(Attachment::Bytes(data));
+        }
     }
     let gh = gh().ok_or_else(missing)?;
     let env = [("GH_PROMPT_DISABLED", "1"), ("GH_NO_UPDATE_NOTIFIER", "1"), ("GH_PAGER", "")];
@@ -636,8 +641,8 @@ impl Provider for GitHub {
         Ok(reactions(groups))
     }
 
-    fn attachment(&self, t: &Target, url: &str, from: Option<&str>) -> Result<Attachment, String> {
-        attachment(t, url, from)
+    fn attachment(&self, t: &Target, url: &str, from: Option<&str>, bytes: bool) -> Result<Attachment, String> {
+        attachment(t, url, from, bytes)
     }
 }
 
