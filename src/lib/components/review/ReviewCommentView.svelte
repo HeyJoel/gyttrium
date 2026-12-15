@@ -2,23 +2,23 @@
   import { store } from "#lib/store.svelte.ts";
   import { compactDate, fullDate } from "#lib/historyFormat.ts";
   import type { ReviewComment } from "#lib/types.ts";
-  import type { ImageSite } from "#lib/markdown.ts";
+  import type { ReviewSession } from "#lib/review.svelte.ts";
   import Codicon from "../Codicon.svelte";
   import MarkdownView from "../MarkdownView.svelte";
+  import Reactions from "./Reactions.svelte";
 
-  // One comment on a pull request: who, when, and its Markdown. `repo` is where
-  // relative images in it are read from, and `site` the site its images from the web may load from
-  // without asking (`ReviewSession.images`). `extra` follows the date (a review's verdict).
+  // One comment on a pull request: who, when, its Markdown and its reactions, in `session`'s pull request
+  // (its repo is where relative images are read from). One not posted yet has no `id`, so no reactions.
+  // `extra` follows the date (a review's verdict).
   let {
     comment,
-    repo,
-    site,
+    session,
     mine = false,
     extra = "",
   }: {
-    comment: Pick<ReviewComment, "author" | "body" | "created" | "url">;
-    repo: string;
-    site: ImageSite | null;
+    comment: Pick<ReviewComment, "author" | "body" | "created" | "url"> &
+      Partial<Pick<ReviewComment, "id" | "reactions">>;
+    session: ReviewSession;
     mine?: boolean;
     extra?: string;
   } = $props();
@@ -41,7 +41,10 @@
     {/if}
   </div>
   {#if comment.body.trim()}
-    <MarkdownView text={comment.body} path="" worktree={repo} compact holdRemote {site} />
+    <MarkdownView text={comment.body} path="" worktree={session.repo} compact holdRemote site={session.images} />
+  {/if}
+  {#if comment.id}
+    <Reactions {session} subject={comment.id} reactions={comment.reactions ?? []} />
   {/if}
 </div>
 

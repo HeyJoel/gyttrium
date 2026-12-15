@@ -86,6 +86,7 @@ pub struct PullRequest {
     pub head_branch: String,
     pub base_branch: String,
     pub head_sha: String,
+    pub reactions: Vec<Reaction>,
 }
 
 /// A comment: in a thread, or on the pull request itself.
@@ -99,6 +100,21 @@ pub struct ReviewComment {
     /// ISO 8601.
     pub created: String,
     pub url: String,
+    pub reactions: Vec<Reaction>,
+}
+
+/// The kinds of reaction, as the app names them: GitHub's set, which the other sites' can be mapped onto.
+pub const REACTIONS: &[&str] = &["thumbs_up", "thumbs_down", "laugh", "hooray", "confused", "heart", "rocket", "eyes"];
+
+/// The people who reacted to a comment one way (only kinds someone has used are listed).
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Reaction {
+    /// One of [`REACTIONS`].
+    pub content: String,
+    pub count: u32,
+    /// Whether the signed-in user is one of them.
+    pub mine: bool,
 }
 
 /// A thread of comments on a file: on some of its lines, or on the whole file.
@@ -149,6 +165,7 @@ pub struct Review {
     pub state: String,
     pub submitted: Option<String>,
     pub url: String,
+    pub reactions: Vec<Reaction>,
 }
 
 /// Everything said on a pull request.
@@ -222,6 +239,9 @@ trait Provider {
         body: &str,
         threads: &[NewThread],
     ) -> Result<(), String>;
+    /// Add (`on`) or take back the signed-in user's reaction to `subject` (a comment, review or pull request,
+    /// by id), and return its reactions after.
+    fn react(&self, t: &Target, subject: &str, content: &str, on: bool) -> Result<Vec<Reaction>, String>;
     /// A file attached to a comment, at `url` on the site, read with the tool's sign-in: in a private repo
     /// the page can't load it itself. Only attachments are read, never any other page of the site.
     fn attachment(&self, t: &Target, url: &str) -> Result<Vec<u8>, String>;
@@ -377,6 +397,15 @@ pub fn submit(
     p.submit(&t, pr, commit, verdict, summary.trim_end(), threads)
 }
 
+/// React to a comment, review or pull request (`subject`, its id), or take the reaction back.
+pub fn react(repo: &Path, remote: &str, subject: &str, content: &str, on: bool) -> Result<Vec<Reaction>, String> {
+    if !REACTIONS.contains(&content) {
+        return Err(format!("“{content}” isn't a reaction."));
+    }
+    let (p, t) = target(repo, remote)?;
+    p.react(&t, subject, content, on)
+}
+
 /// The largest attachment shown.
 const IMAGE_MAX_BYTES: usize = 20 * 1024 * 1024;
 
@@ -504,6 +533,14 @@ mod tests {
         );
         // Approving needs no comment.
         assert!(submit(&dir, "origin", "PR_1", sha, "approve", "", &[]).unwrap_err().contains("no web page"));
+    }
+
+    #[test]
+    fn only_known_reactions() {
+        let dir = scratch_dir("review-react");
+        init_repo(&dir);
+        assert!(react(&dir, "origin", "C1", "THUMBS_UP", true).unwrap_err().contains("isn't a reaction"));
+        assert!(react(&dir, "origin", "C1", "heart", true).unwrap_err().contains("no web page"));
     }
 
     #[test]

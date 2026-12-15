@@ -11,6 +11,7 @@
   import ReviewThreadCard from "./ReviewThreadCard.svelte";
   import MarkdownView from "../MarkdownView.svelte";
   import ReviewBox from "./ReviewBox.svelte";
+  import Reactions from "./Reactions.svelte";
 
   // A pull request's conversation, as on the site's own page: its description,
   // comments, reviews and every review thread (outdated ones and those on a
@@ -159,9 +160,10 @@
               body: pr.body.trim() ? pr.body : "_No description._",
               created: pr.created,
               url: pr.url,
+              id: pr.id,
+              reactions: pr.reactions,
             }}
-            {repo}
-            site={session.images}
+            {session}
             extra="opened this"
           />
         </div>
@@ -169,12 +171,7 @@
         {#each items as item (itemKey(item))}
           {#if item.kind === "comment"}
             <div class="card">
-              <ReviewCommentView
-                comment={item.comment}
-                {repo}
-                site={session.images}
-                mine={item.comment.author === conv.viewer}
-              />
+              <ReviewCommentView comment={item.comment} {session} mine={item.comment.author === conv.viewer} />
             </div>
           {:else if item.kind === "review"}
             {@const r = item.review}
@@ -209,6 +206,12 @@
                 {#if r.body.trim()}
                   <div class="review-body">
                     <MarkdownView text={r.body} path="" worktree={repo} compact holdRemote site={session.images} />
+                  </div>
+                {/if}
+                <!-- Not one still pending: the site takes reactions only to reviews it has posted. -->
+                {#if r.state !== "pending" && (r.body.trim() || r.reactions.length)}
+                  <div class="review-reactions">
+                    <Reactions {session} subject={r.id} reactions={r.reactions} />
                   </div>
                 {/if}
                 {#if item.threads.length}
@@ -414,6 +417,12 @@
   }
   .review-body {
     padding: 10px 12px;
+  }
+  .review-reactions {
+    padding: 0 12px 10px;
+  }
+  .review-body + .review-reactions {
+    margin-top: -4px;
   }
   /* The review's threads, indented under it. */
   .review-threads {

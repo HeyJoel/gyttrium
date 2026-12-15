@@ -5,8 +5,8 @@
 
 use super::cli;
 use super::{
-    Account, Conversation, NewThread, Provider, PullRequest, PullRequestSummary, Review, ReviewComment, ReviewThread,
-    Target, Verdict,
+    Account, Conversation, NewThread, Provider, PullRequest, PullRequestSummary, REACTIONS, Reaction, Review,
+    ReviewComment, ReviewThread, Target, Verdict,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -152,6 +152,37 @@ struct GhComment {
     original_commit: Option<Oid>,
     #[serde(default)]
     pull_request_review: Option<Id>,
+    #[serde(default)]
+    reaction_groups: Option<Vec<GhReactionGroup>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GhReactionGroup {
+    content: String,
+    viewer_has_reacted: bool,
+    reactors: Count,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Count {
+    total_count: u32,
+}
+
+/// GitHub's reaction groups as the app's: the kinds someone has used, in GitHub's order.
+fn reactions(groups: Option<Vec<GhReactionGroup>>) -> Vec<Reaction> {
+    groups
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|g| g.reactors.total_count > 0 || g.viewer_has_reacted)
+        .map(|g| Reaction {
+            content: g.content.to_ascii_lowercase(),
+            count: g.reactors.total_count.max(g.viewer_has_reacted as u32),
+            mine: g.viewer_has_reacted,
+        })
+        .filter(|r| REACTIONS.contains(&r.content.as_str()))
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -172,6 +203,7 @@ impl GhComment {
             body: self.body,
             created: self.created_at,
             url: self.url,
+            reactions: reactions(self.reaction_groups),
         }
     }
 }
@@ -256,6 +288,8 @@ struct GhReview {
     state: String,
     submitted_at: Option<String>,
     url: String,
+    #[serde(default)]
+    reaction_groups: Option<Vec<GhReactionGroup>>,
 }
 
 #[derive(Deserialize)]
@@ -287,6 +321,8 @@ struct GhPullRequest {
     head_ref_name: String,
     base_ref_name: String,
     head_ref_oid: String,
+    #[serde(default)]
+    reaction_groups: Option<Vec<GhReactionGroup>>,
     review_threads: Page<GhThread>,
     comments: Page<GhComment>,
     reviews: Page<GhReview>,
@@ -312,10 +348,10 @@ fn can_write(permission: &str) -> bool {
     matches!(permission, "ADMIN" | "MAINTAIN" | "WRITE" | "TRIAGE")
 }
 
-const COMMENT: &str = "fragment C on PullRequestReviewComment { id author { login } body createdAt url diffHunk commit { oid } originalCommit { oid } pullRequestReview { id } }";
+const COMMENT: &str = "fragment C on PullRequestReviewComment { id author { login } body createdAt url diffHunk commit { oid } originalCommit { oid } pullRequestReview { id } reactionGroups { content viewerHasReacted reactors { totalCount } } }";
 const THREAD: &str = "fragment T on PullRequestReviewThread { id isResolved isOutdated path line startLine originalLine originalStartLine diffSide startDiffSide subjectType viewerCanReply viewerCanResolve viewerCanUnresolve resolvedBy { login } comments(first: 100) { nodes { ...C } } }";
-const ISSUE_COMMENT: &str = "fragment I on IssueComment { id author { login } body createdAt url }";
-const REVIEW: &str = "fragment R on PullRequestReview { id author { login } body state submittedAt url }";
+const ISSUE_COMMENT: &str = "fragment I on IssueComment { id author { login } body createdAt url reactionGroups { content viewerHasReacted reactors { totalCount } } }";
+const REVIEW: &str = "fragment R on PullRequestReview { id author { login } body state submittedAt url reactionGroups { content viewerHasReacted reactors { totalCount } } }";
 const PAGE: &str = "pageInfo { hasNextPage endCursor }";
 
 /// One of a pull request's lists, from `after` on (the first page comes with the pull request).
@@ -374,6 +410,7 @@ fn parse_conversation(data: Value) -> Result<(Conversation, GhPullRequestRest), 
             head_branch: pr.head_ref_name,
             base_branch: pr.base_ref_name,
             head_sha: pr.head_ref_oid,
+            reactions: reactions(pr.reaction_groups),
         },
         viewer,
         can_write: can_write(&permission),
@@ -448,7 +485,7 @@ impl Provider for GitHub {
     fn conversation(&self, t: &Target, number: u64) -> Result<Conversation, String> {
         let (owner, name) = split(t)?;
         let q = format!(
-            "query($owner: String!, $name: String!, $number: Int!) {{ viewer {{ login }} repository(owner: $owner, name: $name) {{ viewerPermission pullRequest(number: $number) {{ id number title url state isDraft author {{ login }} body createdAt headRefName baseRefName headRefOid reviewThreads(first: 100) {{ {PAGE} nodes {{ ...T }} }} comments(first: 100) {{ {PAGE} nodes {{ ...I }} }} reviews(first: 100) {{ {PAGE} nodes {{ ...R }} }} }} }} }} {THREAD} {COMMENT} {ISSUE_COMMENT} {REVIEW}"
+            "query($owner: String!, $name: String!, $number: Int!) {{ viewer {{ login }} repository(owner: $owner, name: $name) {{ viewerPermission pullRequest(number: $number) {{ id number title url state isDraft author {{ login }} body createdAt headRefName baseRefName headRefOid reactionGroups {{ content viewerHasReacted reactors {{ totalCount }} }} reviewThreads(first: 100) {{ {PAGE} nodes {{ ...T }} }} comments(first: 100) {{ {PAGE} nodes {{ ...I }} }} reviews(first: 100) {{ {PAGE} nodes {{ ...R }} }} }} }} }} {THREAD} {COMMENT} {ISSUE_COMMENT} {REVIEW}"
         );
         let data = graphql(t, &q, json!({ "owner": owner, "name": name, "number": number }))?;
         let (mut c, rest) = parse_conversation(data)?;
@@ -470,6 +507,7 @@ impl Provider for GitHub {
                 state: state(&r.state),
                 submitted: r.submitted_at,
                 url: r.url,
+                reactions: reactions(r.reaction_groups),
             })
             .collect();
         Ok(c)
@@ -552,6 +590,18 @@ impl Provider for GitHub {
         let c = data.pointer("/addComment/commentEdge/node").cloned().unwrap_or(Value::Null);
         let c: GhComment = serde_json::from_value(c).map_err(|_| "GitHub didn't add the comment.".to_string())?;
         Ok(c.into_comment())
+    }
+
+    fn react(&self, t: &Target, subject: &str, content: &str, on: bool) -> Result<Vec<Reaction>, String> {
+        let mutation = if on { "addReaction" } else { "removeReaction" };
+        let q = format!(
+            "mutation($id: ID!, $content: ReactionContent!) {{ {mutation}(input: {{ subjectId: $id, content: $content }}) {{ subject {{ reactionGroups {{ content viewerHasReacted reactors {{ totalCount }} }} }} }} }}"
+        );
+        let data = graphql(t, &q, json!({ "id": subject, "content": content.to_ascii_uppercase() }))?;
+        let groups = data.pointer(&format!("/{mutation}/subject/reactionGroups")).cloned().unwrap_or(Value::Null);
+        let groups =
+            serde_json::from_value(groups).map_err(|_| "GitHub didn't say how the reactions stand.".to_string())?;
+        Ok(reactions(groups))
     }
 
     fn attachment(&self, t: &Target, url: &str) -> Result<Vec<u8>, String> {
@@ -643,6 +693,25 @@ mod tests {
                 .contains("gh auth login --hostname ghe.example.com")
         );
         assert_eq!(explain("gh: Something else", "github.com"), "Something else");
+    }
+
+    #[test]
+    fn reactions_in_use() {
+        let groups = serde_json::from_value(json!([
+            { "content": "THUMBS_UP", "viewerHasReacted": true, "reactors": { "totalCount": 2 } },
+            { "content": "LAUGH", "viewerHasReacted": false, "reactors": { "totalCount": 0 } },
+            { "content": "HEART", "viewerHasReacted": false, "reactors": { "totalCount": 1 } },
+            { "content": "SOMETHING_NEW", "viewerHasReacted": false, "reactors": { "totalCount": 3 } },
+        ]))
+        .unwrap();
+        assert_eq!(
+            reactions(Some(groups)),
+            vec![
+                Reaction { content: "thumbs_up".into(), count: 2, mine: true },
+                Reaction { content: "heart".into(), count: 1, mine: false },
+            ]
+        );
+        assert_eq!(reactions(None), vec![]);
     }
 
     #[test]

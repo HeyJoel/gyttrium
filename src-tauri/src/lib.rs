@@ -785,6 +785,18 @@ async fn review_set_resolved(repo: String, remote: String, thread: String, resol
     blocking(move || review::set_resolved(Path::new(&repo), &remote, &thread, resolved)).await
 }
 
+/// React to a comment, review or pull request (`subject`, its id), or take the reaction back (`on` false).
+#[tauri::command]
+async fn review_react(
+    repo: String,
+    remote: String,
+    subject: String,
+    content: String,
+    on: bool,
+) -> Result<Vec<review::Reaction>, String> {
+    blocking(move || review::react(Path::new(&repo), &remote, &subject, &content, on)).await
+}
+
 /// An image attached to a pull request comment, as a data URL (read with the site's tool's sign-in).
 #[tauri::command]
 async fn review_image(repo: String, remote: String, url: String) -> Result<String, String> {
@@ -1399,6 +1411,7 @@ pub fn run() {
             review_comment,
             review_submit,
             review_image,
+            review_react,
             cancel_network,
             push_info,
             push_branch,

@@ -7,7 +7,15 @@
 import { api } from "./api";
 import { errMsg } from "./helpers";
 import type { ImageSite } from "./markdown";
-import type { Conversation, DraftThread, PullRequestSummary, ReviewThread, ReviewVerdict } from "./types";
+import type {
+  Conversation,
+  DraftThread,
+  PullRequestSummary,
+  Reaction,
+  ReactionContent,
+  ReviewThread,
+  ReviewVerdict,
+} from "./types";
 
 /** What a session needs from the app: the drafts it keeps, and where to say something went wrong. */
 export interface ReviewHost {
@@ -23,6 +31,19 @@ export const SUMMARY_BOX = "summary";
 
 /** The box for a comment on the pull request itself, in `sending` and the drafts. */
 export const PR_BOX = "pr";
+
+/** The kinds of reaction, in the sites' order, with how they're shown. */
+export const REACTIONS: Record<ReactionContent, { emoji: string; name: string }> = {
+  thumbs_up: { emoji: "👍", name: "Thumbs up" },
+  thumbs_down: { emoji: "👎", name: "Thumbs down" },
+  laugh: { emoji: "😄", name: "Laugh" },
+  hooray: { emoji: "🎉", name: "Hooray" },
+  confused: { emoji: "😕", name: "Confused" },
+  heart: { emoji: "❤️", name: "Heart" },
+  rocket: { emoji: "🚀", name: "Rocket" },
+  eyes: { emoji: "👀", name: "Eyes" },
+};
+const reactionOrder = Object.keys(REACTIONS);
 
 /**
  * Attachments read through a site's tool (`ReviewSession.images`), by repo, remote and URL, for the session,
@@ -49,6 +70,13 @@ function trimAttachments(keep: string, adding = false) {
     total -= attachmentSizes.get(key) ?? 0;
     forgetAttachment(key);
   }
+}
+
+/** `list` with `content`'s entry set to `entry` (or taken out), in the sites' order. */
+function withReaction(list: Reaction[], content: ReactionContent, entry: Reaction | undefined): Reaction[] {
+  const order = (r: Reaction) => reactionOrder.indexOf(r.content);
+  const rest = list.filter((r) => r.content !== content);
+  return (entry && entry.count > 0 ? [...rest, entry] : rest).sort((a, b) => order(a) - order(b));
 }
 
 /** One pull request's conversation, and replying, resolving and commenting on it. */
@@ -184,6 +212,65 @@ export class ReviewSession {
       this.host.showToast(`Couldn't ${resolved ? "resolve" : "unresolve"} the thread: ${errMsg(e)}`, 8000);
     } finally {
       delete this.sending[t.id];
+    }
+  }
+
+  /** Set the reactions of `subject` (a comment, review or the pull request, by id) wherever it is. */
+  private setReactions(subject: string, reactions: Reaction[]) {
+    const c = this.conv;
+    if (!c) return;
+    const fix = <T extends { id: string; reactions: Reaction[] }>(x: T): T =>
+      x.id === subject ? { ...x, reactions } : x;
+    this.conv = {
+      ...c,
+      pullRequest: fix(c.pullRequest),
+      comments: c.comments.map(fix),
+      reviews: c.reviews.map(fix),
+      threads: c.threads.map((t) =>
+        t.comments.some((x) => x.id === subject) ? { ...t, comments: t.comments.map(fix) } : t,
+      ),
+    };
+  }
+
+  /** The reactions of `subject` (a comment, review or the pull request, by id), as shown now. */
+  private reactionsOf(subject: string): Reaction[] {
+    const c = this.conv;
+    if (!c) return [];
+    const all = [c.pullRequest, ...c.comments, ...c.reviews, ...c.threads.flatMap((t) => t.comments)];
+    return all.find((x) => x.id === subject)?.reactions ?? [];
+  }
+
+  /**
+   * Add (`on`) or take back the signed-in user's `content` reaction to `subject`. Shown at once, and put
+   * back if the site refuses. Each kind is sent on its own, so several can be on their way at once.
+   */
+  async react(subject: string, content: ReactionContent, on: boolean) {
+    const key = `react\n${subject}\n${content}`;
+    if (this.sending[key]) return;
+    this.sending[key] = true;
+    const before = this.reactionsOf(subject).find((r) => r.content === content);
+    const count = (before?.count ?? 0) - (before?.mine ? 1 : 0) + (on ? 1 : 0);
+    this.setReactions(subject, withReaction(this.reactionsOf(subject), content, { content, count, mine: on }));
+    try {
+      const after = await api.reviewReact(this.repo, this.remote, subject, content, on);
+      // Kinds still on their way keep what's shown for them: this answer may be from before they arrived.
+      const waiting = (c: ReactionContent) => c !== content && this.sending[`react\n${subject}\n${c}`];
+      const shown = this.reactionsOf(subject);
+      let next = after;
+      for (const c of reactionOrder as ReactionContent[]) {
+        if (waiting(c))
+          next = withReaction(
+            next,
+            c,
+            shown.find((r) => r.content === c),
+          );
+      }
+      this.setReactions(subject, next);
+    } catch (e) {
+      this.setReactions(subject, withReaction(this.reactionsOf(subject), content, before));
+      this.host.showToast(`Couldn't ${on ? "react" : "take back the reaction"}: ${errMsg(e)}`, 8000);
+    } finally {
+      delete this.sending[key];
     }
   }
 

@@ -409,6 +409,19 @@ export interface ReviewPullRequest {
   headBranch: string;
   baseBranch: string;
   headSha: string;
+  reactions: Reaction[];
+}
+
+/** The kinds of reaction (`review::REACTIONS`): GitHub's set. */
+export type ReactionContent =
+  "thumbs_up" | "thumbs_down" | "laugh" | "hooray" | "confused" | "heart" | "rocket" | "eyes";
+
+/** The people who reacted to a comment one way. */
+export interface Reaction {
+  content: ReactionContent;
+  count: number;
+  /** The signed-in user is one of them. */
+  mine: boolean;
 }
 
 export interface ReviewComment {
@@ -419,6 +432,7 @@ export interface ReviewComment {
   /** ISO 8601. */
   created: string;
   url: string;
+  reactions: Reaction[];
 }
 
 /** A thread of comments on some lines of a file, or on the whole file. */
@@ -458,6 +472,7 @@ export interface Review {
   state: "approved" | "changes_requested" | "commented" | "dismissed" | "pending";
   submitted: string | null;
   url: string;
+  reactions: Reaction[];
 }
 
 /** Everything said on a pull request (`review_conversation`). */

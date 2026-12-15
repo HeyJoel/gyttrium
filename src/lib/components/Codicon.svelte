@@ -24,6 +24,7 @@
     openPreview: 0xeb28,
     chevronRight: 0xeab6,
     comment: 0xea6b,
+    reactions: 0xeb35,
     cloud: 0xebaa,
     tag: 0xea66,
     commentDiscussion: 0xeac7,
