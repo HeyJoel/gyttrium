@@ -2,19 +2,23 @@
   import { store } from "#lib/store.svelte.ts";
   import { compactDate, fullDate } from "#lib/historyFormat.ts";
   import type { ReviewComment } from "#lib/types.ts";
+  import type { ImageSite } from "#lib/markdown.ts";
   import Codicon from "../Codicon.svelte";
   import MarkdownView from "../MarkdownView.svelte";
 
   // One comment on a pull request: who, when, and its Markdown. `repo` is where
-  // relative images in it are read from. `extra` follows the date (a review's verdict).
+  // relative images in it are read from, and `site` the site its images from the web may load from
+  // without asking (`ReviewSession.images`). `extra` follows the date (a review's verdict).
   let {
     comment,
     repo,
+    site,
     mine = false,
     extra = "",
   }: {
     comment: Pick<ReviewComment, "author" | "body" | "created" | "url">;
     repo: string;
+    site: ImageSite | null;
     mine?: boolean;
     extra?: string;
   } = $props();
@@ -37,7 +41,7 @@
     {/if}
   </div>
   {#if comment.body.trim()}
-    <MarkdownView text={comment.body} path="" worktree={repo} compact holdRemote />
+    <MarkdownView text={comment.body} path="" worktree={repo} compact holdRemote {site} />
   {/if}
 </div>
 

@@ -222,6 +222,9 @@ trait Provider {
         body: &str,
         threads: &[NewThread],
     ) -> Result<(), String>;
+    /// A file attached to a comment, at `url` on the site, read with the tool's sign-in: in a private repo
+    /// the page can't load it itself. Only attachments are read, never any other page of the site.
+    fn attachment(&self, t: &Target, url: &str) -> Result<Vec<u8>, String>;
 }
 
 /// The provider for a kind of site, or why there isn't one.
@@ -374,6 +377,48 @@ pub fn submit(
     p.submit(&t, pr, commit, verdict, summary.trim_end(), threads)
 }
 
+/// The largest attachment shown.
+const IMAGE_MAX_BYTES: usize = 20 * 1024 * 1024;
+
+/// An image attached to a pull request comment, as a data URL. Read through the site's tool, since in a
+/// private repo only someone signed in can see it.
+pub fn image(repo: &Path, remote: &str, url: &str) -> Result<String, String> {
+    use base64::Engine;
+    let (p, t) = target(repo, remote)?;
+    let bytes = p.attachment(&t, url)?;
+    if bytes.len() > IMAGE_MAX_BYTES {
+        return Err("The image is too large to show.".into());
+    }
+    let mime = image_mime(&bytes).ok_or("That attachment isn't an image.")?;
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+}
+
+/// What kind of image `bytes` are, from how they start (attachments' URLs don't say).
+fn image_mime(bytes: &[u8]) -> Option<&'static str> {
+    let at = |i: usize, sig: &[u8]| bytes.get(i..i + sig.len()) == Some(sig);
+    Some(if at(0, b"\x89PNG") {
+        "image/png"
+    } else if at(0, b"\xff\xd8\xff") {
+        "image/jpeg"
+    } else if at(0, b"GIF8") {
+        "image/gif"
+    } else if at(0, b"RIFF") && at(8, b"WEBP") {
+        "image/webp"
+    } else if at(4, b"ftypavif") {
+        "image/avif"
+    } else if at(0, b"BM") {
+        "image/bmp"
+    } else {
+        // An SVG is text: an <svg> element near the start, after any XML declaration or comments.
+        let head = String::from_utf8_lossy(&bytes[..bytes.len().min(1024)]).to_ascii_lowercase();
+        if head.trim_start().starts_with('<') && head.contains("<svg") {
+            "image/svg+xml"
+        } else {
+            return None;
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -459,6 +504,16 @@ mod tests {
         );
         // Approving needs no comment.
         assert!(submit(&dir, "origin", "PR_1", sha, "approve", "", &[]).unwrap_err().contains("no web page"));
+    }
+
+    #[test]
+    fn images_are_known_by_their_bytes() {
+        assert_eq!(image_mime(b"\x89PNG\r\n\x1a\n...."), Some("image/png"));
+        assert_eq!(image_mime(b"\xff\xd8\xff\xe0"), Some("image/jpeg"));
+        assert_eq!(image_mime(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(image_mime(b"<?xml version=\"1.0\"?>\n<svg xmlns=\"\">"), Some("image/svg+xml"));
+        assert_eq!(image_mime(b"<!DOCTYPE html><html>"), None);
+        assert_eq!(image_mime(b"PK\x03\x04"), None);
     }
 
     #[test]

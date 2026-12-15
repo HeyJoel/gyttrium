@@ -41,6 +41,11 @@ pub struct Failure {
 
 /// Run `program` with `args`, writing `stdin` to it, and return its output.
 pub fn run(program: &PathBuf, args: &[&str], env: &[(&str, &str)], stdin: &[u8]) -> Result<String, Failure> {
+    run_bytes(program, args, env, stdin).map(|out| String::from_utf8_lossy(&out).into_owned())
+}
+
+/// [`run`], for output that isn't text (an image).
+pub fn run_bytes(program: &PathBuf, args: &[&str], env: &[(&str, &str)], stdin: &[u8]) -> Result<Vec<u8>, Failure> {
     let fail = |msg: String| Failure { stdout: String::new(), stderr: msg };
     let mut cmd = Command::new(program);
     cmd.args(args)
@@ -65,7 +70,7 @@ pub fn run(program: &PathBuf, args: &[&str], env: &[(&str, &str)], stdin: &[u8])
             if let Some(mut r) = r {
                 let _ = r.read_to_end(&mut buf);
             }
-            let _ = tx.send(String::from_utf8_lossy(&buf).into_owned());
+            let _ = tx.send(buf);
         });
         rx
     };
@@ -91,11 +96,12 @@ pub fn run(program: &PathBuf, args: &[&str], env: &[(&str, &str)], stdin: &[u8])
         }
     };
     // Once the tool has exited its output is all there; wait a little for the readers, not forever.
-    let read = |rx: mpsc::Receiver<String>| rx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
+    let read = |rx: mpsc::Receiver<Vec<u8>>| rx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
     let (stdout, stderr) = (read(out), read(err));
+    let text = |b: Vec<u8>| String::from_utf8_lossy(&b).into_owned();
     match status {
         Some(s) if s.success() => Ok(stdout),
-        Some(_) => Err(Failure { stdout, stderr }),
+        Some(_) => Err(Failure { stdout: text(stdout), stderr: text(stderr) }),
         None => Err(fail(format!("{} took too long to answer.", program.display()))),
     }
 }

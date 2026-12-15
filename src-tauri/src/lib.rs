@@ -785,6 +785,12 @@ async fn review_set_resolved(repo: String, remote: String, thread: String, resol
     blocking(move || review::set_resolved(Path::new(&repo), &remote, &thread, resolved)).await
 }
 
+/// An image attached to a pull request comment, as a data URL (read with the site's tool's sign-in).
+#[tauri::command]
+async fn review_image(repo: String, remote: String, url: String) -> Result<String, String> {
+    blocking(move || review::image(Path::new(&repo), &remote, &url)).await
+}
+
 /// Post a review at `commit`: a summary and comments on lines (`pr` is its id from the conversation).
 #[tauri::command]
 async fn review_submit(
@@ -1392,6 +1398,7 @@ pub fn run() {
             review_set_resolved,
             review_comment,
             review_submit,
+            review_image,
             cancel_network,
             push_info,
             push_branch,

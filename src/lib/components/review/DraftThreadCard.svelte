@@ -83,6 +83,7 @@
         <ReviewCommentView
           comment={{ author: session.conv?.viewer ?? "You", body: d.body, created: "", url: "" }}
           repo={session.repo}
+          site={session.images}
           mine
         />
       {/if}

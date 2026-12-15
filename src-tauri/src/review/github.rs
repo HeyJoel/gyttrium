@@ -62,6 +62,24 @@ fn graphql(t: &Target, query: &str, variables: Value) -> Result<Value, String> {
     }
 }
 
+/// Whether `url` is a file attached to a comment on `host`: `/user-attachments/assets/<id>`, or the older
+/// `/<owner>/<repo>/assets/<n>/<id>`. Nothing else on the site is read with the user's sign-in.
+fn is_attachment(host: &str, url: &str) -> bool {
+    let Some(path) = url.strip_prefix("https://").and_then(|r| r.strip_prefix(host)).and_then(|r| r.strip_prefix('/'))
+    else {
+        return false;
+    };
+    let id = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let name = |s: &str| {
+        !s.is_empty() && !s.starts_with('.') && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    };
+    match path.split('/').collect::<Vec<_>>().as_slice() {
+        ["user-attachments", "assets", a] => id(a),
+        [owner, repo, "assets", n, a] => name(owner) && name(repo) && n.bytes().all(|b| b.is_ascii_digit()) && id(a),
+        _ => false,
+    }
+}
+
 fn graphql_error(v: &Value) -> Option<String> {
     let errors = v.get("errors")?.as_array()?;
     let msgs: Vec<&str> = errors.iter().filter_map(|e| e.get("message")?.as_str()).collect();
@@ -94,6 +112,16 @@ fn explain(msg: &str, host: &str) -> String {
     } else {
         msg.to_string()
     }
+}
+
+/// Read an attachment with gh's sign-in (which gh sends only to the site, not to where it redirects).
+fn attachment(t: &Target, url: &str) -> Result<Vec<u8>, String> {
+    if !is_attachment(&t.host, url) {
+        return Err(format!("{url} isn't a file attached to a comment on {}.", t.host));
+    }
+    let gh = gh().ok_or_else(missing)?;
+    let env = [("GH_PROMPT_DISABLED", "1"), ("GH_NO_UPDATE_NOTIFIER", "1"), ("GH_PAGER", "")];
+    cli::run_bytes(&gh, &["api", url], &env, b"").map_err(|f| explain(&f.stderr, &t.host))
 }
 
 // --- reading GitHub's answers ------------------------------------------------
@@ -525,6 +553,10 @@ impl Provider for GitHub {
         let c: GhComment = serde_json::from_value(c).map_err(|_| "GitHub didn't add the comment.".to_string())?;
         Ok(c.into_comment())
     }
+
+    fn attachment(&self, t: &Target, url: &str) -> Result<Vec<u8>, String> {
+        attachment(t, url)
+    }
 }
 
 #[cfg(test)]
@@ -611,6 +643,23 @@ mod tests {
                 .contains("gh auth login --hostname ghe.example.com")
         );
         assert_eq!(explain("gh: Something else", "github.com"), "Something else");
+    }
+
+    #[test]
+    fn only_attachments_are_read() {
+        let h = "github.com";
+        assert!(is_attachment(h, "https://github.com/user-attachments/assets/951a3914-aa64-4056-b239-ebd7570c03d9"));
+        assert!(is_attachment(h, "https://github.com/me/my.app/assets/2780344/951a3914-aa64-4056"));
+        assert!(is_attachment("ghe.example.com:8443", "https://ghe.example.com:8443/user-attachments/assets/ab-12"));
+        // Another site, another page of this one, or more than the attachment.
+        assert!(!is_attachment(h, "https://github.com.evil.com/user-attachments/assets/ab"));
+        assert!(!is_attachment(h, "https://evil.com/user-attachments/assets/ab"));
+        assert!(!is_attachment(h, "http://github.com/user-attachments/assets/ab"));
+        assert!(!is_attachment(h, "https://github.com/settings/tokens"));
+        assert!(!is_attachment(h, "https://github.com/user-attachments/assets/ab?x=1"));
+        assert!(!is_attachment(h, "https://github.com/user-attachments/assets/../../logout"));
+        assert!(!is_attachment(h, "https://github.com/me/app/assets/12/"));
+        assert!(!is_attachment(h, "https://github.com@evil.com/user-attachments/assets/ab"));
     }
 
     #[test]

@@ -152,6 +152,8 @@ export const api = {
   /** A comment on the pull request itself; `pr` is `Conversation.pullRequest.id`. */
   reviewComment: (repo: string, remote: string, pr: string, body: string) =>
     invoke<ReviewComment>("review_comment", { repo, remote, pr, body }),
+  /** An image attached to a pull request comment, as a data URL: read with the site's tool, which is signed in. */
+  reviewImage: (repo: string, remote: string, url: string) => invoke<string>("review_image", { repo, remote, url }),
   /** Post a review at `commit` (the pull request's head): a summary and comments on lines. */
   reviewSubmit: (
     repo: string,

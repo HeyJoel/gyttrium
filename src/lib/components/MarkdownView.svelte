@@ -4,7 +4,19 @@
   import { store } from "#lib/store.svelte.ts";
   import { errMsg } from "#lib/helpers.ts";
   import { loadMonaco } from "#lib/monaco.ts";
-  import { isMarkdown, isRelative, parseSrcset, renderMarkdown, resolveRelative, slug } from "#lib/markdown.ts";
+  import { copyText } from "#lib/clipboard.ts";
+  import {
+    heldImageUrl,
+    imageOnSite,
+    isMarkdown,
+    isRelative,
+    parseSrcset,
+    renderMarkdown,
+    resolveRelative,
+    slug,
+    type ImageSite,
+  } from "#lib/markdown.ts";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
 
   // Rendered Markdown for one file (repo-relative `path`, which relative
   // links and images are resolved against). Images come from the working
@@ -20,6 +32,7 @@
     onopen,
     compact = false,
     holdRemote = false,
+    site = null,
   }: {
     text: string;
     path: string;
@@ -33,12 +46,14 @@
      * one tells its server who read it, and when.
      */
     holdRemote?: boolean;
+    /** With `holdRemote`: the site the text is from, whose own images load without asking. */
+    site?: ImageSite | null;
   } = $props();
 
   let el: HTMLDivElement;
-  /** The reader asked for this text's images from the web. */
-  let showRemote = $state(false);
-  let html = $derived(renderMarkdown(text, { holdRemote: holdRemote && !showRemote }));
+  /** The reader asked for this text's images from the web (not kept: a re-render holds them again). */
+  let showRemote = false;
+  let html = $derived(renderMarkdown(text, { holdRemote }));
 
   // Images read from the worktree (or `rev`), by repo-relative path, for this view's
   // life: being read, and read (so a re-render shows them at once).
@@ -102,26 +117,149 @@
         }
       });
     }
-    // Images held back (holdRemote): a button in each one's place, saying where it's from.
+    // Images held back (holdRemote): the site's own load, others wait for a click (`hold`).
     for (const img of el.querySelectorAll<HTMLImageElement>("img[data-remote-src], img[data-remote-srcset]")) {
-      const url = img.dataset.remoteSrc ?? img.dataset.remoteSrcset ?? "";
-      let host = "the web";
-      try {
-        host = new URL(url.trim().split(/\s/)[0], "https://x").host;
-      } catch {}
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "remote-image";
-      button.textContent = img.alt ? `Image: ${img.alt}` : "Image";
-      const from = document.createElement("span");
-      from.className = "from";
-      from.textContent = ` · Load from ${host}`;
-      button.append(from);
-      button.title = "Images in comments load only when asked, since loading one tells its site you've read it";
-      img.replaceWith(button);
+      const url = heldImageUrl(img);
+      delete img.dataset.remoteSrc;
+      delete img.dataset.remoteSrcset;
+      if (!url) continue;
+      img.dataset.url = url;
+      if (showRemote || (site && imageOnSite(url, site))) show(img);
+      else hold(img, img, false);
     }
+    // Held before the site was known (the conversation was still loading).
+    if (site) for (const [button, img] of heldImages) if (button.isConnected && wanted(img)) show(img, button);
     highlight(el);
   });
+
+  // --- images held back (holdRemote) ---
+
+  /** The image each placeholder button stands for. */
+  const heldImages = new Map<HTMLButtonElement, HTMLImageElement>();
+  /** Whether a held image would load now, without a click: it's from the site, and didn't fail. */
+  const wanted = (img: HTMLImageElement) => !img.dataset.failed && !!site && !!imageOnSite(img.dataset.url!, site);
+
+  /**
+   * Show `img` (in place of `at`), in a frame that takes its clicks and right-clicks: the image itself
+   * doesn't, so macOS doesn't offer to select the text in it (Live Text). The site's attachments are read
+   * through its tool (`fresh`: again); if one can't be, or isn't one, the image loads as usual.
+   */
+  function show(img: HTMLImageElement, at: Element = img, fresh = false) {
+    const url = img.dataset.url!;
+    delete img.dataset.failed;
+    const frame = document.createElement("span");
+    frame.className = "image";
+    frame.title = `${url}\nClick to open it in your browser`;
+    at.replaceWith(frame);
+    frame.append(img);
+    img.onerror = () => frame.isConnected && hold(img, frame, true);
+    img.removeAttribute("src");
+    if (site && imageOnSite(url, site) === "site") {
+      site.attachment(url, fresh).then(
+        (data) => (img.src = data),
+        () => (img.src = url),
+      );
+    } else {
+      img.src = url;
+    }
+  }
+
+  /** A button in `img`'s place (at `at`), saying where it's from, or that it couldn't be loaded. */
+  function hold(img: HTMLImageElement, at: Element, failed: boolean) {
+    const url = img.dataset.url!;
+    let host = "the web";
+    try {
+      host = new URL(url).host;
+    } catch {}
+    if (failed) img.dataset.failed = "1";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "remote-image";
+    button.classList.toggle("failed", failed);
+    button.textContent = img.alt ? `Image: ${img.alt}` : "Image";
+    const from = document.createElement("span");
+    from.className = "from";
+    from.textContent = failed ? ` · Couldn't load from ${host}, try again` : ` · Load from ${host}`;
+    button.append(from);
+    button.title = failed
+      ? url
+      : `${url}\nImages in comments from other sites load only when asked, since loading one tells its site you've read it`;
+    at.replaceWith(button);
+    for (const [b] of heldImages) if (!b.isConnected) heldImages.delete(b);
+    heldImages.set(button, img);
+  }
+
+  /** Load every held image here (the reader asked for one), or just `only`, which failed. */
+  function loadHeld(only?: HTMLButtonElement) {
+    if (!only) showRemote = true;
+    for (const [button, img] of [...heldImages]) {
+      if (only ? button !== only : img.dataset.failed) continue;
+      heldImages.delete(button);
+      if (button.isConnected) show(img, button, !!only);
+    }
+  }
+
+  // --- an image's right-click menu ---
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  function oncontextmenu(e: MouseEvent) {
+    const target = e.target as HTMLElement;
+    const frame = target.closest<HTMLElement>(".image");
+    const button = target.closest<HTMLButtonElement>(".remote-image");
+    const img = frame?.querySelector("img") ?? (button && heldImages.get(button));
+    if (!img?.dataset.url) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const url = img.dataset.url;
+    const failed = !!img.dataset.failed;
+    const items: MenuItem[] = [];
+    if (frame) items.push({ label: "Open image in browser", action: () => store.openWeb(url) });
+    else {
+      items.push({
+        label: failed ? "Try again" : "Load image",
+        action: () => loadHeld(failed ? button! : undefined),
+      });
+    }
+    if (frame) items.push({ label: "Copy image", separator: true, action: () => copyImage(img) });
+    items.push({
+      label: "Copy image address",
+      separator: !frame,
+      action: () => copyText(url, "Copied image address"),
+    });
+    if (frame) items.push({ label: "Reload image", separator: true, action: () => show(img, frame, true) });
+    else items.push({ label: "Open image in browser", separator: true, action: () => store.openWeb(url) });
+    menu = { x: e.clientX, y: e.clientY, items };
+  }
+
+  /** Put an image on the clipboard. One from another site that doesn't allow it can't be read back. */
+  function copyImage(img: HTMLImageElement) {
+    const fail = (why: string) => store.showToast(`Couldn't copy this image: ${why}. Copy its address instead.`, 5000);
+    if (!img.complete || !img.naturalWidth) return fail("it hasn't loaded");
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    try {
+      // Throws if the image is from a site that doesn't allow reading it back (the canvas is tainted).
+      ctx.getImageData(0, 0, 1, 1);
+    } catch {
+      return fail("its site doesn't allow it");
+    }
+    const png = new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("no image"))), "image/png"),
+    );
+    try {
+      // The item takes the promise, so the copy still counts as the click's.
+      navigator.clipboard.write([new ClipboardItem({ "image/png": png })]).then(
+        () => store.showToast("Copied image", 2000),
+        () => fail("the clipboard refused it"),
+      );
+    } catch {
+      // A webview without ClipboardItem (or one that won't take a promise).
+      fail("this system can't copy images from here");
+    }
+  }
 
   /** Colour fenced code blocks with Monaco's highlighter. */
   async function highlight(root: HTMLElement) {
@@ -151,11 +289,16 @@
   }
 
   async function onclick(e: MouseEvent) {
-    if ((e.target as HTMLElement).closest(".remote-image")) {
-      showRemote = true;
+    const clicked = e.target as HTMLElement;
+    const button = clicked.closest<HTMLButtonElement>(".remote-image");
+    if (button) return loadHeld(button.classList.contains("failed") ? button : undefined);
+    const a = clicked.closest("a");
+    const frame = clicked.closest<HTMLElement>(".image");
+    if (frame && !a) {
+      const url = frame.querySelector("img")?.dataset.url;
+      if (url) store.openWeb(url);
       return;
     }
-    const a = (e.target as HTMLElement).closest("a");
     if (!a) return;
     // The page itself never navigates.
     e.preventDefault();
@@ -181,7 +324,11 @@
 
 <!-- Clicks are handled for the links inside; keys reach them as usual. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="markdown selectable" class:compact bind:this={el} {onclick}>{@html html}</div>
+<div class="markdown selectable" class:compact bind:this={el} {onclick} {oncontextmenu}>{@html html}</div>
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
 
 <style>
   .markdown {
@@ -275,6 +422,24 @@
   .markdown :global(.remote-image .from) {
     color: var(--accent);
     white-space: pre;
+  }
+  .markdown :global(.remote-image.failed .from) {
+    color: var(--del);
+  }
+  /* A loaded one: clicked, it opens in the browser. The image inside takes no pointer or selection, so
+     macOS offers no Live Text selection on it. */
+  .markdown :global(.image) {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
+    cursor: pointer;
+  }
+  .markdown :global(.image img) {
+    display: block;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
   }
   .markdown :global(a) {
     color: var(--accent);

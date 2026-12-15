@@ -72,6 +72,45 @@ function holdRemote(node: Element) {
 }
 
 /**
+ * The site text with held-back images (`holdRemote`) comes from, such as a pull request's. Its own images
+ * load without asking: the site already knows who reads the text, since that's who it was read for.
+ */
+export interface ImageSite {
+  /** The site's host, e.g. `github.com` (with its port, if it has one). */
+  host: string;
+  /**
+   * A file attached on the site, as a data URL, read with the site's sign-in (kept, unless `fresh`).
+   * Rejects for anything else.
+   */
+  attachment(url: string, fresh?: boolean): Promise<string>;
+}
+
+/**
+ * Where an image is, for `site`: on the site itself (which may need its sign-in), on another host of its
+ * own (a subdomain, or GitHub's content host), or somewhere else (null).
+ */
+export function imageOnSite(url: string, site: ImageSite): "site" | "own" | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || u.username || u.password) return null;
+  const host = site.host.toLowerCase();
+  if (u.host === host) return "site";
+  const name = host.replace(/:\d+$/, "");
+  const own = (domain: string) => u.hostname === domain || u.hostname.endsWith(`.${domain}`);
+  return own(name) || (name === "github.com" && own("githubusercontent.com")) ? "own" : null;
+}
+
+/** The URL a held image (`holdRemote`) would load: its src, else its srcset's first. */
+export function heldImageUrl(img: HTMLImageElement): string | null {
+  const src = img.dataset.remoteSrc ?? (img.dataset.remoteSrcset && parseSrcset(img.dataset.remoteSrcset)[0]?.url);
+  return src ? src.trim() : null;
+}
+
+/**
  * Markdown rendered to HTML with anything active removed. `holdRemote`: nothing in it loads from the web
  * (images, video posters): for text from strangers, such as pull request comments, whose images would tell
  * their server who read them, and when.

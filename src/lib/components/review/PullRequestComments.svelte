@@ -161,6 +161,7 @@
               url: pr.url,
             }}
             {repo}
+            site={session.images}
             extra="opened this"
           />
         </div>
@@ -168,7 +169,12 @@
         {#each items as item (itemKey(item))}
           {#if item.kind === "comment"}
             <div class="card">
-              <ReviewCommentView comment={item.comment} {repo} mine={item.comment.author === conv.viewer} />
+              <ReviewCommentView
+                comment={item.comment}
+                {repo}
+                site={session.images}
+                mine={item.comment.author === conv.viewer}
+              />
             </div>
           {:else if item.kind === "review"}
             {@const r = item.review}
@@ -202,7 +208,7 @@
               {#if !folded}
                 {#if r.body.trim()}
                   <div class="review-body">
-                    <MarkdownView text={r.body} path="" worktree={repo} compact holdRemote />
+                    <MarkdownView text={r.body} path="" worktree={repo} compact holdRemote site={session.images} />
                   </div>
                 {/if}
                 {#if item.threads.length}

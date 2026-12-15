@@ -6,6 +6,7 @@
  */
 import { api } from "./api";
 import { errMsg } from "./helpers";
+import type { ImageSite } from "./markdown";
 import type { Conversation, DraftThread, PullRequestSummary, ReviewThread, ReviewVerdict } from "./types";
 
 /** What a session needs from the app: the drafts it keeps, and where to say something went wrong. */
@@ -22,6 +23,33 @@ export const SUMMARY_BOX = "summary";
 
 /** The box for a comment on the pull request itself, in `sending` and the drafts. */
 export const PR_BOX = "pr";
+
+/**
+ * Attachments read through a site's tool (`ReviewSession.images`), by repo, remote and URL, for the session,
+ * least recently used first; and the sizes of those read, which together stay under ATTACHMENTS_MAX_BYTES.
+ */
+const attachments = new Map<string, Promise<string>>();
+const attachmentSizes = new Map<string, number>();
+const ATTACHMENTS_MAX = 100;
+/** In data URL characters: a single image can be 27M of them (20 MB in base64). */
+const ATTACHMENTS_MAX_BYTES = 100 * 1024 * 1024;
+
+function forgetAttachment(key: string) {
+  attachments.delete(key);
+  attachmentSizes.delete(key);
+}
+
+/** Drop the least recently used attachments (but not `keep`) until they fit, with room for one more if `adding`. */
+function trimAttachments(keep: string, adding = false) {
+  let total = 0;
+  for (const n of attachmentSizes.values()) total += n;
+  for (const key of [...attachments.keys()]) {
+    if (attachments.size + (adding ? 1 : 0) <= ATTACHMENTS_MAX && total <= ATTACHMENTS_MAX_BYTES) break;
+    if (key === keep) continue;
+    total -= attachmentSizes.get(key) ?? 0;
+    forgetAttachment(key);
+  }
+}
 
 /** One pull request's conversation, and replying, resolving and commenting on it. */
 export class ReviewSession {
@@ -57,6 +85,51 @@ export class ReviewSession {
     } finally {
       this.loading = false;
     }
+  }
+
+  /** The pull request's site's host (with its port, if it has one), once the conversation has loaded. */
+  private imageHost = $derived.by(() => {
+    try {
+      return new URL(this.conv?.pullRequest.url ?? "").host;
+    } catch {
+      return null;
+    }
+  });
+
+  /**
+   * Where the conversation's images are from: the site's own load at once, its attachments read through
+   * its tool (a private repo's need the sign-in). Null until the conversation has loaded. The same object
+   * for as long as the host is, so a new `conv` (a reaction, say) doesn't make every comment's view redo
+   * its images.
+   */
+  images = $derived<ImageSite | null>(
+    this.imageHost ? { host: this.imageHost, attachment: (src, fresh) => this.attachment(src, fresh) } : null,
+  );
+
+  /** An attachment as a data URL, read through the site's tool once (again if `fresh`). */
+  private attachment(src: string, fresh = false): Promise<string> {
+    const key = `${this.repo}\n${this.remote}\n${src}`;
+    if (fresh) forgetAttachment(key);
+    const p = attachments.get(key);
+    if (p) {
+      // Used again: last to be dropped.
+      attachments.delete(key);
+      attachments.set(key, p);
+      return p;
+    }
+    trimAttachments(key, true);
+    const read = api.reviewImage(this.repo, this.remote, src);
+    attachments.set(key, read);
+    read.then(
+      (data) => {
+        if (attachments.get(key) !== read) return;
+        attachmentSizes.set(key, data.length);
+        trimAttachments(key);
+      },
+      // Failed: the next try (Reload) asks again.
+      () => attachments.get(key) === read && forgetAttachment(key),
+    );
+    return read;
   }
 
   /** Says which pull request, in the host's drafts. */

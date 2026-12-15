@@ -169,7 +169,12 @@
         {/if}
         {#each t.comments as c, i (c.id)}
           {#if !hidden || i === 0 || i > hidden}
-            <ReviewCommentView comment={c} repo={session.repo} mine={c.author === session.conv?.viewer} />
+            <ReviewCommentView
+              comment={c}
+              repo={session.repo}
+              site={session.images}
+              mine={c.author === session.conv?.viewer}
+            />
           {/if}
           {#if middle && i === 0}
             <button class="more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
