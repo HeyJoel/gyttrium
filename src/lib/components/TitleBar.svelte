@@ -16,6 +16,7 @@
   import TabStrip from "./TabStrip.svelte";
   import { store, BAR_COLORS, STRIP_COLORS, type Theme } from "#lib/store.svelte.ts";
   import MenuSwatches from "./MenuSwatches.svelte";
+  import Mascot from "./Mascot.svelte";
 
   /** Runs an app menu command (the menu button, on Windows and Linux). */
   let { onmenu }: { onmenu: (id: string) => void } = $props();
@@ -112,6 +113,9 @@
     </div>
     <!-- Linux's native title bar already says it. -->
     {#if mac || windows}<span class="title">Gyttrium</span>{/if}
+  {/if}
+  {#if store.prefs.mascot}
+    <div class="mascot-slot"><Mascot /></div>
   {/if}
   {#if windows}
     <div class="controls">
@@ -304,6 +308,15 @@
     display: flex;
     align-self: stretch;
     margin-left: auto;
+  }
+  /* At the strip's right end, before Windows' window buttons. */
+  .mascot-slot {
+    display: flex;
+    margin-left: auto;
+    margin-right: 8px;
+  }
+  .mascot-slot + .controls {
+    margin-left: 0;
   }
   /* Windows 11 caption buttons: 46px wide, full height, Segoe Fluent glyphs
      (Segoe MDL2 Assets on Windows 10). Overrides the header button style. */

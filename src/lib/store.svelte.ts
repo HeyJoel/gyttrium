@@ -99,6 +99,8 @@ export const DEFAULT_PREFS = {
   autoFetchMinutes: 0,
   /** Show pull request comment threads in diffs (the comment button in the diff header). */
   reviewThreads: true,
+  /** Show the atom mascot at the right of the title strip (Mascot.svelte). */
+  mascot: false,
 };
 export type Prefs = typeof DEFAULT_PREFS;
 

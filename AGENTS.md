@@ -205,6 +205,10 @@ Svelte 5 frontend renders it.
       icon), with `get` to wait for it, `known` to read it at once
       (reactively), `refresh` and `set`. A new per-repo lookup on `Store`
       should be one.
+    - `Toggle`: an on/off switch with its label, for a setting in the
+      Settings dialog. It's a checkbox underneath (`role="switch"`). An
+      option for one action (a dialog's "Fetch first") or a view option in
+      an `OptionsMenu` stays a checkbox.
     - `ContextMenu`, `Dropdown` and `ConfirmDialog` (below).
 - **UI building blocks:**
   - Right-click menus use `ContextMenu` with `MenuItem[]`.

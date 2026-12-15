@@ -16,6 +16,7 @@
   import Icon from "./Icon.svelte";
   import Dropdown, { type DropdownOption } from "./Dropdown.svelte";
   import ChoiceList, { type Choice } from "./ChoiceList.svelte";
+  import Toggle from "./Toggle.svelte";
   import { TITLE_STYLES, titleStyle, type TabIconDefault, type TitleStyle } from "#lib/view.svelte.ts";
   import { api } from "#lib/api.ts";
   import type { AppPreset, GitInfo } from "#lib/types.ts";
@@ -370,14 +371,14 @@
             {/each}
           </div>
 
+          <div class="label">Mascot</div>
+          <Toggle bind:checked={p.mascot}>Show a mascot in the title strip</Toggle>
+
           <div class="label">Status colours</div>
           <ChoiceList choices={DIFF_COLOR_CHOICES} bind:value={p.diffColors} label="Status colours" />
         {:else if category === "tabs"}
           <h2>Tabs</h2>
-          <label class="check">
-            <input type="checkbox" bind:checked={p.tabs} />
-            Open repositories in tabs
-          </label>
+          <Toggle bind:checked={p.tabs}>Open repositories in tabs</Toggle>
           <p class="hint">Each tab shows its own repository, worktree or branch, with its own sidebar and layout.</p>
           <div class="label">Tab title default</div>
           <ChoiceList
@@ -391,14 +392,7 @@
         {:else if category === "files"}
           <h2>Files</h2>
           <div class="label">Test files</div>
-          <label class="check">
-            <input
-              type="checkbox"
-              checked={p.groupTests}
-              onchange={(e) => set("groupTests", e.currentTarget.checked)}
-            />
-            Show tests in a separate section below the other changed files
-          </label>
+          <Toggle bind:checked={p.groupTests}>Show tests in a separate section below the other changed files</Toggle>
           <p class="hint">
             Also toggled by the <Icon name="flask" size={12} /> button next to the file filter. A file counts as a test if
             its path matches any pattern below.
@@ -547,21 +541,14 @@
         {:else if category === "updates"}
           <h2>Updates</h2>
           <p class="hint top">You have Gyttrium {version}. New versions come from the project's GitHub releases.</p>
-          <label class="check">
-            <input
-              type="checkbox"
-              checked={p.checkUpdates}
-              onchange={(e) => set("checkUpdates", e.currentTarget.checked)}
-            />
-            Check for updates when Gyttrium starts
-          </label>
+          <Toggle bind:checked={p.checkUpdates}>Check for updates when Gyttrium starts</Toggle>
           {#if store.updateReady}
             <p class="hint top">{store.updateReadyText}</p>
             <button class="test" disabled={store.updateBusy} onclick={() => store.restartIntoUpdate()}>
               {windows ? "Install and restart now" : "Restart now"}
             </button>
           {:else}
-            <button class="test" disabled={store.updateBusy} onclick={() => store.checkForUpdates(true)}>
+            <button class="test spaced" disabled={store.updateBusy} onclick={() => store.checkForUpdates(true)}>
               {store.updateBusy ? "Checking…" : "Check now"}
             </button>
           {/if}
@@ -749,6 +736,9 @@
     justify-content: center;
     border-color: var(--border-control);
   }
+  .test.spaced {
+    margin-top: 10px;
+  }
   .close {
     position: absolute;
     top: 10px;
@@ -851,18 +841,6 @@
   .hint code,
   .patterns {
     font-family: var(--mono);
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .check input {
-    margin: 0;
-    accent-color: var(--accent);
-  }
-  .check + .test {
-    margin-top: 10px;
   }
   .patterns {
     margin-top: 10px;
