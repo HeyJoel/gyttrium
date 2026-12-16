@@ -812,7 +812,7 @@ fn left_right(worktree: &Path, a: &str, b: &str) -> (usize, usize) {
 }
 
 /// Branch names tried, in order, when `origin/HEAD` doesn't name the default.
-const DEFAULT_NAMES: [&str; 4] = ["main", "master", "develop", "trunk"];
+pub(crate) const DEFAULT_NAMES: [&str; 4] = ["main", "master", "develop", "trunk"];
 
 /// The remotes whose copy of the default branch can be a base. In a fork,
 /// `upstream` is the project and `origin` is your fork (as `gh repo fork` and

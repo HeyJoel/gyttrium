@@ -24,7 +24,7 @@
     });
     api
       .pushInfo(repo, branch)
-      .then((i) => (upstream = i.hasUpstream ? `${i.remote}/${i.remoteBranch}` : null))
+      .then((i) => (upstream = i.hasUpstream ? `${i.upstreamRemote}/${i.upstreamBranch}` : null))
       .catch(() => {});
   });
 

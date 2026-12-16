@@ -7,6 +7,8 @@
   import Modal from "./Modal.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
   import { pushLink } from "#lib/forge.ts";
+  import RichText from "../RichText.svelte";
+  import { code } from "#lib/richText.ts";
 
   let { repo, branch, onclose }: { repo: string; branch: string; onclose: () => void } = $props();
 
@@ -14,6 +16,9 @@
   // The remote picked in the dialog; null until then, which is where
   // `git push` would go (pushRemote / pushDefault / the upstream's remote).
   let remote = $state<string | null>(null);
+  // When the upstream has another name than the branch (`PushInfo.otherName`): push to the branch's own
+  // name instead. Null until picked, which is the backend's choice (yes if the upstream is the default branch).
+  let ownName = $state<boolean | null>(null);
   let forceWithLease = $state(false);
   let noVerify = $state(false);
   let pushTags = $state(true);
@@ -30,16 +35,19 @@
 
   $effect(() => {
     const picked = remote;
+    const own = ownName;
     api
-      .pushInfo(repo, branch, picked)
+      .pushInfo(repo, branch, picked, own)
       .then((i) => {
-        if (picked === remote) info = i;
+        if (picked === remote && own === ownName) info = i;
       })
       .catch((e) => (error = String(e)));
   });
-  // A remote was just picked and its details haven't come back yet: `info` is still the
-  // previous remote's, so pushing now would send the branch (and tags) there.
-  let stale = $derived(remote !== null && info?.remote !== remote);
+  // A remote (or where on it) was just picked and its details haven't come back yet: `info` is still the
+  // previous choice's, so pushing now would send the branch (and tags) there.
+  let stale = $derived(
+    (remote !== null && info?.remote !== remote) || (ownName !== null && !!info?.otherName && info.ownName !== ownName),
+  );
   let remoteOptions = $derived<DropdownOption[]>(
     (info?.remotes ?? []).map((r) => ({ value: r, tags: r === info?.upstreamRemote ? ["upstream"] : [] })),
   );
@@ -66,7 +74,15 @@
       if (logEl) logEl.scrollTop = logEl.scrollHeight;
     });
     try {
-      result = await store.pushBranch(repo, branch, info.remote, forceWithLease, noVerify, pushTags ? info.tags : []);
+      result = await store.pushBranch(
+        repo,
+        branch,
+        info.remote,
+        info.ownName,
+        forceWithLease,
+        noVerify,
+        pushTags ? info.tags : [],
+      );
       phase = "done";
       const l = pushLink(log);
       store.showToast(
@@ -108,7 +124,7 @@
   {/if}
   {#if info && !stale}
     <p class="note">
-      To <span class="mono">{info.remote}/{info.remoteBranch}</span>{#if !info.hasUpstream}
+      To <span class="mono">{info.remote}/{info.remoteBranch}</span>{#if info.setsUpstream}
         (new upstream){/if} ·
       {#if info.ahead === 0 && info.behind === 0}
         nothing to push
@@ -125,6 +141,24 @@
     <p class="note">Checking…</p>
   {/if}
 
+  {#if info?.otherName}
+    <label
+      class="check"
+      title="The branch tracks {info.upstreamRemote}/{info.upstreamBranch}, which has another name (a branch made from it does). Ticked, this push creates {info.remote}/{branch} and tracks that instead."
+    >
+      <input
+        type="checkbox"
+        checked={ownName ?? info.ownName}
+        onchange={(e) => (ownName = e.currentTarget.checked)}
+        disabled={phase === "running"}
+      />
+      <span>
+        Push to <RichText text={code(`${info.remote}/${branch}`)} /> and track it, not
+        <RichText text={code(`${info.upstreamRemote}/${info.upstreamBranch}`)} />{#if info.upstreamIsDefault}
+          (the default branch){/if}
+      </span>
+    </label>
+  {/if}
   {#if info?.tags.length}
     <label class="check">
       <input type="checkbox" bind:checked={pushTags} disabled={phase === "running"} />

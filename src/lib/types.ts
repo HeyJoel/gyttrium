@@ -326,6 +326,19 @@ export interface PushInfo {
   hasUpstream: boolean;
   /** The remote the branch's upstream is on, if it has one. */
   upstreamRemote: string | null;
+  /** The upstream's branch on that remote, if it has one (`main` for `origin/main`). */
+  upstreamBranch: string | null;
+  /** The upstream is its remote's default branch. */
+  upstreamIsDefault: boolean;
+  /**
+   * The upstream is on the remote pushed to, under another name than the branch's (a branch made from
+   * `origin/main` tracks it), so the push can go there or to the branch's own name (`ownName`).
+   */
+  otherName: boolean;
+  /** Pushing to the branch's own name rather than its upstream's, which makes that the upstream. */
+  ownName: boolean;
+  /** The push sets the upstream: the branch has none, or `ownName`. */
+  setsUpstream: boolean;
   /** Every remote, for picking where to push. */
   remotes: string[];
   /** Commits to push, and commits on the remote branch we don't have. */

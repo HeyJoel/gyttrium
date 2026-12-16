@@ -1713,6 +1713,7 @@ export class Store {
     repo: string,
     branch: string,
     remote: string | null,
+    ownName: boolean | null,
     forceWithLease: boolean,
     noVerify: boolean,
     tags: string[] = [],
@@ -1721,7 +1722,7 @@ export class Store {
     this.busy[key] = `Pushing ${branch}`;
     try {
       // Output streams as `push-progress` events tagged with this key.
-      return await api.pushBranch(repo, branch, remote, forceWithLease, noVerify, tags, key);
+      return await api.pushBranch(repo, branch, remote, ownName, forceWithLease, noVerify, tags, key);
     } finally {
       delete this.busy[key];
       if (repo === this.view.selectedRepo) await this.view.afterRefsMoved();

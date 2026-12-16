@@ -939,7 +939,7 @@ export class View {
         : undefined,
       run: async () => {
         if (branch && withBranch.value) {
-          const out = await this.app.pushBranch(repo, branch, null, false, false, [name]);
+          const out = await this.app.pushBranch(repo, branch, null, null, false, false, [name]);
           this.app.confirm = null;
           this.app.showToast(`Pushing ${branch}: ${out}`, 3500);
         } else {
@@ -1004,7 +1004,9 @@ export class View {
     ]);
     // A gone upstream was already deleted from the remote: nothing to offer to delete there.
     const gone = ref?.upstreamGone ? upstreamName(ref) : null;
-    const upstream = info?.hasUpstream && !gone ? `${info.remote}/${info.remoteBranch}` : null;
+    // Not offered for a branch that tracks the default branch (one made from origin/main): that's not its own.
+    const upstream =
+      info?.hasUpstream && !gone && !info.upstreamIsDefault ? `${info.upstreamRemote}/${info.upstreamBranch}` : null;
     const remoteToo = { value: false };
     // The default branch's name as a chip, unless there isn't one ("the default branch").
     const onBaseName = base.ref ? code(base.name) : base.name;

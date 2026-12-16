@@ -243,18 +243,23 @@ export const api = {
   /** Stop a fetch or pull started with this key; it then fails with "cancelled". */
   cancelNetwork: (key: string) => invoke<void>("cancel_network", { key }),
   /** Where a push would go: `remote`, or where `git push` would send it if null. */
-  pushInfo: (repo: string, branch: string, remote: string | null = null) =>
-    invoke<PushInfo>("push_info", { repo, branch, remote }),
+  /**
+   * `ownName`: push to the branch's own name rather than an upstream named otherwise (see `PushInfo.otherName`);
+   * null decides as the backend does (yes if the upstream is the remote's default branch).
+   */
+  pushInfo: (repo: string, branch: string, remote: string | null = null, ownName: boolean | null = null) =>
+    invoke<PushInfo>("push_info", { repo, branch, remote, ownName }),
   /** Output streams as `push-progress` events tagged with `key`. */
   pushBranch: (
     repo: string,
     branch: string,
     remote: string | null,
+    ownName: boolean | null,
     forceWithLease: boolean,
     noVerify: boolean,
     tags: string[],
     key: string,
-  ) => invoke<string>("push_branch", { repo, branch, remote, forceWithLease, noVerify, tags, key }),
+  ) => invoke<string>("push_branch", { repo, branch, remote, ownName, forceWithLease, noVerify, tags, key }),
   cancelPush: () => invoke<void>("cancel_push"),
 
   // --- repository settings ---

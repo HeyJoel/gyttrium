@@ -455,6 +455,17 @@ pub struct PushInfo {
     pub has_upstream: bool,
     /// The remote the branch's upstream is on, if it has one.
     pub upstream_remote: Option<String>,
+    /// The upstream's branch on that remote, if it has one (`main` for `origin/main`).
+    pub upstream_branch: Option<String>,
+    /// The upstream is its remote's default branch.
+    pub upstream_is_default: bool,
+    /// The upstream is on the remote pushed to, under another name than the branch's (a branch made from
+    /// `origin/main` tracks it). The push can then go there or to the branch's own name (`own_name`).
+    pub other_name: bool,
+    /// Pushing to the branch's own name rather than its upstream's, which makes that the upstream.
+    pub own_name: bool,
+    /// The push sets the upstream: the branch has none, or `own_name`.
+    pub sets_upstream: bool,
     /// Every remote, in `git remote` order, for picking where to push.
     pub remotes: Vec<String>,
     /// Commits to push, and commits on the remote branch we don't have.
@@ -477,7 +488,13 @@ fn count_range(repo: &Path, range: &str) -> usize {
 /// then the upstream's remote, then `origin`, then the first remote. The
 /// branch goes to its upstream's name on the upstream's remote, and to its
 /// own name anywhere else.
-pub fn push_info(repo: &Path, branch: &str, remote: Option<&str>) -> Result<PushInfo, String> {
+///
+/// `own_name`: when the upstream has another name than the branch (see
+/// `PushInfo::other_name`), push to the branch's own name instead, and track
+/// that. Left out, it does when the upstream is the remote's default branch:
+/// a branch made from `origin/main` is almost never meant to be pushed there
+/// (git's own default, `push.default=simple`, refuses to).
+pub fn push_info(repo: &Path, branch: &str, remote: Option<&str>, own_name: Option<bool>) -> Result<PushInfo, String> {
     if branch.starts_with('-') {
         return Err("invalid branch".into());
     }
@@ -492,12 +509,23 @@ pub fn push_info(repo: &Path, branch: &str, remote: Option<&str>) -> Result<Push
         Some(r) => return Err(format!("There's no remote called {r}")),
         None => push_remote_of(repo, branch, &remotes),
     };
-    let remote_branch = merge
-        .as_deref()
-        .filter(|_| upstream_remote.as_deref() == Some(remote.as_str()))
-        .and_then(|m| m.strip_prefix("refs/heads/"))
+    let upstream_branch = merge.as_deref().filter(|_| has_upstream).and_then(|m| m.strip_prefix("refs/heads/"));
+    let upstream_is_default = match (upstream_remote.as_deref(), upstream_branch) {
+        (Some(r), Some(b)) => match crate::forge::remote_default_branch(repo, r) {
+            Some(d) => d == b,
+            None => crate::git::DEFAULT_NAMES.contains(&b),
+        },
+        _ => false,
+    };
+    let other_name =
+        upstream_remote.as_deref() == Some(remote.as_str()) && upstream_branch.is_some_and(|b| b != branch);
+    let own_name = other_name && own_name.unwrap_or(upstream_is_default);
+    let remote_branch = upstream_branch
+        .filter(|_| upstream_remote.as_deref() == Some(remote.as_str()) && !own_name)
         .unwrap_or(branch)
         .to_string();
+    let sets_upstream = !has_upstream || own_name;
+    let upstream_branch = upstream_branch.map(str::to_string);
     let tracking = format!("refs/remotes/{remote}/{remote_branch}");
     let exists = run(repo, &["rev-parse", "--verify", "-q", &tracking]).is_ok();
     let (ahead, behind) = if exists {
@@ -506,7 +534,21 @@ pub fn push_info(repo: &Path, branch: &str, remote: Option<&str>) -> Result<Push
         (count_range(repo, branch), 0)
     };
     let tags = tags_on_unpushed(repo, branch, &remote);
-    Ok(PushInfo { remote, remote_branch, has_upstream, upstream_remote, remotes, ahead, behind, tags })
+    Ok(PushInfo {
+        remote,
+        remote_branch,
+        has_upstream,
+        upstream_remote,
+        upstream_branch,
+        upstream_is_default,
+        other_name,
+        own_name,
+        sets_upstream,
+        remotes,
+        ahead,
+        behind,
+        tags,
+    })
 }
 
 /// Where `git push` would send `branch` (which needn't exist yet): its
@@ -550,19 +592,21 @@ fn tags_on_unpushed(repo: &Path, branch: &str, remote: &str) -> Vec<String> {
 }
 
 /// Push a local branch to `remote` (or where `push_info` picks), setting an
-/// upstream if it has none, along with `tags`, streaming git's and the hooks'
-/// output line by line. Returns a short summary such as "pushed to origin/main".
+/// upstream if it has none (or `own_name`, as for `push_info`), along with
+/// `tags`, streaming git's and the hooks' output line by line. Returns a short
+/// summary such as "pushed to origin/main".
 pub fn push_streaming(
     repo: &Path,
     branch: &str,
     remote: Option<&str>,
+    own_name: Option<bool>,
     force_with_lease: bool,
     no_verify: bool,
     tags: &[String],
     slot: ChildSlot,
     on_line: impl Fn(&str) + Send + Sync + 'static,
 ) -> Result<String, String> {
-    let info = push_info(repo, branch, remote)?;
+    let info = push_info(repo, branch, remote, own_name)?;
     for t in tags {
         check_tag_name(repo, t)?;
     }
@@ -575,7 +619,7 @@ pub fn push_streaming(
     if no_verify {
         args.push("--no-verify");
     }
-    if !info.has_upstream {
+    if info.sets_upstream {
         args.push("--set-upstream");
     }
     args.extend([info.remote.as_str(), spec.as_str()]);
@@ -630,7 +674,7 @@ mod tests {
 
     /// A push without tags or live output.
     fn push(repo: &Path, branch: &str, force_with_lease: bool, no_verify: bool) -> Result<String, String> {
-        push_streaming(repo, branch, None, force_with_lease, no_verify, &[], Default::default(), |_| {})
+        push_streaming(repo, branch, None, None, force_with_lease, no_verify, &[], Default::default(), |_| {})
     }
 
     /// Tags on unpushed commits: listed by push_info, flagged by
@@ -653,7 +697,7 @@ mod tests {
         g(&["tag", "-a", "v0.2.0-notes", "-m", "notes"]); // annotated
 
         // Only tags on the commit origin doesn't have yet.
-        let mut tags = push_info(&repo, "main", None).unwrap().tags;
+        let mut tags = push_info(&repo, "main", None, None).unwrap().tags;
         tags.sort();
         assert_eq!(tags, ["v0.2.0", "v0.2.0-notes"]);
 
@@ -662,11 +706,11 @@ mod tests {
         assert_eq!(info.branch.as_deref(), Some("main"));
         assert!(tag_push_info(&repo, "v0.1.0").unwrap().on_remote);
 
-        let out = push_streaming(&repo, "main", None, false, false, &tags, Default::default(), |_| {}).unwrap();
+        let out = push_streaming(&repo, "main", None, None, false, false, &tags, Default::default(), |_| {}).unwrap();
         assert_eq!(out, "pushed to origin/main with 2 tags");
         let remote_tags = g(&["ls-remote", "--tags", "origin"]);
         assert!(remote_tags.contains("refs/tags/v0.2.0\n") && remote_tags.contains("refs/tags/v0.2.0-notes"));
-        assert!(push_info(&repo, "main", None).unwrap().tags.is_empty());
+        assert!(push_info(&repo, "main", None, None).unwrap().tags.is_empty());
         assert!(tag_push_info(&repo, "v0.2.0").unwrap().on_remote);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -852,7 +896,7 @@ mod tests {
         let pi = pull_info(&work, "main").unwrap().unwrap();
         assert_eq!((pi.upstream.as_str(), pi.behind), ("upstream/main", Some(1)));
         assert_eq!((pi.others[0].name.as_str(), pi.others[0].ahead), ("origin/main", 0));
-        assert_eq!(push_info(&work, "main", None).unwrap().remote, "origin");
+        assert_eq!(push_info(&work, "main", None, None).unwrap().remote, "origin");
         assert!(track_remote(&work, "nope", "upstream").is_err());
         // Back again: the config is as it was.
         assert_eq!(
@@ -908,10 +952,10 @@ mod tests {
         git(&clone, &["add", "-A"]);
         git(&clone, &["commit", "-qm", "topic one"]);
         assert!(pull_info(&clone, "topic").unwrap().is_none());
-        let pi = push_info(&clone, "topic", None).unwrap();
+        let pi = push_info(&clone, "topic", None, None).unwrap();
         assert!(!pi.has_upstream && pi.remote == "origin" && pi.ahead >= 1);
         assert!(push(&clone, "topic", false, false).unwrap().starts_with("created origin/topic"));
-        assert!(push_info(&clone, "topic", None).unwrap().has_upstream);
+        assert!(push_info(&clone, "topic", None, None).unwrap().has_upstream);
         assert_eq!(push(&clone, "topic", false, false).unwrap(), "already up to date");
         git(&clone, &["commit", "-q", "--amend", "-m", "topic one (rewritten)"]);
         assert!(push(&clone, "topic", false, false).unwrap_err().contains("--force-with-lease"));
@@ -928,7 +972,7 @@ mod tests {
             git(&clone, &["commit", "-qam", "topic two"]);
             let seen = Arc::new(Mutex::new(Vec::<(std::time::Instant, String)>::new()));
             let s2 = seen.clone();
-            push_streaming(&clone, "topic", None, false, false, &[], Default::default(), move |l| {
+            push_streaming(&clone, "topic", None, None, false, false, &[], Default::default(), move |l| {
                 s2.lock().unwrap().push((std::time::Instant::now(), l.to_string()))
             })
             .unwrap();
@@ -940,7 +984,7 @@ mod tests {
             git(&clone, &["commit", "-qam", "topic three"]);
             let seen2 = Arc::new(Mutex::new(Vec::<String>::new()));
             let s3 = seen2.clone();
-            push_streaming(&clone, "topic", None, false, true, &[], Default::default(), move |l| {
+            push_streaming(&clone, "topic", None, None, false, true, &[], Default::default(), move |l| {
                 s3.lock().unwrap().push(l.into())
             })
             .unwrap();
@@ -970,35 +1014,54 @@ mod tests {
         g(&["switch", "-q", "-c", "fix", "--track", "origin/main"]);
         g(&["commit", "-q", "--allow-empty", "-m", "fix"]);
 
-        // By default: the upstream, under the upstream's name.
-        let pi = push_info(&repo, "fix", None).unwrap();
-        assert_eq!((pi.remote.as_str(), pi.remote_branch.as_str()), ("origin", "main"));
+        // The upstream's remote, but under the branch's own name: the upstream is the default branch.
+        let pi = push_info(&repo, "fix", None, None).unwrap();
+        assert_eq!((pi.remote.as_str(), pi.remote_branch.as_str()), ("origin", "fix"));
+        assert!(pi.other_name && pi.own_name && pi.sets_upstream && pi.upstream_is_default);
         assert_eq!(pi.remotes, ["fork", "origin"]);
-        assert_eq!(pi.upstream_remote.as_deref(), Some("origin"));
+        assert_eq!((pi.upstream_remote.as_deref(), pi.upstream_branch.as_deref()), (Some("origin"), Some("main")));
+        // Or, if asked, the upstream under its own name.
+        let pi = push_info(&repo, "fix", None, Some(false)).unwrap();
+        assert_eq!((pi.remote_branch.as_str(), pi.own_name, pi.sets_upstream), ("main", false, false));
+        // An upstream that isn't the default branch is where it goes unless asked otherwise.
+        g(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk"]);
+        let pi = push_info(&repo, "fix", None, None).unwrap();
+        assert_eq!((pi.remote_branch.as_str(), pi.upstream_is_default), ("main", false));
+        assert_eq!(push_info(&repo, "fix", None, Some(true)).unwrap().remote_branch, "fix");
+        g(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
 
         // Picking the fork: the branch's own name, compared with the fork.
-        let pi = push_info(&repo, "fix", Some("fork")).unwrap();
+        let pi = push_info(&repo, "fix", Some("fork"), None).unwrap();
         assert_eq!((pi.remote.as_str(), pi.remote_branch.as_str(), pi.ahead), ("fork", "fix", 2));
-        assert!(push_info(&repo, "fix", Some("nope")).is_err());
+        assert!(push_info(&repo, "fix", Some("nope"), None).is_err());
 
         // remote.pushDefault and branch.<name>.pushRemote choose it too.
         g(&["config", "remote.pushDefault", "fork"]);
-        assert_eq!(push_info(&repo, "fix", None).unwrap().remote, "fork");
+        assert_eq!(push_info(&repo, "fix", None, None).unwrap().remote, "fork");
         g(&["config", "branch.fix.pushRemote", "origin"]);
-        assert_eq!(push_info(&repo, "fix", None).unwrap().remote, "origin");
+        assert_eq!(push_info(&repo, "fix", None, None).unwrap().remote, "origin");
         g(&["config", "--unset", "branch.fix.pushRemote"]);
 
         // Pushing there leaves the upstream alone.
-        let out = push_streaming(&repo, "fix", Some("fork"), false, false, &[], Default::default(), |_| {}).unwrap();
+        let out =
+            push_streaming(&repo, "fix", Some("fork"), None, false, false, &[], Default::default(), |_| {}).unwrap();
         assert_eq!(out, "created fork/fix");
         assert_eq!(g(&["rev-parse", "--abbrev-ref", "fix@{upstream}"]).trim(), "origin/main");
         assert_eq!(g(&["rev-parse", "origin/main"]), g(&["rev-parse", "main"]));
-        assert_eq!(push_info(&repo, "fix", None).unwrap().ahead, 0);
+        assert_eq!(push_info(&repo, "fix", None, None).unwrap().ahead, 0);
+        g(&["config", "--unset", "remote.pushDefault"]);
+
+        // Pushing to its own name on the upstream's remote tracks that instead, and leaves main alone.
+        let out = push_streaming(&repo, "fix", None, None, false, false, &[], Default::default(), |_| {}).unwrap();
+        assert_eq!(out, "created origin/fix");
+        assert_eq!(g(&["rev-parse", "--abbrev-ref", "fix@{upstream}"]).trim(), "origin/fix");
+        assert_eq!(g(&["rev-parse", "origin/main"]), g(&["rev-parse", "main"]));
+        assert!(!push_info(&repo, "fix", None, None).unwrap().other_name);
 
         // A branch with no upstream gets one on the remote it's pushed to.
         g(&["switch", "-q", "-c", "new"]);
         g(&["commit", "-q", "--allow-empty", "-m", "new"]);
-        push_streaming(&repo, "new", Some("fork"), false, false, &[], Default::default(), |_| {}).unwrap();
+        push_streaming(&repo, "new", Some("fork"), None, false, false, &[], Default::default(), |_| {}).unwrap();
         assert_eq!(g(&["rev-parse", "--abbrev-ref", "new@{upstream}"]).trim(), "fork/new");
         let _ = std::fs::remove_dir_all(&root);
     }

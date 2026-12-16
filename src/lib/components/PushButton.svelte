@@ -19,7 +19,7 @@
       .then((i) => {
         const to = `${i.remote}/${i.remoteBranch}`;
         const n = (k: number) => `${k} commit${k === 1 ? "" : "s"}`;
-        let text = !i.hasUpstream
+        let text = i.setsUpstream
           ? `${n(i.ahead)} to push to ${to} (new upstream)`
           : i.ahead === 0
             ? `Nothing to push: up to date with ${to}`
