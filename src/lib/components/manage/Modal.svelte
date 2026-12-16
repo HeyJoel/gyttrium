@@ -243,6 +243,11 @@
   .dialog :global(.pick-list > .row.head) {
     padding: 4px 9px;
   }
+  /* A head row may start with a checkbox to select every row. */
+  .dialog :global(.pick-list > .row.head input) {
+    margin: 0;
+    accent-color: var(--accent);
+  }
   .dialog :global(.pick-cell) {
     display: flex;
     align-items: center;

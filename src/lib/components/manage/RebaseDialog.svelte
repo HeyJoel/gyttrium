@@ -54,7 +54,7 @@
   }
 </script>
 
-<Modal title="Rebase {worktree.branch ?? 'HEAD'}" size="m" busy={phase === "running"} {onclose}>
+<Modal title="Rebase" detail={worktree.branch ?? "HEAD"} detailMono size="m" busy={phase === "running"} {onclose}>
   <Field label="Onto">
     <Dropdown
       {options}

@@ -6,8 +6,8 @@
   import type { Snippet } from "svelte";
 
   // Where an action takes something: `from` → `to`, as ref chips coloured as in the history (a local branch,
-  // a remote's, a tag). `via` goes before `to`, for picking part of the target in place (Push's remote picker,
-  // then "/" and the branch on it).
+  // a remote's, a tag), or either end as a picker (a snippet: Merge picks both). `via` goes before `to`, for
+  // picking part of the target in place (Push's remote picker, then "/" and the branch on it).
   let {
     from,
     to,
@@ -16,8 +16,8 @@
     via,
     label,
   }: {
-    from: string;
-    to: string;
+    from: string | Snippet;
+    to: string | Snippet;
     fromKind?: RefKind;
     toKind?: RefKind;
     via?: Snippet;
@@ -27,12 +27,12 @@
 </script>
 
 <div class="route" role="group" aria-label={label}>
-  <span class="chip {fromKind}">{from}</span>
+  {#if typeof from === "string"}<span class="chip {fromKind}">{from}</span>{:else}{@render from()}{/if}
   <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
     <path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
   </svg>
   {#if via}{@render via()}<span class="slash" aria-hidden="true">/</span>{/if}
-  <span class="chip {toKind}">{to}</span>
+  {#if typeof to === "string"}<span class="chip {toKind}">{to}</span>{:else}{@render to()}{/if}
 </div>
 
 <style>

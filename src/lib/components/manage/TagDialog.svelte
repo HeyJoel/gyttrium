@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { api } from "#lib/api.ts";
   import { store, shortSha } from "#lib/store.svelte.ts";
   import type { Commit } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
@@ -12,6 +13,12 @@
   let name = $state("");
   let message = $state("");
   let pushAfter = $state(false);
+  // Where a pushed tag goes, for the option's label.
+  let pushRemote = $state<string | null>(null);
+  api
+    .tagRemote(store.view.selectedWorktree!)
+    .then((r) => (pushRemote = r))
+    .catch(() => {});
   let busy = $state(false);
   let error = $state<string | null>(null);
   let input: HTMLInputElement;
@@ -47,8 +54,7 @@
   }
 </script>
 
-<Modal title="Tag {shortSha(commit.sha)}" size="s" {busy} {onclose}>
-  <p class="note subject">{commit.subject}</p>
+<Modal title="Tag" detail="{shortSha(commit.sha)} {commit.subject}" size="s" {busy} {onclose}>
   <Field label="Tag name" error={exists ? `A tag called ${name.trim()} already exists.` : null}>
     <input
       aria-label="Tag name"
@@ -66,7 +72,7 @@
   <Field label="Message" optional help="With a message, the tag is annotated.">
     <textarea class="text-field" rows="3" aria-label="Tag message" bind:value={message}></textarea>
   </Field>
-  <Option bind:checked={pushAfter}>Push it to the remote</Option>
+  <Option bind:checked={pushAfter}>Push it to {pushRemote ?? "the remote"}</Option>
   {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
@@ -78,12 +84,6 @@
 </Modal>
 
 <style>
-  .subject {
-    margin-top: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   textarea {
     width: 100%;
   }

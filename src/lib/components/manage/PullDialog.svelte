@@ -5,6 +5,7 @@
   import type { PullInfo, Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
   import Callout from "../form/Callout.svelte";
+  import Route from "../form/Route.svelte";
   import Option from "../form/Option.svelte";
   import RunProgress from "./RunProgress.svelte";
   import ChoiceList, { type Choice } from "../ChoiceList.svelte";
@@ -85,8 +86,17 @@
   }
 </script>
 
-<Modal title="Pull {branch}" size="m" busy={run.phase === "running"} {onclose}>
-  <p class="summary"><RichText text={summary} /></p>
+<Modal title="Pull" detail={branch} detailMono size="m" busy={run.phase === "running"} {onclose}>
+  <div class="where">
+    <Route
+      from={info.upstream}
+      to={branch}
+      fromKind="remote"
+      toKind="branch"
+      label="Pull {info.upstream} into {branch}"
+    />
+    <p class="summary"><RichText text={summary} /></p>
+  </div>
   {#if !rw}<ChoiceList {choices} bind:value={way} label="How to pull" />{/if}
   <div class="opts">
     <Option
@@ -117,6 +127,11 @@
 </Modal>
 
 <style>
+  .where {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
   .summary {
     margin: 0;
   }

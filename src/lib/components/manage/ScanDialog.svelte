@@ -25,6 +25,7 @@
   let error = $state<string | null>(null);
 
   let known = $derived(new Set(store.repos.map((r) => r.path)));
+  let pickable = $derived(found.filter((f) => !known.has(f.path)));
   let selected = $derived(found.filter((f) => picked[f.path] && !known.has(f.path)));
 
   async function browse() {
@@ -106,8 +107,16 @@
       </p>
     {:else}
       <div class="list-box pick-list" style="--cols: 13px minmax(0, 1fr) minmax(0, 1.4fr) 44px">
-        <div class="row head" aria-hidden="true">
-          <span></span>
+        <div class="row head">
+          <input
+            type="checkbox"
+            aria-label="Select all"
+            title="Select all"
+            checked={pickable.length > 0 && selected.length === pickable.length}
+            indeterminate={selected.length > 0 && selected.length < pickable.length}
+            disabled={!pickable.length}
+            onchange={(e) => (picked = Object.fromEntries(pickable.map((f) => [f.path, e.currentTarget.checked])))}
+          />
           <span>Repository</span>
           <span>Folder</span>
           <span></span>
@@ -133,12 +142,6 @@
   {/if}
 
   {#snippet actions()}
-    {#if found.length}
-      <button onclick={() => (picked = Object.fromEntries(found.map((f) => [f.path, selected.length === 0])))}>
-        {selected.length ? "Select none" : "Select all"}
-      </button>
-    {/if}
-    <span style="flex:1"></span>
     <button onclick={onclose} disabled={adding}>Cancel</button>
     <button class="primary" disabled={(!watch && !selected.length) || !root || adding} onclick={add}>
       {adding

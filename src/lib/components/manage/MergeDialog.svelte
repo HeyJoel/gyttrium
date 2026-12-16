@@ -7,8 +7,8 @@
   import type { MergeMode, MergePreview } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
   import Callout from "../form/Callout.svelte";
+  import Route from "../form/Route.svelte";
   import Option from "../form/Option.svelte";
-  import Field from "../form/Field.svelte";
   import RunProgress from "./RunProgress.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
   import ChoiceList, { type Choice } from "../ChoiceList.svelte";
@@ -141,30 +141,7 @@
 </script>
 
 <Modal title="Merge" size="m" busy={run.phase === "running"} {onclose}>
-  <Field label="Merge">
-    <Dropdown
-      options={fromOptions}
-      bind:value={from}
-      label="Branch to merge"
-      mono
-      filter
-      loading={!locals}
-      disabled={run.phase === "running"}
-      filterPlaceholder="Filter branches"
-    />
-  </Field>
-  <Field label="Into">
-    <Dropdown
-      options={intoOptions}
-      bind:value={into}
-      label="Branch to merge into"
-      mono
-      filter
-      loading={!locals}
-      disabled={run.phase === "running"}
-      filterPlaceholder="Filter branches"
-    />
-  </Field>
+  <Route from={fromPicker} to={intoPicker} label="Merge {from} into {into}" />
   {#if summary}<p class="summary"><RichText text={summary} /></p>{/if}
   {#if blockedWhy}
     <Callout kind="warn"><RichText text={blockedWhy} /></Callout>
@@ -202,6 +179,33 @@
     </button>
   {/snippet}
 </Modal>
+
+{#snippet fromPicker()}
+  <Dropdown
+    options={fromOptions}
+    bind:value={from}
+    label="Branch to merge"
+    mono
+    filter
+    loading={!locals}
+    disabled={run.phase === "running"}
+    filterPlaceholder="Filter branches"
+    inline
+  />
+{/snippet}
+{#snippet intoPicker()}
+  <Dropdown
+    options={intoOptions}
+    bind:value={into}
+    label="Branch to merge into"
+    mono
+    filter
+    loading={!locals}
+    disabled={run.phase === "running"}
+    filterPlaceholder="Filter branches"
+    inline
+  />
+{/snippet}
 
 <style>
   .summary {

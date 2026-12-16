@@ -68,28 +68,31 @@
       {#if info.commits}
         {info.commits} commit{info.commits === 1 ? "" : "s"} after this one will be taken off the branch.
       {:else}
-        This is the current commit — only the index{mode === "hard" ? " and working files" : ""} will change.
+        This is the current commit, so only the index{mode === "hard" ? " and working files" : ""} will change.
       {/if}
     </p>
     {#if info.pushedTo.length}
       <Callout kind="warn">
-        Some of those commits are already on {info.pushedTo.join(", ")} — you'd need to force-push.
+        Some of those commits are already on {info.pushedTo.join(", ")}, so you'd need to force push afterwards.
       </Callout>
     {/if}
   {/if}
   <ChoiceList choices={MODES} bind:value={mode} label="Reset mode" />
   {#if mode === "hard"}
-    <label class="confirm">
-      <input type="checkbox" bind:checked={confirmHard} />
-      I understand these changes will be discarded
-    </label>
+    <Callout kind="danger">
+      <span>Uncommitted changes in this worktree are discarded, and can't be got back.</span>
+      <label class="check">
+        <input type="checkbox" bind:checked={confirmHard} />
+        Discard them
+      </label>
+    </Callout>
   {/if}
   {#if error}<Callout kind="error">{error}</Callout>{/if}
   {#snippet footer()}Undo with <code>git reset HEAD@&lbrace;1&rbrace;</code>{/snippet}
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>
     <button class={mode === "hard" ? "danger" : "primary"} disabled={!canGo} onclick={go}>
-      {busy ? "Resetting…" : "Reset"}
+      {busy ? "Resetting…" : mode === "hard" ? "Reset and discard" : "Reset"}
     </button>
   {/snippet}
 </Modal>
@@ -101,16 +104,5 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .confirm {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 12.5px;
-    color: var(--del);
-  }
-  .confirm input {
-    margin: 0;
-    accent-color: var(--del);
   }
 </style>

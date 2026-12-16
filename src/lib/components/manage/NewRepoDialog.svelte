@@ -150,7 +150,7 @@
       disabled={!ready || busy || target?.kind === "file" || (!isRepo && !branch.trim())}
       onclick={go}
     >
-      {isRepo ? "Add" : "Create"}
+      {isRepo ? "Add repository" : "Create repository"}
     </button>
   {/snippet}
 </Modal>
