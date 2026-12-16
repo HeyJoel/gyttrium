@@ -6,6 +6,9 @@
   import type { InitTarget } from "#lib/types.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import PathField from "../form/PathField.svelte";
+  import Field from "../form/Field.svelte";
   import { baseName, tildify } from "#lib/paths.ts";
 
   let { onclose }: { onclose: () => void } = $props();
@@ -77,50 +80,41 @@
 </script>
 
 <Modal title="New repository" size="m" {busy} {onclose}>
-  <div class="field">
-    Folder
-    <div class="inline">
-      <!-- svelte-ignore a11y_autofocus -->
-      <input
-        aria-label="Folder"
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        type="text"
-        class="text-field mono"
-        autofocus
-        placeholder="~/dev/my-project"
-        bind:value={dest}
-        disabled={busy}
-        onfocus={(e) => {
-          // Start at the end, where the new folder's name goes.
-          if (placedCaret) return;
-          placedCaret = true;
-          const len = e.currentTarget.value.length;
-          e.currentTarget.setSelectionRange(len, len);
-        }}
-      />
-      <button onclick={browse} disabled={busy}>Browse…</button>
-    </div>
-  </div>
-  {#if target?.kind === "new"}
-    <p class="note">Creates the folder <span class="mono">{dest.trim()}</span>.</p>
-  {:else if target?.kind === "files"}
-    <p class="note">The folder has files in it. They stay as they are, ready for you to commit.</p>
-  {:else if target?.kind === "repo"}
-    <p class="note">This folder is already a repository, so it will just be added to the list.</p>
-  {:else if target?.kind === "file"}
-    <div class="error">That's a file, not a folder.</div>
-  {/if}
+  <!-- svelte-ignore a11y_autofocus -->
+  <PathField
+    label="Folder"
+    bind:value={dest}
+    disabled={busy}
+    autofocus
+    placeholder="~/dev/my-project"
+    error={target?.kind === "file" ? "That's a file, not a folder." : null}
+    onbrowse={browse}
+    onfocus={(e) => {
+      // Start at the end, where the new folder's name goes.
+      if (placedCaret) return;
+      placedCaret = true;
+      const len = e.currentTarget.value.length;
+      e.currentTarget.setSelectionRange(len, len);
+    }}
+  >
+    {#snippet help()}
+      {#if target?.kind === "new"}
+        Creates the folder <span class="mono">{dest.trim()}</span>.
+      {:else if target?.kind === "files"}
+        The folder has files in it. They stay as they are, ready for you to commit.
+      {:else if target?.kind === "repo"}
+        This folder is already a repository, so it's just added to the list.
+      {/if}
+    {/snippet}
+  </PathField>
   {#if target?.inside}
-    <div class="warn">
+    <Callout kind="warn">
       This folder is inside the repository <span class="mono">{tildify(target.inside)}</span>, so the new one would be
       nested in it.
-    </div>
+    </Callout>
   {/if}
   {#if !isRepo}
-    <div class="field">
-      Initial branch
+    <Field label="Initial branch">
       <input
         aria-label="Initial branch"
         autocapitalize="off"
@@ -132,11 +126,10 @@
         disabled={busy}
         oninput={() => (branchEdited = true)}
       />
-    </div>
-    <div class="field">
-      Remote URL (optional)
+    </Field>
+    <Field label="Remote URL" optional>
       <input
-        aria-label="Remote URL (optional)"
+        aria-label="Remote URL"
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"
@@ -146,9 +139,9 @@
         bind:value={remote}
         disabled={busy}
       />
-    </div>
+    </Field>
   {/if}
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>

@@ -6,6 +6,9 @@
   import { baseName } from "#lib/paths.ts";
   import { errMsg } from "#lib/helpers.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Section from "../form/Section.svelte";
+  import Field from "../form/Field.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
   import Codicon from "../Codicon.svelte";
   import Icon from "../Icon.svelte";
@@ -47,7 +50,7 @@
   let pushRow = $state("");
   /** The id of the row whose pull request comments are shown ("" = off), by row like `pushRow`. */
   let reviewRow = $state("");
-  let reviewsEl = $state<HTMLDivElement | null>(null);
+  let reviewsEl = $state<HTMLElement>();
   let userName = $state("");
   let userEmail = $state("");
   let busy = $state(false);
@@ -272,162 +275,164 @@
 </script>
 
 <Modal title="Repository settings: {repoName}" size="l" {busy} {onclose}>
-  <div class="heading">Remotes</div>
-  {#if settings}
-    {#if rows.length}
-      <div class="list-box" role="table" aria-label="Remotes" bind:this={tableEl}>
-        <div class="remote head" role="row">
-          <span role="columnheader">Name</span>
-          <span role="columnheader">URL</span>
-        </div>
-        {#each rows as r (r.id)}
-          <div
-            class="remote"
-            class:editing={r.editing && !r.removed}
-            class:removed={r.removed}
-            role="row"
-            data-row={r.id}
-          >
-            {#if r.editing && !r.removed}
-              <input
-                autocapitalize="off"
-                autocorrect="off"
-                spellcheck="false"
-                type="text"
-                class="text-field mono ename"
-                placeholder="name"
-                aria-label="Remote name"
-                disabled={busy}
-                bind:value={r.name}
-              />
-              <input
-                autocapitalize="off"
-                autocorrect="off"
-                spellcheck="false"
-                type="text"
-                class="text-field mono eurl"
-                placeholder="https://github.com/you/project.git"
-                aria-label="Remote URL"
-                disabled={busy}
-                bind:value={r.url}
-              />
-            {:else}
-              <span class="rname mono" role="cell" title={r.name}>{r.name}</span>
-              <span class="rurl mono" role="cell" title={r.url} data-copy={r.url}>{r.url}</span>
-            {/if}
-            <span class="ractions" role="cell">
-              {#if r.removed}
-                <button title="Keep {r.original}" disabled={busy} onclick={() => (r.removed = false)}>
-                  <Codicon name="discard" size={14} />
-                </button>
+  <Section title="Remotes">
+    {#if settings}
+      {#if rows.length}
+        <div class="list-box" role="table" aria-label="Remotes" bind:this={tableEl}>
+          <div class="remote head" role="row">
+            <span role="columnheader">Name</span>
+            <span role="columnheader">URL</span>
+          </div>
+          {#each rows as r (r.id)}
+            <div
+              class="remote"
+              class:editing={r.editing && !r.removed}
+              class:removed={r.removed}
+              role="row"
+              data-row={r.id}
+            >
+              {#if r.editing && !r.removed}
+                <input
+                  autocapitalize="off"
+                  autocorrect="off"
+                  spellcheck="false"
+                  type="text"
+                  class="text-field mono ename"
+                  placeholder="name"
+                  aria-label="Remote name"
+                  disabled={busy}
+                  bind:value={r.name}
+                />
+                <input
+                  autocapitalize="off"
+                  autocorrect="off"
+                  spellcheck="false"
+                  type="text"
+                  class="text-field mono eurl"
+                  placeholder="https://github.com/you/project.git"
+                  aria-label="Remote URL"
+                  disabled={busy}
+                  bind:value={r.url}
+                />
               {:else}
-                {#if !r.editing}
-                  <button title="Edit {r.name}" disabled={busy} onclick={() => edit(r)}>
-                    <Codicon name="edit" size={14} />
+                <span class="rname mono" role="cell" title={r.name}>{r.name}</span>
+                <span class="rurl mono" role="cell" title={r.url} data-copy={r.url}>{r.url}</span>
+              {/if}
+              <span class="ractions" role="cell">
+                {#if r.removed}
+                  <button title="Keep {r.original}" disabled={busy} onclick={() => (r.removed = false)}>
+                    <Codicon name="discard" size={14} />
+                  </button>
+                {:else}
+                  {#if !r.editing}
+                    <button title="Edit {r.name}" disabled={busy} onclick={() => edit(r)}>
+                      <Codicon name="edit" size={14} />
+                    </button>
+                  {/if}
+                  <button
+                    title={r.original === null ? "Don't add" : `Remove ${r.original}`}
+                    disabled={busy}
+                    onclick={() => remove(r)}
+                  >
+                    <Codicon name="trash" size={14} />
                   </button>
                 {/if}
-                <button
-                  title={r.original === null ? "Don't add" : `Remove ${r.original}`}
-                  disabled={busy}
-                  onclick={() => remove(r)}
-                >
-                  <Codicon name="trash" size={14} />
-                </button>
-              {/if}
-            </span>
-          </div>
-        {/each}
+              </span>
+            </div>
+          {/each}
+        </div>
+      {:else}
+        <p class="note">No remotes yet. Add one to fetch from it and push to it.</p>
+      {/if}
+      {#if rows.some((r) => r.removed)}
+        <p class="note">
+          Removing a remote also removes its remote branches here. Branches that track it stop tracking anything.
+          Nothing changes on the server.
+        </p>
+      {/if}
+      <div>
+        <button class="add" disabled={busy} onclick={add}>
+          <Icon name="plus" size={13} /> Add remote
+        </button>
       </div>
-    {:else}
-      <p class="note">No remotes yet. Add one to fetch from it and push to it.</p>
+    {:else if !error}
+      <p class="note">Loading…</p>
     {/if}
-    {#if rows.some((r) => r.removed)}
-      <p class="note">
-        Removing a remote also removes its remote branches here. Branches that track it stop tracking anything. Nothing
-        changes on the server.
-      </p>
-    {/if}
-    <div>
-      <button class="add" disabled={busy} onclick={add}>
-        <Icon name="plus" size={13} /> Add remote
-      </button>
-    </div>
-  {:else if !error}
-    <p class="note">Loading…</p>
-  {/if}
+  </Section>
 
   {#if settings && pushOptions.length > 1}
-    <div class="heading">Pushes</div>
-    <div class="field">
-      Push to remote
-      <Dropdown options={pushOptions} bind:value={pushRow} label="Push to remote" mono disabled={busy} />
-    </div>
+    <Section title="Pushes">
+      <Field label="Push to remote">
+        <Dropdown options={pushOptions} bind:value={pushRow} label="Push to remote" mono disabled={busy} />
+      </Field>
+    </Section>
   {/if}
 
   {#if settings && webRows.length}
-    <div class="heading">Web links</div>
-    <div class="webs">
-      {#each webRows as r (r.id)}
-        <span class="mono rname">{r.name.trim()}</span>
-        <Dropdown options={webOptions(r)} bind:value={r.web} label="Web links for {r.name.trim()}" disabled={busy} />
-      {/each}
-    </div>
-    <p class="note">
-      The kind of site a remote is on, for links to its pages and fetching pull requests by number. Set it for a server
-      of your own whose name doesn't give it away.
-    </p>
+    <Section
+      title="Web links"
+      description="The kind of site a remote is on, for links to its pages and fetching pull requests by number. Set it for a server of your own whose name doesn't give it away."
+    >
+      <div class="webs">
+        {#each webRows as r (r.id)}
+          <span class="mono rname">{r.name.trim()}</span>
+          <Dropdown options={webOptions(r)} bind:value={r.web} label="Web links for {r.name.trim()}" disabled={busy} />
+        {/each}
+      </div>
+    </Section>
   {/if}
 
   {#if settings && reviewOptions.length > 1}
-    <div class="heading" bind:this={reviewsEl}>Pull request comments</div>
-    <div class="field">
-      Show pull requests from
-      <Dropdown options={reviewOptions} bind:value={reviewRow} label="Show pull requests from" mono disabled={busy} />
-    </div>
-    <p class="note">
-      Read and reply to review comments, resolve threads and add your own, in diffs and in each pull request's
-      conversation. Gyttrium asks the site's own command-line tool (the GitHub CLI, <span class="mono">gh</span>, for
-      GitHub), so it uses that tool's sign-in and never sees a password or token.
-    </p>
-    {#each reviewBlocks as why (why)}<p class="note">{why}</p>{/each}
+    <Section title="Pull request comments" bind:el={reviewsEl}>
+      {#snippet description()}
+        Read and reply to review comments, resolve threads and add your own, in diffs and in each pull request's
+        conversation. Gyttrium asks the site's own command-line tool (the GitHub CLI, <span class="mono">gh</span>, for
+        GitHub), so it uses that tool's sign-in and never sees a password or token.
+      {/snippet}
+      <Field label="Show pull requests from">
+        <Dropdown options={reviewOptions} bind:value={reviewRow} label="Show pull requests from" mono disabled={busy} />
+      </Field>
+      {#each reviewBlocks as why (why)}<Callout kind="info">{why}</Callout>{/each}
+    </Section>
   {/if}
 
   {#if settings}
-    <div class="heading">Commit identity</div>
-    <div class="identity">
-      <div class="field">
-        Name
-        <input
-          aria-label="Name"
-          autocapitalize="off"
-          autocorrect="off"
-          spellcheck="false"
-          type="text"
-          class="text-field"
-          placeholder={settings.inheritedName ?? "Not set"}
-          bind:value={userName}
-          disabled={busy}
-        />
+    <Section
+      title="Commit identity"
+      description="Commits in this repository use your global git identity unless you set one here."
+    >
+      <div class="identity">
+        <Field label="Name">
+          <input
+            aria-label="Name"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            type="text"
+            class="text-field"
+            placeholder={settings.inheritedName ?? "Not set"}
+            bind:value={userName}
+            disabled={busy}
+          />
+        </Field>
+        <Field label="Email">
+          <input
+            aria-label="Email"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            type="email"
+            class="text-field"
+            placeholder={settings.inheritedEmail ?? "Not set"}
+            bind:value={userEmail}
+            disabled={busy}
+          />
+        </Field>
       </div>
-      <div class="field">
-        Email
-        <input
-          aria-label="Email"
-          autocapitalize="off"
-          autocorrect="off"
-          spellcheck="false"
-          type="email"
-          class="text-field"
-          placeholder={settings.inheritedEmail ?? "Not set"}
-          bind:value={userEmail}
-          disabled={busy}
-        />
-      </div>
-    </div>
-    <p class="note">Commits in this repository use your global git identity unless you set one here.</p>
+    </Section>
   {/if}
 
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>
@@ -438,14 +443,6 @@
 </Modal>
 
 <style>
-  .heading {
-    font-weight: 600;
-    font-size: 12.5px;
-    margin-top: 6px;
-  }
-  .heading:first-child {
-    margin-top: 0;
-  }
   /* A table (.list-box): the name column has a fixed width, so the URLs line up. */
   .remote {
     display: grid;

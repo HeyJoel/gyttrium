@@ -2,6 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { mod } from "#lib/shortcuts.ts";
   import Modal from "./manage/Modal.svelte";
+  import Callout from "./form/Callout.svelte";
 
   let {
     title,
@@ -47,7 +48,7 @@
 <!-- Wide enough for a 72-column commit message. -->
 <Modal {title} size="l" {busy} onclose={oncancel}>
   {#if note}<p class="note">{note}</p>{/if}
-  {#each warnings as w}<div class="warn">{w}</div>{/each}
+  {#each warnings as w}<Callout kind="warn">{w}</Callout>{/each}
   <textarea
     class="text-field mono"
     aria-label={title}
@@ -55,7 +56,7 @@
     bind:value={message}
     spellcheck="true"
     disabled={busy}></textarea>
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
   {#snippet footer()}{mod}↩ to save · Esc to cancel{/snippet}
   {#snippet actions()}
     <button onclick={oncancel} disabled={busy}>Cancel</button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Callout from "../form/Callout.svelte";
   import { tick } from "svelte";
   import type { GitRun } from "#lib/gitRun.svelte.ts";
 
@@ -21,7 +22,7 @@
   </div>
   <pre class="log" bind:this={logEl}>{run.log.length ? run.log.join("\n") : "Waiting for output…"}</pre>
 {/if}
-{#if run.error}<div class="error">{run.error}</div>{/if}
+{#if run.error}<Callout kind="error">{run.error}</Callout>{/if}
 
 <style>
   .status {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./manage/Modal.svelte";
+  import Callout from "./form/Callout.svelte";
   import RichText from "./RichText.svelte";
   let c = $derived(store.confirm!);
   let busy = $state(false);
@@ -33,7 +34,7 @@
       <span><RichText text={c.option.label} /></span>
     </label>
   {/if}
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
   {#snippet footer()}
     {#if c.alt}
       {@const alt = c.alt}

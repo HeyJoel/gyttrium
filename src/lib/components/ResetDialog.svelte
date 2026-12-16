@@ -4,6 +4,7 @@
   import { store, shortSha } from "#lib/store.svelte.ts";
   import type { Commit, ResetInfo } from "#lib/types.ts";
   import Modal from "./manage/Modal.svelte";
+  import Callout from "./form/Callout.svelte";
 
   let { commit, onclose }: { commit: Commit; onclose: () => void } = $props();
 
@@ -71,9 +72,9 @@
       {/if}
     </p>
     {#if info.pushedTo.length}
-      <div class="warn">
+      <Callout kind="warn">
         Some of those commits are already on {info.pushedTo.join(", ")} — you'd need to force-push.
-      </div>
+      </Callout>
     {/if}
   {/if}
   <ChoiceList choices={MODES} bind:value={mode} label="Reset mode" />
@@ -83,7 +84,7 @@
       I understand these changes will be discarded
     </label>
   {/if}
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
   {#snippet footer()}Undo with <code>git reset HEAD@&lbrace;1&rbrace;</code>{/snippet}
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>

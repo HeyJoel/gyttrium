@@ -2,6 +2,7 @@
   import { store } from "#lib/store.svelte.ts";
   import type { BranchRef } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
   import PickCategory from "./PickCategory.svelte";
   import { defaultBase, upstreamName } from "#lib/helpers.ts";
   import { compactDate } from "#lib/historyFormat.ts";
@@ -169,13 +170,13 @@
     </p>
   {/if}
   {#if unmerged.length}
-    <div class="warn danger-text">
+    <Callout kind="danger">
       {unmerged.length === 1
         ? `${unmerged[0].name} has work that isn't on ${base}`
         : `${unmerged.length} of the ticked branches have work that isn't on ${base}`}{checking
         ? " (some are still being checked)"
         : ""}. That work is lost if you delete {unmerged.length === 1 ? "it" : "them"}.
-    </div>
+    </Callout>
   {/if}
 
   {#snippet actions()}

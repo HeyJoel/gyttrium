@@ -5,6 +5,9 @@
   import { api } from "#lib/api.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import PathField from "../form/PathField.svelte";
+  import Field from "../form/Field.svelte";
   import { tildify } from "#lib/paths.ts";
   import { errMsg } from "#lib/helpers.ts";
 
@@ -89,8 +92,7 @@
 </script>
 
 <Modal title="Clone a repository" size="m" busy={cloning} {onclose}>
-  <div class="field">
-    Repository URL
+  <Field label="Repository URL">
     <!-- svelte-ignore a11y_autofocus -->
     <input
       aria-label="Repository URL"
@@ -104,25 +106,11 @@
       bind:value={url}
       disabled={cloning}
     />
-  </div>
-  <div class="field">
-    Into folder
-    <div class="inline">
-      <input
-        aria-label="Into folder"
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        type="text"
-        class="text-field mono"
-        bind:value={parent}
-        disabled={cloning}
-      />
-      <button onclick={browse} disabled={cloning}>Browse…</button>
-    </div>
-  </div>
-  <div class="field">
-    Folder name
+  </Field>
+  <PathField label="Into folder" bind:value={parent} disabled={cloning} onbrowse={browse}>
+    {#snippet help()}{#if dest}Clones to <span class="mono">{dest}</span>{/if}{/snippet}
+  </PathField>
+  <Field label="Folder name">
     <input
       aria-label="Folder name"
       autocapitalize="off"
@@ -134,12 +122,11 @@
       disabled={cloning}
       oninput={() => (nameEdited = true)}
     />
-  </div>
-  {#if dest}<p class="note">Clones to <span class="mono">{dest}</span></p>{/if}
-  <p class="note">Uses your git credential helper / SSH keys; there's no password prompt.</p>
+  </Field>
   {#if cloning}<p class="note progress mono">{progress}</p>{/if}
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
+  {#snippet footer()}Signs in with your git credential helper or SSH keys{/snippet}
   {#snippet actions()}
     {#if cloning}
       <button onclick={() => api.cancelClone()}>Cancel clone</button>

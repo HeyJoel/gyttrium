@@ -4,6 +4,8 @@
   import { GitRun, mergeBranch, rebaseWorktree } from "#lib/gitRun.svelte.ts";
   import type { PullInfo, Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Option from "../form/Option.svelte";
   import RunProgress from "./RunProgress.svelte";
   import ChoiceList, { type Choice } from "../ChoiceList.svelte";
   import RichText from "../RichText.svelte";
@@ -87,19 +89,21 @@
   <p class="summary"><RichText text={summary} /></p>
   {#if !rw}<ChoiceList {choices} bind:value={way} label="How to pull" />{/if}
   <div class="opts">
-    <label class="check" title="Fetch {info.upstream.split('/')[0]} first, so you get its latest commits">
-      <input type="checkbox" bind:checked={fetchFirst} disabled={run.phase === "running"} />
+    <Option
+      bind:checked={fetchFirst}
+      disabled={run.phase === "running"}
+      description="Gets {info.upstream.split('/')[0]}'s latest commits before pulling."
+    >
       Fetch first
-    </label>
+    </Option>
     {#if dirty}
-      <label class="check" title="Stash your uncommitted changes, pull, then restore them">
-        <input type="checkbox" bind:checked={stash} disabled={run.phase === "running"} />
-        Stash my uncommitted changes first
-      </label>
+      <Option bind:checked={stash} disabled={run.phase === "running"} description="They're put back afterwards.">
+        Stash uncommitted changes first
+      </Option>
     {/if}
   </div>
   {#if dirty && !stash && run.phase === "ready"}
-    <div class="warn">You have uncommitted changes, so git won't pull without stashing them.</div>
+    <Callout kind="warn">You have uncommitted changes, so git won't pull without stashing them.</Callout>
   {/if}
 
   <RunProgress {run} doing="Pulling" failed="Pull failed" />
@@ -118,7 +122,7 @@
   }
   .opts {
     display: flex;
-    gap: 18px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 8px;
   }
 </style>

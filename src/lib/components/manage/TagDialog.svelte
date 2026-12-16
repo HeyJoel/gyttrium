@@ -3,6 +3,9 @@
   import { store, shortSha } from "#lib/store.svelte.ts";
   import type { Commit } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Option from "../form/Option.svelte";
+  import Field from "../form/Field.svelte";
 
   let { commit, onclose }: { commit: Commit; onclose: () => void } = $props();
 
@@ -46,8 +49,7 @@
 
 <Modal title="Tag {shortSha(commit.sha)}" size="s" {busy} {onclose}>
   <p class="note subject">{commit.subject}</p>
-  <div class="field">
-    Tag name
+  <Field label="Tag name" error={exists ? `A tag called ${name.trim()} already exists.` : null}>
     <input
       aria-label="Tag name"
       autocapitalize="off"
@@ -60,17 +62,12 @@
       bind:value={name}
       oninput={() => (typed = true)}
     />
-  </div>
-  {#if exists}<div class="warn">A tag called {name.trim()} already exists.</div>{/if}
-  <div class="field">
-    Message <span class="opt">(optional; makes an annotated tag)</span>
+  </Field>
+  <Field label="Message" optional help="With a message, the tag is annotated.">
     <textarea class="text-field" rows="3" aria-label="Tag message" bind:value={message}></textarea>
-  </div>
-  <label class="check">
-    <input type="checkbox" bind:checked={pushAfter} />
-    Push it to the remote
-  </label>
-  {#if error}<div class="error">Error: {error}</div>{/if}
+  </Field>
+  <Option bind:checked={pushAfter}>Push it to the remote</Option>
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>
@@ -86,10 +83,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .opt {
-    color: var(--fg-dim);
-    font-weight: 400;
   }
   textarea {
     width: 100%;

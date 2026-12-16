@@ -2,6 +2,7 @@
   import { store } from "#lib/store.svelte.ts";
   import type { Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
   import PickCategory from "./PickCategory.svelte";
   import { compactDate } from "#lib/historyFormat.ts";
   import { tildify } from "#lib/paths.ts";
@@ -181,14 +182,14 @@
     and branches are kept.
   </p>
   {#if loose.length}
-    <div class="warn danger-text">
+    <Callout kind="danger">
       {loose.length === 1
         ? `${name(loose[0])} is on a commit`
         : `${loose.length} of the ticked worktrees are on commits`} that no branch or tag has. Git deletes {loose.length ===
       1
         ? "it"
         : "them"} in time if you remove {loose.length === 1 ? "the worktree" : "them"}.
-    </div>
+    </Callout>
   {/if}
 
   {#snippet actions()}

@@ -3,6 +3,7 @@
   import { SUMMARY_BOX, type ReviewSession } from "#lib/review.svelte.ts";
   import type { DraftThread, ReviewVerdict } from "#lib/types.ts";
   import Modal from "../manage/Modal.svelte";
+  import Section from "../form/Section.svelte";
   import ChoiceList, { type Choice } from "../ChoiceList.svelte";
 
   // Finishing a review: the comments added to it in diffs, an overall comment,
@@ -78,54 +79,63 @@
 </script>
 
 <Modal
-  title="Finish your review: #{session.number}{conv ? ` ${conv.pullRequest.title}` : ''}"
+  title="Finish review"
+  detail="#{session.number}{conv ? ` ${conv.pullRequest.title}` : ''}"
   size="l"
   {busy}
   {onclose}
 >
-  <div class="heading">Comments</div>
-  {#if pending.length}
-    <div class="list-box scrolls comments">
-      {#each pending as d (d.id)}
-        <div class="row" class:stale={d.commit !== conv?.pullRequest.headSha}>
-          <span class="path mono" title={d.path}>{d.path}</span>
-          <span class="dim">{where(d)}</span>
-          <span class="excerpt" title={d.body}>{d.body.trim().split("\n")[0]}</span>
-          {#if d.commit !== conv?.pullRequest.headSha}
-            <span class="tag" title="Written on an older version of the pull request: it may be on the wrong lines">
-              Outdated
-            </span>
-          {/if}
-          <button class="remove" title="Remove this comment" onclick={() => session.removeDraft(d.id)} disabled={busy}>
-            Remove
-          </button>
-        </div>
-      {/each}
-    </div>
-  {:else}
-    <p class="note">None yet: add them in a diff, with the + beside a line or by right-clicking it.</p>
-  {/if}
-  {#if unadded}
-    <p class="note">
-      {unadded === 1 ? "A comment is" : `${unadded} comments are`} still being written in a diff, and won't be posted until
-      added to the review.
-    </p>
-  {/if}
+  <Section title="Comments">
+    {#if pending.length}
+      <div class="list-box scrolls comments">
+        {#each pending as d (d.id)}
+          <div class="row" class:stale={d.commit !== conv?.pullRequest.headSha}>
+            <span class="path mono" title={d.path}>{d.path}</span>
+            <span class="dim">{where(d)}</span>
+            <span class="excerpt" title={d.body}>{d.body.trim().split("\n")[0]}</span>
+            {#if d.commit !== conv?.pullRequest.headSha}
+              <span class="tag" title="Written on an older version of the pull request: it may be on the wrong lines">
+                Outdated
+              </span>
+            {/if}
+            <button
+              class="remove"
+              title="Remove this comment"
+              onclick={() => session.removeDraft(d.id)}
+              disabled={busy}
+            >
+              Remove
+            </button>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <p class="note">None yet: add them in a diff, with the + beside a line or by right-clicking it.</p>
+    {/if}
+    {#if unadded}
+      <p class="note">
+        {unadded === 1 ? "A comment is" : `${unadded} comments are`} still being written in a diff, and won't be posted until
+        added to the review.
+      </p>
+    {/if}
+  </Section>
 
-  <div class="heading">Overall comment</div>
-  <textarea
-    class="text-field summary"
-    placeholder="On the pull request as a whole (Markdown)…"
-    aria-label="Overall comment"
-    autocapitalize="off"
-    autocorrect="off"
-    spellcheck="true"
-    value={summary}
-    oninput={(e) => session.setDraft(SUMMARY_BOX, e.currentTarget.value)}
-    disabled={busy}></textarea>
+  <Section title="Overall comment">
+    <textarea
+      class="text-field summary"
+      placeholder="On the pull request as a whole (Markdown)…"
+      aria-label="Overall comment"
+      autocapitalize="off"
+      autocorrect="off"
+      spellcheck="true"
+      value={summary}
+      oninput={(e) => session.setDraft(SUMMARY_BOX, e.currentTarget.value)}
+      disabled={busy}></textarea>
+  </Section>
 
-  <div class="heading">Review</div>
-  <ChoiceList {choices} bind:value={verdict} label="What the review says" />
+  <Section title="Review">
+    <ChoiceList {choices} bind:value={verdict} label="What the review says" />
+  </Section>
 
   {#snippet actions()}
     <button class="discard" onclick={discard} disabled={busy || (!pending.length && !summary.trim())}>
@@ -140,11 +150,6 @@
 </Modal>
 
 <style>
-  .heading {
-    font-weight: 600;
-    font-size: 12.5px;
-    margin-top: 6px;
-  }
   .comments {
     max-height: 220px;
   }

@@ -5,6 +5,8 @@
   import type { PushInfo } from "#lib/types.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Field from "../form/Field.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
   import { pushLink } from "#lib/forge.ts";
   import RichText from "../RichText.svelte";
@@ -110,8 +112,7 @@
 
 <Modal title="Push {branch}" size="m" busy={phase === "running"} {onclose}>
   {#if info && info.remotes.length > 1}
-    <div class="field">
-      Remote
+    <Field label="Remote">
       <Dropdown
         options={remoteOptions}
         value={remote ?? info.remote}
@@ -120,7 +121,7 @@
         mono
         disabled={phase === "running"}
       />
-    </div>
+    </Field>
   {/if}
   {#if info && !stale}
     <p class="note">
@@ -133,9 +134,9 @@
       {/if}
     </p>
     {#if info.behind > 0 && !forceWithLease && phase === "ready"}
-      <div class="warn">
+      <Callout kind="warn">
         A normal push will be rejected: the remote has commits you don't. Pull first, or use --force-with-lease.
-      </div>
+      </Callout>
     {/if}
   {:else if !error}
     <p class="note">Checking…</p>
@@ -192,7 +193,7 @@
           class="waiting">Waiting for output — git hooks can take a while to start…</span
         >{:else}<span class="waiting">(no output)</span>{/if}</pre>
   {/if}
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     {#if phase === "running"}

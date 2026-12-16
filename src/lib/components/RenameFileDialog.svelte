@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./manage/Modal.svelte";
+  import Callout from "./form/Callout.svelte";
+  import Field from "./form/Field.svelte";
 
   // Rename a working file or folder. The field holds its whole repo-relative
   // path, so changing the folder part moves it (folders are made as needed).
@@ -56,8 +58,8 @@
 </script>
 
 <Modal title={isDir ? "Rename folder" : "Rename file"} size="m" {busy} onclose={close}>
-  <div class="field">
-    <span>New path for <span class="mono">{path}</span></span>
+  <Field help="Change the folder part to move it; missing folders are created.">
+    {#snippet label()}New path for <span class="mono">{path}</span>{/snippet}
     <input
       aria-label="New path for {path}"
       autocapitalize="off"
@@ -65,12 +67,11 @@
       spellcheck="false"
       type="text"
       class="text-field mono"
-      title="Change the folder part to move it; missing folders are created"
       bind:this={input}
       bind:value
     />
-  </div>
-  {#if error}<div class="error">{error}</div>{/if}
+  </Field>
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     <button onclick={close} disabled={busy}>Cancel</button>

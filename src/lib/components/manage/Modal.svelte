@@ -163,25 +163,10 @@
     gap: 8px;
   }
 
-  /* Shared form styling for the dialogs that use this shell. */
-  .dialog :global(.field) {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 12px;
-    color: var(--fg-dim);
-  }
+  /* Shared styling for the dialogs that use this shell; fields, options and
+     callouts are components of their own (components/form). */
   .dialog :global(.mono) {
     font-family: var(--mono);
-  }
-  .dialog :global(.inline) {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-  }
-  .dialog :global(.inline > input) {
-    flex: 1;
-    min-width: 0;
   }
   .dialog :global(.check) {
     display: flex;
@@ -199,14 +184,6 @@
     color: var(--fg-dim);
     line-height: 1.45;
     margin: 0;
-  }
-  .dialog :global(.warn) {
-    font-size: 12px;
-    padding: 6px 9px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--mod) 14%, transparent);
-    color: var(--mod);
-    line-height: 1.4;
   }
   /* A bordered box of rows, like a table (Remotes, and the .pick-list below).
      It keeps its height: a long box adds .scrolls and sets a max-height,
@@ -300,48 +277,14 @@
     border-radius: 3px;
     background: var(--bg-hover);
   }
-  .dialog :global(.danger-text) {
-    color: var(--del);
-  }
-  .dialog :global(.error) {
-    margin: 0;
-  }
-  /* Buttons are as tall as the text inputs, so Browse… lines up with its
-     box and the dialog's buttons all match. A Dropdown's button looks like
-     a select and keeps its own layout. Main buttons take their fill from
-     app.css (button.primary, button.danger). */
-  .foot :global(.actions button),
-  .dialog :global(.field button:not(.dropdown)) {
+  /* The footer's buttons are as tall as the text inputs. Main buttons take
+     their fill from app.css (button.primary, button.danger). */
+  .foot :global(.actions button) {
     height: var(--control-h);
     justify-content: center;
     padding: 0 12px;
   }
-  .foot :global(.actions button:not(.primary, .danger)),
-  .dialog :global(.field button:not(.dropdown)) {
+  .foot :global(.actions button:not(.primary, .danger)) {
     border-color: var(--border-control);
-  }
-  .dialog :global(.seg-choice) {
-    display: flex;
-    gap: 6px;
-  }
-  .dialog :global(.seg-choice label) {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 9px;
-    border: 1px solid var(--border-control);
-    border-radius: 6px;
-    font-size: 12.5px;
-    color: var(--fg);
-    cursor: pointer;
-  }
-  .dialog :global(.seg-choice label.on) {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 7%, transparent);
-  }
-  .dialog :global(.seg-choice input) {
-    margin: 0;
-    accent-color: var(--accent);
   }
 </style>

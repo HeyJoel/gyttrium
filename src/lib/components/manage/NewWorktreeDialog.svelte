@@ -4,6 +4,10 @@
   import { api } from "#lib/api.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Segmented from "../form/Segmented.svelte";
+  import PathField from "../form/PathField.svelte";
+  import Field from "../form/Field.svelte";
   import { tildify } from "#lib/paths.ts";
   import type { BranchRef } from "#lib/types.ts";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
@@ -133,18 +137,17 @@
 </script>
 
 <Modal title="New worktree" size="m" {busy} {onclose}>
-  <div class="seg-choice">
-    <label class:on={mode === "new"}>
-      <input type="radio" checked={mode === "new"} onchange={() => (mode = "new")} /> New branch
-    </label>
-    <label class:on={mode === "existing"}>
-      <input type="radio" checked={mode === "existing"} onchange={() => (mode = "existing")} /> Existing branch
-    </label>
-  </div>
+  <Segmented
+    options={[
+      { value: "new", label: "New branch" },
+      { value: "existing", label: "Existing branch" },
+    ]}
+    bind:value={mode}
+    label="Branch"
+  />
 
   {#if mode === "new"}
-    <div class="field">
-      Branch name
+    <Field label="Branch name">
       <!-- svelte-ignore a11y_autofocus -->
       <input
         aria-label="Branch name"
@@ -157,9 +160,8 @@
         placeholder="feature/my-change"
         bind:value={branch}
       />
-    </div>
-    <div class="field">
-      Start from
+    </Field>
+    <Field label="Start from">
       <Dropdown
         options={startOptions}
         bind:value={start}
@@ -169,10 +171,9 @@
         loading={!refs}
         filterPlaceholder="Filter branches"
       />
-    </div>
+    </Field>
   {:else}
-    <div class="field">
-      Branch to check out
+    <Field label="Branch to check out" help="Remote branches get a local tracking branch of the same name.">
       <Dropdown
         options={existingOptions}
         bind:value={existing}
@@ -184,27 +185,11 @@
         placeholder="Choose a branch…"
         filterPlaceholder="Filter branches"
       />
-    </div>
-    <p class="note">Remote branches get a local tracking branch of the same name.</p>
+    </Field>
   {/if}
 
-  <div class="field">
-    Folder
-    <div class="inline">
-      <input
-        aria-label="Folder"
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        type="text"
-        class="text-field mono"
-        bind:value={folder}
-        oninput={() => (folderEdited = true)}
-      />
-      <button onclick={browse}>Browse…</button>
-    </div>
-  </div>
-  {#if error}<div class="error">Error: {error}</div>{/if}
+  <PathField label="Folder" bind:value={folder} oninput={() => (folderEdited = true)} onbrowse={browse} />
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>

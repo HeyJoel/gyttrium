@@ -5,6 +5,9 @@
   import { api } from "#lib/api.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Option from "../form/Option.svelte";
+  import Field from "../form/Field.svelte";
 
   let { repo, branch, onclose }: { repo: string; branch: string; onclose: () => void } = $props();
 
@@ -45,8 +48,8 @@
 </script>
 
 <Modal title="Rename branch" size="s" {busy} {onclose}>
-  <div class="field">
-    <span>New name for <RichText text={code(branch)} /></span>
+  <Field>
+    {#snippet label()}New name for <RichText text={code(branch)} />{/snippet}
     <input
       aria-label="New name for {branch}"
       autocapitalize="off"
@@ -57,17 +60,19 @@
       bind:this={input}
       bind:value={name}
     />
-  </div>
+  </Field>
   {#if upstream}
     <p class="note">
       This renames the local branch only; <RichText text={code(upstream)} /> keeps its name and pushes still go there.
     </p>
-    <label class="check" title="The next push will then create the branch on the remote under the new name">
-      <input type="checkbox" bind:checked={unsetUpstream} />
-      <span>Stop tracking <RichText text={code(upstream)} /></span>
-    </label>
+    <Option
+      bind:checked={unsetUpstream}
+      description="The next push then creates the branch on the remote under its new name."
+    >
+      Stop tracking <RichText text={code(upstream)} />
+    </Option>
   {/if}
-  {#if error}<div class="error">Error: {error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>

@@ -3,6 +3,10 @@
   import { api } from "#lib/api.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Option from "../form/Option.svelte";
+  import PathField from "../form/PathField.svelte";
+  import Field from "../form/Field.svelte";
   import Dropdown from "../Dropdown.svelte";
   import { baseName, tildify } from "#lib/paths.ts";
 
@@ -74,25 +78,8 @@
 </script>
 
 <Modal title="Add repositories from a folder" size="l" busy={adding} {onclose}>
-  <div class="field">
-    Folder to scan
-    <div class="inline">
-      <input
-        aria-label="Folder to scan"
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        type="text"
-        class="text-field mono"
-        placeholder="e.g. ~/dev"
-        bind:value={root}
-        onchange={scan}
-      />
-      <button onclick={browse}>Browse…</button>
-    </div>
-  </div>
-  <div class="field">
-    Look for repositories
+  <PathField label="Folder to scan" bind:value={root} placeholder="e.g. ~/dev" onchange={scan} onbrowse={browse} />
+  <Field label="Look for repositories">
     <Dropdown
       label="Look for repositories"
       options={[
@@ -103,14 +90,13 @@
       bind:value={depth}
       onchange={scan}
     />
-  </div>
+  </Field>
 
-  <label class="check">
-    <input type="checkbox" bind:checked={watch} />
-    Keep watching this folder — repos added or removed there update the list automatically
-  </label>
+  <Option bind:checked={watch} description="Repositories added to it or removed from it update the list by themselves.">
+    Keep watching this folder
+  </Option>
 
-  {#if error}<div class="error">{error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
   {#if scanning}<p class="note">Scanning…</p>{/if}
 
   {#if scanned && !scanning}

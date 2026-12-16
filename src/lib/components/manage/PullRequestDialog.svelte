@@ -11,6 +11,8 @@
   import { fetchesPullRequests, parsePullRequest, pullRequestName } from "#lib/forge.ts";
   import type { RemoteWeb } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Field from "../form/Field.svelte";
 
   // Find a pull request by number (or its pasted URL) and fetch its branch,
   // through the refs the site publishes: no API or sign-in. A pull request
@@ -72,8 +74,7 @@
       Forgejo). If one is on a server of your own, set its kind under Web links in Repository settings.
     </p>
   {:else if webs}
-    <div class="field">
-      Number or link
+    <Field label="Number or link">
       <input
         aria-label="Pull request number or link"
         autocapitalize="off"
@@ -86,13 +87,13 @@
         bind:value={text}
         disabled={busy}
       />
-    </div>
-    <p class="note">
-      Fetches its branch as it is now. One from a fork has no branch here, so its commits go in a branch of their own,
-      <span class="mono">pr/{number ?? "<number>"}</span>.
-    </p>
+      {#snippet help()}
+        Fetches its branch as it is now. One from a fork has no branch here, so its commits go in a branch of their own,
+        <span class="mono">pr/{number ?? "<number>"}</span>.
+      {/snippet}
+    </Field>
   {/if}
-  {#if error}<div class="error">Error: {error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>

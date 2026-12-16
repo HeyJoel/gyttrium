@@ -5,6 +5,9 @@
   import { store } from "#lib/store.svelte.ts";
   import type { BranchRef, Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Option from "../form/Option.svelte";
+  import Field from "../form/Field.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
 
   // `start` preselects where the branch starts (e.g. from a branch's menu);
@@ -61,8 +64,7 @@
 </script>
 
 <Modal title="New branch" size="s" {busy} {onclose}>
-  <div class="field">
-    Name
+  <Field label="Name">
     <input
       aria-label="Branch name"
       autocapitalize="off"
@@ -74,22 +76,18 @@
       bind:this={input}
       bind:value={name}
     />
-  </div>
-  <div class="field">
-    Start from
+  </Field>
+  <Field label="Start from">
     <Dropdown {options} bind:value={from} label="Start from" mono filter filterPlaceholder="Filter branches" />
-  </div>
-  <label class="check">
-    <input type="checkbox" bind:checked={doSwitch} disabled={worktree.bare} />
-    Switch <span class="mono">{folder}</span> to it
-  </label>
+  </Field>
+  <Option bind:checked={doSwitch} disabled={worktree.bare}>Switch <span class="mono">{folder}</span> to it</Option>
   {#if doSwitch && dirty}
-    <div class="warn">
+    <Callout kind="warn">
       This worktree has {dirty} uncommitted file{dirty === 1 ? "" : "s"}. They come along to the new branch, unless
       they'd conflict, in which case git refuses the switch.
-    </div>
+    </Callout>
   {/if}
-  {#if error}<div class="error">Error: {error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>

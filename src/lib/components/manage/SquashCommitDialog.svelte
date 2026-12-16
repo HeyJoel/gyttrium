@@ -4,6 +4,8 @@
   import { store } from "#lib/store.svelte.ts";
   import { mergeFinished } from "#lib/gitRun.svelte.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Field from "../form/Field.svelte";
 
   // A squash's changes are staged in `worktree`: write the commit message and
   // commit them, finishing the squash, or undo it (after asking, since that
@@ -71,8 +73,7 @@
 </script>
 
 <Modal title="Squash {from} into {into}" size="m" {busy} {onclose}>
-  <div class="field">
-    Commit message
+  <Field label="Commit message">
     <textarea
       class="text-field"
       aria-label="Commit message"
@@ -82,8 +83,8 @@
       autocapitalize="off"
       autocorrect="off"
       spellcheck="false"></textarea>
-  </div>
-  {#if error}<div class="error">{error}</div>{/if}
+  </Field>
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     {#if confirmUndo}

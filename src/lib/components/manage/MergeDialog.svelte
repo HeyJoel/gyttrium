@@ -6,6 +6,9 @@
   import { GitRun, mergeBranch } from "#lib/gitRun.svelte.ts";
   import type { MergeMode, MergePreview } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Option from "../form/Option.svelte";
+  import Field from "../form/Field.svelte";
   import RunProgress from "./RunProgress.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
   import ChoiceList, { type Choice } from "../ChoiceList.svelte";
@@ -138,8 +141,7 @@
 </script>
 
 <Modal title="Merge" size="m" busy={run.phase === "running"} {onclose}>
-  <div class="field">
-    Merge
+  <Field label="Merge">
     <Dropdown
       options={fromOptions}
       bind:value={from}
@@ -150,9 +152,8 @@
       disabled={run.phase === "running"}
       filterPlaceholder="Filter branches"
     />
-  </div>
-  <div class="field">
-    Into
+  </Field>
+  <Field label="Into">
     <Dropdown
       options={intoOptions}
       bind:value={into}
@@ -163,10 +164,10 @@
       disabled={run.phase === "running"}
       filterPlaceholder="Filter branches"
     />
-  </div>
+  </Field>
   {#if summary}<p class="summary"><RichText text={summary} /></p>{/if}
   {#if blockedWhy}
-    <div class="warn"><RichText text={blockedWhy} /></div>
+    <Callout kind="warn"><RichText text={blockedWhy} /></Callout>
   {:else if preview && preview.incoming && noWorktree}
     <p class="note">
       <RichText text={msg`${code(into)} isn't checked out in a worktree, so it's fast-forwarded without one.`} />
@@ -176,19 +177,21 @@
   {/if}
   <div class="opts">
     {#if remotes.has(from)}
-      <label class="check" title="Fetch {from.split('/')[0]} first, so you merge its latest commits">
-        <input type="checkbox" bind:checked={fetchFirst} disabled={run.phase === "running"} />
+      <Option
+        bind:checked={fetchFirst}
+        disabled={run.phase === "running"}
+        description="Gets {from.split('/')[0]}'s latest commits before merging."
+      >
         Fetch first
-      </label>
+      </Option>
     {/if}
     {#if dirty && !noWorktree}
-      <label class="check" title="Stash {into}'s uncommitted changes, merge, then restore them">
-        <input type="checkbox" bind:checked={stash} disabled={run.phase === "running"} />
+      <Option bind:checked={stash} disabled={run.phase === "running"} description="They're put back afterwards.">
         Stash uncommitted changes first
-      </label>
+      </Option>
     {/if}
   </div>
-  {#if previewError}<div class="error">{previewError}</div>{/if}
+  {#if previewError}<Callout kind="error">{previewError}</Callout>{/if}
 
   <RunProgress {run} doing="Merging" failed="Merge failed" />
 
@@ -206,8 +209,8 @@
   }
   .opts {
     display: flex;
-    gap: 18px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 8px;
   }
   .opts:empty {
     display: none;

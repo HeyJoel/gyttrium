@@ -8,6 +8,8 @@
   import type { AppInfo, GitInfo, Usage } from "#lib/types.ts";
   import { mac, windows } from "#lib/shortcuts.ts";
   import Modal from "./manage/Modal.svelte";
+  import Callout from "./form/Callout.svelte";
+  import Section from "./form/Section.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -96,28 +98,31 @@
     </div>
   {/if}
 
-  <div class="section">Using now</div>
-  {#if usage}
-    <div class="list-box scrolls usage">
-      <div class="row head"><span>Process</span><span class="num">Memory</span><span class="num">CPU</span></div>
-      {#each usage.processes as p (p.pid)}
-        <div class="row" title="{p.name} (pid {p.pid})">
-          <span class="name">{KINDS[p.kind]}{p.kind === "other" ? ` · ${p.name}` : ""}</span>
-          <span class="num">{formatBytes(p.memory)}</span>
-          <span class="num">{pct(p.cpu)}</span>
+  <Section title="Using now">
+    {#if usage}
+      <div class="list-box scrolls usage">
+        <div class="row head"><span>Process</span><span class="num">Memory</span><span class="num">CPU</span></div>
+        {#each usage.processes as p (p.pid)}
+          <div class="row" title="{p.name} (pid {p.pid})">
+            <span class="name">{KINDS[p.kind]}{p.kind === "other" ? ` · ${p.name}` : ""}</span>
+            <span class="num">{formatBytes(p.memory)}</span>
+            <span class="num">{pct(p.cpu)}</span>
+          </div>
+        {/each}
+        <div class="row total">
+          <span>Total</span><span class="num">{formatBytes(usage.memory)}</span><span class="num">
+            {pct(usage.cpu)}
+          </span>
         </div>
-      {/each}
-      <div class="row total">
-        <span>Total</span><span class="num">{formatBytes(usage.memory)}</span><span class="num">{pct(usage.cpu)}</span>
       </div>
-    </div>
-    <p class="note">
-      {memoryMeaning} CPU is of one core ({usage.cores} here), so a busy process can pass 100%. Updates while this is open.
-    </p>
-  {:else if !error}
-    <p class="note">Measuring…</p>
-  {/if}
-  {#if error}<p class="error">{error}</p>{/if}
+      <p class="note">
+        {memoryMeaning} CPU is of one core ({usage.cores} here), so a busy process can pass 100%. Updates while this is open.
+      </p>
+    {:else if !error}
+      <p class="note">Measuring…</p>
+    {/if}
+  </Section>
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     <button disabled={!info} onclick={() => copyText(report, "Copied details")}>Copy details</button>
@@ -138,12 +143,6 @@
     border-radius: 4px;
     color: var(--mod);
     background: color-mix(in srgb, var(--mod) 14%, transparent);
-  }
-  .section {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--fg-dim);
-    margin-top: 2px;
   }
   .row {
     display: grid;

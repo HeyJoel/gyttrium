@@ -205,6 +205,23 @@ Svelte 5 frontend renders it.
       the top dialog answers Enter and Esc. Confirm, Message and Reset use
       it; the full-size modals (Quick edit, Blame, History, Preview, PR
       comments) still have shells of their own.
+    - The form kit (`components/form/`), for what goes in a dialog's body:
+      - `Field`: a label (with `optional`), its control, and one line of
+        `help` or, in its place, the field's `error`.
+      - `PathField`: a folder path's `Field`, with Browse… beside the box.
+        The dialog's `onbrowse` opens the picker and fills the box.
+      - `Option`: a checkbox for one action's option, as a sentence ("Stash
+        uncommitted changes first"), a `description` line, and the git
+        `flag` it stands for, small and dim. Say what it does in the text,
+        not in a tooltip.
+      - `Segmented`: two to four short choices that need no explaining (New
+        branch / Existing branch), as a radio group.
+      - `Section`: a titled group, with a 15px sentence-case heading and the
+        space above it to set it apart; no capitals and no dividing lines.
+      - `Callout`: a tinted box for something to notice: `info`, `warn`,
+        `danger` (what's about to be lost, with its checkbox inside) or
+        `error` (what just failed; no "Error:" prefix). A plain note stays
+        a `.note` paragraph.
     - Main buttons are `button.primary`, or `button.danger` when they lose
       something, styled once in `app.css`: their fills (`--fill-accent`,
       `--fill-danger`) keep white text at 4.5:1 in dark mode too. Don't

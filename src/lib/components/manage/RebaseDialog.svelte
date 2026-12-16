@@ -5,6 +5,9 @@
   import { GitRun, rebaseWorktree } from "#lib/gitRun.svelte.ts";
   import type { Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Option from "../form/Option.svelte";
+  import Field from "../form/Field.svelte";
   import RunProgress from "./RunProgress.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
 
@@ -52,8 +55,7 @@
 </script>
 
 <Modal title="Rebase {worktree.branch ?? 'HEAD'}" size="m" busy={phase === "running"} {onclose}>
-  <div class="field">
-    Onto
+  <Field label="Onto">
     <Dropdown
       {options}
       bind:value={onto}
@@ -64,27 +66,34 @@
       disabled={phase === "running"}
       filterPlaceholder="Filter branches"
     />
-  </div>
+    {#snippet help()}
+      If a commit conflicts, the rebase pauses and a banner above the history lists the files to resolve (in
+      {store.editorName}), with Continue, Skip and Abort.
+    {/snippet}
+  </Field>
   <div class="opts">
-    <label class="check" title="Fetch the remote first so you rebase onto its latest commits">
-      <input type="checkbox" bind:checked={fetchFirst} disabled={phase === "running" || !remoteTarget} />
+    <Option
+      bind:checked={fetchFirst}
+      disabled={phase === "running" || !remoteTarget}
+      description="Gets the remote's latest commits before rebasing onto them."
+    >
       Fetch first
-    </label>
-    <label class="check" title="Stash uncommitted changes before rebasing and restore them afterwards">
-      <input type="checkbox" bind:checked={autostash} disabled={phase === "running"} />
-      <span class="mono">--autostash</span>
-    </label>
+    </Option>
+    <Option
+      bind:checked={autostash}
+      disabled={phase === "running"}
+      description="They're put back afterwards."
+      flag="--autostash"
+    >
+      Stash uncommitted changes first
+    </Option>
   </div>
   {#if dirty && !autostash && phase === "ready"}
-    <div class="warn">This worktree has uncommitted changes; git won't rebase without --autostash.</div>
+    <Callout kind="warn">This worktree has uncommitted changes, so git won't rebase without stashing them.</Callout>
   {/if}
-  <p class="note">
-    If a commit conflicts, the rebase pauses and a banner above the history lists the files to resolve (in
-    {store.editorName}), with Continue / Skip / Abort.
-  </p>
 
   <RunProgress {run} doing="Rebasing" failed="Rebase failed" />
-  {#if loadError}<div class="error">{loadError}</div>{/if}
+  {#if loadError}<Callout kind="error">{loadError}</Callout>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={phase === "running"}>{phase === "failed" ? "Close" : "Cancel"}</button>
@@ -97,7 +106,7 @@
 <style>
   .opts {
     display: flex;
-    gap: 18px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 8px;
   }
 </style>

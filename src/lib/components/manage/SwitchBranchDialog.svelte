@@ -5,6 +5,9 @@
   import { store } from "#lib/store.svelte.ts";
   import type { BranchRef, Worktree } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
+  import Callout from "../form/Callout.svelte";
+  import Segmented from "../form/Segmented.svelte";
+  import Field from "../form/Field.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
 
   let { repo, worktree, onclose }: { repo: string; worktree: Worktree; onclose: () => void } = $props();
@@ -75,23 +78,24 @@
   }
 </script>
 
-<Modal title="Switch branch" size="m" {busy} {onclose}>
-  <p class="note">
-    Worktree <span class="mono">{baseName(worktree.path)}</span> is on
-    <span class="mono">{worktree.branch ?? "a detached HEAD"}</span>.
-  </p>
-  <div class="seg-choice">
-    <label class:on={mode === "existing"}>
-      <input type="radio" checked={mode === "existing"} onchange={() => (mode = "existing")} /> Existing branch
-    </label>
-    <label class:on={mode === "new"}>
-      <input type="radio" checked={mode === "new"} onchange={() => (mode = "new")} /> New branch
-    </label>
-  </div>
+<Modal
+  title="Switch branch"
+  detail="{baseName(worktree.path)}, on {worktree.branch ?? 'a detached HEAD'}"
+  size="m"
+  {busy}
+  {onclose}
+>
+  <Segmented
+    options={[
+      { value: "existing", label: "Existing branch" },
+      { value: "new", label: "New branch" },
+    ]}
+    bind:value={mode}
+    label="Branch"
+  />
 
   {#if mode === "existing"}
-    <div class="field">
-      Branch
+    <Field label="Branch">
       <Dropdown
         {options}
         bind:value={picked}
@@ -103,10 +107,9 @@
         {loading}
         autofocus
       />
-    </div>
+    </Field>
   {:else}
-    <div class="field">
-      New branch from the current commit
+    <Field label="New branch from the current commit">
       <input
         aria-label="New branch from the current commit"
         autocapitalize="off"
@@ -118,16 +121,16 @@
         bind:this={nameInput}
         bind:value={newName}
       />
-    </div>
+    </Field>
   {/if}
 
   {#if dirty}
-    <div class="warn">
+    <Callout kind="warn">
       This worktree has {dirty} uncommitted file{dirty === 1 ? "" : "s"}. They come along to the new branch, unless
       they'd conflict, in which case git refuses the switch.
-    </div>
+    </Callout>
   {/if}
-  {#if error}<div class="error">Error: {error}</div>{/if}
+  {#if error}<Callout kind="error">{error}</Callout>{/if}
 
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>
