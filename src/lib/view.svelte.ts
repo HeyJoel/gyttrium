@@ -4,6 +4,7 @@ import { defaultBase, errMsg, saveJson, upstreamName } from "./helpers";
 import { code, msg } from "./richText";
 import type { LabelContext } from "./historyFormat";
 import type { Store } from "./store.svelte";
+import type { EditMarks } from "./fileMenu";
 import {
   EMPTY_TREE,
   SINCE,
@@ -518,8 +519,11 @@ export class View {
   blameTarget = $state<{ path: string; rev?: string | null; line?: number } | null>(null);
   /** The Markdown file shown in the preview window (repo-relative), from disk or as committed at `rev`. */
   mdPreviewTarget = $state<MdPreviewTarget | null>(null);
-  /** The working file open in the quick editor (repo-relative), with its cursor put on `line`. */
-  editTarget = $state<{ path: string; line?: number } | null>(null);
+  /**
+   * The working file open in the quick editor (repo-relative), with its cursor put on `line`, and its lines
+   * marked against `marks` (HEAD if left out).
+   */
+  editTarget = $state<{ path: string; line?: number; marks?: EditMarks } | null>(null);
   /**
    * Unsaved edits from the quick editor, kept when it closes without the
    * user closing it (switching tabs), and picked up when it opens again.

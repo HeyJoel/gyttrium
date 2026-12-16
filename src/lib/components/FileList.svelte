@@ -86,12 +86,20 @@
     if (mac && e.ctrlKey) return; // Ctrl-click is multi-select on macOS
     const multi = !isDir && store.view.fileSel.length > 1 && store.view.fileSel.includes(path);
     // Files compared against the working tree (or a clean HEAD) are on disk, except deletions.
-    const status = store.view.visibleFiles.find((f) => f.path === path)?.status;
+    const change = store.view.visibleFiles.find((f) => f.path === path);
+    const status = change?.status;
     const onDisk = store.view.showsWorkingFiles(store.view.comparison) && status !== "D";
     const rev = webRev(store.view.comparison, isDir ? undefined : status);
     const items = multi
       ? multiFileMenuItems(store.view.fileSel, canRevert)
-      : await fileMenu({ path, isDir, canRevert, onDisk, rev, edit: editAccess(store.view.comparison, status) });
+      : await fileMenu({
+          path,
+          isDir,
+          canRevert,
+          onDisk,
+          rev,
+          edit: editAccess(store.view.comparison, status, change?.oldPath),
+        });
     menu = { x: e.clientX, y: e.clientY, items };
   }
 
@@ -164,7 +172,7 @@
       // Only a file that's on disk: a working change that isn't a deletion, or the latest commit's.
       e.preventDefault();
       const f = store.view.selectedFile;
-      const access = f && editAccess(store.view.comparison, f.status);
+      const access = f && editAccess(store.view.comparison, f.status, f.oldPath);
       if (f && access) quickEdit(f.path, undefined, access);
     } else if (isPreviewKey(e)) {
       e.preventDefault();

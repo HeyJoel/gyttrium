@@ -25,15 +25,31 @@ type FileMenuOpts = {
  * is still that commit's version (the backend checks), or not, for the reason given. Null where editing
  * doesn't come up, such as a deleted file or a branch explored without a worktree.
  */
-export type EditAccess = { rev: string | null } | { refusal: string } | null;
+export type EditAccess = { rev: string | null; marks?: EditMarks } | { refusal: string } | null;
 
-/** How a file in comparison `cmp`, with status `status` there, can be quick-edited. */
-export function editAccess(cmp: Comparison | null, status: string | undefined): EditAccess {
+/**
+ * What the quick editor marks its lines against: the file at commit `rev` (at `oldPath` if it was renamed since).
+ * Left out, HEAD's. Opened from
+ * a comparison, it's the comparison's base, so the marks are the changes the diff showed (all changes since the
+ * base branch, say); `label` names it in the editor's header.
+ */
+export type EditMarks = { rev: string; oldPath?: string; label: string };
+
+/**
+ * How a file in comparison `cmp`, with status `status` there, can be quick-edited. `oldPath`: its path in the
+ * base, if renamed.
+ */
+export function editAccess(cmp: Comparison | null, status: string | undefined, oldPath?: string | null): EditAccess {
   const view = store.view;
   if (!cmp || status === "D") return null;
-  if (view.showsWorkingFiles(cmp)) return { rev: null };
+  const marks =
+    cmp.base === "HEAD" || cmp.base === EMPTY_TREE
+      ? undefined
+      : { rev: cmp.base, oldPath: oldPath ?? undefined, label: cmp.label };
+  const withMarks = (rev: string | null) => ({ rev, ...(marks && { marks }) });
+  if (view.showsWorkingFiles(cmp)) return withMarks(null);
   if (view.viewRef || !view.selectedWorktree) return null;
-  if (view.showsHeadCommit(cmp)) return { rev: cmp.target };
+  if (view.showsHeadCommit(cmp)) return withMarks(cmp.target);
   return { refusal: "Only the latest commit's files can be edited: older versions aren't on disk" };
 }
 
@@ -112,7 +128,7 @@ export async function quickEdit(path: string, line?: number, access: EditAccess 
   const refusal = await api.textEditRefusal(wt, path, access.rev).catch(() => null);
   if (store.view !== view) return;
   if (refusal) store.showToast(refusal, 3500);
-  else view.editTarget = { path, line };
+  else view.editTarget = { path, line, marks: access.marks };
 }
 
 /** Opens a file's Markdown preview (see `mdPreviewSource`), as the menu item does, or says why there's none. */
@@ -160,7 +176,7 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
       hint: quickEditKey,
       disabled: !!editRefusal,
       title: editRefusal ?? undefined,
-      action: () => (store.view.editTarget = { path }),
+      action: () => (store.view.editTarget = { path, marks: edit && "rev" in edit ? edit.marks : undefined }),
     });
   }
   // Opens the file itself (in the app the OS picks for it), so it's with Quick edit rather than the other opens.

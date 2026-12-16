@@ -68,7 +68,7 @@
       canRevert: cmp?.target === WORKTREE && file.status !== "",
       onDisk: store.view.showsWorkingFiles(cmp) && file.status !== "D",
       rev: webRev(cmp, file.status),
-      edit: editAccess(cmp, file.status),
+      edit: editAccess(cmp, file.status, file.oldPath),
     };
   });
   // --- review threads, under their lines (lib/review.svelte.ts) ---

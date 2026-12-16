@@ -11,10 +11,12 @@
   import MarkdownView from "./MarkdownView.svelte";
   import { isMarkdown } from "#lib/markdown.ts";
   import { ChangeMarks } from "#lib/changeMarks.ts";
+  import type { EditMarks } from "#lib/fileMenu.ts";
 
   // A quick editor for one working file: small tweaks before a commit.
-  // `line`: where to put the cursor, if not where a kept draft had it.
-  let { path, line }: { path: string; line?: number } = $props();
+  // `line`: where to put the cursor, if not where a kept draft had it. `marks`: what its lines are marked
+  // against, if not HEAD (see `EditMarks`).
+  let { path, line, marks: marksAgainst }: { path: string; line?: number; marks?: EditMarks } = $props();
 
   type Monaco = Awaited<ReturnType<typeof loadMonaco>>;
   type Editor = ReturnType<Monaco["editor"]["create"]>;
@@ -61,8 +63,9 @@
   const LIVE_PREVIEW_MAX = 1_000_000;
   let tooBigToPreview = $state(false);
 
-  // Lines changed since the last commit are marked beside the text (a hover shows what they were). The
-  // changes come from a diff editor that's never shown, between the committed text and the editor's own.
+  // Lines changed since the last commit (or since `marksAgainst`) are marked beside the text (a hover shows
+  // what they were). The changes come from a diff editor that's never shown, between the committed text and
+  // the editor's own.
   let differ: ReturnType<Monaco["editor"]["createDiffEditor"]> | null = null;
   let headModel: TextModel | null = null;
   let marks: ChangeMarks | null = null;
@@ -224,13 +227,17 @@
   /** Bumped by each loadHead, so an older read that answers late is dropped. */
   let headRun = 0;
 
-  /** Read the file as of the last commit and compare the text with it. A file not in it isn't marked. */
+  /**
+   * Read the file as of the last commit (or `marksAgainst`) and compare the text with it. A file not in it
+   * isn't marked.
+   */
   async function loadHead() {
     if (!wt) return;
     const run = ++headRun;
     let text: string | null;
     try {
-      text = (await api.readTextAt(wt, "HEAD", path)).replace(/^\uFEFF/, "");
+      const at = marksAgainst ?? { rev: "HEAD", oldPath: undefined };
+      text = (await api.readTextAt(wt, at.rev, at.oldPath ?? path)).replace(/^\uFEFF/, "");
     } catch {
       text = null; // new, or no commits yet: every line would be marked, which says nothing
     }
@@ -352,6 +359,11 @@
       <Icon name="file" />
       <span class="title selectable" title={path}>Edit: {path}</span>
       {#if dirty}<span class="hint" title="Unsaved changes">● edited</span>{/if}
+      {#if marksAgainst}
+        <span class="hint" title="The marks beside the lines show the changes in {marksAgainst.label}, as the diff did">
+          Marks: {marksAgainst.label}
+        </span>
+      {/if}
       <span class="spacer"></span>
       {#if eolNote}<span class="warn" title={eolNote}>Mixed line endings</span>{/if}
       {#if markdown}
