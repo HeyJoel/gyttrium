@@ -250,7 +250,12 @@ pub fn remotes_containing(wt: &Path, sha: &str) -> Vec<String> {
 
 /// The commits on HEAD's first-parent line that no remote branch has, newest first: on a branch with no base of
 /// its own (main), these are the ones safe to rewrite. Capped, since a repo with no remote has nothing pushed.
+/// None when the repo has remotes but no remote branches (added and never fetched): what's on them is unknown.
 pub fn unpushed(wt: &Path) -> Result<Vec<String>, String> {
+    let has_remotes = !run_str(wt, &["remote"])?.trim().is_empty();
+    if has_remotes && run_str(wt, &["for-each-ref", "--count=1", "--format=x", "refs/remotes"])?.trim().is_empty() {
+        return Ok(Vec::new());
+    }
     let out = run_str(wt, &["rev-list", "--first-parent", "--max-count=1000", "HEAD", "--not", "--remotes"])?;
     Ok(out.lines().map(String::from).collect())
 }
@@ -332,10 +337,13 @@ mod tests {
         let repo = root.join("repo");
         init_repo(&repo);
         let g = |args: &[&str]| git(&repo, args);
-        g(&["remote", "add", "origin", origin.to_str().unwrap()]);
         for m in ["one", "two"] {
             g(&["commit", "-q", "--allow-empty", "-m", m]);
         }
+        assert_eq!(unpushed(&repo).unwrap().len(), 2, "no remote: nothing is pushed");
+        // A remote with no remote branches (never fetched) may have anything: nothing is offered.
+        g(&["remote", "add", "origin", origin.to_str().unwrap()]);
+        assert!(unpushed(&repo).unwrap().is_empty());
         g(&["push", "-q", "-u", "origin", "main"]);
         for m in ["three", "four"] {
             g(&["commit", "-q", "--allow-empty", "-m", m]);
