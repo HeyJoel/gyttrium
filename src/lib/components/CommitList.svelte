@@ -40,7 +40,7 @@
     if (!store.view.selection.includes(c.sha)) store.view.selectRow(c.sha);
 
     const items: MenuEntry[] = [];
-    const canEdit = store.view.isBranchCommit(c.sha) && !!store.view.currentWorktree?.branch;
+    const canEdit = store.view.canRewrite(c.sha) && !!store.view.currentWorktree?.branch;
     const run = store.view.selectedRun;
     if (canEdit && run) items.push({ label: `Combine ${run.length} commits…`, action: () => openSquash(run) });
     if (canEdit) items.push({ label: "Edit message…", action: () => openReword(c) });

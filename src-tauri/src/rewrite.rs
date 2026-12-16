@@ -248,6 +248,13 @@ pub fn remotes_containing(wt: &Path, sha: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The commits on HEAD's first-parent line that no remote branch has, newest first: on a branch with no base of
+/// its own (main), these are the ones safe to rewrite. Capped, since a repo with no remote has nothing pushed.
+pub fn unpushed(wt: &Path) -> Result<Vec<String>, String> {
+    let out = run_str(wt, &["rev-list", "--first-parent", "--max-count=1000", "HEAD", "--not", "--remotes"])?;
+    Ok(out.lines().map(String::from).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,6 +319,40 @@ mod tests {
         assert_eq!(reset(&root, "HEAD~1", "soft").unwrap().as_deref(), Some("add e\n\nwith a body"));
         g(&["commit", "-q", "-m", "add e"]);
         assert_eq!(reset(&root, "HEAD~1", "hard").unwrap(), None);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// On main, the commits origin doesn't have are listed as unpushed, and rewording one leaves the pushed ones.
+    #[test]
+    fn unpushed_commits_on_main() {
+        let root = scratch_dir("unpushed");
+        let origin = root.join("origin.git");
+        git(&root, &["init", "-q", "--bare", origin.to_str().unwrap()]);
+        let repo = root.join("repo");
+        init_repo(&repo);
+        let g = |args: &[&str]| git(&repo, args);
+        g(&["remote", "add", "origin", origin.to_str().unwrap()]);
+        for m in ["one", "two"] {
+            g(&["commit", "-q", "--allow-empty", "-m", m]);
+        }
+        g(&["push", "-q", "-u", "origin", "main"]);
+        for m in ["three", "four"] {
+            g(&["commit", "-q", "--allow-empty", "-m", m]);
+        }
+
+        let c = log(&repo, "HEAD", 0, 10).unwrap();
+        assert_eq!(unpushed(&repo).unwrap(), vec![c[0].sha.clone(), c[1].sha.clone()]);
+
+        reword(&repo, &c[1].sha, "three (edited)").unwrap();
+        let after = log(&repo, "HEAD", 0, 10).unwrap();
+        assert_eq!(after[1].subject, "three (edited)");
+        assert_eq!((&after[2].sha, &after[3].sha), (&c[2].sha, &c[3].sha), "pushed commits are untouched");
+        assert_eq!(unpushed(&repo).unwrap().len(), 2);
+
+        // Once pushed, nothing is.
+        g(&["push", "-q", "origin", "main"]);
+        assert!(unpushed(&repo).unwrap().is_empty());
 
         let _ = std::fs::remove_dir_all(&root);
     }

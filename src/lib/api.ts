@@ -117,6 +117,8 @@ export const api = {
   resetTo: (worktree: string, sha: string, mode: "soft" | "mixed" | "hard") =>
     invoke<string | null>("reset_to", { worktree, sha, mode }),
   remotesContaining: (worktree: string, sha: string) => invoke<string[]>("remotes_containing", { worktree, sha }),
+  /** HEAD's commits that no remote branch has, newest first (up to 1000). */
+  unpushedCommits: (worktree: string) => invoke<string[]>("unpushed_commits", { worktree }),
 
   // --- web pages (forge.rs) ---
   /** The repo's remotes' names, and each one's repo on the web, for those that have one. */

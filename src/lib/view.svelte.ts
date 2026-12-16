@@ -355,6 +355,8 @@ export class View {
 
   // --- history --------------------------------------------------------------
   branchInfo = $state<BranchInfo | null>(null);
+  /** On a branch with no base of its own (main), its commits that no remote has: the ones safe to rewrite. */
+  unpushed = $state.raw<Set<string>>(new Set());
   branch = $state.raw<CommitPager | null>(null);
   baseHistory = $state.raw<CommitPager | null>(null);
   baseExpanded = $state(false);
@@ -1415,6 +1417,7 @@ export class View {
 
   private clearHistory() {
     this.branchInfo = null;
+    this.unpushed = new Set();
     this.branch = null;
     this.baseHistory = null;
     this.logError = null;
@@ -1472,6 +1475,11 @@ export class View {
         this.viewRef,
       );
       if (!current()) return;
+      // Looked up alongside the history, so it costs no time of its own.
+      const unpushed =
+        (!info.mergeBase || info.onBase) && !this.viewRef
+          ? api.unpushedCommits(wtPath).catch(() => [])
+          : Promise.resolve([]);
       const range = info.mergeBase && !info.onBase ? `${info.mergeBase}..${head}` : head;
       const query = this.historyFilter.trim();
       const branch = new CommitPager(wtPath, range, true, query);
@@ -1483,7 +1491,10 @@ export class View {
       if (!current()) return;
       this.baseExpanded = open.expanded;
       this.baseAutoOpened = open.autoOpened;
+      const unpushedShas = await unpushed;
+      if (!current()) return;
       this.branchInfo = info;
+      this.unpushed = new Set(unpushedShas);
       this.branch = branch;
       this.baseHistory = baseHistory;
       this.logError = null;
@@ -1586,15 +1597,19 @@ export class View {
   }
 
   // --- history editing ------------------------------------------------------
-  /** True if `sha` is one of this branch's own commits (safe to rewrite). */
-  isBranchCommit(sha: string) {
+  /**
+   * True if `sha` is safe to rewrite (Edit message, Combine): one of this branch's own commits, above its base,
+   * or on a branch with no base of its own (main), one that no remote has yet.
+   */
+  canRewrite(sha: string) {
     if (this.viewRef) return false; // no worktree to rewrite in
-    return !!this.branch?.commits.some((c) => c.sha === sha) && this.hasBase;
+    if (this.hasBase) return !!this.branch?.commits.some((c) => c.sha === sha);
+    return this.unpushed.has(sha);
   }
 
   /**
-   * The selection as a run of consecutive branch commits (newest first), if
-   * it is one with at least two commits. Used to offer "Combine".
+   * The selection as a run of consecutive commits that can be rewritten (newest first), if it is one with at
+   * least two commits. Used to offer "Combine".
    */
   get selectedRun(): Commit[] | null {
     const commits = this.branch?.commits ?? [];
@@ -1602,6 +1617,7 @@ export class View {
     if (idx.length < 2 || idx.some((i) => i < 0)) return null;
     if (!idx.every((v, i) => i === 0 || v === idx[i - 1] + 1)) return null;
     const run = idx.map((i) => commits[i]);
+    if (!run.every((c) => this.canRewrite(c.sha))) return null;
     // While searching, neighbours in the list may have other commits between them.
     if (this.filteringHistory && !run.every((c, i) => i === 0 || run[i - 1].parents[0] === c.sha)) return null;
     return run;

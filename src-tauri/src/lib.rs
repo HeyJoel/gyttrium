@@ -470,6 +470,11 @@ async fn remotes_containing(worktree: String, sha: String) -> Result<Vec<String>
 }
 
 #[tauri::command]
+async fn unpushed_commits(worktree: String) -> Result<Vec<String>, String> {
+    blocking(move || rewrite::unpushed(Path::new(&worktree))).await
+}
+
+#[tauri::command]
 async fn list_dir(worktree: String, dir: String) -> Result<Vec<files::DirEntry>, String> {
     blocking(move || files::list_dir(Path::new(&worktree), &dir)).await
 }
@@ -1373,6 +1378,7 @@ pub fn run() {
             reword_commit,
             squash_commits,
             remotes_containing,
+            unpushed_commits,
             reset_info,
             reset_to,
             watch_repo,
