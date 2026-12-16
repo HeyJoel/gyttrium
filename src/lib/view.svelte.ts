@@ -1007,8 +1007,12 @@ export class View {
     // A gone upstream was already deleted from the remote: nothing to offer to delete there.
     const gone = ref?.upstreamGone ? upstreamName(ref) : null;
     // Not offered for a branch that tracks the default branch (one made from origin/main): that's not its own.
+    // Nor for one tracking a local branch (its remote is `.`): that's a branch here, not on a remote.
+    const onRemote = !!info?.upstreamRemote && info.remotes.includes(info.upstreamRemote);
     const upstream =
-      info?.hasUpstream && !gone && !info.upstreamIsDefault ? `${info.upstreamRemote}/${info.upstreamBranch}` : null;
+      info?.hasUpstream && onRemote && !gone && !info.upstreamIsDefault
+        ? `${info.upstreamRemote}/${info.upstreamBranch}`
+        : null;
     const remoteToo = { value: false };
     // The default branch's name as a chip, unless there isn't one ("the default branch").
     const onBaseName = base.ref ? code(base.name) : base.name;

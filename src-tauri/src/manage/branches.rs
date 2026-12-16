@@ -102,7 +102,9 @@ pub fn delete_branch(repo: &Path, name: &str, remote_too: bool) -> Result<(), St
             &["for-each-ref", "--format=%(upstream:remotename)%00%(upstream:remoteref)", &format!("refs/heads/{name}")],
         )?;
         match up.trim().split_once('\0') {
-            Some((remote, rref)) if !remote.is_empty() && !rref.is_empty() => {
+            // Only a real remote: a branch tracking a local one (`branch.x.remote=.`) would have
+            // `push . --delete` delete that local branch.
+            Some((remote, rref)) if !rref.is_empty() && run_str(repo, &["remote"])?.lines().any(|r| r == remote) => {
                 run(repo, &["push", remote, "--delete", rref])?;
             }
             _ => return Err(format!("{name} doesn't track a remote branch")),
@@ -227,6 +229,10 @@ mod tests {
         g(&["branch", "local-only"]);
 
         assert!(delete_branch(&repo, "local-only", true).unwrap_err().contains("doesn't track"));
+        // Tracking a local branch: "the remote" is the repo itself, and the branch it tracks must survive.
+        g(&["branch", "-q", "--track", "follower", "local-only"]);
+        assert!(delete_branch(&repo, "follower", true).unwrap_err().contains("doesn't track"));
+        assert!(ref_exists(&repo, "refs/heads/local-only") && ref_exists(&repo, "refs/heads/follower"));
         delete_branch(&repo, "local-only", false).unwrap();
         assert!(!ref_exists(&repo, "refs/heads/local-only"));
         // Unmerged, and the remote copy too.
