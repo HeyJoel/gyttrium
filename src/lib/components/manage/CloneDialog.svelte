@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { listen } from "@tauri-apps/api/event";
   import { api } from "#lib/api.ts";
   import { store } from "#lib/store.svelte.ts";
   import Modal from "./Modal.svelte";
-  import Callout from "../form/Callout.svelte";
   import PathField from "../form/PathField.svelte";
   import Field from "../form/Field.svelte";
+  import RunProgress from "./RunProgress.svelte";
+  import { GitRun } from "#lib/gitRun.svelte.ts";
   import { tildify } from "#lib/paths.ts";
   import { errMsg } from "#lib/helpers.ts";
 
@@ -28,9 +28,9 @@
   let parent = $state(store.newRepoParent());
   let name = $state("");
   let nameEdited = $state(false);
-  let cloning = $state(false);
-  let progress = $state("");
-  let error = $state<string | null>(null);
+  const run = new GitRun();
+  onDestroy(() => run.dispose());
+  let cloning = $derived(run.phase === "running");
 
   // Like TortoiseGit: start with the clone URL on the clipboard, if there is one.
   onMount(() => {
@@ -61,20 +61,8 @@
 
   async function go() {
     if (!url.trim() || !dest || cloning) return;
-    cloning = true;
-    error = null;
-    progress = "Starting…";
-    const unlisten = await listen<string>("clone-progress", (e) => (progress = e.payload));
-    let path: string;
-    try {
-      path = await api.cloneRepo(url, dest);
-    } catch (e) {
-      error = String(e);
-      return;
-    } finally {
-      unlisten();
-      cloning = false;
-    }
+    const path = await run.run("clone-progress", "clone", () => api.cloneRepo(url, dest));
+    if (path === undefined) return;
     // Cloned: the dialog's done, so anything that goes wrong from here is a toast, not an error in it.
     store.rememberRepoParent(parent);
     store.showToast(`Cloned ${name}`);
@@ -123,13 +111,12 @@
       oninput={() => (nameEdited = true)}
     />
   </Field>
-  {#if cloning}<p class="note progress mono">{progress}</p>{/if}
-  {#if error}<Callout kind="error">{error}</Callout>{/if}
+  <RunProgress {run} doing="Cloning {name}" failed="Clone failed" />
 
   {#snippet footer()}Signs in with your git credential helper or SSH keys{/snippet}
   {#snippet actions()}
     {#if cloning}
-      <button onclick={() => api.cancelClone()}>Cancel clone</button>
+      <button onclick={() => api.cancelClone()}>Stop</button>
     {:else}
       <button onclick={onclose}>Cancel</button>
     {/if}
@@ -138,15 +125,3 @@
     </button>
   {/snippet}
 </Modal>
-
-<style>
-  .progress {
-    padding: 6px 8px;
-    border-radius: 6px;
-    background: var(--bg-pane);
-    color: var(--fg);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-</style>

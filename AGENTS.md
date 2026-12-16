@@ -163,7 +163,7 @@ Svelte 5 frontend renders it.
       (branches, worktrees): a checkbox for the whole category with its
       count, a note, and its `.pick-list` rows on demand.
     - `GitRun` (`lib/gitRun.svelte.ts`) and `manage/RunProgress.svelte`: a
-      dialog's long git command (rebase, pull, merge, push), with its
+      dialog's long git command (rebase, pull, merge, push, clone), with its
       spinner, time, a bar for git's own progress lines, and the output,
       which folds away once it succeeds (`GitRun.finished`, for a dialog
       that stays open to say how it went, as Push does). git's progress

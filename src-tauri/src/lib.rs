@@ -586,16 +586,13 @@ fn repo_name_from_url(url: String) -> String {
     manage::repos::repo_name_from_url(&url)
 }
 
-/// Clone `url` into `dest`, emitting `clone-progress` lines; returns the path.
+/// Clone `url` into `dest`, emitting `clone-progress` lines (tagged with the key `clone`); returns the path.
 #[tauri::command]
 async fn clone_repo(app: AppHandle, url: String, dest: String) -> Result<String, String> {
     let slot = app.state::<AppState>().clone.clone();
-    let emitter = app.clone();
+    let on_line = progress_emitter(&app, "clone-progress", "clone".into());
     blocking(move || {
-        manage::repos::clone(&url, &manage::expand_home(&dest), slot, |line| {
-            let _ = emitter.emit("clone-progress", line.to_string());
-        })
-        .map(|p| p.to_string_lossy().into_owned())
+        manage::repos::clone(&url, &manage::expand_home(&dest), slot, on_line).map(|p| p.to_string_lossy().into_owned())
     })
     .await
 }
