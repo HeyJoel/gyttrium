@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The title strip's mascot (opt in: Settings › Appearance): an atom, with
+  // The title strip's mascot (on by default; Settings › Appearance): an atom, with
   // three electrons on tilted orbits. A click flicks the electrons round.
   // It's drawn in the strip's text colour only, so it suits every strip
   // colour.

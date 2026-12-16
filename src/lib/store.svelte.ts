@@ -100,7 +100,7 @@ export const DEFAULT_PREFS = {
   /** Show pull request comment threads in diffs (the comment button in the diff header). */
   reviewThreads: true,
   /** Show the atom mascot at the right of the title strip (Mascot.svelte). */
-  mascot: false,
+  mascot: true,
 };
 export type Prefs = typeof DEFAULT_PREFS;
 
