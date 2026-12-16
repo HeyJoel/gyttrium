@@ -341,11 +341,16 @@ export interface PushInfo {
   setsUpstream: boolean;
   /** Every remote, for picking where to push. */
   remotes: string[];
-  /** Commits to push, and commits on the remote branch we don't have. */
+  /**
+   * Commits to push, and commits on the remote branch we don't have. For a new branch, the commits no branch on
+   * the remote has yet.
+   */
   ahead: number;
   behind: number;
   /** Tags on the commits being pushed, which the push can include. */
   tags: string[];
+  /** The remote has no such branch yet (as far as the last fetch knows): the push creates it. */
+  newBranch: boolean;
 }
 
 export interface Remote {

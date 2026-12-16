@@ -163,8 +163,12 @@ Svelte 5 frontend renders it.
       (branches, worktrees): a checkbox for the whole category with its
       count, a note, and its `.pick-list` rows on demand.
     - `GitRun` (`lib/gitRun.svelte.ts`) and `manage/RunProgress.svelte`: a
-      dialog's long git command (rebase, pull, merge), with its spinner, time
-      and output log. `rebaseWorktree` runs a rebase with them.
+      dialog's long git command (rebase, pull, merge, push), with its
+      spinner, time, a bar for git's own progress lines, and the output,
+      which folds away once it succeeds (`GitRun.finished`, for a dialog
+      that stays open to say how it went, as Push does). git's progress
+      redraws are kept as one line. `rebaseWorktree` runs a rebase with
+      them.
     - `RichText` and `lib/richText.ts`: names (branches, refs, remotes) in
       dialog text, shown as code chips. Build the text with
       ``msg`Merge ${code(from)} into ${code(into)}` ``; `Confirm.message`,
@@ -218,6 +222,9 @@ Svelte 5 frontend renders it.
         branch / Existing branch), as a radio group.
       - `Section`: a titled group, with a 15px sentence-case heading and the
         space above it to set it apart; no capitals and no dividing lines.
+      - `Route`: where an action takes something, `from` → `to` as ref
+        chips in the history's colours, with an optional picker in place
+        (`via`: Push's remote).
       - `Callout`: a tinted box for something to notice: `info`, `warn`,
         `danger` (what's about to be lost, with its checkbox inside) or
         `error` (what just failed; no "Error:" prefix). A plain note stays

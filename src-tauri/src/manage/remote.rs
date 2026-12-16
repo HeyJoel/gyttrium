@@ -468,12 +468,15 @@ pub struct PushInfo {
     pub sets_upstream: bool,
     /// Every remote, in `git remote` order, for picking where to push.
     pub remotes: Vec<String>,
-    /// Commits to push, and commits on the remote branch we don't have.
+    /// Commits to push, and commits on the remote branch we don't have. For a new branch, the commits no
+    /// branch on the remote has yet (a branch made from main pushes only its own).
     pub ahead: usize,
     pub behind: usize,
     /// Tags on the commits being pushed (commits no branch on the remote
     /// has yet), which the push can include.
     pub tags: Vec<String>,
+    /// The remote has no such branch yet (as far as the last fetch knows): the push creates it.
+    pub new_branch: bool,
 }
 
 fn count_range(repo: &Path, range: &str) -> usize {
@@ -531,7 +534,8 @@ pub fn push_info(repo: &Path, branch: &str, remote: Option<&str>, own_name: Opti
     let (ahead, behind) = if exists {
         (count_range(repo, &format!("{tracking}..{branch}")), count_range(repo, &format!("{branch}..{tracking}")))
     } else {
-        (count_range(repo, branch), 0)
+        let not_there = run_str(repo, &["rev-list", "--count", branch, "--not", &format!("--remotes={remote}"), "--"]);
+        (not_there.ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0), 0)
     };
     let tags = tags_on_unpushed(repo, branch, &remote);
     Ok(PushInfo {
@@ -548,6 +552,7 @@ pub fn push_info(repo: &Path, branch: &str, remote: Option<&str>, own_name: Opti
         ahead,
         behind,
         tags,
+        new_branch: !exists,
     })
 }
 
@@ -953,9 +958,11 @@ mod tests {
         git(&clone, &["commit", "-qm", "topic one"]);
         assert!(pull_info(&clone, "topic").unwrap().is_none());
         let pi = push_info(&clone, "topic", None, None).unwrap();
-        assert!(!pi.has_upstream && pi.remote == "origin" && pi.ahead >= 1);
+        // Only its own commit: the ones before it are on origin already, in main.
+        assert!(!pi.has_upstream && pi.remote == "origin" && pi.ahead == 1 && pi.new_branch);
         assert!(push(&clone, "topic", false, false).unwrap().starts_with("created origin/topic"));
-        assert!(push_info(&clone, "topic", None, None).unwrap().has_upstream);
+        let pi = push_info(&clone, "topic", None, None).unwrap();
+        assert!(pi.has_upstream && !pi.new_branch && pi.ahead == 0);
         assert_eq!(push(&clone, "topic", false, false).unwrap(), "already up to date");
         git(&clone, &["commit", "-q", "--amend", "-m", "topic one (rewritten)"]);
         assert!(push(&clone, "topic", false, false).unwrap_err().contains("--force-with-lease"));

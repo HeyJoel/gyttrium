@@ -11,6 +11,8 @@ import { code, msg } from "./richText";
  */
 export class GitRun {
   phase = $state<"ready" | "running" | "failed">("ready");
+  /** The last run succeeded; its output is kept, for a dialog that stays open to say how it went (Push). */
+  finished = $state(false);
   log = $state<string[]>([]);
   error = $state<string | null>(null);
   elapsed = $state(0);
@@ -25,18 +27,26 @@ export class GitRun {
   async run<T>(event: string, key: string, work: (note: (line: string) => void) => Promise<T>): Promise<T | undefined> {
     if (this.phase === "running") return undefined;
     this.phase = "running";
+    this.finished = false;
     this.error = null;
     this.log = [];
     const started = Date.now();
     this.elapsed = 0;
     this.timer = setInterval(() => (this.elapsed = Math.floor((Date.now() - started) / 1000)), 250);
-    const note = (line: string) => (this.log = [...this.log, line]);
+    const note = (line: string) => {
+      // git redraws a progress line in place ("Counting objects:  14% (1/7)", then 28%…): keep only the latest.
+      const step = progressStep(line);
+      const last = this.log.length - 1;
+      if (step && last >= 0 && progressStep(this.log[last]) === step) this.log = [...this.log.slice(0, last), line];
+      else this.log = [...this.log, line];
+    };
     this.unlisten = await listen<{ key: string; line: string }>(event, (e) => {
       if (e.payload.key === key) note(e.payload.line);
     });
     try {
       const out = await work(note);
       this.phase = "ready";
+      this.finished = true;
       return out;
     } catch (e) {
       this.error = String(e);
@@ -56,6 +66,11 @@ export class GitRun {
   dispose() {
     this.stop();
   }
+}
+
+/** The step a git progress line is about ("Counting objects"), or null if it isn't one. */
+function progressStep(line: string): string | null {
+  return /^((?:remote: )?[A-Za-z][A-Za-z ]+):\s+\d+% \(/.exec(line)?.[1] ?? null;
 }
 
 /**

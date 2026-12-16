@@ -5,6 +5,7 @@
     refresh: "M13 8a5 5 0 1 1-1.5-3.6M13 3v3h-3",
     chevron: "M6 4l4 4-4 4",
     close: "M4 4l8 8M12 4l-8 8",
+    check: "M3.5 8.5l3 3 6-7",
     branch: "M5 3v10M5 13a1.5 1.5 0 1 0 0-.01M11 3a1.5 1.5 0 1 0 0 .01M11 4.5c0 3-6 2-6 5",
     folder: "M2 4.5h4l1.5 1.5H14v6.5H2z",
     repo: "M4 2.5h8v11H4zM4 11h8M6.5 5h3",
