@@ -10,7 +10,17 @@
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
-  import { diffLineItems, editAccess, fileMenu, mdPreviewSource, webRev } from "#lib/fileMenu.ts";
+  import {
+    diffLineItems,
+    editAccess,
+    fileMenu,
+    isPreviewKey,
+    isQuickEditKey,
+    mdPreviewSource,
+    previewMarkdown,
+    quickEdit,
+    webRev,
+  } from "#lib/fileMenu.ts";
   import { WORKTREE } from "#lib/types.ts";
 
   let view = $state<ReturnType<typeof DiffView> | null>(null);
@@ -232,6 +242,26 @@
     menu = { x: e.x, y: e.y, items: [...items, ...(add ? [add] : []), ...(onFile ? [onFile] : [])] };
   }
 
+  let section: HTMLElement;
+
+  // Quick edit and preview, as in the file list, for the file shown, when the focus is in the diff (or on
+  // nothing, after a click on its header). Caught before Monaco, whose find takes ⌘E. Quick edit puts the
+  // cursor on the line it's on in the new side.
+  function shortcutKeys(e: KeyboardEvent) {
+    const t = e.target as Node;
+    if (t !== document.body && !section?.contains(t)) return;
+    if (store.view.historyTarget || store.view.editTarget || !shown || !file) return;
+    if (isQuickEditKey(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (shown.edit) quickEdit(file.path, view?.cursorLine(), shown.edit);
+    } else if (isPreviewKey(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      previewMarkdown(shown);
+    }
+  }
+
   function keydown(e: KeyboardEvent) {
     if (store.view.historyTarget) return; // the History dialog's diff has the keys
     // F7 / Shift+F7 like VS Code; Alt+Up/Down as an alternative.
@@ -242,13 +272,13 @@
   }
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydown={keydown} onkeydowncapture={shortcutKeys} />
 
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
 {/if}
 
-<section class="diff">
+<section class="diff" bind:this={section}>
   <div class="toolbar" role="group" aria-label="Diff header" oncontextmenu={headMenu}>
     <span class="lead"><Codicon name="compareChanges" size={15} /></span>
     <span class="title selectable" title={file?.path}>

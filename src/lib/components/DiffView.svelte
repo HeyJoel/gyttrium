@@ -679,6 +679,12 @@
     });
   });
 
+  /** The new side's line the text cursor is on, if the cursor is in the new side (the editor has the focus). */
+  export function cursorLine(): number | undefined {
+    const ed = zoneEditor("modified");
+    return ed?.hasTextFocus() ? ed.getPosition()?.lineNumber : undefined;
+  }
+
   export function navigate(dir: "next" | "previous") {
     if (shown !== "diff") {
       if (!fileEditor) return;
