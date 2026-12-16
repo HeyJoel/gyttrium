@@ -60,7 +60,7 @@
   }
 </script>
 
-<Modal title="New branch" width={460} {busy} {onclose}>
+<Modal title="New branch" size="s" {busy} {onclose}>
   <div class="field">
     Name
     <input

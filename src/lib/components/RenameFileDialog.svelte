@@ -55,7 +55,7 @@
   }
 </script>
 
-<Modal title={isDir ? "Rename folder" : "Rename file"} width={520} {busy} onclose={close}>
+<Modal title={isDir ? "Rename folder" : "Rename file"} size="m" {busy} onclose={close}>
   <div class="field">
     <span>New path for <span class="mono">{path}</span></span>
     <input

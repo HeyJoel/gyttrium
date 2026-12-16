@@ -113,17 +113,6 @@
     color: var(--fg-dim);
   }
   .primary {
-    background: var(--accent);
-    color: white;
-    border-color: var(--accent);
     padding: 3px 14px;
-    font-weight: 500;
-  }
-  .primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 85%, black);
-  }
-  .primary:disabled {
-    background: var(--accent);
-    opacity: 0.45;
   }
 </style>

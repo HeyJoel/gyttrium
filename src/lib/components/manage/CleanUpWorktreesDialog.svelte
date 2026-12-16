@@ -161,7 +161,7 @@
   </div>
 {/snippet}
 
-<Modal title="Clean up worktrees" width={620} {busy} {onclose}>
+<Modal title="Clean up worktrees" size="l" {busy} {onclose}>
   {#each categories as c (c.id)}
     <PickCategory
       title={c.title}

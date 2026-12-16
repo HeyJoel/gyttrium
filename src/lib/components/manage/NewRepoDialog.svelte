@@ -76,7 +76,7 @@
   }
 </script>
 
-<Modal title="New repository" width={560} {busy} {onclose}>
+<Modal title="New repository" size="m" {busy} {onclose}>
   <div class="field">
     Folder
     <div class="inline">

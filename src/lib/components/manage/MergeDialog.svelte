@@ -137,7 +137,7 @@
   }
 </script>
 
-<Modal title="Merge" width={540} busy={run.phase === "running"} {onclose}>
+<Modal title="Merge" size="m" busy={run.phase === "running"} {onclose}>
   <div class="field">
     Merge
     <Dropdown

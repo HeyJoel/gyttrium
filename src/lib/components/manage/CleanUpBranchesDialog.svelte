@@ -145,7 +145,7 @@
   </div>
 {/snippet}
 
-<Modal title="Clean up branches" width={560} {busy} {onclose}>
+<Modal title="Clean up branches" size="l" {busy} {onclose}>
   {#each categories as c (c.id)}
     <PickCategory
       title={c.title}

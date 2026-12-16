@@ -171,23 +171,12 @@
   .spacer {
     flex: 1;
   }
-  .top button {
+  .top button:not(.primary, .danger) {
     border-color: var(--border-control);
+  }
+  .top button {
     padding: 3px 10px;
     font-size: 12px;
-  }
-  .primary {
-    background: var(--accent);
-    color: white;
-    border-color: var(--accent) !important;
-  }
-  .primary:disabled {
-    opacity: 0.45;
-  }
-  .danger {
-    background: var(--del);
-    color: white;
-    border-color: var(--del) !important;
   }
   .files {
     display: flex;

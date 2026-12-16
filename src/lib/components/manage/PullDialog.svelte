@@ -83,7 +83,7 @@
   }
 </script>
 
-<Modal title="Pull {branch}" width={520} busy={run.phase === "running"} {onclose}>
+<Modal title="Pull {branch}" size="m" busy={run.phase === "running"} {onclose}>
   <p class="summary"><RichText text={summary} /></p>
   {#if !rw}<ChoiceList {choices} bind:value={way} label="How to pull" />{/if}
   <div class="opts">

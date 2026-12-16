@@ -271,7 +271,7 @@
   }
 </script>
 
-<Modal title="Repository settings: {repoName}" width={580} {busy} {onclose}>
+<Modal title="Repository settings: {repoName}" size="l" {busy} {onclose}>
   <div class="heading">Remotes</div>
   {#if settings}
     {#if rows.length}

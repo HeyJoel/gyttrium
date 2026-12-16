@@ -77,7 +77,7 @@
   });
 </script>
 
-<Modal title="About Gyttrium" width={500} {onclose}>
+<Modal title="About Gyttrium" size="m" {onclose}>
   {#if info}
     <div class="version">
       <b>Gyttrium {info.version}</b>

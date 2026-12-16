@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { dialogFocus } from "#lib/dialogFocus.ts";
   import ChoiceList, { type Choice } from "./ChoiceList.svelte";
   import { api } from "#lib/api.ts";
   import { store, shortSha } from "#lib/store.svelte.ts";
   import type { Commit, ResetInfo } from "#lib/types.ts";
-  import { isSubmitKey } from "#lib/dialogKeys.ts";
+  import Modal from "./manage/Modal.svelte";
 
   let { commit, onclose }: { commit: Commit; onclose: () => void } = $props();
 
@@ -59,99 +58,48 @@
       busy = false;
     }
   }
-
-  function key(e: KeyboardEvent) {
-    if (e.key === "Escape" && !busy) onclose();
-    else if (isSubmitKey(e)) {
-      e.preventDefault();
-      go();
-    }
-  }
 </script>
 
-<svelte:window onkeydown={key} />
-
-<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && onclose()}>
-  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label="Reset branch">
-    <div class="title">Reset <b>{branch}</b> to {shortSha(commit.sha)}</div>
-    <div class="subject">{commit.subject}</div>
-
-    {#if info}
-      <div class="note">
-        {#if info.commits}
-          {info.commits} commit{info.commits === 1 ? "" : "s"} after this one will be taken off the branch.
-        {:else}
-          This is the current commit — only the index{mode === "hard" ? " and working files" : ""} will change.
-        {/if}
-      </div>
-      {#if info.pushedTo.length}
-        <div class="warn">
-          Some of those commits are already on {info.pushedTo.join(", ")} — you'd need to force-push.
-        </div>
+<Modal title="Reset" detail="{branch} to {shortSha(commit.sha)}" detailMono {busy} {onclose}>
+  <div class="subject">{commit.subject}</div>
+  {#if info}
+    <p class="note">
+      {#if info.commits}
+        {info.commits} commit{info.commits === 1 ? "" : "s"} after this one will be taken off the branch.
+      {:else}
+        This is the current commit — only the index{mode === "hard" ? " and working files" : ""} will change.
       {/if}
+    </p>
+    {#if info.pushedTo.length}
+      <div class="warn">
+        Some of those commits are already on {info.pushedTo.join(", ")} — you'd need to force-push.
+      </div>
     {/if}
-
-    <ChoiceList choices={MODES} bind:value={mode} label="Reset mode" />
-
-    {#if mode === "hard"}
-      <label class="confirm">
-        <input type="checkbox" bind:checked={confirmHard} />
-        I understand these changes will be discarded
-      </label>
-    {/if}
-
-    {#if error}<div class="error">{error}</div>{/if}
-
-    <div class="actions">
-      <span class="hint">Undo with <code>git reset HEAD@&lbrace;1&rbrace;</code></span>
-      <button onclick={onclose} disabled={busy}>Cancel</button>
-      <button class="primary" class:danger={mode === "hard"} disabled={!canGo} onclick={go}>
-        {busy ? "Resetting…" : "Reset"}
-      </button>
-    </div>
-  </div>
-</div>
+  {/if}
+  <ChoiceList choices={MODES} bind:value={mode} label="Reset mode" />
+  {#if mode === "hard"}
+    <label class="confirm">
+      <input type="checkbox" bind:checked={confirmHard} />
+      I understand these changes will be discarded
+    </label>
+  {/if}
+  {#if error}<div class="error">{error}</div>{/if}
+  {#snippet footer()}Undo with <code>git reset HEAD@&lbrace;1&rbrace;</code>{/snippet}
+  {#snippet actions()}
+    <button onclick={onclose} disabled={busy}>Cancel</button>
+    <button class={mode === "hard" ? "danger" : "primary"} disabled={!canGo} onclick={go}>
+      {busy ? "Resetting…" : "Reset"}
+    </button>
+  {/snippet}
+</Modal>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 400;
-    background: var(--backdrop);
-    display: grid;
-    place-items: center;
-    padding: 24px;
-  }
-  .dialog {
-    width: min(540px, 100%);
-    background: var(--bg-raised);
-    border: 1px solid var(--border-raised);
-    border-radius: 10px;
-    box-shadow: var(--shadow-pop);
-    padding: 14px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .title {
-    font-size: 14px;
-  }
   .subject {
     color: var(--fg-dim);
     font-size: 12.5px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .note {
-    font-size: 12.5px;
-  }
-  .warn {
-    font-size: 12px;
-    padding: 6px 9px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--mod) 14%, transparent);
-    color: var(--mod);
   }
   .confirm {
     display: flex;
@@ -163,39 +111,5 @@
   .confirm input {
     margin: 0;
     accent-color: var(--del);
-  }
-  .error {
-    margin: 0;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 4px;
-  }
-  .hint {
-    flex: 1;
-    font-size: 11.5px;
-    color: var(--fg-dim);
-  }
-  .hint code {
-    font-family: var(--mono);
-    font-size: 11px;
-  }
-  .actions button {
-    border-color: var(--border-control);
-    padding: 4px 14px;
-  }
-  .primary {
-    background: var(--accent);
-    color: white;
-    border-color: var(--accent) !important;
-  }
-  .primary.danger {
-    background: var(--del);
-    border-color: var(--del) !important;
-  }
-  .primary:disabled {
-    opacity: 0.45;
   }
 </style>

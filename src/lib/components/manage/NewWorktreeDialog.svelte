@@ -132,7 +132,7 @@
   }
 </script>
 
-<Modal title="New worktree" width={540} {busy} {onclose}>
+<Modal title="New worktree" size="m" {busy} {onclose}>
   <div class="seg-choice">
     <label class:on={mode === "new"}>
       <input type="radio" checked={mode === "new"} onchange={() => (mode = "new")} /> New branch

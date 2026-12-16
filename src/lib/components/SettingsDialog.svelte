@@ -874,15 +874,6 @@
     align-items: center;
     margin-top: 12px;
   }
-  .primary {
-    background: var(--accent);
-    color: white;
-    border-color: var(--accent);
-  }
-  .primary:disabled {
-    background: var(--accent);
-    opacity: 0.4;
-  }
   .error {
     margin: 8px 0 0;
   }

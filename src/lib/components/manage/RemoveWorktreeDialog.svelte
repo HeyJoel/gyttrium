@@ -46,7 +46,7 @@
   }
 </script>
 
-<Modal title="Remove worktree" width={520} {busy} {onclose}>
+<Modal title="Remove worktree" size="m" {busy} {onclose}>
   <p class="note">
     <b>{worktree.branch ?? "detached HEAD"}</b><br />
     <span class="mono">{tildify(worktree.path)}</span>

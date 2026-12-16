@@ -44,7 +44,7 @@
   }
 </script>
 
-<Modal title="Tag {shortSha(commit.sha)}" width={480} {busy} {onclose}>
+<Modal title="Tag {shortSha(commit.sha)}" size="s" {busy} {onclose}>
   <p class="note subject">{commit.subject}</p>
   <div class="field">
     Tag name

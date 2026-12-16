@@ -65,7 +65,7 @@
   }
 </script>
 
-<Modal title="Find {name}" width={460} {busy} {onclose}>
+<Modal title="Find {name}" size="s" {busy} {onclose}>
   {#if webs && !webs.length}
     <p class="note">
       None of this repository's remotes are on a site that publishes pull requests as git refs (GitHub, GitLab, Gitea or

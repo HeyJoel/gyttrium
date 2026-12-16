@@ -78,6 +78,9 @@
   --del: #a40e26;
   --mod: #9a6700;
   --ren: #8250df;
+  /* Fills of the main buttons (button.primary, button.danger): white text on them is at least 4.5:1. */
+  --fill-accent: var(--accent);
+  --fill-danger: var(--del);
   --badge-branch: #dbeafe;
   --badge-branch-fg: #1e4fa3;
   --badge-remote: #e9e3fb;
@@ -129,6 +132,9 @@
     --del: #f0656b;
     --mod: #e0b341;
     --ren: #b48cf2;
+    /* The bright accent and red read well as text here, but white on them doesn't: darken the fills. */
+    --fill-accent: color-mix(in srgb, var(--accent) 72%, black);
+    --fill-danger: color-mix(in srgb, var(--del) 80%, black);
     --badge-branch: #1f3a63;
     --badge-branch-fg: #a8c8ff;
     --badge-remote: #3a2d5c;
@@ -183,6 +189,28 @@ button:disabled {
 button.on {
   background: var(--bg-sel);
   color: var(--accent);
+}
+/* A dialog's or bar's main button: filled, white text. Danger is for one that loses something. */
+button.primary,
+button.danger {
+  color: white;
+  font-weight: 500;
+}
+button.primary,
+button.primary:disabled {
+  background: var(--fill-accent);
+  border-color: var(--fill-accent);
+}
+button.danger,
+button.danger:disabled {
+  background: var(--fill-danger);
+  border-color: var(--fill-danger);
+}
+button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fill-accent) 85%, black);
+}
+button.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fill-danger) 85%, black);
 }
 
 .selectable {

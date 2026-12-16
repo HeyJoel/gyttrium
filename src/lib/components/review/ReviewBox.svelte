@@ -103,11 +103,8 @@
   button {
     height: 26px;
     padding: 0 12px;
-    border-color: var(--border-control);
   }
-  button.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: white;
+  button:not(.primary) {
+    border-color: var(--border-control);
   }
 </style>

@@ -1,33 +1,61 @@
 <script lang="ts">
-  import { dialogFocus } from "#lib/dialogFocus.ts";
-  import type { Snippet } from "svelte";
+  import { dialogFocus, dialogDepth, isTopDialog } from "#lib/dialogFocus.ts";
+  import { onMount, type Snippet } from "svelte";
   import { isSubmitKey } from "#lib/dialogKeys.ts";
+  import Icon from "../Icon.svelte";
 
-  // Shared shell for the management dialogs.
+  // The shell every dialog shares: a header bar (icon, title, a dim detail such as the branch or path it's
+  // about, the close button), a body that scrolls, and a footer bar (a hint or side action on the left, then
+  // Cancel and the main button). Sizes: s for a question or one field, m for most, l for lists and settings.
   let {
     title,
-    width = 520,
+    detail,
+    detailMono = false,
+    icon,
+    size = "m",
     busy = false,
+    alert = false,
     onclose,
     children,
     actions,
+    footer,
   }: {
     title: string;
-    width?: number;
+    /** What the dialog is about (a branch, a path), shown dim after the title. */
+    detail?: string;
+    detailMono?: boolean;
+    /** An `Icon` name for the header. */
+    icon?: string;
+    size?: "s" | "m" | "l";
+    /** While true, Esc, the backdrop and the close button don't close it. */
     busy?: boolean;
+    /** A question that needs an answer (role="alertdialog"). */
+    alert?: boolean;
     onclose: () => void;
     children: Snippet;
+    /** The footer's buttons: Cancel, then the main one (`primary`, or `danger` when it loses something). */
     actions: Snippet;
+    /** The footer's left end: a hint, or one side action. */
+    footer?: Snippet;
   } = $props();
 
-  let actionsEl: HTMLDivElement;
+  const WIDTHS = { s: 440, m: 560, l: 720 };
+  let dialogEl = $state<HTMLDivElement>();
+  // Above the dialogs opened before it (a confirm over the dialog that asked it), below menus and tooltips.
+  let z = $state(420);
+  onMount(() => {
+    if (dialogEl) z = 420 + dialogDepth(dialogEl) * 10;
+  });
+  let footEl = $state<HTMLDivElement>();
 
-  // Escape closes; Enter presses the main (primary or danger) button, if it's enabled.
+  // Only the top dialog answers keys. Escape closes; Enter presses the main (primary or danger) button,
+  // if it's enabled.
   function onkey(e: KeyboardEvent) {
+    if (!isTopDialog(dialogEl)) return;
     if (e.key === "Escape") {
       if (!busy) onclose();
     } else if (isSubmitKey(e)) {
-      const main = actionsEl?.querySelector<HTMLButtonElement>("button.primary, button.danger");
+      const main = footEl?.querySelector<HTMLButtonElement>("button.primary, button.danger");
       if (!main || main.disabled) return;
       e.preventDefault();
       main.click();
@@ -37,18 +65,33 @@
 
 <svelte:window onkeydown={onkey} />
 
-<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && onclose()}>
+<div
+  class="backdrop"
+  style:z-index={z}
+  role="presentation"
+  onmousedown={(e) => e.target === e.currentTarget && !busy && onclose()}
+>
   <div
     class="dialog"
+    bind:this={dialogEl}
     use:dialogFocus
-    role="dialog"
+    role={alert ? "alertdialog" : "dialog"}
     aria-modal="true"
-    aria-label={title}
-    style="width:min({width}px, 100%)"
+    aria-label={detail ? `${title}: ${detail}` : title}
+    style="width:min({WIDTHS[size]}px, 100%)"
   >
-    <div class="title">{title}</div>
+    <div class="head toolbar">
+      {#if icon}<Icon name={icon} />{/if}
+      <span class="title">{title}</span>
+      {#if detail}<span class="detail selectable" class:mono={detailMono} title={detail}>{detail}</span>{/if}
+      <span class="spacer"></span>
+      <button title="Close (Esc)" aria-label="Close" disabled={busy} onclick={onclose}><Icon name="close" /></button>
+    </div>
     <div class="body">{@render children()}</div>
-    <div class="actions" bind:this={actionsEl}>{@render actions()}</div>
+    <div class="foot" bind:this={footEl}>
+      {#if footer}<div class="foot-start">{@render footer()}</div>{/if}
+      <div class="actions">{@render actions()}</div>
+    </div>
   </div>
 </div>
 
@@ -56,7 +99,6 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    z-index: 420;
     background: var(--backdrop);
     display: grid;
     place-items: center;
@@ -68,25 +110,53 @@
     border: 1px solid var(--border-raised);
     border-radius: 10px;
     box-shadow: var(--shadow-pop);
-    padding: 14px 16px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
     /* Height of text inputs and buttons alike. */
     --control-h: 28px;
   }
-  .title {
-    font-weight: 600;
-    font-size: 14px;
+  .head {
+    border-radius: 9px 9px 0 0;
+    padding: 0 6px 0 12px;
+  }
+  .detail {
+    color: var(--fg-dim);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex-shrink: 10;
   }
   .body {
+    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 10px;
     overflow-y: auto;
     min-height: 0;
   }
+  .foot {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    background: var(--bg-pane);
+    border-top: 1px solid var(--border-raised);
+    border-radius: 0 0 9px 9px;
+  }
+  .foot-start {
+    min-width: 0;
+    font-size: 11.5px;
+    color: var(--fg-dim);
+  }
+  .foot-start :global(code) {
+    font-family: var(--mono);
+    font-size: 11px;
+  }
   .actions {
+    flex: 1;
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -238,27 +308,17 @@
   }
   /* Buttons are as tall as the text inputs, so Browse… lines up with its
      box and the dialog's buttons all match. A Dropdown's button looks like
-     a select and keeps its own layout. */
-  .dialog :global(.actions button),
+     a select and keeps its own layout. Main buttons take their fill from
+     app.css (button.primary, button.danger). */
+  .foot :global(.actions button),
   .dialog :global(.field button:not(.dropdown)) {
     height: var(--control-h);
     justify-content: center;
-    border-color: var(--border-control);
     padding: 0 12px;
   }
-  .dialog :global(button.primary) {
-    background: var(--accent);
-    color: white;
-    border-color: var(--accent);
-  }
-  .dialog :global(button.danger) {
-    background: var(--del);
-    color: white;
-    border-color: var(--del);
-  }
-  .dialog :global(button.primary:disabled),
-  .dialog :global(button.danger:disabled) {
-    opacity: 0.45;
+  .foot :global(.actions button:not(.primary, .danger)),
+  .dialog :global(.field button:not(.dropdown)) {
+    border-color: var(--border-control);
   }
   .dialog :global(.seg-choice) {
     display: flex;

@@ -24,6 +24,12 @@ const adrift = (node: HTMLElement) => {
   return !a || a === document.body || node.contains(a);
 };
 
+/** Where `node` is among the open dialogs, from 0 at the bottom: each sits above the ones under it. */
+export const dialogDepth = (node: HTMLElement) => Math.max(0, stack.indexOf(node));
+
+/** Whether `node` is the top dialog, the one that answers Enter and Esc. */
+export const isTopDialog = (node: HTMLElement | undefined) => !!node && stack[stack.length - 1] === node;
+
 export function dialogFocus(node: HTMLElement) {
   const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   stack.push(node);

@@ -88,7 +88,7 @@
   }
 </script>
 
-<Modal title="Clone a repository" width={560} busy={cloning} {onclose}>
+<Modal title="Clone a repository" size="m" busy={cloning} {onclose}>
   <div class="field">
     Repository URL
     <!-- svelte-ignore a11y_autofocus -->

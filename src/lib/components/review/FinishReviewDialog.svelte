@@ -79,7 +79,7 @@
 
 <Modal
   title="Finish your review: #{session.number}{conv ? ` ${conv.pullRequest.title}` : ''}"
-  width={560}
+  size="l"
   {busy}
   {onclose}
 >

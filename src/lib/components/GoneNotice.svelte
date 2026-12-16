@@ -63,12 +63,4 @@
     margin-top: 8px;
     padding: 5px 14px;
   }
-  .primary {
-    background: var(--accent);
-    color: white;
-    border-color: var(--accent);
-  }
-  .primary:hover {
-    background: color-mix(in srgb, var(--accent) 85%, black);
-  }
 </style>

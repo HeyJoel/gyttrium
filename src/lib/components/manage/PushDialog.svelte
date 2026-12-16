@@ -108,7 +108,7 @@
   let showLog = $derived(phase !== "ready");
 </script>
 
-<Modal title="Push {branch}" width={560} busy={phase === "running"} {onclose}>
+<Modal title="Push {branch}" size="m" busy={phase === "running"} {onclose}>
   {#if info && info.remotes.length > 1}
     <div class="field">
       Remote

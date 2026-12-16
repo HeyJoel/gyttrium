@@ -196,6 +196,19 @@ Svelte 5 frontend renders it.
       a clone. Copied links never name a path (a branch checked out in a
       worktree opens as that worktree); links that scripts on the same
       computer build may. `Store.openRequest` opens one.
+    - `manage/Modal.svelte`: every dialog's shell. A header bar (optional
+      `icon`, the `title`, a dim `detail` naming what it's about, the close
+      button), a body that scrolls, and a footer bar: the `footer` snippet
+      (a hint or one side action) on the left, then `actions`, Cancel first
+      and the main button last. `size` is `s` (440: a question or one
+      field), `m` (560, the default) or `l` (720: lists, settings). Only
+      the top dialog answers Enter and Esc. Confirm, Message and Reset use
+      it; the full-size modals (Quick edit, Blame, History, Preview, PR
+      comments) still have shells of their own.
+    - Main buttons are `button.primary`, or `button.danger` when they lose
+      something, styled once in `app.css`: their fills (`--fill-accent`,
+      `--fill-danger`) keep white text at 4.5:1 in dark mode too. Don't
+      restyle their colours in a component.
     - `dialogFocus` (`lib/dialogFocus.ts`): `use:dialogFocus` on a modal
       dialog's element. It takes the focus on opening (unless the dialog
       focused a field itself), keeps Tab inside, and gives the focus back
@@ -268,7 +281,8 @@ Svelte 5 frontend renders it.
     `app.css`, plus `mono` for names, refs and paths. The component sets only
     the field's size, never its padding, border or colours. Inputs inside a
     box of their own (`FilterBar`, Dropdown's filter) are the exception.
-  - Layering: dialogs sit at z-index 350–450. Anything that can open from a
+  - Layering: dialogs sit at z-index 350–450 (`Modal` at 420, plus 10 for
+    each dialog under it). Anything that can open from a
     dialog (right-click menus, dropdowns, tooltips) goes above them, or it
     opens out of sight behind the dialog.
 

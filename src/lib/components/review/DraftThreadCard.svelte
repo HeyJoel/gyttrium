@@ -245,11 +245,8 @@
   .actions button {
     height: 26px;
     padding: 0 12px;
-    border-color: var(--border-control);
   }
-  .actions button.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: white;
+  .actions button:not(.primary) {
+    border-color: var(--border-control);
   }
 </style>

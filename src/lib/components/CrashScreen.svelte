@@ -165,18 +165,12 @@
   }
   .actions button {
     padding: 5px 12px;
+  }
+  .actions button:not(.primary) {
     border-color: var(--border-raised);
   }
   .gap {
     flex: 1;
-  }
-  .primary {
-    background: var(--accent);
-    color: white;
-    border-color: var(--accent) !important;
-  }
-  .primary:hover {
-    background: color-mix(in srgb, var(--accent) 85%, black);
   }
   .toggle {
     margin-top: 12px;

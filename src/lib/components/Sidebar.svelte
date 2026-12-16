@@ -614,7 +614,7 @@
       {#if store.repos.length === 0}
         <div class="empty">
           No repositories yet.<br />
-          <button class="primary" onclick={addMenu}><Icon name="plus" /> Add repository</button>
+          <button class="add" onclick={addMenu}><Icon name="plus" /> Add repository</button>
         </div>
       {/if}
       {#each manualRepos as r (r.path)}{@render repoRow(r)}{/each}
@@ -1112,7 +1112,7 @@
     transform: rotate(90deg);
   }
 
-  .empty .primary {
+  .empty .add {
     margin-top: 10px;
     border-color: var(--border-control);
     background: var(--bg);

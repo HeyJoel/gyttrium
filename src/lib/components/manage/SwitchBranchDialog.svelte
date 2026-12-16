@@ -75,7 +75,7 @@
   }
 </script>
 
-<Modal title="Switch branch" width={500} {busy} {onclose}>
+<Modal title="Switch branch" size="m" {busy} {onclose}>
   <p class="note">
     Worktree <span class="mono">{baseName(worktree.path)}</span> is on
     <span class="mono">{worktree.branch ?? "a detached HEAD"}</span>.

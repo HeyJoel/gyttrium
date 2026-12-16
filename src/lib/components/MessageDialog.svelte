@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { dialogFocus } from "#lib/dialogFocus.ts";
   import { onMount, untrack } from "svelte";
+  import { mod } from "#lib/shortcuts.ts";
+  import Modal from "./manage/Modal.svelte";
 
   let {
     title,
@@ -41,104 +42,31 @@
       busy = false;
     }
   }
-
-  function key(e: KeyboardEvent) {
-    if (e.key === "Escape") oncancel();
-    else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      confirm();
-    }
-  }
 </script>
 
-<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && !busy && oncancel()}>
-  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={key}>
-    <div class="title">{title}</div>
-    {#if note}<div class="note">{note}</div>{/if}
-    {#each warnings as w}<div class="warn">{w}</div>{/each}
-    <textarea
-      class="text-field mono"
-      aria-label={title}
-      bind:this={ta}
-      bind:value={message}
-      spellcheck="true"
-      disabled={busy}></textarea>
-    {#if error}<div class="error">{error}</div>{/if}
-    <div class="actions">
-      <span class="hint">⌘↩ to save · Esc to cancel</span>
-      <button onclick={oncancel} disabled={busy}>Cancel</button>
-      <button class="primary" onclick={confirm} disabled={busy || !message.trim()}>
-        {busy ? "Working…" : confirmLabel}
-      </button>
-    </div>
-  </div>
-</div>
+<!-- Wide enough for a 72-column commit message. -->
+<Modal {title} size="l" {busy} onclose={oncancel}>
+  {#if note}<p class="note">{note}</p>{/if}
+  {#each warnings as w}<div class="warn">{w}</div>{/each}
+  <textarea
+    class="text-field mono"
+    aria-label={title}
+    bind:this={ta}
+    bind:value={message}
+    spellcheck="true"
+    disabled={busy}></textarea>
+  {#if error}<div class="error">{error}</div>{/if}
+  {#snippet footer()}{mod}↩ to save · Esc to cancel{/snippet}
+  {#snippet actions()}
+    <button onclick={oncancel} disabled={busy}>Cancel</button>
+    <button class="primary" onclick={confirm} disabled={busy || !message.trim()}>
+      {busy ? "Working…" : confirmLabel}
+    </button>
+  {/snippet}
+</Modal>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 400;
-    background: var(--backdrop);
-    display: grid;
-    place-items: center;
-    padding: 24px;
-  }
-  .dialog {
-    width: min(620px, 100%);
-    background: var(--bg-raised);
-    border: 1px solid var(--border-raised);
-    border-radius: 10px;
-    box-shadow: var(--shadow-pop);
-    padding: 14px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    outline: none;
-  }
-  .title {
-    font-weight: 600;
-    font-size: 14px;
-  }
-  .note {
-    color: var(--fg-dim);
-    font-size: 12px;
-    line-height: 1.4;
-  }
-  .warn {
-    font-size: 12px;
-    padding: 6px 9px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--mod) 14%, transparent);
-    color: var(--mod);
-    line-height: 1.4;
-  }
   textarea {
     min-height: 180px;
-  }
-  .error {
-    margin: 0;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .hint {
-    flex: 1;
-    font-size: 11.5px;
-    color: var(--fg-dim);
-  }
-  .actions button {
-    border-color: var(--border-control);
-    padding: 4px 12px;
-  }
-  .primary {
-    background: var(--accent);
-    color: white;
-    border-color: var(--accent) !important;
-  }
-  .primary:hover {
-    background: color-mix(in srgb, var(--accent) 85%, black);
   }
 </style>

@@ -370,11 +370,6 @@
     height: 26px;
     padding: 0 12px;
   }
-  .pending button.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: white;
-  }
   .tag {
     flex: none;
     font-size: 10.5px;

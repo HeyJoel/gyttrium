@@ -73,7 +73,7 @@
   }
 </script>
 
-<Modal title="Add repositories from a folder" width={560} busy={adding} {onclose}>
+<Modal title="Add repositories from a folder" size="l" busy={adding} {onclose}>
   <div class="field">
     Folder to scan
     <div class="inline">

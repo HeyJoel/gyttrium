@@ -70,7 +70,7 @@
   }
 </script>
 
-<Modal title="Squash {from} into {into}" width={560} {busy} {onclose}>
+<Modal title="Squash {from} into {into}" size="m" {busy} {onclose}>
   <div class="field">
     Commit message
     <textarea

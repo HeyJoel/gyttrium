@@ -44,7 +44,7 @@
   }
 </script>
 
-<Modal title="Rename branch" width={460} {busy} {onclose}>
+<Modal title="Rename branch" size="s" {busy} {onclose}>
   <div class="field">
     <span>New name for <RichText text={code(branch)} /></span>
     <input
