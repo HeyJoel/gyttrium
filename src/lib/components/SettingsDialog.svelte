@@ -457,7 +457,8 @@
           min="1"
           max="168"
           value={p.activeHours}
-          onchange={(e) => set("activeHours", Math.max(1, +e.currentTarget.value || 24))}
+          oninput={(e) => +e.currentTarget.value >= 1 && set("activeHours", +e.currentTarget.value)}
+          onchange={(e) => (e.currentTarget.value = String(p.activeHours))}
         />
         <span class="unit">hours</span>
       </SettingRow>
@@ -470,7 +471,8 @@
           min="1"
           max="60"
           value={p.recentDays}
-          onchange={(e) => set("recentDays", Math.max(1, +e.currentTarget.value || 3))}
+          oninput={(e) => +e.currentTarget.value >= 1 && set("recentDays", +e.currentTarget.value)}
+          onchange={(e) => (e.currentTarget.value = String(p.recentDays))}
         />
         <span class="unit">days</span>
       </SettingRow>
