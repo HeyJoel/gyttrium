@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { dialogFocus } from "#lib/dialogFocus.ts";
   import {
     store,
     DEFAULT_PREFS,
@@ -16,7 +15,13 @@
   import Icon from "./Icon.svelte";
   import Dropdown, { type DropdownOption } from "./Dropdown.svelte";
   import ChoiceList, { type Choice } from "./ChoiceList.svelte";
-  import Toggle from "./Toggle.svelte";
+  import Modal from "./manage/Modal.svelte";
+  import Section from "./form/Section.svelte";
+  import SettingRow from "./form/SettingRow.svelte";
+  import Segmented from "./form/Segmented.svelte";
+  import Field from "./form/Field.svelte";
+  import PathField from "./form/PathField.svelte";
+  import Callout from "./form/Callout.svelte";
   import { TITLE_STYLES, titleStyle, type TabIconDefault, type TitleStyle } from "#lib/view.svelte.ts";
   import { api } from "#lib/api.ts";
   import type { AppPreset, GitInfo } from "#lib/types.ts";
@@ -204,6 +209,27 @@
   }
   const close = () => (store.showSettings = false);
 
+  // --- Reset this page: its settings back to their defaults (still a draft until Apply or Save) ---
+  const PAGE_PREFS: Record<Category, (keyof Prefs)[]> = {
+    appearance: ["uiScale", "diffFontSize", "theme", "barColor", "stripColor", "mascot", "diffColors"],
+    tabs: ["tabs", "tabTitle", "tabIcon"],
+    files: ["groupTests", "testPatterns"],
+    worktrees: ["activeHours", "recentDays", "worktreePattern"],
+    fetching: ["autoFetchMinutes"],
+    apps: ["editor", "editorCustom", "terminal", "terminalCustom"],
+    keyboard: [],
+    updates: ["checkUpdates"],
+  };
+  let pageIsDefault = $derived(
+    PAGE_PREFS[category].every((k) => same(p[k], DEFAULT_PREFS[k])) && (category !== "apps" || !gitDraft.trim()),
+  );
+  function resetPage() {
+    for (const k of PAGE_PREFS[category]) (p as Record<string, unknown>)[k] = $state.snapshot(DEFAULT_PREFS[k]);
+    if (category === "files") patterns = DEFAULT_PREFS.testPatterns;
+    if (category === "worktrees") wtPattern = DEFAULT_PREFS.worktreePattern;
+    if (category === "apps") gitDraft = "";
+  }
+
   const SHORTCUTS: { group: string; items: [string, string][] }[] = [
     {
       group: "General",
@@ -260,528 +286,417 @@
   ];
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && !store.confirm && close()} />
+<Modal title="Settings" size="xl" onclose={close}>
+  {#snippet nav()}
+    {#each CATEGORIES as c (c.id)}
+      <button
+        class="page"
+        class:on={category === c.id}
+        aria-current={category === c.id ? "page" : undefined}
+        onclick={() => (category = c.id)}
+      >
+        <Icon name={c.icon} size={14} />
+        {c.label}
+      </button>
+    {/each}
+  {/snippet}
 
-<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label="Settings">
-    <nav>
-      <div class="title">Settings</div>
-      {#each CATEGORIES as c}
-        <button class:on={category === c.id} onclick={() => (category = c.id)}>
-          <Icon name={c.icon} size={14} />
-          {c.label}
+  {#if category === "appearance"}
+    <Section title="Text size">
+      <SettingRow label="Interface" keys="{mod}+ / {mod}− / {mod}0 · {mod}scroll">
+        <button class="step" onclick={() => set("uiScale", clampUiScale(p.uiScale - 0.05))} title="Smaller">−</button>
+        <input
+          type="range"
+          aria-label="Interface text size"
+          min="0.7"
+          max="1.6"
+          step="0.05"
+          value={p.uiScale}
+          oninput={(e) => set("uiScale", clampUiScale(+e.currentTarget.value))}
+        />
+        <button class="step" onclick={() => set("uiScale", clampUiScale(p.uiScale + 0.05))} title="Larger">+</button>
+        <span class="value">{Math.round(p.uiScale * 100)}%</span>
+      </SettingRow>
+      <SettingRow
+        label="Code in the diff viewer"
+        description="Set apart from the interface size."
+        keys="{alt}{mod}+ / {alt}{mod}− · {mod}scroll over the diff"
+      >
+        <button
+          class="step"
+          onclick={() => set("diffFontSize", clampDiffFontSize(p.diffFontSize - 0.5))}
+          title="Smaller"
+        >
+          −
         </button>
+        <input
+          type="range"
+          aria-label="Diff text size"
+          min="9"
+          max="24"
+          step="0.5"
+          value={p.diffFontSize}
+          oninput={(e) => set("diffFontSize", clampDiffFontSize(+e.currentTarget.value))}
+        />
+        <button
+          class="step"
+          onclick={() => set("diffFontSize", clampDiffFontSize(p.diffFontSize + 0.5))}
+          title="Larger"
+        >
+          +
+        </button>
+        <span class="value">{p.diffFontSize}px</span>
+      </SettingRow>
+    </Section>
+
+    <Section title="Look">
+      <SettingRow label="Appearance">
+        <Segmented
+          label="Appearance"
+          options={[
+            { value: "system", label: "System" },
+            { value: "light", label: "Light" },
+            { value: "dark", label: "Dark" },
+          ]}
+          bind:value={p.theme}
+        />
+      </SettingRow>
+      <SettingRow label="Theme" stacked>
+        <Segmented
+          label="Theme"
+          options={BAR_COLORS.map(([id, name]) => ({ value: id, label: name, color: `var(--theme-${id})` }))}
+          bind:value={p.barColor}
+        />
+      </SettingRow>
+      <SettingRow
+        label="Title strip"
+        description="Colour the strip apart from the theme, to tell windows apart."
+        stacked
+      >
+        <Segmented
+          label="Title strip"
+          options={[
+            { value: "theme", label: "Match theme" },
+            ...STRIP_COLORS.map(([id, name]) => ({ value: id, label: name, color: `var(--strip-${id})` })),
+          ]}
+          bind:value={p.stripColor}
+        />
+      </SettingRow>
+      <SettingRow label="Show a mascot in the title strip" bind:checked={p.mascot} />
+    </Section>
+
+    <Section title="Status colours" description="For what's added, removed and changed, in diffs and file lists.">
+      <ChoiceList choices={DIFF_COLOR_CHOICES} bind:value={p.diffColors} label="Status colours" />
+    </Section>
+  {:else if category === "tabs"}
+    <Section title="Tabs">
+      <SettingRow
+        label="Open repositories in tabs"
+        description="Each tab shows its own repository, worktree or branch, with its own sidebar and layout."
+        bind:checked={p.tabs}
+      />
+    </Section>
+    <Section title="New tabs" description="What a new tab shows. Right-click a tab to change it for that tab.">
+      <Field label="Title">
+        <ChoiceList
+          choices={titleChoices}
+          bind:value={() => titleStyle(p.tabTitle) ?? "branch", (v) => set("tabTitle", v)}
+          label="Tab title"
+        />
+      </Field>
+      <Field label="Icon">
+        <ChoiceList choices={TAB_ICON_CHOICES} bind:value={p.tabIcon} label="Tab icon" />
+      </Field>
+    </Section>
+  {:else if category === "files"}
+    <Section title="Test files">
+      <SettingRow label="Show tests in their own section" bind:checked={p.groupTests}>
+        {#snippet description()}
+          Below the other changed files. The <Icon name="flask" size={12} /> button beside the file filter does the same.
+          A file is a test if its path matches a pattern below.
+        {/snippet}
+      </SettingRow>
+      <Field label="Patterns" error={invalid.length ? `Not a valid pattern: ${invalid.join(", ")}` : null}>
+        <textarea
+          class="text-field mono patterns"
+          aria-label="Test file patterns"
+          spellcheck="false"
+          rows="10"
+          value={patterns}
+          oninput={(e) => setPatterns(e.currentTarget.value)}></textarea>
+        {#snippet help()}
+          One glob per line, matched case-sensitively against the repo-relative path: <code>**</code> any folders,
+          <code>*</code> any characters except <code>/</code>, <code>?</code> one character. A pattern without
+          <code>/</code> matches the file name anywhere. <code>#</code> starts a comment.
+        {/snippet}
+      </Field>
+      <div class="try">
+        <span>Try a path</span>
+        <input
+          aria-label="Try a path"
+          autocapitalize="off"
+          autocorrect="off"
+          class="text-field mono"
+          spellcheck="false"
+          bind:value={sample}
+        />
+        <span class="verdict" class:yes={sampleIsTest}>{sampleIsTest ? "test" : "not a test"}</span>
+      </div>
+    </Section>
+  {:else if category === "worktrees"}
+    <Section
+      title="Activity indicator"
+      description="The dot beside each worktree in the sidebar. A change is the latest commit, HEAD moving (commit, checkout, reset) or the newest uncommitted edit, whichever is most recent."
+    >
+      <SettingRow label="Active">
+        {#snippet description()}<span class="dot active"></span> If changed within this many hours{/snippet}
+        <input
+          aria-label="Active within, in hours"
+          type="number"
+          class="text-field num"
+          min="1"
+          max="168"
+          value={p.activeHours}
+          onchange={(e) => set("activeHours", Math.max(1, +e.currentTarget.value || 24))}
+        />
+        <span class="unit">hours</span>
+      </SettingRow>
+      <SettingRow label="Recently active">
+        {#snippet description()}<span class="dot recent"></span> If changed within this many days{/snippet}
+        <input
+          aria-label="Recently active within, in days"
+          type="number"
+          class="text-field num"
+          min="1"
+          max="60"
+          value={p.recentDays}
+          onchange={(e) => set("recentDays", Math.max(1, +e.currentTarget.value || 3))}
+        />
+        <span class="unit">days</span>
+      </SettingRow>
+    </Section>
+
+    <Section
+      title="New worktree folder"
+      description="Where the New worktree dialog suggests putting a new worktree. You can still change it there each time."
+    >
+      <Field
+        label="Pattern"
+        error={wtValid ? null : "The pattern must include {branch}, so each worktree gets its own folder."}
+      >
+        <input
+          aria-label="New worktree folder pattern"
+          autocapitalize="off"
+          autocorrect="off"
+          class="text-field mono"
+          spellcheck="false"
+          value={wtPattern}
+          oninput={(e) => setWtPattern(e.currentTarget.value)}
+        />
+        {#snippet help()}
+          <code>{"{parent}"}</code> the folder the repo is in · <code>{"{repo}"}</code> the repo's folder name ·
+          <code>{"{repoPath}"}</code> the repo itself · <code>{"{branch}"}</code> the branch name as a folder (<code>
+            /
+          </code>
+          becomes <code>-</code>). <code>~</code> is your home folder.
+        {/snippet}
+      </Field>
+      <div class="preview">
+        <span>Preview</span>
+        <code>{wtPreview}</code>
+      </div>
+      <Field label="Examples">
+        <div class="examples">
+          {#each WT_EXAMPLES as ex}
+            <button class="example mono" class:on={wtPattern === ex} onclick={() => setWtPattern(ex)}>
+              {ex}
+            </button>
+          {/each}
+        </div>
+      </Field>
+    </Section>
+  {:else if category === "fetching"}
+    <Section title="Fetching">
+      <SettingRow
+        label="Fetch automatically"
+        description="Fetches the repositories open in the window, in the background."
+      >
+        <Dropdown
+          label="Fetch automatically"
+          options={[
+            { value: 0, label: "Off" },
+            { value: 5, label: "Every 5 minutes" },
+            { value: 15, label: "Every 15 minutes" },
+            { value: 30, label: "Every 30 minutes" },
+            { value: 60, label: "Every hour" },
+          ]}
+          value={p.autoFetchMinutes}
+          onchange={(v) => set("autoFetchMinutes", v)}
+          inline
+        />
+      </SettingRow>
+      {#each p.autoFetchMinutes ? Object.entries(store.autoFetchPaused) : [] as [repo, error] (repo)}
+        <Callout kind="warn">
+          <div class="paused">
+            <span>
+              <b>{store.repoName(repo)}</b> is paused after failing 3 times in a row, and is tried again every 12 hours:
+              <span title={error}>{error.split("\n")[0]}</span>
+            </span>
+            <button onclick={() => store.resumeAutoFetch(repo)}>Resume</button>
+          </div>
+        </Callout>
       {/each}
-    </nav>
+    </Section>
+  {:else if category === "updates"}
+    <Section
+      title="Updates"
+      description="You have Gyttrium {version}. New versions come from the project's GitHub releases."
+    >
+      <SettingRow label="Check for updates when Gyttrium starts" bind:checked={p.checkUpdates} />
+      {#if store.updateReady}
+        <p class="note">{store.updateReadyText}</p>
+        <div>
+          <button class="test" disabled={store.updateBusy} onclick={() => store.restartIntoUpdate()}>
+            {windows ? "Install and restart now" : "Restart now"}
+          </button>
+        </div>
+      {:else}
+        <div>
+          <button class="test" disabled={store.updateBusy} onclick={() => store.checkForUpdates(true)}>
+            {store.updateBusy ? "Checking…" : "Check now"}
+          </button>
+        </div>
+      {/if}
+    </Section>
+  {:else if category === "apps"}
+    <Section title="Git" description="The git program Gyttrium runs.">
+      <PathField
+        label="Program"
+        bind:value={gitDraft}
+        placeholder={git ? `Automatic: ${git.autoPath}` : "Automatic"}
+        onbrowse={browseGit}
+        error={gitError ??
+          (gitCheck?.error
+            ? gitCheck.error
+            : gitCheck?.tooOld
+              ? `git ${gitCheck.version} at ${tildify(gitCheck.path)} is too old: Gyttrium needs git 2.31 or newer, and some features won't work.`
+              : null)}
+      >
+        {#snippet help()}
+          {#if gitCheck && !gitCheck.error}✓ git {gitCheck.version} at <code>{tildify(gitCheck.path)}</code>.{/if}
+          Leave it blank to use the first <code>git</code> on your PATH.
+        {/snippet}
+      </PathField>
+    </Section>
 
-    <div class="main">
-      <div class="content">
-        <button class="close" title="Cancel (Esc)" onclick={close}>
-          <Icon name="close" />
-        </button>
-
-        {#if category === "appearance"}
-          <h2>Appearance</h2>
-          <div class="label">Text size</div>
-          <div class="setting">
-            <div class="name">
-              Interface
-              <span class="keys">{mod}+ / {mod}− / {mod}0 · {mod}scroll</span>
-            </div>
-            <div class="control">
-              <button onclick={() => set("uiScale", clampUiScale(p.uiScale - 0.05))} title="Smaller">−</button>
-              <input
-                type="range"
-                min="0.7"
-                max="1.6"
-                step="0.05"
-                value={p.uiScale}
-                oninput={(e) => set("uiScale", clampUiScale(+e.currentTarget.value))}
-              />
-              <button onclick={() => set("uiScale", clampUiScale(p.uiScale + 0.05))} title="Larger">+</button>
-              <span class="value">{Math.round(p.uiScale * 100)}%</span>
-              <button
-                class="reset"
-                disabled={p.uiScale === DEFAULT_PREFS.uiScale}
-                onclick={() => set("uiScale", DEFAULT_PREFS.uiScale)}
-              >
-                Reset
-              </button>
-            </div>
-          </div>
-          <div class="setting">
-            <div class="name">
-              Code in diff viewer
-              <span class="keys">{alt}{mod}+ / {alt}{mod}− · {mod}scroll over the diff</span>
-            </div>
-            <div class="control">
-              <button onclick={() => set("diffFontSize", clampDiffFontSize(p.diffFontSize - 0.5))} title="Smaller">
-                −
-              </button>
-              <input
-                type="range"
-                min="9"
-                max="24"
-                step="0.5"
-                value={p.diffFontSize}
-                oninput={(e) => set("diffFontSize", clampDiffFontSize(+e.currentTarget.value))}
-              />
-              <button onclick={() => set("diffFontSize", clampDiffFontSize(p.diffFontSize + 0.5))} title="Larger">
-                +
-              </button>
-              <span class="value">{p.diffFontSize}px</span>
-              <button
-                class="reset"
-                disabled={p.diffFontSize === DEFAULT_PREFS.diffFontSize}
-                onclick={() => set("diffFontSize", DEFAULT_PREFS.diffFontSize)}
-              >
-                Reset
-              </button>
-            </div>
-          </div>
-          <p class="hint">The diff code size is independent of the interface size.</p>
-
-          <div class="label">Appearance</div>
-          <div class="swatches">
-            {#each [["system", "System"], ["light", "Light"], ["dark", "Dark"]] as const as [id, name]}
-              <button class="swatch" class:on={p.theme === id} onclick={() => set("theme", id)}>
-                {name}
-              </button>
-            {/each}
-          </div>
-
-          <div class="label">Theme</div>
-          <div class="swatches">
-            {#each BAR_COLORS as [id, name]}
-              <button class="swatch" class:on={p.barColor === id} onclick={() => set("barColor", id)}>
-                <span class="chip" style:background={`var(--theme-${id})`}></span>{name}
-              </button>
-            {/each}
-          </div>
-
-          <div class="label">Title strip</div>
-          <div class="swatches">
-            <button class="swatch" class:on={p.stripColor === "theme"} onclick={() => set("stripColor", "theme")}>
-              Match theme
-            </button>
-            {#each STRIP_COLORS as [id, name]}
-              <button class="swatch" class:on={p.stripColor === id} onclick={() => set("stripColor", id)}>
-                <span class="chip" style:background={`var(--strip-${id})`}></span>{name}
-              </button>
-            {/each}
-          </div>
-
-          <div class="label">Mascot</div>
-          <Toggle bind:checked={p.mascot}>Show a mascot in the title strip</Toggle>
-
-          <div class="label">Status colours</div>
-          <ChoiceList choices={DIFF_COLOR_CHOICES} bind:value={p.diffColors} label="Status colours" />
-        {:else if category === "tabs"}
-          <h2>Tabs</h2>
-          <Toggle bind:checked={p.tabs}>Open repositories in tabs</Toggle>
-          <p class="hint">Each tab shows its own repository, worktree or branch, with its own sidebar and layout.</p>
-          <div class="label">Tab title default</div>
-          <ChoiceList
-            choices={titleChoices}
-            bind:value={() => titleStyle(p.tabTitle) ?? "branch", (v) => set("tabTitle", v)}
-            label="Tab title default"
-          />
-          <div class="label">Tab icon default</div>
-          <ChoiceList choices={TAB_ICON_CHOICES} bind:value={p.tabIcon} label="Tab icon default" />
-          <p class="hint">Right-click a tab to override these defaults.</p>
-        {:else if category === "files"}
-          <h2>Files</h2>
-          <div class="label">Test files</div>
-          <Toggle bind:checked={p.groupTests}>Show tests in a separate section below the other changed files</Toggle>
-          <p class="hint">
-            Also toggled by the <Icon name="flask" size={12} /> button next to the file filter. A file counts as a test if
-            its path matches any pattern below.
-          </p>
-          <textarea
-            class="text-field mono patterns"
-            aria-label="Test file patterns"
-            spellcheck="false"
-            rows="10"
-            value={patterns}
-            oninput={(e) => setPatterns(e.currentTarget.value)}></textarea>
-          <p class="hint">
-            One glob per line, matched case-sensitively against the repo-relative path: <code>**</code> any folders,
-            <code>*</code>
-            any characters except <code>/</code>, <code>?</code> one character. A pattern without <code>/</code> matches
-            the file name anywhere. <code>#</code> starts a comment.
-          </p>
-          {#if invalid.length}<div class="error">Invalid: {invalid.join(", ")}</div>{/if}
-          <div class="try">
-            <span>Try a path</span>
-            <input
-              autocapitalize="off"
-              autocorrect="off"
-              class="text-field mono"
-              spellcheck="false"
-              bind:value={sample}
-            />
-            <span class="verdict" class:yes={sampleIsTest}>{sampleIsTest ? "test" : "not a test"}</span>
-          </div>
-          <div class="row-actions">
-            <button
-              class="reset"
-              disabled={patterns === DEFAULT_PREFS.testPatterns}
-              onclick={() => setPatterns(DEFAULT_PREFS.testPatterns)}
-            >
-              Reset patterns to defaults
-            </button>
-          </div>
-        {:else if category === "worktrees"}
-          <h2>Worktrees</h2>
-          <div class="label">Activity indicator</div>
-          <div class="thresholds">
-            <label>
-              <span class="dot active"></span> Active if changed within
-              <input
-                autocapitalize="off"
-                autocorrect="off"
-                spellcheck="false"
-                type="number"
-                class="text-field"
-                min="1"
-                max="168"
-                value={p.activeHours}
-                onchange={(e) => set("activeHours", Math.max(1, +e.currentTarget.value || 24))}
-              />
-              hours
-            </label>
-            <label>
-              <span class="dot recent"></span> Recently active within
-              <input
-                autocapitalize="off"
-                autocorrect="off"
-                spellcheck="false"
-                type="number"
-                class="text-field"
-                min="1"
-                max="60"
-                value={p.recentDays}
-                onchange={(e) => set("recentDays", Math.max(1, +e.currentTarget.value || 3))}
-              />
-              days
-            </label>
-          </div>
-          <p class="hint">
-            The dot beside each worktree in the sidebar. A change is the latest commit, HEAD moving (commit, checkout,
-            reset) or the newest uncommitted file edit, whichever is most recent.
-          </p>
-
-          <div class="label">New worktree folder</div>
+    <Section title="Editor" description="Used by Open in editor on a worktree, and for resolving rebase conflicts.">
+      <SettingRow label="Editor">
+        <Dropdown
+          label="Editor"
+          options={appChoices(store.editorPresets)}
+          value={p.editor}
+          onchange={(v) => set("editor", v)}
+          inline
+        />
+      </SettingRow>
+      {#if p.editor === "custom"}
+        <Field label="Command">
           <input
+            aria-label="Editor command"
             autocapitalize="off"
             autocorrect="off"
             class="text-field mono"
             spellcheck="false"
-            value={wtPattern}
-            oninput={(e) => setWtPattern(e.currentTarget.value)}
+            placeholder={editorExample}
+            bind:value={p.editorCustom}
           />
-          <p class="hint">
-            Tokens: <code>{"{parent}"}</code> folder containing the repo · <code>{"{repo}"}</code> repo folder name ·
-            <code>{"{repoPath}"}</code> the repo itself · <code>{"{branch}"}</code> branch name as a folder (<code>
-              /
-            </code>
-            becomes <code>-</code>). <code>~</code> is your home folder. You can still change the folder each time in the
-            New worktree dialog.
-          </p>
-          {#if !wtValid}<div class="error">
-              The pattern must include {"{branch}"} so each worktree gets its own folder.
-            </div>{/if}
-          <div class="preview">
-            <span>Preview</span>
-            <code>{wtPreview}</code>
-          </div>
-          <div class="label">Examples</div>
-          <div class="examples">
-            {#each WT_EXAMPLES as ex}
-              <button class="example mono" class:on={wtPattern === ex} onclick={() => setWtPattern(ex)}>
-                {ex}
-              </button>
-            {/each}
-          </div>
-          <div class="row-actions">
-            <button
-              class="reset"
-              disabled={wtPattern === DEFAULT_WORKTREE_PATTERN}
-              onclick={() => setWtPattern(DEFAULT_WORKTREE_PATTERN)}
-            >
-              Reset to default
-            </button>
-          </div>
-        {:else if category === "fetching"}
-          <h2>Fetching</h2>
-          <div class="label">Fetch automatically</div>
-          <Dropdown
-            label="Fetch automatically"
-            options={[
-              { value: 0, label: "Off" },
-              { value: 5, label: "Every 5 minutes" },
-              { value: 15, label: "Every 15 minutes" },
-              { value: 30, label: "Every 30 minutes" },
-              { value: 60, label: "Every hour" },
-            ]}
-            value={p.autoFetchMinutes}
-            onchange={(v) => set("autoFetchMinutes", v)}
-          />
-          <p class="hint">Fetches the repositories open in the window, in the background.</p>
-          {#each p.autoFetchMinutes ? Object.entries(store.autoFetchPaused) : [] as [repo, error] (repo)}
-            <div class="paused">
-              <p class="hint">
-                <b>{store.repoName(repo)}</b> is paused after failing 3 times in a row, and is tried again every 12
-                hours:
-                <span title={error}>{error.split("\n")[0]}</span>
-              </p>
-              <button onclick={() => store.resumeAutoFetch(repo)}>Resume</button>
-            </div>
-          {/each}
-        {:else if category === "updates"}
-          <h2>Updates</h2>
-          <p class="hint top">You have Gyttrium {version}. New versions come from the project's GitHub releases.</p>
-          <Toggle bind:checked={p.checkUpdates}>Check for updates when Gyttrium starts</Toggle>
-          {#if store.updateReady}
-            <p class="hint top">{store.updateReadyText}</p>
-            <button class="test" disabled={store.updateBusy} onclick={() => store.restartIntoUpdate()}>
-              {windows ? "Install and restart now" : "Restart now"}
-            </button>
-          {:else}
-            <button class="test spaced" disabled={store.updateBusy} onclick={() => store.checkForUpdates(true)}>
-              {store.updateBusy ? "Checking…" : "Check now"}
-            </button>
-          {/if}
-        {:else if category === "apps"}
-          <h2>Apps</h2>
-          <div class="label">Git</div>
-          <p class="hint top">
-            The git program Gyttrium runs. Leave blank to use the first <code>git</code> on your PATH.
-          </p>
-          <div class="git-row">
-            <input
-              autocapitalize="off"
-              autocorrect="off"
-              class="text-field mono"
-              spellcheck="false"
-              placeholder={git ? `Automatic: ${git.autoPath}` : "Automatic"}
-              bind:value={gitDraft}
-            />
-            <button onclick={browseGit}>Browse…</button>
-          </div>
-          {#if gitCheck}
-            {#if gitCheck.error}
-              <p class="hint bad">✕ {gitCheck.error}</p>
-            {:else}
-              <p class="hint" class:bad={gitCheck.tooOld}>
-                {gitCheck.tooOld ? "⚠" : "✓"} git {gitCheck.version} at <code>{tildify(gitCheck.path)}</code>
-                {#if gitCheck.tooOld}— Gyttrium needs git 2.31 or newer; some features won't work.{/if}
-              </p>
-            {/if}
-          {/if}
-          {#if gitError}<p class="hint bad">{gitError}</p>{/if}
+          {#snippet help()}
+            <code>{"{path}"}</code> is replaced with the folder or file (added at the end if you leave it out), as in
+            <code>{editorExample}</code>.
+          {/snippet}
+        </Field>
+      {/if}
+      {#if store.view.selectedWorktree}
+        <div class="try-app">
+          <span class="note">Test with <code>{tildify(store.view.selectedWorktree)}</code></span>
+          <button class="test" onclick={() => store.openEditor(store.view.selectedWorktree!, p)}>Open editor</button>
+        </div>
+      {/if}
+    </Section>
 
-          <div class="label" style="margin-top: 18px">Editor</div>
-          <p class="hint top">Used by “Open in editor” on a worktree, and for resolving rebase conflicts.</p>
-          <Dropdown
-            label="Editor"
-            options={appChoices(store.editorPresets)}
-            value={p.editor}
-            onchange={(v) => set("editor", v)}
+    <Section title="Terminal" description="Used by Open in Terminal on a worktree (right-click it in the sidebar).">
+      <SettingRow label="Terminal">
+        <Dropdown
+          label="Terminal"
+          options={appChoices(store.terminalPresets)}
+          value={p.terminal}
+          onchange={(v) => set("terminal", v)}
+          inline
+        />
+      </SettingRow>
+      {#if p.terminal === "custom"}
+        <Field label="Command">
+          <input
+            aria-label="Terminal command"
+            autocapitalize="off"
+            autocorrect="off"
+            class="text-field mono"
+            spellcheck="false"
+            placeholder={customExample}
+            bind:value={p.terminalCustom}
           />
-          {#if p.editor === "custom"}
-            <input
-              autocapitalize="off"
-              autocorrect="off"
-              class="text-field mono"
-              style="margin-top: 8px"
-              spellcheck="false"
-              placeholder={editorExample}
-              bind:value={p.editorCustom}
-            />
-            <p class="hint">
-              <code>{"{path}"}</code> is replaced with the folder or file (added at the end if you leave it out). e.g.
-              <code>{editorExample}</code>
-            </p>
-          {/if}
-          {#if store.view.selectedWorktree}
-            <div class="row-actions">
-              <span class="hint">Test with <code>{tildify(store.view.selectedWorktree)}</code></span>
-              <button class="test" onclick={() => store.openEditor(store.view.selectedWorktree!, p)}>
-                Open editor
-              </button>
-            </div>
-          {/if}
-
-          <div class="label" style="margin-top: 18px">Terminal</div>
-          <p class="hint top">Used by “Open in Terminal” on a worktree (right-click it in the sidebar).</p>
-          <Dropdown
-            label="Terminal"
-            options={appChoices(store.terminalPresets)}
-            value={p.terminal}
-            onchange={(v) => set("terminal", v)}
-          />
-          {#if p.terminal === "custom"}
-            <input
-              autocapitalize="off"
-              autocorrect="off"
-              class="text-field mono"
-              style="margin-top: 8px"
-              spellcheck="false"
-              placeholder={customExample}
-              bind:value={p.terminalCustom}
-            />
-            <p class="hint">
-              <code>{"{path}"}</code> is replaced with the worktree folder (added at the end if you leave it out). Quote
-              words containing spaces. e.g. <code>{customExample}</code>
-            </p>
-          {/if}
-          {#if store.view.selectedWorktree}
-            <div class="row-actions">
-              <span class="hint">Test with <code>{tildify(store.view.selectedWorktree)}</code></span>
-              <button class="test" onclick={() => store.openTerminal(store.view.selectedWorktree!, p)}>
-                Open terminal
-              </button>
-            </div>
-          {/if}
-        {:else}
-          <h2>Keyboard</h2>
-          <p class="hint top">Shortcuts currently available. Custom key bindings are coming.</p>
-          {#each SHORTCUTS as g}
-            <div class="label">{g.group}</div>
-            <div class="shortcuts">
-              {#each g.items as [what, keys]}
-                <span>{what}</span><kbd>{keys}</kbd>
-              {/each}
-            </div>
+          {#snippet help()}
+            <code>{"{path}"}</code> is replaced with the worktree folder (added at the end if you leave it out). Quote
+            words with spaces in them, as in <code>{customExample}</code>.
+          {/snippet}
+        </Field>
+      {/if}
+      {#if store.view.selectedWorktree}
+        <div class="try-app">
+          <span class="note">Test with <code>{tildify(store.view.selectedWorktree)}</code></span>
+          <button class="test" onclick={() => store.openTerminal(store.view.selectedWorktree!, p)}>
+            Open terminal
+          </button>
+        </div>
+      {/if}
+    </Section>
+  {:else}
+    <p class="note">The shortcuts there are now. Custom key bindings are coming.</p>
+    {#each SHORTCUTS as g}
+      <Section title={g.group}>
+        <div class="shortcuts">
+          {#each g.items as [what, keys]}
+            <span>{what}</span><kbd>{keys}</kbd>
           {/each}
-        {/if}
-      </div>
-      <div class="actions">
-        <button onclick={close}>Cancel</button>
-        <button disabled={!changed || !valid} onclick={apply}>Apply</button>
-        <button class="primary" disabled={!valid} onclick={() => (changed ? save() : close())}>Save</button>
-      </div>
-    </div>
-  </div>
-</div>
+        </div>
+      </Section>
+    {/each}
+  {/if}
+
+  {#snippet footer()}
+    {#if PAGE_PREFS[category].length}
+      <button class="reset-page" disabled={pageIsDefault} onclick={resetPage}>Reset this page</button>
+    {/if}
+  {/snippet}
+  {#snippet actions()}
+    <button onclick={close}>Cancel</button>
+    <button disabled={!changed || !valid} onclick={apply}>Apply</button>
+    <button class="primary" disabled={!valid} onclick={() => (changed ? save() : close())}>Save</button>
+  {/snippet}
+</Modal>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 400;
-    background: var(--backdrop);
-    display: grid;
-    place-items: center;
-    padding: 24px;
-  }
-  .dialog {
-    width: min(760px, 100%);
-    height: min(600px, 90vh);
-    background: var(--bg-raised);
-    border: 1px solid var(--border-raised);
-    border-radius: 10px;
-    box-shadow: var(--shadow-pop);
-    display: grid;
-    grid-template-columns: 170px minmax(0, 1fr);
-    overflow: hidden;
-  }
-  nav {
-    background: var(--bg-pane);
-    border-right: 1px solid var(--border);
-    padding: 12px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  nav .title {
-    font-weight: 600;
-    font-size: 14px;
-    padding: 2px 8px 10px;
-  }
-  nav button {
+  .page {
     justify-content: flex-start;
     gap: 8px;
-    padding: 5px 8px;
+    padding: 6px 10px;
     color: var(--fg-dim);
   }
-  nav button.on {
+  .page.on {
     background: var(--bg-sel);
     color: var(--accent);
   }
-  .main {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .content {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 14px 20px 20px;
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 10px 16px;
-    border-top: 1px solid var(--border);
-  }
-  .actions button,
-  .test {
-    height: 28px;
-    padding: 0 12px;
-    justify-content: center;
-    border-color: var(--border-control);
-  }
-  .test.spaced {
-    margin-top: 10px;
-  }
-  .close {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-  }
-  h2 {
-    margin: 0 0 6px;
-    font-size: 15px;
-  }
-  .label {
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--fg-dim);
-    margin: 14px 0 6px;
-  }
-  .setting {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 16px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .name {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-weight: 500;
-  }
-  .keys {
-    font-size: 11px;
-    color: var(--fg-dim);
-    font-weight: 400;
-  }
-  .control {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .control > button:not(.reset, :global(.dropdown)) {
+  .step {
     width: 24px;
     height: 24px;
     justify-content: center;
@@ -789,75 +704,45 @@
     font-size: 14px;
   }
   input[type="range"] {
-    width: 130px;
+    width: 140px;
     accent-color: var(--accent);
   }
   .value {
     width: 44px;
     text-align: right;
+    font-size: 12px;
+    color: var(--fg-dim);
     font-variant-numeric: tabular-nums;
   }
-  .reset {
-    font-size: 12px;
-    color: var(--accent);
-  }
-  .hint {
-    font-size: 11.5px;
-    color: var(--fg-dim);
-    margin: 8px 0 0;
-    line-height: 1.45;
-  }
-  .paused {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .paused .hint {
-    flex: 1;
-    margin: 8px 0 0;
-    color: var(--mod);
-  }
-  .paused button {
-    margin-top: 8px;
-  }
-  .hint.top {
-    margin: 0 0 4px;
-  }
-  .hint.bad {
-    color: var(--del);
-  }
-  .git-row {
-    display: flex;
-    gap: 6px;
-  }
-  .git-row input {
-    flex: 1;
-    min-width: 0;
-  }
-  .git-row button {
+  .test {
+    height: 28px;
+    padding: 0 12px;
+    justify-content: center;
     border-color: var(--border-control);
+  }
+  .reset-page {
+    height: 28px;
     padding: 0 12px;
   }
-  .hint code,
-  .patterns {
+  .note code,
+  .patterns,
+  .mono {
     font-family: var(--mono);
   }
   .patterns {
-    margin-top: 10px;
+    width: 100%;
     font-size: 12px;
   }
   .try {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-top: 10px;
     font-size: 12px;
     color: var(--fg-dim);
   }
   /* Sized here; the box itself is the shared .text-field style. */
   .try input {
     flex: 1;
-    width: auto;
     min-width: 0;
   }
   .verdict {
@@ -868,26 +753,36 @@
   .verdict.yes {
     color: var(--add);
   }
-  .row-actions {
+  .try-app {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-top: 12px;
+    gap: 12px;
   }
-  .error {
-    margin: 8px 0 0;
+  .num {
+    width: 72px;
   }
-  .text-field {
-    width: 100%;
+  .unit {
+    width: 36px;
+    font-size: 12px;
+    color: var(--fg-dim);
   }
-  .mono {
-    font-family: var(--mono);
+  .paused {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .paused > span {
+    flex: 1;
+  }
+  .paused button {
+    flex: none;
+    border-color: var(--border-control);
   }
   .preview {
     display: flex;
     gap: 10px;
     align-items: baseline;
-    margin-top: 10px;
     font-size: 12px;
     color: var(--fg-dim);
   }
@@ -912,45 +807,10 @@
     color: var(--accent);
     background: var(--bg-sel);
   }
-  .swatches {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .swatch {
-    gap: 7px;
-    padding: 5px 10px;
-    border: 1px solid var(--border-control);
-    border-radius: 7px;
-  }
-  .swatch.on {
-    border-color: var(--accent);
-    background: var(--bg-sel);
-    color: var(--fg);
-  }
-  .chip {
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    border: 1px solid var(--border);
-  }
-  .thresholds {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    font-size: 13px;
-  }
-  .thresholds label {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-  }
-  .thresholds input {
-    width: 64px;
-  }
   .dot {
     width: 8px;
     height: 8px;
+    margin-right: 3px;
     border-radius: 50%;
     display: inline-block;
   }

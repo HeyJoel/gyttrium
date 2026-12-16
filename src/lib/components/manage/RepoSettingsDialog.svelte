@@ -7,6 +7,7 @@
   import { errMsg } from "#lib/helpers.ts";
   import Modal from "./Modal.svelte";
   import Callout from "../form/Callout.svelte";
+  import SettingRow from "../form/SettingRow.svelte";
   import Section from "../form/Section.svelte";
   import Field from "../form/Field.svelte";
   import Dropdown, { type DropdownOption } from "../Dropdown.svelte";
@@ -274,7 +275,7 @@
   }
 </script>
 
-<Modal title="Repository settings: {repoName}" size="l" {busy} {onclose}>
+<Modal title="Repository settings" detail={repoName} size="l" {busy} {onclose}>
   <Section title="Remotes">
     {#if settings}
       {#if rows.length}
@@ -360,25 +361,32 @@
     {/if}
   </Section>
 
-  {#if settings && pushOptions.length > 1}
-    <Section title="Pushes">
-      <Field label="Push to remote">
-        <Dropdown options={pushOptions} bind:value={pushRow} label="Push to remote" mono disabled={busy} />
-      </Field>
-    </Section>
-  {/if}
-
-  {#if settings && webRows.length}
-    <Section
-      title="Web links"
-      description="The kind of site a remote is on, for links to its pages and fetching pull requests by number. Set it for a server of your own whose name doesn't give it away."
-    >
-      <div class="webs">
-        {#each webRows as r (r.id)}
-          <span class="mono rname">{r.name.trim()}</span>
-          <Dropdown options={webOptions(r)} bind:value={r.web} label="Web links for {r.name.trim()}" disabled={busy} />
-        {/each}
-      </div>
+  {#if settings && (pushOptions.length > 1 || webRows.length)}
+    <Section title="Pushing and the web">
+      {#if pushOptions.length > 1}
+        <SettingRow
+          label="Push to remote"
+          description="Where branches are pushed. Unset, each goes to the remote it pulls from."
+        >
+          <Dropdown options={pushOptions} bind:value={pushRow} label="Push to remote" mono inline disabled={busy} />
+        </SettingRow>
+      {/if}
+      {#each webRows as r, i (r.id)}
+        <SettingRow
+          label="Site for {r.name.trim()}"
+          description={i === 0
+            ? "For links to its pages and fetching pull requests by number. Set it for a server of your own whose name doesn't give it away."
+            : undefined}
+        >
+          <Dropdown
+            options={webOptions(r)}
+            bind:value={r.web}
+            label="Site for {r.name.trim()}"
+            inline
+            disabled={busy}
+          />
+        </SettingRow>
+      {/each}
     </Section>
   {/if}
 
@@ -389,18 +397,22 @@
         conversation. Gyttrium asks the site's own command-line tool (the GitHub CLI, <span class="mono">gh</span>, for
         GitHub), so it uses that tool's sign-in and never sees a password or token.
       {/snippet}
-      <Field label="Show pull requests from">
-        <Dropdown options={reviewOptions} bind:value={reviewRow} label="Show pull requests from" mono disabled={busy} />
-      </Field>
+      <SettingRow label="Show pull requests from">
+        <Dropdown
+          options={reviewOptions}
+          bind:value={reviewRow}
+          label="Show pull requests from"
+          mono
+          inline
+          disabled={busy}
+        />
+      </SettingRow>
       {#each reviewBlocks as why (why)}<Callout kind="info">{why}</Callout>{/each}
     </Section>
   {/if}
 
   {#if settings}
-    <Section
-      title="Commit identity"
-      description="Commits in this repository use your global git identity unless you set one here."
-    >
+    <Section title="Commit identity" description="Leave these blank to use your global git identity, shown greyed out.">
       <div class="identity">
         <Field label="Name">
           <input
@@ -434,6 +446,7 @@
 
   {#if error}<Callout kind="error">{error}</Callout>{/if}
 
+  {#snippet footer()}Saved in the repository's <code>.git/config</code>{/snippet}
   {#snippet actions()}
     <button onclick={onclose} disabled={busy}>Cancel</button>
     <button class="primary" disabled={busy || !complete} onclick={() => (changed ? save() : onclose())}>
@@ -504,12 +517,6 @@
     border-color: var(--border-control);
     height: var(--control-h);
     padding: 0 10px;
-  }
-  .webs {
-    display: grid;
-    grid-template-columns: 130px minmax(0, 220px);
-    align-items: center;
-    gap: 6px 10px;
   }
   .identity {
     display: grid;

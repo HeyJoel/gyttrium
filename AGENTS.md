@@ -205,9 +205,10 @@ Svelte 5 frontend renders it.
       button), a body that scrolls, and a footer bar: the `footer` snippet
       (a hint or one side action) on the left, then `actions`, Cancel first
       and the main button last. `size` is `s` (440: a question or one
-      field), `m` (560, the default) or `l` (720: lists, settings). Only
-      the top dialog answers Enter and Esc. Confirm, Message and Reset use
-      it; the full-size modals (Quick edit, Blame, History, Preview, PR
+      field), `m` (560, the default), `l` (720: lists, settings) or `xl`
+      (900 by 680, app Settings, with its pages in a `nav` column). Only
+      the top dialog answers Enter and Esc. Every dialog uses it, Settings
+      included; the full-size modals (Quick edit, Blame, History, Preview, PR
       comments) still have shells of their own.
     - The form kit (`components/form/`), for what goes in a dialog's body:
       - `Field`: a label (with `optional`), its control, and one line of
@@ -219,7 +220,12 @@ Svelte 5 frontend renders it.
         `flag` it stands for, small and dim. Say what it does in the text,
         not in a tooltip.
       - `Segmented`: two to four short choices that need no explaining (New
-        branch / Existing branch), as a radio group.
+        branch / Existing branch), as a radio group. An option's `color`
+        shows a chip, for picking a colour (Settings' theme and title strip).
+      - `SettingRow`: one setting, as in Settings and Repository settings:
+        its name and a line on what it does on the left, the control on the
+        right (`stacked` puts a wide one under them). With `checked` it's an
+        on/off switch.
       - `Section`: a titled group, with a 15px sentence-case heading and the
         space above it to set it apart; no capitals and no dividing lines.
       - `Route`: where an action takes something, `from` → `to` as ref

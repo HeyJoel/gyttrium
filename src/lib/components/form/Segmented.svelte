@@ -9,7 +9,8 @@
     disabled = false,
     onchange,
   }: {
-    options: { value: T; label: string }[];
+    /** `color`: a CSS colour, shown as a small chip before the label (a theme colour). */
+    options: { value: T; label: string; color?: string }[];
     value: T;
     /** Its accessible name. */
     label: string;
@@ -48,7 +49,7 @@
       {onkeydown}
       onclick={() => pick(o.value)}
     >
-      {o.label}
+      {#if o.color}<span class="chip" style:background={o.color} aria-hidden="true"></span>{/if}{o.label}
     </button>
   {/each}
 </div>
@@ -56,6 +57,7 @@
 <style>
   .segmented {
     display: inline-flex;
+    flex-wrap: wrap;
     align-self: flex-start;
     padding: 2px;
     gap: 2px;
@@ -70,6 +72,13 @@
     border-radius: 4px;
     font-size: 12.5px;
     color: var(--fg-dim);
+  }
+  .chip {
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 25%, transparent);
   }
   button.on {
     background: var(--bg-sel);

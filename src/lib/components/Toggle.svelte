@@ -4,17 +4,19 @@
   // work as usual.
   import type { Snippet } from "svelte";
 
+  // Without children it's just the switch, named by `label` (a SettingRow shows the words beside it).
   let {
     checked = $bindable(false),
     disabled = false,
+    label,
     children,
-  }: { checked?: boolean; disabled?: boolean; children: Snippet } = $props();
+  }: { checked?: boolean; disabled?: boolean; label?: string; children?: Snippet } = $props();
 </script>
 
 <label class="toggle" class:disabled>
-  <input type="checkbox" role="switch" bind:checked {disabled} />
+  <input type="checkbox" role="switch" aria-label={label} bind:checked {disabled} />
   <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-  <span class="text">{@render children()}</span>
+  {#if children}<span class="text">{@render children()}</span>{/if}
 </label>
 
 <style>

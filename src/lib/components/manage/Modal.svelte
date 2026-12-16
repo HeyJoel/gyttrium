@@ -6,7 +6,8 @@
 
   // The shell every dialog shares: a header bar (icon, title, a dim detail such as the branch or path it's
   // about, the close button), a body that scrolls, and a footer bar (a hint or side action on the left, then
-  // Cancel and the main button). Sizes: s for a question or one field, m for most, l for lists and settings.
+  // Cancel and the main button). Sizes: s for a question or one field, m for most, l for lists and settings,
+  // xl for app Settings, with a `nav` column of pages beside the body.
   let {
     title,
     detail,
@@ -19,6 +20,7 @@
     children,
     actions,
     footer,
+    nav,
   }: {
     title: string;
     /** What the dialog is about (a branch, a path), shown dim after the title. */
@@ -26,7 +28,7 @@
     detailMono?: boolean;
     /** An `Icon` name for the header. */
     icon?: string;
-    size?: "s" | "m" | "l";
+    size?: "s" | "m" | "l" | "xl";
     /** While true, Esc, the backdrop and the close button don't close it. */
     busy?: boolean;
     /** A question that needs an answer (role="alertdialog"). */
@@ -37,9 +39,11 @@
     actions: Snippet;
     /** The footer's left end: a hint, or one side action. */
     footer?: Snippet;
+    /** A column beside the body, under the header: the pages of a dialog with several (app Settings). */
+    nav?: Snippet;
   } = $props();
 
-  const WIDTHS = { s: 440, m: 560, l: 720 };
+  const WIDTHS = { s: 440, m: 560, l: 720, xl: 900 };
   let dialogEl = $state<HTMLDivElement>();
   // Above the dialogs opened before it (a confirm over the dialog that asked it), below menus and tooltips.
   let z = $state(420);
@@ -78,6 +82,7 @@
     role={alert ? "alertdialog" : "dialog"}
     aria-modal="true"
     aria-label={detail ? `${title}: ${detail}` : title}
+    class:xl={size === "xl"}
     style="width:min({WIDTHS[size]}px, 100%)"
   >
     <div class="head toolbar">
@@ -87,7 +92,14 @@
       <span class="spacer"></span>
       <button title="Close (Esc)" aria-label="Close" disabled={busy} onclick={onclose}><Icon name="close" /></button>
     </div>
-    <div class="body">{@render children()}</div>
+    {#if nav}
+      <div class="split">
+        <nav class="side">{@render nav()}</nav>
+        <div class="body">{@render children()}</div>
+      </div>
+    {:else}
+      <div class="body">{@render children()}</div>
+    {/if}
     <div class="foot" bind:this={footEl}>
       {#if footer}<div class="foot-start">{@render footer()}</div>{/if}
       <div class="actions">{@render actions()}</div>
@@ -114,6 +126,31 @@
     flex-direction: column;
     /* Height of text inputs and buttons alike. */
     --control-h: 28px;
+  }
+  /* The same height whatever page it shows, so switching pages doesn't move the dialog. */
+  .dialog.xl {
+    height: min(680px, 88vh);
+  }
+  .split {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  .side {
+    flex: none;
+    width: 190px;
+    padding: 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+    background: var(--bg-pane);
+    border-right: 1px solid var(--border-raised);
+  }
+  .split > .body {
+    flex: 1;
+    min-width: 0;
+    padding: 16px 20px 24px;
   }
   .head {
     border-radius: 9px 9px 0 0;
