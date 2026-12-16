@@ -6,7 +6,9 @@ use serde::Serialize;
 use std::path::Path;
 
 /// Create a worktree at `path`. With `new_branch`, a branch of that name is
-/// created from `start` (or HEAD). Otherwise `start` is checked out: a local
+/// created from `start` (or HEAD), and tracks nothing, as with
+/// `create_branch`: from `origin/main`, git would make that its upstream, and
+/// pushes would go there. Otherwise `start` is checked out: a local
 /// branch directly, or a remote one (`origin/x`) as a new tracking branch.
 pub fn add_worktree(repo: &Path, path: &str, new_branch: Option<&str>, start: Option<&str>) -> Result<String, String> {
     for v in [Some(path), new_branch, start].into_iter().flatten() {
@@ -27,7 +29,7 @@ pub fn add_worktree(repo: &Path, path: &str, new_branch: Option<&str>, start: Op
     let local_from_remote;
     match (new_branch, start) {
         (Some(b), s) => {
-            args.extend(["-b", b, path]);
+            args.extend(["--no-track", "-b", b, path]);
             if let Some(s) = s {
                 args.push(s);
             }
@@ -188,6 +190,15 @@ mod tests {
         let wt2 = root.join("a-wts/other");
         add_worktree(&a, wt2.to_str().unwrap(), None, Some("other")).unwrap();
         assert_eq!(list_worktrees(&a).unwrap().len(), 3);
+
+        // A new branch from a remote branch doesn't track it.
+        git(&a, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        git(&a, &["config", "remote.origin.url", "unused"]);
+        git(&a, &["config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"]);
+        let wt3 = root.join("a-wts/from-remote");
+        let p3 = add_worktree(&a, wt3.to_str().unwrap(), Some("from-remote"), Some("origin/main")).unwrap();
+        assert!(run_str(&a, &["config", "branch.from-remote.merge"]).is_err(), "no upstream");
+        remove_worktree(&a, &p3, true, "none").unwrap();
 
         // Dirty + locked worktree needs force; branch deleted with it.
         std::fs::write(wt1.join("new.txt"), "x").unwrap();
