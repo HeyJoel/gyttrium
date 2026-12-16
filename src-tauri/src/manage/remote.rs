@@ -496,7 +496,9 @@ fn count_range(repo: &Path, range: &str) -> usize {
 /// `PushInfo::other_name`), push to the branch's own name instead, and track
 /// that. Left out, it does when the upstream is the remote's default branch:
 /// a branch made from `origin/main` is almost never meant to be pushed there
-/// (git's own default, `push.default=simple`, refuses to).
+/// (git's own default, `push.default=simple`, refuses to). Not when the branch
+/// is itself a main line, though: a local `master` tracking `origin/main`
+/// (after the remote renamed its default) still goes to `main`.
 pub fn push_info(repo: &Path, branch: &str, remote: Option<&str>, own_name: Option<bool>) -> Result<PushInfo, String> {
     if branch.starts_with('-') {
         return Err("invalid branch".into());
@@ -522,7 +524,8 @@ pub fn push_info(repo: &Path, branch: &str, remote: Option<&str>, own_name: Opti
     };
     let other_name =
         upstream_remote.as_deref() == Some(remote.as_str()) && upstream_branch.is_some_and(|b| b != branch);
-    let own_name = other_name && own_name.unwrap_or(upstream_is_default);
+    let main_line = crate::git::DEFAULT_NAMES.contains(&branch);
+    let own_name = other_name && own_name.unwrap_or(upstream_is_default && !main_line);
     let remote_branch = upstream_branch
         .filter(|_| upstream_remote.as_deref() == Some(remote.as_str()) && !own_name)
         .unwrap_or(branch)
@@ -1036,6 +1039,13 @@ mod tests {
         assert_eq!((pi.remote_branch.as_str(), pi.upstream_is_default), ("main", false));
         assert_eq!(push_info(&repo, "fix", None, Some(true)).unwrap().remote_branch, "fix");
         g(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+
+        // A local main line tracking the default under another name (the remote renamed master to main):
+        // it still goes to the upstream, not to a new branch of its own name.
+        g(&["branch", "-q", "--track", "master", "origin/main"]);
+        let pi = push_info(&repo, "master", None, None).unwrap();
+        assert!(pi.other_name && pi.upstream_is_default && !pi.own_name && !pi.sets_upstream);
+        assert_eq!(pi.remote_branch, "main");
 
         // Picking the fork: the branch's own name, compared with the fork.
         let pi = push_info(&repo, "fix", Some("fork"), None).unwrap();
