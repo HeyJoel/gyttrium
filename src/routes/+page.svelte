@@ -281,10 +281,11 @@
     store.showToast(what === "Copied" ? `Copied ${text.length > 60 ? "…" + text.slice(-57) : text}` : what);
   }
 
-  // macOS: dragging an empty part of a top header bar moves the window, as
-  // the title bar does. The drag starts only once the pointer moves, so a
-  // plain click in a header still reaches the page. (Double-clicks on the
-  // title strip: see TitleBar.svelte.)
+  // macOS: dragging an empty part of the title strip moves the window (it's
+  // an overlay, so the system doesn't). Only the strip: the pane headers
+  // under it are for selecting their text. The drag starts only once the
+  // pointer moves, so a plain click in the strip still reaches the page.
+  // (Double-clicks on the title strip: see TitleBar.svelte.)
   const DRAG_START = 5;
   let press: { x: number; y: number } | null = null;
 
@@ -293,11 +294,7 @@
     const t = e.target as HTMLElement;
     if (t.closest("button, input, select, textarea, a, label, [role='button'], [role='tab'], [role='dialog'], .seg"))
       return;
-    const head = t.closest(".toolbar");
-    // Only the title strip and the headers just under it, not ones further
-    // down a pane.
-    const top = document.querySelector(".titlebar")?.getBoundingClientRect().bottom ?? 0;
-    if (!head || head.getBoundingClientRect().top > top + 2) return;
+    if (!t.closest(".titlebar")) return;
     press = { x: e.clientX, y: e.clientY };
   }
 
