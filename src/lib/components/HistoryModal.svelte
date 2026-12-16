@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dialogFocus } from "#lib/dialogFocus.ts";
+  import Modal from "./manage/Modal.svelte";
   import { onDestroy } from "svelte";
   import { api } from "#lib/api.ts";
   import { store, shortSha } from "#lib/store.svelte.ts";
@@ -155,7 +155,6 @@
 
   function keydown(e: KeyboardEvent) {
     if (menu) return;
-    if (e.key === "Escape") return close();
     // F7 / Shift+F7 like VS Code; Alt+Up/Down as an alternative (as in the Diff pane).
     if (e.key === "F7" || (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp"))) {
       e.preventDefault();
@@ -250,108 +249,101 @@
   onblur={hoverEnd}
 />
 
-<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label="History">
-    <div class="head toolbar">
-      <Icon name="clock" />
-      <span class="title selectable" title={shownPath}>History: {shownPath}</span>
-      <span class="spacer"></span>
-      <DiffControls {view} showText={!!pair && !!file && !problem} wrapPath={file?.path ?? ""} />
-      <button title="Close (Esc)" onclick={close}><Icon name="close" /></button>
-    </div>
-
-    <div class="body" class:dir={isDir}>
-      <div
-        class="commits"
-        role="listbox"
-        aria-label="Commits"
-        tabindex="-1"
-        bind:this={listEl}
-        onscroll={() => {
-          hoverEnd();
-          onScroll();
-        }}
-        onmousemove={hoverMove}
-        onmouseleave={hoverEnd}
-      >
-        {#if error}<div class="error">{error}</div>{/if}
-        {#if !loading && !entries.length && !error}<div class="empty">No commits touch this path.</div>{/if}
-        {#each entries as h, i (h.commit.sha)}
-          {@const sel = range && i >= range[0] && i <= range[1]}
-          <div
-            class="row"
-            class:sel
-            class:cursor={cursor === i}
-            role="option"
-            tabindex="-1"
-            aria-selected={!!sel}
-            onmousedown={(e) => {
-              if (e.button !== 0) return;
-              e.preventDefault();
-              hoverEnd();
-              select(i, e.shiftKey);
-            }}
-            onmouseenter={() => (menu ? hoverEnd() : hoverStart(h.commit))}
-            oncontextmenu={(e) => {
-              hoverEnd();
-              openMenu(e, h);
-            }}
-          >
-            <span class="subject">{h.commit.subject}</span>
-            <span class="meta">
-              <span class="sha">{shortSha(h.commit.sha)}</span>
-              <span class="author">{formatAuthor(h.commit.author, "first")}</span>
-              <span class="when">{compactDate(h.commit.time)}</span>
-            </span>
-            {#if renamedFrom(h)}
-              <span class="renamed">← {renamedFrom(h)}</span>
-            {/if}
-          </div>
-        {/each}
-        {#if loading}<div class="empty">Loading…</div>{/if}
-      </div>
-
-      {#if isDir}
-        <div class="files">
-          {#each files as f (f.path)}
-            <div
-              class="frow"
-              class:sel={file?.path === f.path}
-              role="option"
-              tabindex="-1"
-              aria-selected={file?.path === f.path}
-              title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
-              onmousedown={(e) => e.button === 0 && showFile(f)}
-            >
-              <StatusBadge status={f.status} />
-              <span class="fname">{f.path.slice(path ? path.length + 1 : 0)}</span>
-            </div>
-          {/each}
-          {#if range && !files.length}<div class="empty">No files.</div>{/if}
-        </div>
-      {/if}
-
-      <div class="diff">
-        <div class="diff-body">
-          {#if pair && file && !problem}
-            <DiffView
-              bind:this={view}
-              original={pair.original.text ?? ""}
-              modified={pair.modified.text ?? ""}
-              path={file.path}
-              options={store.diffOptions}
-              onLineMenu={lineMenu}
-            />
-          {:else if pairError}
-            <div class="error">{pairError}</div>
-          {:else if problem}
-            <div class="empty">{problem}</div>
+<Modal title="History" detail={shownPath} detailMono icon="clock" size="full" onclose={close}>
+  {#snippet tools()}
+    <DiffControls {view} showText={!!pair && !!file && !problem} wrapPath={file?.path ?? ""} />
+  {/snippet}
+  <div class="view" class:dir={isDir}>
+    <div
+      class="commits"
+      role="listbox"
+      aria-label="Commits"
+      tabindex="-1"
+      bind:this={listEl}
+      onscroll={() => {
+        hoverEnd();
+        onScroll();
+      }}
+      onmousemove={hoverMove}
+      onmouseleave={hoverEnd}
+    >
+      {#if error}<div class="error">{error}</div>{/if}
+      {#if !loading && !entries.length && !error}<div class="empty">No commits touch this path.</div>{/if}
+      {#each entries as h, i (h.commit.sha)}
+        {@const sel = range && i >= range[0] && i <= range[1]}
+        <div
+          class="row"
+          class:sel
+          class:cursor={cursor === i}
+          role="option"
+          tabindex="-1"
+          aria-selected={!!sel}
+          onmousedown={(e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            hoverEnd();
+            select(i, e.shiftKey);
+          }}
+          onmouseenter={() => (menu ? hoverEnd() : hoverStart(h.commit))}
+          oncontextmenu={(e) => {
+            hoverEnd();
+            openMenu(e, h);
+          }}
+        >
+          <span class="subject">{h.commit.subject}</span>
+          <span class="meta">
+            <span class="sha">{shortSha(h.commit.sha)}</span>
+            <span class="author">{formatAuthor(h.commit.author, "first")}</span>
+            <span class="when">{compactDate(h.commit.time)}</span>
+          </span>
+          {#if renamedFrom(h)}
+            <span class="renamed">← {renamedFrom(h)}</span>
           {/if}
         </div>
+      {/each}
+      {#if loading}<div class="empty">Loading…</div>{/if}
+    </div>
+
+    {#if isDir}
+      <div class="files">
+        {#each files as f (f.path)}
+          <div
+            class="frow"
+            class:sel={file?.path === f.path}
+            role="option"
+            tabindex="-1"
+            aria-selected={file?.path === f.path}
+            title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
+            onmousedown={(e) => e.button === 0 && showFile(f)}
+          >
+            <StatusBadge status={f.status} />
+            <span class="fname">{f.path.slice(path ? path.length + 1 : 0)}</span>
+          </div>
+        {/each}
+        {#if range && !files.length}<div class="empty">No files.</div>{/if}
+      </div>
+    {/if}
+
+    <div class="diff">
+      <div class="diff-body">
+        {#if pair && file && !problem}
+          <DiffView
+            bind:this={view}
+            original={pair.original.text ?? ""}
+            modified={pair.modified.text ?? ""}
+            path={file.path}
+            options={store.diffOptions}
+            onLineMenu={lineMenu}
+          />
+        {:else if pairError}
+          <div class="error">{pairError}</div>
+        {:else if problem}
+          <div class="empty">{problem}</div>
+        {/if}
       </div>
     </div>
   </div>
-</div>
+</Modal>
 
 {#if tip}
   <CommitTooltip commit={tip.commit} worktree={wt} x={tip.x} y={tip.y} />
@@ -361,37 +353,13 @@
 {/if}
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 350;
-    background: var(--backdrop);
-    display: grid;
-    place-items: center;
-    padding: 24px;
-  }
-  .dialog {
-    width: min(1500px, 94vw);
-    height: 88vh;
-    background: var(--bg);
-    border: 1px solid var(--border-raised);
-    border-radius: 10px;
-    box-shadow: var(--shadow-pop);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .spacer {
-    flex: 1;
-  }
-
-  .body {
+  .view {
     flex: 1;
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
   }
-  .body.dir {
+  .view.dir {
     grid-template-columns: minmax(240px, 320px) minmax(180px, 260px) minmax(0, 1fr);
   }
   .commits,

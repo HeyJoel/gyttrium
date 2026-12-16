@@ -206,10 +206,12 @@ Svelte 5 frontend renders it.
       (a hint or one side action) on the left, then `actions`, Cancel first
       and the main button last. `size` is `s` (440: a question or one
       field), `m` (560, the default), `l` (720: lists, settings) or `xl`
-      (900 by 680, app Settings, with its pages in a `nav` column). Only
-      the top dialog answers Enter and Esc. Every dialog uses it, Settings
-      included; the full-size modals (Quick edit, Blame, History, Preview, PR
-      comments) still have shells of their own.
+      (900 by 680, app Settings, with its pages in a `nav` column) or
+      `full` (nearly the window, for a view: Quick edit, Blame, History,
+      Preview, pull request comments), whose body is unpadded and whose
+      controls go in the header's `extras` and `tools`. Only the top dialog
+      answers Enter and Esc, and Esc leaves an open right-click menu, or a
+      key something inside already handled, alone. Every dialog uses it.
     - The form kit (`components/form/`), for what goes in a dialog's body:
       - `Field`: a label (with `optional`), its control, and one line of
         `help` or, in its place, the field's `error`.
@@ -304,14 +306,15 @@ Svelte 5 frontend renders it.
     (a `button.seg` of two spans, which a click anywhere flips), choices of three or more (a
     `div.seg` of buttons, as a radio group, like the diff layout in `DiffControls`), dividers between groups of buttons (`.sep`) and colours, so a component only adds its own layout.
   - A header reads: icon, bold `.title`, dim extras, `.spacer`, then actions.
-    A dialog about a path is titled "History: path" in its `.title`, not a
-    boxed `<code>` that looks like an input. Usage hints go in tooltips, not
-    header text.
+    A dialog's title is the action ("History", "Push"), and what it's about
+    (a path, a branch) is its `detail`, dim beside it, not a boxed `<code>`
+    that looks like an input or a long title. Usage hints go in tooltips,
+    not header text.
   - Text fields (`<input>` and `<textarea>`) take the `text-field` class from
     `app.css`, plus `mono` for names, refs and paths. The component sets only
     the field's size, never its padding, border or colours. Inputs inside a
     box of their own (`FilterBar`, Dropdown's filter) are the exception.
-  - Layering: dialogs sit at z-index 350–450 (`Modal` at 420, plus 10 for
+  - Layering: dialogs sit at z-index 420 and up (`Modal` at 420, plus 10 for
     each dialog under it). Anything that can open from a
     dialog (right-click menus, dropdowns, tooltips) goes above them, or it
     opens out of sight behind the dialog.

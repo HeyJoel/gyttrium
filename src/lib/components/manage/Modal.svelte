@@ -7,7 +7,9 @@
   // The shell every dialog shares: a header bar (icon, title, a dim detail such as the branch or path it's
   // about, the close button), a body that scrolls, and a footer bar (a hint or side action on the left, then
   // Cancel and the main button). Sizes: s for a question or one field, m for most, l for lists and settings,
-  // xl for app Settings, with a `nav` column of pages beside the body.
+  // xl for app Settings, with a `nav` column of pages beside the body, and full for a view of its own (Quick
+  // edit, Blame, History, Preview, pull request comments): nearly the window's size, its body unpadded for the
+  // view to lay out, its controls in the header (`extras`, then `tools`), and usually no footer.
   let {
     title,
     detail,
@@ -21,29 +23,36 @@
     actions,
     footer,
     nav,
+    extras,
+    tools,
   }: {
     title: string;
     /** What the dialog is about (a branch, a path), shown dim after the title. */
     detail?: string;
     detailMono?: boolean;
-    /** An `Icon` name for the header. */
-    icon?: string;
-    size?: "s" | "m" | "l" | "xl";
+    /** An `Icon` name for the header, or a snippet (a Codicon). */
+    icon?: string | Snippet;
+    size?: "s" | "m" | "l" | "xl" | "full";
     /** While true, Esc, the backdrop and the close button don't close it. */
     busy?: boolean;
     /** A question that needs an answer (role="alertdialog"). */
     alert?: boolean;
     onclose: () => void;
     children: Snippet;
-    /** The footer's buttons: Cancel, then the main one (`primary`, or `danger` when it loses something). */
-    actions: Snippet;
+    /** The footer's buttons: Cancel, then the main one (`primary`, or `danger` when it loses something). With
+     *  neither `actions` nor `footer` there's no footer. */
+    actions?: Snippet;
     /** The footer's left end: a hint, or one side action. */
     footer?: Snippet;
     /** A column beside the body, under the header: the pages of a dialog with several (app Settings). */
     nav?: Snippet;
+    /** In the header after the detail: dim notes about what's shown ("● edited"). */
+    extras?: Snippet;
+    /** In the header before the close button: the view's controls. */
+    tools?: Snippet;
   } = $props();
 
-  const WIDTHS = { s: 440, m: 560, l: 720, xl: 900 };
+  const WIDTHS = { s: 440, m: 560, l: 720, xl: 900, full: 1500 };
   let dialogEl = $state<HTMLDivElement>();
   // Above the dialogs opened before it (a confirm over the dialog that asked it), below menus and tooltips.
   let z = $state(420);
@@ -57,6 +66,8 @@
   function onkey(e: KeyboardEvent) {
     if (!isTopDialog(dialogEl)) return;
     if (e.key === "Escape") {
+      // Something inside took it (the editor's find box), or a right-click menu is open: that closes first.
+      if (e.defaultPrevented || document.querySelector('[role="menu"]')) return;
       if (!busy) onclose();
     } else if (isSubmitKey(e)) {
       const main = footEl?.querySelector<HTMLButtonElement>("button.primary, button.danger");
@@ -83,13 +94,16 @@
     aria-modal="true"
     aria-label={detail ? `${title}: ${detail}` : title}
     class:xl={size === "xl"}
+    class:full={size === "full"}
     style="width:min({WIDTHS[size]}px, 100%)"
   >
     <div class="head toolbar">
-      {#if icon}<Icon name={icon} />{/if}
+      {#if typeof icon === "string"}<Icon name={icon} />{:else if icon}{@render icon()}{/if}
       <span class="title">{title}</span>
       {#if detail}<span class="detail selectable" class:mono={detailMono} title={detail}>{detail}</span>{/if}
+      {@render extras?.()}
       <span class="spacer"></span>
+      {@render tools?.()}
       <button title="Close (Esc)" aria-label="Close" disabled={busy} onclick={onclose}><Icon name="close" /></button>
     </div>
     {#if nav}
@@ -100,10 +114,12 @@
     {:else}
       <div class="body">{@render children()}</div>
     {/if}
-    <div class="foot" bind:this={footEl}>
-      {#if footer}<div class="foot-start">{@render footer()}</div>{/if}
-      <div class="actions">{@render actions()}</div>
-    </div>
+    {#if actions || footer}
+      <div class="foot" bind:this={footEl}>
+        {#if footer}<div class="foot-start">{@render footer()}</div>{/if}
+        <div class="actions">{@render actions?.()}</div>
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -126,6 +142,23 @@
     flex-direction: column;
     /* Height of text inputs and buttons alike. */
     --control-h: 28px;
+  }
+  /* Nearly the window's size, on the page's own background, for a view (an editor, a diff, a conversation). */
+  .dialog.full {
+    width: min(1500px, 94vw) !important;
+    height: 88vh;
+    max-height: none;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .dialog.full > .body {
+    flex: 1;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+  .dialog.full > .head {
+    border-radius: 0;
   }
   /* The same height whatever page it shows, so switching pages doesn't move the dialog. */
   .dialog.xl {

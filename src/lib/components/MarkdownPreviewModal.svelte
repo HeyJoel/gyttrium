@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { dialogFocus } from "#lib/dialogFocus.ts";
+  import Modal from "./manage/Modal.svelte";
+  import Callout from "./form/Callout.svelte";
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
   import { shortSha, store } from "#lib/store.svelte.ts";
   import { errMsg } from "#lib/helpers.ts";
-  import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";
   import MarkdownView from "./MarkdownView.svelte";
 
@@ -49,62 +49,33 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && !store.confirm && close()} />
-
-<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label="Markdown preview">
-    <div class="head toolbar">
-      <Codicon name="markdown" />
-      <span class="title selectable" title={path}>Preview: {path}</span>
-      {#if rev}<span class="dim selectable" title={rev}>at {shortSha(rev)}</span>{/if}
-      <span class="spacer"></span>
-      <button
-        title={rev ? "Edit (only the working copy can be edited)" : "Edit"}
-        onclick={edit}
-        disabled={!wt || !!rev}
-      >
-        <Codicon name="edit" />
-      </button>
-      <button title="Close (Esc)" onclick={close}><Icon name="close" /></button>
-    </div>
-    <div class="body">
-      {#if error}
-        <div class="error">{error}</div>
-      {:else if text !== null && wt}
-        {#key path}<MarkdownView
-            {text}
-            {path}
-            {rev}
-            worktree={wt}
-            onopen={(p) => (view.mdPreviewTarget = { path: p, rev })}
-          />{/key}
-      {/if}
-    </div>
+<Modal title="Preview" detail={path} detailMono size="full" onclose={close}>
+  {#snippet icon()}<Codicon name="markdown" />{/snippet}
+  {#snippet extras()}
+    {#if rev}<span class="dim selectable" title={rev}>at {shortSha(rev)}</span>{/if}
+  {/snippet}
+  {#snippet tools()}
+    <button title={rev ? "Edit (only the working copy can be edited)" : "Edit"} onclick={edit} disabled={!wt || !!rev}>
+      <Codicon name="edit" />
+    </button>
+  {/snippet}
+  <div class="scroll">
+    {#if error}
+      <div class="error"><Callout kind="error">{error}</Callout></div>
+    {:else if text !== null && wt}
+      {#key path}<MarkdownView
+          {text}
+          {path}
+          {rev}
+          worktree={wt}
+          onopen={(p) => (view.mdPreviewTarget = { path: p, rev })}
+        />{/key}
+    {/if}
   </div>
-</div>
+</Modal>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 350;
-    background: var(--backdrop);
-    display: grid;
-    place-items: center;
-    padding: 24px;
-  }
-  .dialog {
-    width: min(1000px, 94vw);
-    height: 88vh;
-    background: var(--bg);
-    border: 1px solid var(--border-raised);
-    border-radius: 10px;
-    box-shadow: var(--shadow-pop);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .body {
+  .scroll {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -114,6 +85,7 @@
   }
   .dim {
     color: var(--fg-dim);
+    font-size: 12px;
     flex: none;
   }
 </style>

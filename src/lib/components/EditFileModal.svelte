@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dialogFocus } from "#lib/dialogFocus.ts";
+  import Modal from "./manage/Modal.svelte";
   import { onDestroy, onMount } from "svelte";
   import { api } from "#lib/api.ts";
   import { store, isProse } from "#lib/store.svelte.ts";
@@ -343,97 +343,65 @@
       },
     };
   }
-
-  function onkey(e: KeyboardEvent) {
-    // Esc in the editor itself is handled by its own command (see onMount).
-    if (e.key !== "Escape" || e.defaultPrevented || store.confirm) return;
-    close();
-  }
 </script>
 
-<svelte:window onkeydown={onkey} />
-
-<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label="Edit file">
-    <div class="head toolbar">
-      <Icon name="file" />
-      <span class="title selectable" title={path}>Edit: {path}</span>
-      {#if dirty}<span class="hint" title="Unsaved changes">● edited</span>{/if}
-      {#if marksAgainst}
-        <span class="hint" title="The marks beside the lines show the changes in {marksAgainst.label}, as the diff did">
-          Marks: {marksAgainst.label}
-        </span>
-      {/if}
-      <span class="spacer"></span>
-      {#if eolNote}<span class="warn" title={eolNote}>Mixed line endings</span>{/if}
-      {#if markdown}
-        <button
-          class:on={showPreview}
-          title="Show a preview beside the text"
-          onclick={() => store.setPref("editPreview", !store.prefs.editPreview)}
-        >
-          <Codicon name="openPreview" />
-        </button>
-      {/if}
+<Modal title="Quick edit" detail={path} detailMono icon="file" size="full" onclose={close}>
+  {#snippet extras()}
+    {#if dirty}<span class="hint" title="Unsaved changes">● edited</span>{/if}
+    {#if marksAgainst}
+      <span class="hint" title="The marks beside the lines show the changes in {marksAgainst.label}, as the diff did">
+        Marks: {marksAgainst.label}
+      </span>
+    {/if}
+  {/snippet}
+  {#snippet tools()}
+    {#if eolNote}<span class="warn" title={eolNote}>Mixed line endings</span>{/if}
+    {#if markdown}
       <button
-        class:on={store.wrapsLines(path)}
-        title={isProse(path) ? "Wrap long lines (prose files: Markdown, text)" : "Wrap long lines (code files)"}
-        onclick={() => store.toggleWrap(path)}
+        class:on={showPreview}
+        title="Show a preview beside the text"
+        onclick={() => store.setPref("editPreview", !store.prefs.editPreview)}
       >
-        <Codicon name="wordWrap" />
+        <Codicon name="openPreview" />
       </button>
-      <button
-        title="Open in {store.editorName}"
-        onclick={() => wt && store.openEditor(view.absolutePath(path))}
-        disabled={!wt}
-      >
-        <Codicon name="linkExternal" />
-      </button>
-      <button class="save" onclick={() => save()} disabled={!loaded || saving || !dirty} title="Save ({mod}S)">
-        Save
-      </button>
-      <button title="Close (Esc)" onclick={close}><Icon name="close" /></button>
-    </div>
-    <div class="body" class:split={showPreview}>
-      {#if error}<div class="error">{error}</div>{/if}
-      <div class="editor" bind:this={el}></div>
-      <div class="differ" bind:this={diffEl} aria-hidden="true"></div>
-      {#if showPreview && loaded && wt}
-        <div class="preview">
-          {#if tooBigToPreview}
-            <p class="note">
-              This file is too large to preview while editing. Save it, then choose Preview… from its right-click menu.
-            </p>
-          {:else}
-            <MarkdownView text={previewText} {path} worktree={wt} />
-          {/if}
-        </div>
-      {/if}
-    </div>
+    {/if}
+    <button
+      class:on={store.wrapsLines(path)}
+      title={isProse(path) ? "Wrap long lines (prose files: Markdown, text)" : "Wrap long lines (code files)"}
+      onclick={() => store.toggleWrap(path)}
+    >
+      <Codicon name="wordWrap" />
+    </button>
+    <button
+      title="Open in {store.editorName}"
+      onclick={() => wt && store.openEditor(view.absolutePath(path))}
+      disabled={!wt}
+    >
+      <Codicon name="linkExternal" />
+    </button>
+    <button class="save" onclick={() => save()} disabled={!loaded || saving || !dirty} title="Save ({mod}S)">
+      Save
+    </button>
+  {/snippet}
+  <div class="view" class:split={showPreview}>
+    {#if error}<div class="error">{error}</div>{/if}
+    <div class="editor" bind:this={el}></div>
+    <div class="differ" bind:this={diffEl} aria-hidden="true"></div>
+    {#if showPreview && loaded && wt}
+      <div class="preview">
+        {#if tooBigToPreview}
+          <p class="note">
+            This file is too large to preview while editing. Save it, then choose Preview… from its right-click menu.
+          </p>
+        {:else}
+          <MarkdownView text={previewText} {path} worktree={wt} />
+        {/if}
+      </div>
+    {/if}
   </div>
-</div>
+</Modal>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 350;
-    background: var(--backdrop);
-    display: grid;
-    place-items: center;
-    padding: 24px;
-  }
-  .dialog {
-    width: min(1200px, 94vw);
-    height: 88vh;
-    background: var(--bg);
-    border: 1px solid var(--border-raised);
-    border-radius: 10px;
-    box-shadow: var(--shadow-pop);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
   .hint {
     color: var(--mod);
     font-size: 12px;
@@ -447,17 +415,17 @@
     color: var(--mod);
     white-space: nowrap;
   }
-  .toolbar button.save {
+  button.save {
     width: auto;
     padding: 0 12px;
     background: var(--accent);
     border-color: var(--accent);
     color: white;
   }
-  .toolbar button.save:disabled {
+  button.save:disabled {
     opacity: 0.45;
   }
-  .body {
+  .view {
     flex: 1;
     min-height: 0;
     position: relative;
@@ -486,11 +454,11 @@
     z-index: -1;
     pointer-events: none;
   }
-  .body.split {
+  .view.split {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .body.split .error {
+  .view.split .error {
     grid-column: 1 / -1;
   }
   .note {

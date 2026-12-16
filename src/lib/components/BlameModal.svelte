@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dialogFocus } from "#lib/dialogFocus.ts";
+  import Modal from "./manage/Modal.svelte";
   import { onDestroy, onMount } from "svelte";
   import { api, commitDetails, loadedCommitDetails } from "#lib/api.ts";
   import type { Blame, CommitDetails } from "#lib/types.ts";
@@ -230,87 +230,61 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && !menu && close()} />
-
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
 {/if}
 
-<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="dialog" use:dialogFocus role="dialog" aria-modal="true" aria-label="Blame">
-    <div class="head toolbar">
-      <Icon name="file" />
-      <span class="title selectable" title={path}>Blame: {path}</span>
-      {#if revName}<span class="hint">at {revName}</span>{:else}<span class="hint"> working copy </span>{/if}
-      <span class="spacer"></span>
-      <span class="legend" title="Line age">
-        <span class="sw blame-heat-0"></span>week
-        <span class="sw blame-heat-1"></span>month
-        <span class="sw blame-heat-2"></span>6 months
-        <span class="sw blame-heat-3"></span>2 years
-        <span class="sw blame-heat-4"></span>older
-      </span>
-      <button title="Close (Esc)" onclick={close}><Icon name="close" /></button>
-    </div>
-    <div class="body">
-      <div class="editor" bind:this={el}></div>
-      <aside class="details">
-        {#if error}
-          <div class="error">{error}</div>
-        {:else if !blame}
-          <p class="muted">Loading…</p>
-        {:else if commitAt}
-          <p class="line-head">Line {currentLine} · last changed in</p>
-          {#if commitAt.uncommitted}
-            <p class="subject">Uncommitted change</p>
-            <p class="muted">This line has changed in your working copy and isn't committed yet.</p>
-          {:else}
-            <p class="subject selectable">{commitAt.summary}</p>
-            <p class="meta">{commitAt.author} &lt;{commitAt.email}&gt;</p>
-            <p class="meta">{fullDate(commitAt.time)} ({compactDate(commitAt.time, now)})</p>
-            {#if details && details.committer !== details.author}
-              <p class="meta">Committed by {details.committer} · {fullDate(details.commitTime)}</p>
-            {/if}
-            <p class="meta mono selectable">{commitAt.sha}</p>
-            <div class="actions">
-              <button onclick={() => copyText(commitAt!.sha, "Copied SHA")}>Copy SHA</button>
-              <button onclick={() => showInHistory(commitAt!.sha)}>Show in history</button>
-              {#if commitWeb}
-                <button title={commitWeb.url} onclick={() => store.openWeb(commitWeb!.url)}>
-                  Open on {commitWeb.target.web.site}
-                </button>
-              {/if}
-            </div>
-            <!-- The rest of the message scrolls on its own, so a long one never pushes the details away. -->
-            {#if body}<pre class="message selectable">{body}</pre>{/if}
+<Modal title="Blame" detail={path} detailMono icon="file" size="full" onclose={close}>
+  {#snippet extras()}
+    {#if revName}<span class="hint">at {revName}</span>{:else}<span class="hint">working copy</span>{/if}
+  {/snippet}
+  {#snippet tools()}
+    <span class="legend" title="Line age">
+      <span class="sw blame-heat-0"></span>week
+      <span class="sw blame-heat-1"></span>month
+      <span class="sw blame-heat-2"></span>6 months
+      <span class="sw blame-heat-3"></span>2 years
+      <span class="sw blame-heat-4"></span>older
+    </span>
+  {/snippet}
+  <div class="view">
+    <div class="editor" bind:this={el}></div>
+    <aside class="details">
+      {#if error}
+        <div class="error">{error}</div>
+      {:else if !blame}
+        <p class="muted">Loading…</p>
+      {:else if commitAt}
+        <p class="line-head">Line {currentLine} · last changed in</p>
+        {#if commitAt.uncommitted}
+          <p class="subject">Uncommitted change</p>
+          <p class="muted">This line has changed in your working copy and isn't committed yet.</p>
+        {:else}
+          <p class="subject selectable">{commitAt.summary}</p>
+          <p class="meta">{commitAt.author} &lt;{commitAt.email}&gt;</p>
+          <p class="meta">{fullDate(commitAt.time)} ({compactDate(commitAt.time, now)})</p>
+          {#if details && details.committer !== details.author}
+            <p class="meta">Committed by {details.committer} · {fullDate(details.commitTime)}</p>
           {/if}
+          <p class="meta mono selectable">{commitAt.sha}</p>
+          <div class="actions">
+            <button onclick={() => copyText(commitAt!.sha, "Copied SHA")}>Copy SHA</button>
+            <button onclick={() => showInHistory(commitAt!.sha)}>Show in history</button>
+            {#if commitWeb}
+              <button title={commitWeb.url} onclick={() => store.openWeb(commitWeb!.url)}>
+                Open on {commitWeb.target.web.site}
+              </button>
+            {/if}
+          </div>
+          <!-- The rest of the message scrolls on its own, so a long one never pushes the details away. -->
+          {#if body}<pre class="message selectable">{body}</pre>{/if}
         {/if}
-      </aside>
-    </div>
+      {/if}
+    </aside>
   </div>
-</div>
+</Modal>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 350;
-    background: var(--backdrop);
-    display: grid;
-    place-items: center;
-    padding: 24px;
-  }
-  .dialog {
-    width: min(1400px, 94vw);
-    height: 88vh;
-    background: var(--bg);
-    border: 1px solid var(--border-raised);
-    border-radius: 10px;
-    box-shadow: var(--shadow-pop);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
   .hint {
     color: var(--fg-dim);
     font-size: 12px;
@@ -330,7 +304,7 @@
     border-radius: 2px;
     margin-left: 6px;
   }
-  .body {
+  .view {
     flex: 1;
     min-height: 0;
     display: grid;

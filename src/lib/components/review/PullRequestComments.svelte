@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dialogFocus } from "#lib/dialogFocus.ts";
+  import Modal from "../manage/Modal.svelte";
   import { onMount } from "svelte";
   import { store } from "#lib/store.svelte.ts";
   import { compactDate, fullDate } from "#lib/historyFormat.ts";
@@ -26,16 +26,10 @@
   let conv = $derived(session.conv);
   let hideResolved = $state(false);
   const close = () => (store.reviewShown = null);
-  let dialogEl: HTMLDivElement;
   /**
    * Esc closes the conversation, unless it's for something open over it (a menu, or a dialog opened from it,
    * such as Finish review or a confirmation). Those see Esc after this does, so they can't stop it.
    */
-  function onkey(e: KeyboardEvent) {
-    if (e.key !== "Escape" || e.defaultPrevented) return;
-    const above = [...document.querySelectorAll('[role="menu"], [aria-modal="true"]')].some((el) => el !== dialogEl);
-    if (!above) close();
-  }
   const secs = (iso: string | null) => (iso ? Date.parse(iso) / 1000 : 0);
 
   type Item =
@@ -102,204 +96,160 @@
   );
 </script>
 
-<svelte:window onkeydown={onkey} />
-
-<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div
-    class="dialog"
-    use:dialogFocus
-    role="dialog"
-    aria-modal="true"
-    aria-label="Pull request #{number}"
-    bind:this={dialogEl}
-  >
-    <div class="head toolbar">
-      <Codicon name="commentDiscussion" size={15} />
-      <span class="title selectable" title={conv?.pullRequest.title}>
-        #{number}{conv ? ` ${conv.pullRequest.title}` : ""}
+<Modal title="Pull request" detail="#{number}{conv ? ` ${conv.pullRequest.title}` : ''}" size="full" onclose={close}>
+  {#snippet icon()}<Codicon name="commentDiscussion" size={15} />{/snippet}
+  {#snippet extras()}
+    {#if conv}
+      <span class="state {conv.pullRequest.draft ? 'draft' : conv.pullRequest.state}">{stateLabel}</span>
+      <span class="dim brief">
+        {conv.pullRequest.headBranch} → {conv.pullRequest.baseBranch} · {openThreads} open {openThreads === 1
+          ? "thread"
+          : "threads"}{resolvedThreads ? `, ${resolvedThreads} resolved` : ""}
       </span>
-      {#if conv}
-        <span class="state {conv.pullRequest.draft ? 'draft' : conv.pullRequest.state}">{stateLabel}</span>
-        <span class="dim">
-          {conv.pullRequest.headBranch} → {conv.pullRequest.baseBranch} · {openThreads} open {openThreads === 1
-            ? "thread"
-            : "threads"}{resolvedThreads ? `, ${resolvedThreads} resolved` : ""}
-        </span>
+    {/if}
+  {/snippet}
+  {#snippet tools()}
+    {#if resolvedThreads}
+      <button class="seg" title="Show or hide resolved threads" onclick={() => (hideResolved = !hideResolved)}>
+        <span class:on={!hideResolved}>All</span><span class:on={hideResolved}>Unresolved</span>
+      </button>
+      <span class="sep"></span>
+    {/if}
+    <button title="Reload" onclick={() => session.load()} disabled={session.loading}><Icon name="refresh" /></button>
+    {#if conv}
+      <button title="Open on the site" onclick={() => store.openWeb(conv!.pullRequest.url)}>
+        <Codicon name="linkExternal" />
+      </button>
+    {/if}
+  {/snippet}
+  <div class="view">
+    {#if session.error}
+      <div class="error">{session.error}</div>
+    {/if}
+    {#if !conv}
+      {#if !session.error}<div class="empty">Loading…</div>{/if}
+    {:else}
+      {@const pr = conv.pullRequest}
+      {#if !conv.canWrite}
+        <div class="note">You can read this pull request but not comment on it, as {conv.viewer}.</div>
       {/if}
-      <span class="spacer"></span>
-      {#if resolvedThreads}
-        <button class="seg" title="Show or hide resolved threads" onclick={() => (hideResolved = !hideResolved)}>
-          <span class:on={!hideResolved}>All</span><span class:on={hideResolved}>Unresolved</span>
-        </button>
-        <span class="sep"></span>
-      {/if}
-      <button title="Reload" onclick={() => session.load()} disabled={session.loading}><Icon name="refresh" /></button>
-      {#if conv}
-        <button title="Open on the site" onclick={() => store.openWeb(conv!.pullRequest.url)}>
-          <Codicon name="linkExternal" />
-        </button>
-      {/if}
-      <button title="Close (Esc)" onclick={close}><Icon name="close" /></button>
-    </div>
+      <div class="card">
+        <ReviewCommentView
+          comment={{
+            author: pr.author,
+            body: pr.body.trim() ? pr.body : "_No description._",
+            created: pr.created,
+            url: pr.url,
+            id: pr.id,
+            reactions: pr.reactions,
+          }}
+          {session}
+          extra="opened this"
+        />
+      </div>
 
-    <div class="body">
-      {#if session.error}
-        <div class="error">{session.error}</div>
-      {/if}
-      {#if !conv}
-        {#if !session.error}<div class="empty">Loading…</div>{/if}
-      {:else}
-        {@const pr = conv.pullRequest}
-        {#if !conv.canWrite}
-          <div class="note">You can read this pull request but not comment on it, as {conv.viewer}.</div>
+      {#each items as item (itemKey(item))}
+        {#if item.kind === "comment"}
+          <div class="card">
+            <ReviewCommentView comment={item.comment} {session} mine={item.comment.author === conv.viewer} />
+          </div>
+        {:else if item.kind === "review"}
+          {@const r = item.review}
+          {@const folded = isFolded(r, item.threads)}
+          {@const open = item.threads.filter((t) => !t.resolved).length}
+          <div class="card review {r.state}">
+            <button
+              class="review-head"
+              aria-expanded={!folded}
+              title={folded ? "Show the review" : "Fold the review"}
+              onclick={() => (foldedReviews[r.id] = !folded)}
+            >
+              <span class="chevron" class:open={!folded}><Codicon name="chevronRight" size={12} /></span>
+              <span class="author">{r.author}</span>
+              <span class="dim">{VERDICT[r.state]}</span>
+              {#if r.submitted}
+                <span class="dim" title={fullDate(secs(r.submitted))}>{compactDate(secs(r.submitted))}</span>
+              {/if}
+              <span class="spacer"></span>
+              {#if item.threads.length}
+                <span class="dim">
+                  {item.threads.length}
+                  {item.threads.length === 1 ? "thread" : "threads"}{open
+                    ? ` · ${open} open`
+                    : reviewDone(item.threads)
+                      ? " · all resolved"
+                      : ""}
+                </span>
+              {/if}
+            </button>
+            {#if !folded}
+              {#if r.body.trim()}
+                <div class="review-body">
+                  <MarkdownView
+                    text={r.body}
+                    path=""
+                    worktree={repo}
+                    compact
+                    holdRemote
+                    site={session.imagesFor(r.id)}
+                  />
+                </div>
+              {/if}
+              <!-- Not one still pending: the site takes reactions only to reviews it has posted. -->
+              {#if r.state !== "pending" && (r.body.trim() || r.reactions.length)}
+                <div class="review-reactions">
+                  <Reactions {session} subject={r.id} reactions={r.reactions} />
+                </div>
+              {/if}
+              {#if item.threads.length}
+                <div class="review-threads">
+                  {#each item.threads as t (t.id)}
+                    <ReviewThreadCard {session} threadId={t.id} />
+                  {/each}
+                </div>
+              {/if}
+            {/if}
+          </div>
+        {:else}
+          <ReviewThreadCard {session} threadId={item.thread.id} />
         {/if}
+      {/each}
+
+      {#if conv.canWrite && pending.length}
+        <div class="card pending">
+          <span class="label">Your review</span>
+          <span class="dim">
+            {pending.length}
+            {pending.length === 1 ? "comment" : "comments"}, not posted yet
+          </span>
+          <span class="spacer"></span>
+          <button class="primary" onclick={() => (store.finishingReview = session)}>Finish review…</button>
+        </div>
+      {/if}
+
+      {#if conv.canWrite}
         <div class="card">
-          <ReviewCommentView
-            comment={{
-              author: pr.author,
-              body: pr.body.trim() ? pr.body : "_No description._",
-              created: pr.created,
-              url: pr.url,
-              id: pr.id,
-              reactions: pr.reactions,
-            }}
-            {session}
-            extra="opened this"
+          <ReviewBox
+            value={session.draft(PR_BOX)}
+            oninput={(text) => session.setDraft(PR_BOX, text)}
+            onsend={() => session.comment()}
+            placeholder="Comment on the pull request…"
+            label="Comment"
+            sending={!!session.sending[PR_BOX]}
           />
         </div>
-
-        {#each items as item (itemKey(item))}
-          {#if item.kind === "comment"}
-            <div class="card">
-              <ReviewCommentView comment={item.comment} {session} mine={item.comment.author === conv.viewer} />
-            </div>
-          {:else if item.kind === "review"}
-            {@const r = item.review}
-            {@const folded = isFolded(r, item.threads)}
-            {@const open = item.threads.filter((t) => !t.resolved).length}
-            <div class="card review {r.state}">
-              <button
-                class="review-head"
-                aria-expanded={!folded}
-                title={folded ? "Show the review" : "Fold the review"}
-                onclick={() => (foldedReviews[r.id] = !folded)}
-              >
-                <span class="chevron" class:open={!folded}><Codicon name="chevronRight" size={12} /></span>
-                <span class="author">{r.author}</span>
-                <span class="dim">{VERDICT[r.state]}</span>
-                {#if r.submitted}
-                  <span class="dim" title={fullDate(secs(r.submitted))}>{compactDate(secs(r.submitted))}</span>
-                {/if}
-                <span class="spacer"></span>
-                {#if item.threads.length}
-                  <span class="dim">
-                    {item.threads.length}
-                    {item.threads.length === 1 ? "thread" : "threads"}{open
-                      ? ` · ${open} open`
-                      : reviewDone(item.threads)
-                        ? " · all resolved"
-                        : ""}
-                  </span>
-                {/if}
-              </button>
-              {#if !folded}
-                {#if r.body.trim()}
-                  <div class="review-body">
-                    <MarkdownView
-                      text={r.body}
-                      path=""
-                      worktree={repo}
-                      compact
-                      holdRemote
-                      site={session.imagesFor(r.id)}
-                    />
-                  </div>
-                {/if}
-                <!-- Not one still pending: the site takes reactions only to reviews it has posted. -->
-                {#if r.state !== "pending" && (r.body.trim() || r.reactions.length)}
-                  <div class="review-reactions">
-                    <Reactions {session} subject={r.id} reactions={r.reactions} />
-                  </div>
-                {/if}
-                {#if item.threads.length}
-                  <div class="review-threads">
-                    {#each item.threads as t (t.id)}
-                      <ReviewThreadCard {session} threadId={t.id} />
-                    {/each}
-                  </div>
-                {/if}
-              {/if}
-            </div>
-          {:else}
-            <ReviewThreadCard {session} threadId={item.thread.id} />
-          {/if}
-        {/each}
-
-        {#if conv.canWrite && pending.length}
-          <div class="card pending">
-            <span class="label">Your review</span>
-            <span class="dim">
-              {pending.length}
-              {pending.length === 1 ? "comment" : "comments"}, not posted yet
-            </span>
-            <span class="spacer"></span>
-            <button class="primary" onclick={() => (store.finishingReview = session)}>Finish review…</button>
-          </div>
-        {/if}
-
-        {#if conv.canWrite}
-          <div class="card">
-            <ReviewBox
-              value={session.draft(PR_BOX)}
-              oninput={(text) => session.setDraft(PR_BOX, text)}
-              onsend={() => session.comment()}
-              placeholder="Comment on the pull request…"
-              label="Comment"
-              sending={!!session.sending[PR_BOX]}
-            />
-          </div>
-        {/if}
       {/if}
-    </div>
+    {/if}
   </div>
-</div>
+</Modal>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 350;
-    background: var(--backdrop);
-    display: grid;
-    place-items: center;
-    padding: 24px;
-  }
-  .dialog {
-    width: min(920px, 94vw);
-    height: 88vh;
-    background: var(--bg);
-    border: 1px solid var(--border-raised);
-    border-radius: 10px;
-    box-shadow: var(--shadow-pop);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .head .title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-  }
-  .head .dim {
+  .dim.brief {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0;
     flex-shrink: 10;
-  }
-  .spacer {
-    flex: 1;
   }
   .dim {
     color: var(--fg-dim);
@@ -321,18 +271,18 @@
     background: var(--accent);
   }
 
-  .body {
+  .view {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    /* The same space above the first item as between items. */
-    padding: 20px 18px 24px;
+    /* The same space above the first item as between items; the conversation keeps a reading width, centred. */
+    padding: 20px max(18px, calc((100% - 884px) / 2)) 24px;
     display: flex;
     flex-direction: column;
     /* Wider than the gap between a review's own threads, so each review reads as one block. */
     gap: 20px;
   }
-  .body > :global(*) {
+  .view > :global(*) {
     flex: none;
   }
   .error {
