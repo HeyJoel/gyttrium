@@ -204,6 +204,7 @@
     addCommentButton(editor.getOriginalEditor(), "original");
     addCommentButton(editor.getModifiedEditor(), "modified");
     addCommentButton(fileEditor, "modified");
+    for (const ed of [editor.getOriginalEditor(), editor.getModifiedEditor(), fileEditor]) linesFromGutter(ed);
     if (onLineHover) {
       watchLineNumbers(editor.getOriginalEditor(), "original");
       watchLineNumbers(editor.getModifiedEditor(), "modified");
@@ -544,6 +545,28 @@
         cleanUp();
       },
     };
+  }
+
+  /**
+   * A click (or drag down) on the line numbers selects whole lines, which Monaco ends at the start of the
+   * next line, leaving the cursor there: its number lit and Quick edit opening on it. End the selection at
+   * the end of the last line clicked instead. A drag up already leaves the cursor on the first line.
+   */
+  function linesFromGutter(ed: MonacoEditor.ICodeEditor) {
+    if (!monaco) return;
+    const m = monaco;
+    let fromGutter = false;
+    ed.onMouseDown((e) => (fromGutter = e.target.type === m.editor.MouseTargetType.GUTTER_LINE_NUMBERS));
+    ed.onMouseUp(() => {
+      if (!fromGutter) return;
+      fromGutter = false;
+      const sel = ed.getSelection();
+      const model = ed.getModel();
+      if (!sel || !model || sel.getDirection() !== m.SelectionDirection.LTR) return;
+      if (sel.endColumn !== 1 || sel.endLineNumber <= sel.startLineNumber) return;
+      const end = sel.endLineNumber - 1;
+      ed.setSelection(new m.Selection(sel.startLineNumber, sel.startColumn, end, model.getLineMaxColumn(end)));
+    });
   }
 
   // --- resting on a line number (`onLineHover`) ---
