@@ -216,6 +216,11 @@
     display: flex;
     flex-direction: column;
   }
+  /* Opened by a click, the menu itself takes the focus (so the arrow keys work). It isn't a control, so no
+     ring: WebKit draws one on a programmatic focus whenever the last input was a key. */
+  .menu:focus {
+    outline: none;
+  }
   button {
     justify-content: space-between;
     padding: 4px 10px;
