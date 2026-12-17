@@ -2,7 +2,9 @@
   import { store } from "#lib/store.svelte.ts";
   import type { Blob } from "#lib/types.ts";
   import { mount, unmount } from "svelte";
-  import DiffView, { type LineMenuEvent, type LineZone } from "./DiffView.svelte";
+  import DiffView, { type LineHover, type LineMenuEvent, type LineZone } from "./DiffView.svelte";
+  import LineBlameTip from "./LineBlameTip.svelte";
+  import { diffBlame } from "#lib/lineBlame.ts";
   import ReviewThreadCard from "./review/ReviewThreadCard.svelte";
   import DraftThreadCard from "./review/DraftThreadCard.svelte";
   import { placeThreads } from "#lib/review.svelte.ts";
@@ -219,6 +221,14 @@
     };
   }
 
+  // --- resting on a line number: who last changed the line ---
+  let lineHover = $state.raw<LineHover | null>(null);
+  let blame = $derived.by(() => {
+    const cmp = store.view.pairCmp;
+    const wt = store.view.selectedWorktree;
+    return cmp && wt && file && pair && showText ? diffBlame(wt, cmp, file, pair) : null;
+  });
+
   // A Markdown file gets a Preview button: of the working copy, or the version in the commit shown.
   let preview = $derived(shown && mdPreviewSource(shown));
 
@@ -276,6 +286,9 @@
 
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
+{#if store.view.selectedWorktree}
+  <LineBlameTip hover={menu ? null : lineHover} {blame} worktree={store.view.selectedWorktree} />
 {/if}
 
 <section class="diff" bind:this={section}>
@@ -342,6 +355,7 @@
             ? (side, line) => !commentBlock(side, line, line)
             : undefined}
           onAddComment={addComment}
+          onLineHover={(h) => (lineHover = h)}
         />
       </div>
     {/if}

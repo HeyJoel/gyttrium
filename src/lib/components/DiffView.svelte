@@ -22,6 +22,17 @@
     line: number;
     render: (el: HTMLElement) => () => void;
   }
+
+  /**
+   * The pointer has rested on a line number: line `line` (1-based) of a side, at `x`, `y` on screen. In the
+   * inline layout a removed line, which has no number shown, counts from its place in the gutter.
+   */
+  export interface LineHover {
+    side: "original" | "modified";
+    line: number;
+    x: number;
+    y: number;
+  }
 </script>
 
 <script lang="ts">
@@ -44,6 +55,7 @@
     zones = [],
     canComment,
     onAddComment,
+    onLineHover,
   }: {
     original: string;
     modified: string;
@@ -59,6 +71,8 @@
     canComment?: (side: LineZone["side"], line: number) => boolean;
     /** The + was clicked: a comment on lines `from`–`to` (the selection, if the line is in it). */
     onAddComment?: (side: LineZone["side"], from: number, to: number) => void;
+    /** Given: called when the pointer rests on a line number, and with null when it leaves it. */
+    onLineHover?: (h: LineHover | null) => void;
   } = $props();
 
   type Monaco = Awaited<ReturnType<typeof loadMonaco>>;
@@ -190,10 +204,16 @@
     addCommentButton(editor.getOriginalEditor(), "original");
     addCommentButton(editor.getModifiedEditor(), "modified");
     addCommentButton(fileEditor, "modified");
+    if (onLineHover) {
+      watchLineNumbers(editor.getOriginalEditor(), "original");
+      watchLineNumbers(editor.getModifiedEditor(), "modified");
+      watchLineNumbers(fileEditor, "modified");
+    }
     ready = true;
   });
 
   onDestroy(() => {
+    clearTimeout(hoverTimer);
     clearTimeout(dimTimer);
     clearTimeout(giveUpTimer);
     const top = scroller()?.getScrollTop();
@@ -524,6 +544,109 @@
         cleanUp();
       },
     };
+  }
+
+  // --- resting on a line number (`onLineHover`) ---
+  /** How long the pointer rests on a line number before it counts. Moving on to the next line then counts at once. */
+  const HOVER_MS = 450;
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The line under the pointer, and whether it has been reported. */
+  let hovering: LineHover | null = null;
+  let hoverShown = false;
+
+  function hoverAt(h: LineHover) {
+    if (hovering && hovering.side === h.side && hovering.line === h.line) return;
+    hovering = h;
+    if (hoverShown) return onLineHover?.(h);
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => {
+      hoverShown = true;
+      if (hovering) onLineHover?.(hovering);
+    }, HOVER_MS);
+  }
+  function hoverOff() {
+    clearTimeout(hoverTimer);
+    hovering = null;
+    if (!hoverShown) return;
+    hoverShown = false;
+    onLineHover?.(null);
+  }
+
+  /** Report the pointer resting on `ed`'s line numbers, which are `side`'s lines, and removed lines inline. */
+  function watchLineNumbers(ed: MonacoEditor.ICodeEditor, side: LineHover["side"]) {
+    if (!monaco) return;
+    const T = monaco.editor.MouseTargetType;
+    ed.onMouseMove((e) => {
+      const { clientX: x, clientY: y } = e.event.browserEvent;
+      let at: LineHover | null = null;
+      if (e.target.type === T.GUTTER_LINE_NUMBERS && e.target.position)
+        at = { side, line: e.target.position.lineNumber, x, y };
+      else if (e.target.type === T.GUTTER_VIEW_ZONE && side === "modified" && ed !== fileEditor) {
+        const line = removedLineAt(e.target.element, e.target.detail.afterLineNumber, y);
+        if (line) at = { side: "original", line, x, y };
+      }
+      if (at) hoverAt(at);
+      else hoverOff();
+    });
+    ed.onMouseLeave(hoverOff);
+    ed.onDidScrollChange(hoverOff);
+    ed.onDidChangeModel(hoverOff);
+    ed.onDidChangeModelContent(hoverOff);
+  }
+
+  /**
+   * The old side's line at `y` in the inline layout, where removed lines are shown between the new side's,
+   * after line `after`, with no numbers of their own. `el` is what's under the pointer in their gutter.
+   */
+  function removedLineAt(el: Element | null, after: number, y: number): number | null {
+    const margin =
+      el?.closest(".inline-deleted-margin-view-zone") ?? el?.querySelector(".inline-deleted-margin-view-zone");
+    if (!margin || !editor) return null;
+    // A removal's lines go after the line before its new lines, or before the line after it if it has none.
+    const c = editor
+      .getLineChanges()
+      ?.find(
+        (c) =>
+          c.originalEndLineNumber > 0 &&
+          (c.modifiedEndLineNumber ? c.modifiedStartLineNumber - 1 : c.modifiedStartLineNumber) === after,
+      );
+    if (!c) return null;
+    const from = c.originalStartLineNumber;
+    const rows = wrappedRows(from, c.originalEndLineNumber);
+    const total = rows.reduce((a, b) => a + b, 0);
+    // As a share of the zone's height, which the interface scale (a zoom on the page) leaves as it is.
+    const r = margin.getBoundingClientRect();
+    const row = Math.floor(((y - r.top) / r.height) * total);
+    for (let i = 0, end = 0; i < rows.length; i++) if (row < (end += rows[i])) return from + i;
+    return null;
+  }
+
+  /**
+   * How many rows each of the old side's lines `from`–`to` takes when shown removed in the inline layout:
+   * wrapped as the new side wraps, as Monaco does. Monaco has no public way to ask, so if it can't be
+   * reached, one each (exact unless the lines wrap).
+   */
+  function wrappedRows(from: number, to: number): number[] {
+    const ones = Array.from({ length: to - from + 1 }, () => 1);
+    const original = editor?.getModel()?.original;
+    const ed = editor?.getModifiedEditor();
+    if (!original || !ed || ed.getOption(monaco!.editor.EditorOption.wordWrap) === "off") return ones;
+    try {
+      type Breaks = { addRequest(line: number, prev: null): void; finalize(): ({ breakOffsets: number[] } | null)[] };
+      const vm = (
+        ed as unknown as { _getViewModel?(): { createLineBreaksComputer?(ctx: object): Breaks } }
+      )._getViewModel?.();
+      const breaks = vm?.createLineBreaksComputer?.({
+        getLineContent: (l: number) => original.getLineContent(l),
+        getLineInjectedText: () => null,
+      });
+      if (!breaks) return ones;
+      for (let l = from; l <= to; l++) breaks.addRequest(l, null);
+      const out = breaks.finalize().map((b) => (b ? b.breakOffsets.length : 1));
+      return out.length === ones.length ? out : ones;
+    } catch {
+      return ones;
+    }
   }
 
   /**

@@ -146,7 +146,11 @@ Svelte 5 frontend renders it.
     - `DiffControls`: a diff header's previous/next change and diff options,
       including the layout: side by side, inline, or the whole file (`DiffView`
       shows it in a plain editor, with the changes marked in the gutter).
-    - `CommitTooltip`: the hover card for a commit row.
+    - `CommitTooltip`: the hover card for a commit row, and for the commit
+      that last changed a diff line whose number the pointer rests on
+      (`LineBlameTip`, from `DiffView`'s `onLineHover`; the side's blame is
+      looked up on the first hover and kept, in `lib/lineBlame.ts`). With no
+      commit it shows a `note` instead.
     - `ChoiceList`: a few options to pick one of, each with a line saying
       what it does (reset modes, the default tab icon, a review's verdict).
       One that can't be picked is listed with `disabled` (its reason) rather

@@ -1,10 +1,30 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { commitDetails, loadedCommitDetails } from "#lib/api.ts";
-  import { compactDate, fullDate } from "#lib/historyFormat.ts";
+  import { fullDate, relativeDate } from "#lib/historyFormat.ts";
   import type { Commit, CommitDetails } from "#lib/types.ts";
 
-  let { commit, worktree, x, y }: { commit: Commit; worktree: string; x: number; y: number } = $props();
+  let {
+    commit,
+    worktree,
+    x,
+    y,
+    kicker,
+    note,
+    byline = false,
+  }: {
+    /** Null for a card with only a `note`. */
+    commit: Commit | null;
+    worktree: string;
+    x: number;
+    y: number;
+    /** A dim line above, saying what the commit is to what's hovered ("Line 12 last changed in"). */
+    kicker?: string;
+    /** In place of a commit: a line saying why there's none, or that it's on its way. */
+    note?: string;
+    /** Who and when first, large, then a shorter message: for a line's blame, where they matter most. */
+    byline?: boolean;
+  } = $props();
 
   // Full messages are fetched on demand and cached across hovers.
   // Raw state: cached objects are reused as-is, never re-wrapped in proxies
@@ -12,20 +32,22 @@
   let details = $state.raw<CommitDetails | null>(null);
 
   $effect(() => {
-    const sha = commit.sha;
-    details = loadedCommitDetails(sha);
-    if (details) return;
+    const sha = commit?.sha;
+    details = sha ? loadedCommitDetails(sha) : null;
+    if (!sha || details) return;
     commitDetails(worktree, sha)
       .then((d) => {
-        if (untrack(() => commit.sha) === sha) details = d;
+        if (untrack(() => commit?.sha) === sha) details = d;
       })
       .catch(() => {});
   });
 
+  /** How many rows of the message body show. Long lines wrap, so the rows are clamped too, not only the lines. */
+  let bodyRows = $derived(byline ? 6 : 14);
   let body = $derived.by(() => {
     const lines = (details?.message ?? "").split("\n").slice(1).join("\n").trim().split("\n");
-    const clipped = lines.slice(0, 14).join("\n");
-    return lines.length > 14 ? clipped + "\n…" : clipped;
+    const clipped = lines.slice(0, bodyRows).join("\n");
+    return lines.length > bodyRows ? clipped + "\n…" : clipped;
   });
 
   let el: HTMLDivElement;
@@ -35,6 +57,8 @@
     x;
     y;
     details;
+    commit;
+    note;
     if (!el) return;
     const r = el.getBoundingClientRect();
     let left = x + 14;
@@ -45,26 +69,49 @@
   });
 </script>
 
-<div class="tip" bind:this={el} style="left:{pos.left}px; top:{pos.top}px" role="tooltip">
-  <div class="subject">{commit.subject}</div>
-  {#if body}<pre class="body">{body}</pre>{/if}
+<div class="tip" class:short={!commit} bind:this={el} style="left:{pos.left}px; top:{pos.top}px" role="tooltip">
+  {#if kicker}<div class="kicker">{kicker}</div>{/if}
+  {#if commit}
+    {@render card(commit)}
+  {:else if note}
+    <div class="note">{note}</div>
+  {/if}
+</div>
+
+{#snippet card(commit: Commit)}
+  {#if byline}
+    <div class="byline">
+      <span class="who">{commit.author}</span>
+      <span class="when">{relativeDate(commit.time)}</span>
+    </div>
+    <div class="stamp">{fullDate(commit.time)} · <span class="mono">{commit.sha.slice(0, 10)}</span></div>
+  {/if}
+  <div class="subject" class:spaced={byline}>{commit.subject}</div>
+  {#if body}<pre class="body" style="-webkit-line-clamp: {bodyRows}; line-clamp: {bodyRows}">{body}</pre>{/if}
   {#if commit.refs.length}
     <div class="refs">
       {#each commit.refs as r}<span class="ref {r.kind}" class:current={r.current}>{r.name}</span>{/each}
     </div>
   {/if}
-  <div class="grid">
-    <span>Author</span><span>{commit.author} &lt;{commit.email}&gt;</span>
-    <span>Date</span><span>{fullDate(commit.time)} ({compactDate(commit.time)} ago)</span>
-    {#if details && details.committer !== details.author}
-      <span>Committer</span><span>{details.committer} · {fullDate(details.commitTime)}</span>
-    {/if}
-    <span>SHA</span><span class="mono">{commit.sha}</span>
-    {#if commit.parents.length > 1}
-      <span>Merge</span><span class="mono">{commit.parents.map((p) => p.slice(0, 8)).join(" + ")}</span>
-    {/if}
-  </div>
-</div>
+  {@const committer = details && details.committer !== details.author}
+  {#if !byline || committer}
+    <div class="grid">
+      {#if !byline}
+        <span>Author</span><span>{commit.author} &lt;{commit.email}&gt;</span>
+        <span>Date</span><span>{fullDate(commit.time)} ({relativeDate(commit.time)})</span>
+      {/if}
+      {#if details && committer}
+        <span>Committer</span><span>{details.committer} · {fullDate(details.commitTime)}</span>
+      {/if}
+      {#if !byline}
+        <span>SHA</span><span class="mono">{commit.sha}</span>
+      {/if}
+      {#if commit.parents.length > 1}
+        <span>Merge</span><span class="mono">{commit.parents.map((p) => p.slice(0, 8)).join(" + ")}</span>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
 
 <style>
   .tip {
@@ -81,11 +128,48 @@
     pointer-events: none;
     font-size: 12.5px;
   }
+  .tip.short {
+    min-width: 0;
+  }
+  .kicker {
+    margin-bottom: 4px;
+    font-size: 11.5px;
+    color: var(--fg-faint);
+  }
+  .note {
+    color: var(--fg-dim);
+  }
+  .byline {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .who {
+    font-weight: 600;
+  }
+  .stamp {
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--fg-faint);
+  }
   .subject {
     font-weight: 600;
     line-height: 1.35;
+    /* A long subject (some are a whole paragraph) stops after three rows. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+  .subject.spaced {
+    margin-top: 10px;
   }
   .body {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
     margin: 6px 0 0;
     font-family: var(--sans);
     font-size: 12px;

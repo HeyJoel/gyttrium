@@ -30,6 +30,23 @@ export function formatDate(t: number, mode: HistoryOptions["date"]): string {
   return mode === "absolute" ? ABS.format(new Date(t * 1000)) : compactDate(t);
 }
 
+const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 365 * 86400],
+  ["month", 30 * 86400],
+  ["week", 7 * 86400],
+  ["day", 86400],
+  ["hour", 3600],
+  ["minute", 60],
+];
+
+/** How long ago, in words: "3 hours ago", "yesterday", "5 months ago". */
+export function relativeDate(t: number, now = Date.now() / 1000): string {
+  const diff = now - t;
+  for (const [unit, secs] of UNITS) if (diff >= secs) return RELATIVE.format(-Math.floor(diff / secs), unit);
+  return "just now";
+}
+
 export function fullDate(t: number): string {
   return FULL.format(new Date(t * 1000));
 }

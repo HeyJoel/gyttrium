@@ -7,12 +7,14 @@
   import { copyText } from "#lib/clipboard.ts";
   import { commitWebItems, fileWebItems, gyttriumLinkItem, lateWebItems } from "#lib/webMenu.ts";
   import { EMPTY_TREE, type Commit, type FileChange, type FilePair, type HistoryEntry } from "#lib/types.ts";
-  import DiffView, { type LineMenuEvent } from "./DiffView.svelte";
+  import DiffView, { type LineHover, type LineMenuEvent } from "./DiffView.svelte";
   import { diffLineItems } from "#lib/fileMenu.ts";
   import Icon from "./Icon.svelte";
   import DiffControls from "./DiffControls.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
   import CommitTooltip from "./CommitTooltip.svelte";
+  import LineBlameTip from "./LineBlameTip.svelte";
+  import { diffBlame } from "#lib/lineBlame.ts";
   import StatusBadge from "./StatusBadge.svelte";
 
   const PAGE = 200;
@@ -170,6 +172,13 @@
       if (next > entries.length - 20) more();
     }
   }
+
+  // Resting on a line number: who last changed the line.
+  let lineHover = $state.raw<LineHover | null>(null);
+  let blame = $derived.by(() => {
+    const cmp = range && comparison();
+    return cmp && file && pair && !problem ? diffBlame(wt, cmp, file, pair) : null;
+  });
 
   // Right-click on the diff's text. Its new side is always a commit, never the working copy.
   function lineMenu(e: LineMenuEvent) {
@@ -334,6 +343,7 @@
             path={file.path}
             options={store.diffOptions}
             onLineMenu={lineMenu}
+            onLineHover={(h) => (lineHover = h)}
           />
         {:else if pairError}
           <div class="error">{pairError}</div>
@@ -348,6 +358,7 @@
 {#if tip}
   <CommitTooltip commit={tip.commit} worktree={wt} x={tip.x} y={tip.y} />
 {/if}
+<LineBlameTip hover={menu ? null : lineHover} {blame} worktree={wt} />
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
 {/if}
