@@ -86,16 +86,9 @@
     content: "";
     position: absolute;
   }
-  /* Beside the header bars it's a shade of their colour, not the divider
-     colour: the active tab joins the bars, and a dark seam stopping dead under
-     it looked cut off. It turns to the divider at the bars' bottom border. */
   .vertical {
     width: var(--seam);
     cursor: col-resize;
-    background: linear-gradient(
-      color-mix(in srgb, var(--bg-bar) 70%, black) calc(var(--bar-h) - 1px),
-      var(--divider) calc(var(--bar-h) - 1px)
-    );
   }
   .vertical::after {
     inset: 0 -3px;
