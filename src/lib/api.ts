@@ -30,6 +30,7 @@ import type {
   ReviewVerdict,
   Reaction,
   ReactionContent,
+  ReviewEditable,
   InitResult,
   InitTarget,
   AppInfo,
@@ -156,6 +157,9 @@ export const api = {
   /** A comment on the pull request itself; `pr` is `Conversation.pullRequest.id`. */
   reviewComment: (repo: string, remote: string, pr: string, body: string) =>
     invoke<ReviewComment>("review_comment", { repo, remote, pr, body }),
+  /** Change the text of a comment, review summary or the description (`subject`, its id); the text as saved. */
+  reviewEdit: (repo: string, remote: string, kind: ReviewEditable, subject: string, body: string) =>
+    invoke<string>("review_edit", { repo, remote, kind, subject, body }),
   /** React to a comment, review or pull request (`subject`, its id), or take it back; its reactions after. */
   reviewReact: (repo: string, remote: string, subject: string, content: ReactionContent, on: boolean) =>
     invoke<Reaction[]>("review_react", { repo, remote, subject, content, on }),

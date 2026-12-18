@@ -826,6 +826,19 @@ async fn review_submit(
     blocking(move || review::submit(Path::new(&repo), &remote, &pr, &commit, &verdict, &summary, &threads)).await
 }
 
+/// Change a comment's, review's or the pull request's text (`kind`: comment, thread_comment, review or
+/// pull_request); returns the text as saved.
+#[tauri::command]
+async fn review_edit(
+    repo: String,
+    remote: String,
+    kind: String,
+    subject: String,
+    body: String,
+) -> Result<String, String> {
+    blocking(move || review::edit(Path::new(&repo), &remote, &kind, &subject, &body)).await
+}
+
 /// A comment on the pull request itself (`pr` is its id from the conversation).
 #[tauri::command]
 async fn review_comment(
@@ -1426,6 +1439,7 @@ pub fn run() {
             review_reply,
             review_set_resolved,
             review_comment,
+            review_edit,
             review_submit,
             review_image,
             review_react,

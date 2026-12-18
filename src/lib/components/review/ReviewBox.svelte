@@ -14,6 +14,7 @@
     oncancel,
     placeholder,
     label,
+    busyLabel = "Sending…",
     sending = false,
     always = false,
     disabled = false,
@@ -25,8 +26,9 @@
     /** Close the box (a reply box opened from its button). */
     oncancel?: () => void;
     placeholder: string;
-    /** The send button's label. */
+    /** The send button's label, and while sending. */
     label: string;
+    busyLabel?: string;
     sending?: boolean;
     /** The button can be pressed with nothing written (sending without text, like a review's summary). */
     always?: boolean;
@@ -74,7 +76,7 @@
       disabled={sending || disabled || (!always && !value.trim())}
       title="{label} ({mod}Enter)"
     >
-      {sending ? "Sending…" : label}
+      {sending ? busyLabel : label}
     </button>
   </div>
 </div>

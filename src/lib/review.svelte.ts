@@ -13,6 +13,7 @@ import type {
   PullRequestSummary,
   Reaction,
   ReactionContent,
+  ReviewEditable,
   ReviewThread,
   ReviewVerdict,
 } from "./types";
@@ -242,10 +243,15 @@ export class ReviewSession {
 
   /** Set the reactions of `subject` (a comment, review or the pull request, by id) wherever it is. */
   private setReactions(subject: string, reactions: Reaction[]) {
+    this.changeSubject(subject, { reactions });
+  }
+
+  /** Change fields of `subject` (a comment, review or the pull request, by id) wherever it is. */
+  private changeSubject(subject: string, change: { reactions?: Reaction[]; body?: string }) {
     const c = this.conv;
     if (!c) return;
-    const fix = <T extends { id: string; reactions: Reaction[] }>(x: T): T =>
-      x.id === subject ? { ...x, reactions } : x;
+    const fix = <T extends { id: string; reactions: Reaction[]; body: string }>(x: T): T =>
+      x.id === subject ? { ...x, ...change } : x;
     this.conv = {
       ...c,
       pullRequest: fix(c.pullRequest),
@@ -313,6 +319,39 @@ export class ReviewSession {
       delete this.sending[PR_BOX];
     }
   }
+
+  // --- editing what's been posted ---
+
+  /** What's being edited (by id), with the text written so far: its box is open in place of its text. */
+  editing = $state<Record<string, string>>({});
+  /** Open `id`'s box, with its text as posted (`body`). */
+  startEdit(id: string, body: string) {
+    this.editing[id] = body;
+  }
+  cancelEdit(id: string) {
+    delete this.editing[id];
+  }
+  isSaving(id: string): boolean {
+    return !!this.sending[`edit\n${id}`];
+  }
+
+  /** Save the text written in `id`'s box (a thing of kind `kind`), and close the box. */
+  async saveEdit(kind: ReviewEditable, id: string) {
+    const key = `edit\n${id}`;
+    const body = this.editing[id];
+    if (body === undefined || this.sending[key] || (kind !== "pull_request" && !body.trim())) return;
+    this.sending[key] = true;
+    try {
+      const saved = await api.reviewEdit(this.repo, this.remote, kind, id, body.trim() ? body : "");
+      this.changeSubject(id, { body: saved });
+      this.cancelEdit(id);
+    } catch (e) {
+      this.host.showToast(`Couldn't save the change: ${errMsg(e)}`, 8000);
+    } finally {
+      delete this.sending[key];
+    }
+  }
+
   // --- new comments (a review in progress) ---
 
   /** New comments written here, not posted yet. */

@@ -137,21 +137,29 @@
         <ReviewCommentView
           comment={{
             author: pr.author,
-            body: pr.body.trim() ? pr.body : "_No description._",
+            body: pr.body,
             created: pr.created,
             url: pr.url,
             id: pr.id,
             reactions: pr.reactions,
+            canEdit: pr.canEdit,
           }}
           {session}
           extra="opened this"
+          kind="pull_request"
+          emptyText="_No description._"
         />
       </div>
 
       {#each items as item (itemKey(item))}
         {#if item.kind === "comment"}
           <div class="card">
-            <ReviewCommentView comment={item.comment} {session} mine={item.comment.author === conv.viewer} />
+            <ReviewCommentView
+              comment={item.comment}
+              {session}
+              mine={item.comment.author === conv.viewer}
+              kind="comment"
+            />
           </div>
         {:else if item.kind === "review"}
           {@const r = item.review}

@@ -87,6 +87,8 @@ pub struct PullRequest {
     pub base_branch: String,
     pub head_sha: String,
     pub reactions: Vec<Reaction>,
+    /// The signed-in user may change its description.
+    pub can_edit: bool,
 }
 
 /// A comment: in a thread, or on the pull request itself.
@@ -101,6 +103,8 @@ pub struct ReviewComment {
     pub created: String,
     pub url: String,
     pub reactions: Vec<Reaction>,
+    /// The signed-in user may change its text.
+    pub can_edit: bool,
 }
 
 /// The kinds of reaction, as the app names them: GitHub's set, which the other sites' can be mapped onto.
@@ -166,6 +170,8 @@ pub struct Review {
     pub submitted: Option<String>,
     pub url: String,
     pub reactions: Vec<Reaction>,
+    /// The signed-in user may change its summary.
+    pub can_edit: bool,
 }
 
 /// Everything said on a pull request.
@@ -217,6 +223,31 @@ impl Verdict {
     }
 }
 
+/// What's being edited: each kind is changed differently on the sites.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Editable {
+    /// A comment on the pull request itself.
+    Comment,
+    /// A comment in a thread on some lines or a file.
+    ThreadComment,
+    /// A review's summary.
+    Review,
+    /// The pull request's description.
+    PullRequest,
+}
+
+impl Editable {
+    fn parse(s: &str) -> Result<Editable, String> {
+        match s {
+            "comment" => Ok(Editable::Comment),
+            "thread_comment" => Ok(Editable::ThreadComment),
+            "review" => Ok(Editable::Review),
+            "pull_request" => Ok(Editable::PullRequest),
+            _ => Err(format!("“{s}” isn't something that can be edited.")),
+        }
+    }
+}
+
 /// What a site's provider does. Errors are messages for people.
 trait Provider {
     /// Why it can't be used on this computer (its tool isn't installed), if it can't.
@@ -229,6 +260,8 @@ trait Provider {
     fn set_resolved(&self, t: &Target, thread: &str, resolved: bool) -> Result<(), String>;
     /// A comment on the pull request itself; `pr` is its `PullRequest::id`.
     fn comment(&self, t: &Target, pr: &str, body: &str) -> Result<ReviewComment, String>;
+    /// Change the text of `subject` (by id), a thing of kind `kind`, and return its text as the site keeps it.
+    fn edit(&self, t: &Target, kind: Editable, subject: &str, body: &str) -> Result<String, String>;
     /// Post a review of the pull request at `commit` (its head): a summary (may be empty) and comments on lines.
     fn submit(
         &self,
@@ -365,6 +398,18 @@ pub fn set_resolved(repo: &Path, remote: &str, thread: &str, resolved: bool) -> 
 pub fn comment(repo: &Path, remote: &str, pr: &str, text: &str) -> Result<ReviewComment, String> {
     let (p, t) = target(repo, remote)?;
     p.comment(&t, pr, body(text)?)
+}
+
+/// Change the text of a comment, a review's summary or the pull request's description (`kind`, as
+/// [`Editable::parse`] reads it). Only a description may be left empty.
+pub fn edit(repo: &Path, remote: &str, kind: &str, subject: &str, text: &str) -> Result<String, String> {
+    let kind = Editable::parse(kind)?;
+    let text = match kind {
+        Editable::PullRequest => text.trim_end(),
+        _ => body(text)?,
+    };
+    let (p, t) = target(repo, remote)?;
+    p.edit(&t, kind, subject, text)
 }
 
 /// Post a review: comments on lines, with an optional summary, as of `commit`.

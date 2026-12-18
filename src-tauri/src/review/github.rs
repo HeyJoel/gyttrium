@@ -5,8 +5,8 @@
 
 use super::cli;
 use super::{
-    Account, Attachment, Conversation, NewThread, Provider, PullRequest, PullRequestSummary, REACTIONS, Reaction,
-    Review, ReviewComment, ReviewThread, Target, Verdict,
+    Account, Attachment, Conversation, Editable, NewThread, Provider, PullRequest, PullRequestSummary, REACTIONS,
+    Reaction, Review, ReviewComment, ReviewThread, Target, Verdict,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -191,6 +191,8 @@ struct GhComment {
     pull_request_review: Option<Id>,
     #[serde(default)]
     reaction_groups: Option<Vec<GhReactionGroup>>,
+    #[serde(default)]
+    viewer_can_update: bool,
 }
 
 #[derive(Deserialize)]
@@ -241,6 +243,7 @@ impl GhComment {
             created: self.created_at,
             url: self.url,
             reactions: reactions(self.reaction_groups),
+            can_edit: self.viewer_can_update,
         }
     }
 }
@@ -327,6 +330,8 @@ struct GhReview {
     url: String,
     #[serde(default)]
     reaction_groups: Option<Vec<GhReactionGroup>>,
+    #[serde(default)]
+    viewer_can_update: bool,
 }
 
 #[derive(Deserialize)]
@@ -360,6 +365,8 @@ struct GhPullRequest {
     head_ref_oid: String,
     #[serde(default)]
     reaction_groups: Option<Vec<GhReactionGroup>>,
+    #[serde(default)]
+    viewer_can_update: bool,
     review_threads: Page<GhThread>,
     comments: Page<GhComment>,
     reviews: Page<GhReview>,
@@ -385,10 +392,10 @@ fn can_write(permission: &str) -> bool {
     matches!(permission, "ADMIN" | "MAINTAIN" | "WRITE" | "TRIAGE")
 }
 
-const COMMENT: &str = "fragment C on PullRequestReviewComment { id author { login } body createdAt url diffHunk commit { oid } originalCommit { oid } pullRequestReview { id } reactionGroups { content viewerHasReacted reactors { totalCount } } }";
+const COMMENT: &str = "fragment C on PullRequestReviewComment { id author { login } body createdAt url diffHunk commit { oid } originalCommit { oid } pullRequestReview { id } viewerCanUpdate reactionGroups { content viewerHasReacted reactors { totalCount } } }";
 const THREAD: &str = "fragment T on PullRequestReviewThread { id isResolved isOutdated path line startLine originalLine originalStartLine diffSide startDiffSide subjectType viewerCanReply viewerCanResolve viewerCanUnresolve resolvedBy { login } comments(first: 100) { nodes { ...C } } }";
-const ISSUE_COMMENT: &str = "fragment I on IssueComment { id author { login } body createdAt url reactionGroups { content viewerHasReacted reactors { totalCount } } }";
-const REVIEW: &str = "fragment R on PullRequestReview { id author { login } body state submittedAt url reactionGroups { content viewerHasReacted reactors { totalCount } } }";
+const ISSUE_COMMENT: &str = "fragment I on IssueComment { id author { login } body createdAt url viewerCanUpdate reactionGroups { content viewerHasReacted reactors { totalCount } } }";
+const REVIEW: &str = "fragment R on PullRequestReview { id author { login } body state submittedAt url viewerCanUpdate reactionGroups { content viewerHasReacted reactors { totalCount } } }";
 const PAGE: &str = "pageInfo { hasNextPage endCursor }";
 
 /// One of a pull request's lists, from `after` on (the first page comes with the pull request).
@@ -448,6 +455,7 @@ fn parse_conversation(data: Value) -> Result<(Conversation, GhPullRequestRest), 
             base_branch: pr.base_ref_name,
             head_sha: pr.head_ref_oid,
             reactions: reactions(pr.reaction_groups),
+            can_edit: pr.viewer_can_update,
         },
         viewer,
         can_write: can_write(&permission),
@@ -522,7 +530,7 @@ impl Provider for GitHub {
     fn conversation(&self, t: &Target, number: u64) -> Result<Conversation, String> {
         let (owner, name) = split(t)?;
         let q = format!(
-            "query($owner: String!, $name: String!, $number: Int!) {{ viewer {{ login }} repository(owner: $owner, name: $name) {{ viewerPermission pullRequest(number: $number) {{ id number title url state isDraft author {{ login }} body createdAt headRefName baseRefName headRefOid reactionGroups {{ content viewerHasReacted reactors {{ totalCount }} }} reviewThreads(first: 100) {{ {PAGE} nodes {{ ...T }} }} comments(first: 100) {{ {PAGE} nodes {{ ...I }} }} reviews(first: 100) {{ {PAGE} nodes {{ ...R }} }} }} }} }} {THREAD} {COMMENT} {ISSUE_COMMENT} {REVIEW}"
+            "query($owner: String!, $name: String!, $number: Int!) {{ viewer {{ login }} repository(owner: $owner, name: $name) {{ viewerPermission pullRequest(number: $number) {{ id number title url state isDraft author {{ login }} body createdAt headRefName baseRefName headRefOid viewerCanUpdate reactionGroups {{ content viewerHasReacted reactors {{ totalCount }} }} reviewThreads(first: 100) {{ {PAGE} nodes {{ ...T }} }} comments(first: 100) {{ {PAGE} nodes {{ ...I }} }} reviews(first: 100) {{ {PAGE} nodes {{ ...R }} }} }} }} }} {THREAD} {COMMENT} {ISSUE_COMMENT} {REVIEW}"
         );
         let data = graphql(t, &q, json!({ "owner": owner, "name": name, "number": number }))?;
         let (mut c, rest) = parse_conversation(data)?;
@@ -545,6 +553,7 @@ impl Provider for GitHub {
                 submitted: r.submitted_at,
                 url: r.url,
                 reactions: reactions(r.reaction_groups),
+                can_edit: r.viewer_can_update,
             })
             .collect();
         Ok(c)
@@ -627,6 +636,26 @@ impl Provider for GitHub {
         let c = data.pointer("/addComment/commentEdge/node").cloned().unwrap_or(Value::Null);
         let c: GhComment = serde_json::from_value(c).map_err(|_| "GitHub didn't add the comment.".to_string())?;
         Ok(c.into_comment())
+    }
+
+    fn edit(&self, t: &Target, kind: Editable, subject: &str, body: &str) -> Result<String, String> {
+        // Each kind has its own mutation, input field for the id, and field in the answer.
+        let (mutation, id, answer) = match kind {
+            Editable::Comment => ("updateIssueComment", "id", "issueComment"),
+            Editable::ThreadComment => {
+                ("updatePullRequestReviewComment", "pullRequestReviewCommentId", "pullRequestReviewComment")
+            }
+            Editable::Review => ("updatePullRequestReview", "pullRequestReviewId", "pullRequestReview"),
+            Editable::PullRequest => ("updatePullRequest", "pullRequestId", "pullRequest"),
+        };
+        let q = format!(
+            "mutation($id: ID!, $body: String!) {{ {mutation}(input: {{ {id}: $id, body: $body }}) {{ {answer} {{ body }} }} }}"
+        );
+        let data = graphql(t, &q, json!({ "id": subject, "body": body }))?;
+        data.pointer(&format!("/{mutation}/{answer}/body"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .ok_or_else(|| "GitHub didn't save the change.".to_string())
     }
 
     fn react(&self, t: &Target, subject: &str, content: &str, on: bool) -> Result<Vec<Reaction>, String> {

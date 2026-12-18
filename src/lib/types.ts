@@ -428,7 +428,12 @@ export interface ReviewPullRequest {
   baseBranch: string;
   headSha: string;
   reactions: Reaction[];
+  /** The signed-in user may change its description. */
+  canEdit: boolean;
 }
+
+/** What can be edited on a pull request (`review::Editable`). */
+export type ReviewEditable = "comment" | "thread_comment" | "review" | "pull_request";
 
 /** The kinds of reaction (`review::REACTIONS`): GitHub's set. */
 export type ReactionContent =
@@ -451,6 +456,8 @@ export interface ReviewComment {
   created: string;
   url: string;
   reactions: Reaction[];
+  /** The signed-in user may change its text. */
+  canEdit: boolean;
 }
 
 /** A thread of comments on some lines of a file, or on the whole file. */
@@ -491,6 +498,8 @@ export interface Review {
   submitted: string | null;
   url: string;
   reactions: Reaction[];
+  /** The signed-in user may change its summary. */
+  canEdit: boolean;
 }
 
 /** Everything said on a pull request (`review_conversation`). */
