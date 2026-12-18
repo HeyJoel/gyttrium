@@ -431,6 +431,70 @@ pub fn blame(worktree: &Path, rev: Option<&str>, path: &str) -> Result<Blame, St
     Ok(Blame { text: body, lines, commits })
 }
 
+/// Where a line came from: the commit that last changed it, and its number and file there.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LineOrigin {
+    pub commit: String,
+    /// 1-based, in that commit's version of `path`.
+    pub line: u32,
+    pub path: String,
+}
+
+/// For each of `lines` (1-based) of `path` at commit `rev`, the commit that last changed it (None for one the
+/// file doesn't have). One `git blame` for them all, or one each if some are past the end of the file.
+pub fn line_origins(worktree: &Path, rev: &str, path: &str, lines: &[u32]) -> Result<Vec<Option<LineOrigin>>, String> {
+    check_rel(path)?;
+    if rev.len() < 7 || !rev.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Not a commit.".into());
+    }
+    let blame = |want: &[u32]| -> Result<Vec<(u32, LineOrigin)>, String> {
+        let ranges: Vec<String> = want.iter().map(|n| format!("-L{n},{n}")).collect();
+        let mut args = vec!["blame", "--line-porcelain"];
+        args.extend(ranges.iter().map(String::as_str));
+        args.extend([rev, "--", path]);
+        let out = run_str(worktree, &args)?;
+        // Each line's entry: "<sha> <orig> <final> [<count>]", its details (one is "filename <path>"), then
+        // the line's text after a tab.
+        let mut found = Vec::new();
+        let mut at: Option<(u32, String, u32)> = None;
+        for l in out.lines() {
+            if l.starts_with('\t') {
+                at = None;
+            } else if let Some(name) = l.strip_prefix("filename ") {
+                if let Some((final_line, commit, line)) = at.take() {
+                    found.push((final_line, LineOrigin { commit, line, path: name.to_string() }));
+                }
+            } else {
+                let mut f = l.split(' ');
+                if let (Some(sha), Some(orig), Some(fin)) = (f.next(), f.next(), f.next())
+                    && sha.len() == 40
+                    && sha.bytes().all(|b| b.is_ascii_hexdigit())
+                    && let (Ok(orig), Ok(fin)) = (orig.parse(), fin.parse())
+                {
+                    at = Some((fin, sha.to_string(), orig));
+                }
+            }
+        }
+        Ok(found)
+    };
+    let wanted: Vec<u32> = lines.iter().copied().filter(|&n| n > 0).collect();
+    let found = if wanted.is_empty() {
+        vec![]
+    } else {
+        match blame(&wanted) {
+            Ok(f) => f,
+            // A line past the end fails them all, so ask for each on its own. But a commit or file that isn't
+            // here (not fetched yet) is an error, so the caller asks again later rather than keeping "none".
+            Err(e) => {
+                run_str(worktree, &["cat-file", "-e", &format!("{rev}:{path}")]).map_err(|_| e)?;
+                wanted.iter().filter_map(|n| blame(&[*n]).ok()).flatten().collect()
+            }
+        }
+    };
+    Ok(lines.iter().map(|n| found.iter().find(|(l, _)| l == n).map(|(_, o)| o.clone())).collect())
+}
+
 // ---------------------------------------------------------------------------
 // Revert
 // ---------------------------------------------------------------------------
@@ -956,6 +1020,23 @@ mod tests {
         let wc = blame(&root, None, "src/renamed.cs").unwrap();
         assert!(wc.commits[wc.lines[2]].uncommitted, "working-copy blame shows uncommitted lines");
         std::fs::write(root.join("src/renamed.cs"), "one\ntwo\n").unwrap();
+
+        // Line origins: the commit that last changed each line, and where it was there, across the rename.
+        let first = run_str(&root, &["rev-parse", "HEAD~2"]).unwrap().trim().to_string();
+        let second = run_str(&root, &["rev-parse", "HEAD~1"]).unwrap().trim().to_string();
+        let o = line_origins(
+            &root,
+            &run_str(&root, &["rev-parse", "HEAD"]).unwrap().trim().to_string(),
+            "src/renamed.cs",
+            &[2, 1, 9],
+        )
+        .unwrap();
+        assert_eq!(o[0], Some(LineOrigin { commit: second, line: 2, path: "src/a.cs".into() }));
+        assert_eq!(o[1].as_ref().map(|x| (&x.commit, x.line)), Some((&first, 1)));
+        assert_eq!(o[2], None, "a line past the end has no origin, and doesn't stop the others");
+        assert!(line_origins(&root, "HEAD", "src/renamed.cs", &[1]).is_err(), "only a commit's SHA");
+        let missing = "0123456789abcdef0123456789abcdef01234567";
+        assert!(line_origins(&root, missing, "src/renamed.cs", &[1]).is_err(), "a commit not here is an error");
 
         // Revert: a modified tracked file is restored; folders work too.
         std::fs::write(root.join("src/renamed.cs"), "changed\n").unwrap();

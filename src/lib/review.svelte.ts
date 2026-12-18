@@ -10,6 +10,7 @@ import type { ImageSite } from "./markdown";
 import type {
   Conversation,
   DraftThread,
+  LineOrigin,
   PullRequestSummary,
   Reaction,
   ReactionContent,
@@ -505,13 +506,75 @@ function nearest(lines: string[], line: number, want: string | null, window = 30
   return null;
 }
 
+/** Thread origins found (`threadOrigins`), by repo, commit, path and line: a commit's blame never changes. */
+const origins = new Map<string, Promise<LineOrigin | null>>();
+const ORIGINS_MAX = 2000;
+
+/** Where a thread's line is: in the pull request now if it's current, else where it was written. */
+function threadAt(t: ReviewThread): { rev: string; line: number } | null {
+  if (t.fileLevel || t.side !== "new") return null;
+  if (!t.outdated && t.commit && t.line) return { rev: t.commit, line: t.line };
+  if (t.originalCommit && t.originalLine) return { rev: t.originalCommit, line: t.originalLine };
+  return null;
+}
+
+/**
+ * For the threads on `path` (on added or unchanged lines), the commit that last changed each one's line, by
+ * thread id: the commit whose diff introduced the code it's on, which may be older than the commit it was
+ * written on. Threads whose commit isn't in the repo (not fetched) are left out.
+ */
+export async function threadOrigins(
+  repo: string,
+  threads: ReviewThread[],
+  path: string,
+): Promise<Map<string, LineOrigin>> {
+  const byRev = new Map<string, { id: string; line: number; key: string }[]>();
+  for (const t of threads) {
+    const at = t.path === path ? threadAt(t) : null;
+    if (!at) continue;
+    const key = `${repo}\n${at.rev}\n${path}\n${at.line}`;
+    byRev.set(at.rev, [...(byRev.get(at.rev) ?? []), { id: t.id, line: at.line, key }]);
+  }
+  const out = new Map<string, LineOrigin>();
+  await Promise.all(
+    [...byRev].map(async ([rev, want]) => {
+      const missing = want.filter((w) => !origins.has(w.key));
+      if (missing.length) {
+        if (origins.size > ORIGINS_MAX) origins.clear();
+        const read = api
+          .lineOrigins(
+            repo,
+            rev,
+            path,
+            missing.map((w) => w.line),
+          )
+          .catch(() => null);
+        missing.forEach((w, i) =>
+          origins.set(
+            w.key,
+            read.then((all) => all?.[i] ?? null),
+          ),
+        );
+        // Failed (the commit isn't here yet): asked again next time.
+        read.then((all) => all || missing.forEach((w) => origins.delete(w.key)));
+      }
+      for (const w of want) {
+        const o = await origins.get(w.key);
+        if (o) out.set(w.id, o);
+      }
+    }),
+  );
+  return out;
+}
+
 /**
  * The threads on `path` that belong in a diff, and where. `at` says how the diff relates to the pull request:
  * - "head": its new side is the pull request's head (or the working copy on it, which may have moved lines,
  *   so each line is checked against the comment's text and looked for nearby). Current threads go on their
  *   lines; ones on removed lines only if the old side has the same text there.
  * - a commit: the diff of that one commit, which shows the threads written on it, on their original lines,
- *   and current threads whose code is unchanged since it.
+ *   current threads whose code is unchanged since it, and threads on lines it last changed (`traced`, from
+ *   `threadOrigins`), wherever they were written.
  * Outdated threads and those on a whole file aren't placed (the conversation lists them).
  */
 export function placeThreads(
@@ -522,6 +585,8 @@ export function placeThreads(
   modified: string,
   /** The diff's old side is the pull request's base (its merge base), so threads on removed lines go there. */
   baseShown: boolean,
+  /** For a commit's diff: the commit that last changed each thread's line, by thread id. */
+  traced?: Map<string, LineOrigin> | null,
 ): PlacedThread[] {
   const sides = { original: original.split("\n"), modified: modified.split("\n") };
   const out: PlacedThread[] = [];
@@ -536,6 +601,10 @@ export function placeThreads(
       // Written on this commit (the hunk is from it), or still current and unchanged here.
       if (t.originalCommit === at.commit && t.originalLine !== null) line = t.originalLine;
       else if (!t.outdated && t.commit === at.commit && t.line !== null) line = t.line;
+      else {
+        const o = traced?.get(t.id);
+        if (o && o.commit === at.commit && o.path === path) line = o.line;
+      }
     }
     if (line === null) continue;
     const found = nearest(sides[side], line, want);

@@ -509,6 +509,17 @@ async fn path_history(
     .await
 }
 
+/// For lines of `path` at commit `rev`, the commit that last changed each (to place review threads).
+#[tauri::command]
+async fn line_origins(
+    worktree: String,
+    rev: String,
+    path: String,
+    lines: Vec<u32>,
+) -> Result<Vec<Option<files::LineOrigin>>, String> {
+    blocking(move || files::line_origins(Path::new(&worktree), &rev, &path, &lines)).await
+}
+
 #[tauri::command]
 async fn blame_file(worktree: String, rev: Option<String>, path: String) -> Result<files::Blame, String> {
     blocking(move || files::blame(Path::new(&worktree), rev.as_deref(), &path)).await
@@ -1400,6 +1411,7 @@ pub fn run() {
             revert_paths,
             rename_path,
             blame_file,
+            line_origins,
             read_text_file,
             text_edit_refusal,
             write_text_file,

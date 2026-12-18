@@ -432,6 +432,13 @@ export interface ReviewPullRequest {
   canEdit: boolean;
 }
 
+/** The commit that last changed a line, and the line's number and file there (`files::LineOrigin`). */
+export interface LineOrigin {
+  commit: string;
+  line: number;
+  path: string;
+}
+
 /** What can be edited on a pull request (`review::Editable`). */
 export type ReviewEditable = "comment" | "thread_comment" | "review" | "pull_request";
 

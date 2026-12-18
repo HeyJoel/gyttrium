@@ -31,6 +31,7 @@ import type {
   Reaction,
   ReactionContent,
   ReviewEditable,
+  LineOrigin,
   InitResult,
   InitTarget,
   AppInfo,
@@ -188,6 +189,9 @@ export const api = {
   dirtyPaths: (worktree: string) => invoke<DirtyPath[]>("dirty_paths", { worktree }),
   pathHistory: (worktree: string, rev: string, path: string, isDir: boolean, skip: number, limit: number) =>
     invoke<HistoryEntry[]>("path_history", { worktree, rev, path, isDir, skip, limit }),
+  /** For lines of `path` at commit `rev`, the commit that last changed each (null: no such line). */
+  lineOrigins: (worktree: string, rev: string, path: string, lines: number[]) =>
+    invoke<(LineOrigin | null)[]>("line_origins", { worktree, rev, path, lines }),
   blameFile: (worktree: string, rev: string | null, path: string) =>
     invoke<Blame>("blame_file", { worktree, rev, path }),
   readTextFile: (worktree: string, path: string) => invoke<EditableFile>("read_text_file", { worktree, path }),

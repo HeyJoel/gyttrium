@@ -1,13 +1,13 @@
 <script lang="ts">
   import { store } from "#lib/store.svelte.ts";
-  import type { Blob } from "#lib/types.ts";
+  import type { Blob, LineOrigin } from "#lib/types.ts";
   import { mount, unmount } from "svelte";
   import DiffView, { type LineHover, type LineMenuEvent, type LineZone } from "./DiffView.svelte";
   import LineBlameTip from "./LineBlameTip.svelte";
   import { diffBlame } from "#lib/lineBlame.ts";
   import ReviewThreadCard from "./review/ReviewThreadCard.svelte";
   import DraftThreadCard from "./review/DraftThreadCard.svelte";
-  import { placeThreads } from "#lib/review.svelte.ts";
+  import { placeThreads, threadOrigins } from "#lib/review.svelte.ts";
   import Codicon from "./Codicon.svelte";
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
@@ -116,6 +116,25 @@
     !!store.view.branchInfo?.mergeBase && store.view.pairCmp?.base === store.view.branchInfo.mergeBase,
   );
 
+  /**
+   * In a commit's diff, the commit that last changed each of the file's threads' lines, so a thread written on
+   * a later commit (or the pull request's head) also shows in the diff of the commit that wrote its code.
+   */
+  let traced = $state.raw<{ key: string; origins: Map<string, LineOrigin> } | null>(null);
+  let tracedKey = $derived(
+    session?.conv && file && reviewAt && reviewAt !== "head" ? `${session.repo}\n${file.path}` : null,
+  );
+  $effect(() => {
+    const key = tracedKey;
+    const threads = session?.conv?.threads;
+    if (!key || !threads || !session || !file) return;
+    let current = true;
+    threadOrigins(session.repo, threads, file.path).then((origins) => {
+      if (current) traced = { key, origins };
+    });
+    return () => (current = false);
+  });
+
   // Threads and new comments apart, so typing a new comment doesn't place every thread again.
   // Threads on the whole file go at its top (after line 0), above any on its lines.
   let threadZones = $derived.by<LineZone[]>(() => {
@@ -126,7 +145,18 @@
     const onFile = conv.threads
       .filter((t) => t.fileLevel && t.path === path)
       .map((t) => ({ thread: t, side: "modified" as const, line: 0 }));
-    return [...onFile, ...placeThreads(conv.threads, path, reviewAt, original, modified, baseShown)].map((p) => ({
+    return [
+      ...onFile,
+      ...placeThreads(
+        conv.threads,
+        path,
+        reviewAt,
+        original,
+        modified,
+        baseShown,
+        traced?.key === tracedKey ? traced.origins : null,
+      ),
+    ].map((p) => ({
       key: p.thread.id,
       side: p.side,
       line: p.line,
