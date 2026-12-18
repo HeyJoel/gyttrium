@@ -12,6 +12,7 @@
   import MarkdownView from "../MarkdownView.svelte";
   import ReviewBox from "./ReviewBox.svelte";
   import Reactions from "./Reactions.svelte";
+  import Route from "../form/Route.svelte";
 
   // A pull request's conversation, as on the site's own page: its description,
   // comments, reviews and every review thread (outdated ones and those on a
@@ -96,18 +97,8 @@
   );
 </script>
 
-<Modal title="Pull request" detail="#{number}{conv ? ` ${conv.pullRequest.title}` : ''}" size="full" onclose={close}>
+<Modal title="Pull request" detail="#{number}" size="full" onclose={close}>
   {#snippet icon()}<Codicon name="commentDiscussion" size={15} />{/snippet}
-  {#snippet extras()}
-    {#if conv}
-      <span class="state {conv.pullRequest.draft ? 'draft' : conv.pullRequest.state}">{stateLabel}</span>
-      <span class="dim brief">
-        {conv.pullRequest.headBranch} → {conv.pullRequest.baseBranch} · {openThreads} open {openThreads === 1
-          ? "thread"
-          : "threads"}{resolvedThreads ? `, ${resolvedThreads} resolved` : ""}
-      </span>
-    {/if}
-  {/snippet}
   {#snippet tools()}
     {#if resolvedThreads}
       <button class="seg" title="Show or hide resolved threads" onclick={() => (hideResolved = !hideResolved)}>
@@ -130,6 +121,20 @@
       {#if !session.error}<div class="empty">Loading…</div>{/if}
     {:else}
       {@const pr = conv.pullRequest}
+      <!-- What it is, above the conversation as on the site's page: the header stays short however long these are. -->
+      <header class="pr-head">
+        <h2 class="selectable">{pr.title} <span class="number">#{pr.number}</span></h2>
+        <div class="meta">
+          <span class="state {pr.draft ? 'draft' : pr.state}">{stateLabel}</span>
+          <span class="dim">{pr.author} {pr.state === "merged" ? "merged" : "wants to merge"}</span>
+          <Route from={pr.headBranch} to={pr.baseBranch} toKind="branch" label="{pr.headBranch} into {pr.baseBranch}" />
+          <span class="dim">
+            · {openThreads} open {openThreads === 1 ? "thread" : "threads"}{resolvedThreads
+              ? `, ${resolvedThreads} resolved`
+              : ""}
+          </span>
+        </div>
+      </header>
       {#if !conv.canWrite}
         <div class="note">You can read this pull request but not comment on it, as {conv.viewer}.</div>
       {/if}
@@ -252,12 +257,28 @@
 </Modal>
 
 <style>
-  .dim.brief {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-    flex-shrink: 10;
+  .pr-head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .pr-head h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .pr-head .number {
+    color: var(--fg-dim);
+    font-weight: 400;
+  }
+  .pr-head .meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    font-size: 12.5px;
   }
   .dim {
     color: var(--fg-dim);
