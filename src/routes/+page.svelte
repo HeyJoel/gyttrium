@@ -12,6 +12,7 @@
   } from "#lib/store.svelte.ts";
   import { listen } from "@tauri-apps/api/event";
   import { api } from "#lib/api.ts";
+  import { forgetBlames } from "#lib/lineBlame.ts";
   import { initHome } from "#lib/paths.ts";
   import { keys, mac, mod, reviewTip } from "#lib/shortcuts.ts";
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -387,9 +388,10 @@
     window.addEventListener("wheel", onWheel, { capture: true, passive: false });
     // Live updates from the file watcher; queued while the window is hidden
     // and applied when it's visible again.
-    const unlistenFs = listen<{ worktree: string; git: boolean; files: boolean; config: boolean }>("fs-change", (e) =>
-      store.onFsChange(e.payload),
-    );
+    const unlistenFs = listen<{ worktree: string; git: boolean; files: boolean; config: boolean }>("fs-change", (e) => {
+      if (e.payload.git) forgetBlames();
+      store.onFsChange(e.payload);
+    });
     // A watched folder (e.g. ~/dev) gained or lost a repo.
     const unlistenRepos = listen("repos-changed", async () => {
       await store.reloadRepos();

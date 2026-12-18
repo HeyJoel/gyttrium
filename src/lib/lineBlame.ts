@@ -51,6 +51,14 @@ export function diffBlame(
 const cache = new Map<string, Promise<Blame | null>>();
 const KEEP = 16;
 
+/**
+ * Forget every blame, when a repo's git folder changes: a commit, amend or reset can move what a rev such as
+ * `HEAD` names, and lines of the working copy may be committed with its text unchanged.
+ */
+export function forgetBlames() {
+  cache.clear();
+}
+
 /** The text as git blame gives it back: LF line ends, no byte order mark, no final newline. */
 const plain = (s: string) => s.replace(/^﻿/, "").replace(/\r\n/g, "\n").replace(/\n$/, "");
 
@@ -77,6 +85,9 @@ function blameOf(src: BlameSource): Promise<Blame | null> {
   else {
     const text = src.text;
     p = api.blameFile(src.worktree, src.rev, src.path).then((b) => (plain(b.text) === plain(text) ? b : null));
+    // A failure (git busy, a lock held) is tried again on the next hover, not kept.
+    const failed = p;
+    failed.catch(() => cache.get(key) === failed && cache.delete(key));
     if (cache.size >= KEEP) cache.delete(cache.keys().next().value!);
   }
   cache.set(key, p);

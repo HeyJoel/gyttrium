@@ -214,7 +214,7 @@
   });
 
   onDestroy(() => {
-    clearTimeout(hoverTimer);
+    hoverOff();
     clearTimeout(dimTimer);
     clearTimeout(giveUpTimer);
     const top = scroller()?.getScrollTop();
