@@ -568,6 +568,12 @@
     max-width: 100%;
     box-sizing: content-box;
   }
+  /* A height from the HTML (GitHub writes each attachment's width and height) mustn't hold when max-width
+     narrows a wide image: that squashes it. Auto keeps the attributes' aspect ratio while it loads. Only with
+     both, though: an image given just a height (a README's logo) is sized by it. */
+  .markdown :global(img[width][height]) {
+    height: auto;
+  }
   .markdown :global(hr) {
     height: 0.25em;
     margin: 24px 0;
