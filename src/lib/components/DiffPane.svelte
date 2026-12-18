@@ -8,6 +8,7 @@
   import ReviewThreadCard from "./review/ReviewThreadCard.svelte";
   import DraftThreadCard from "./review/DraftThreadCard.svelte";
   import { placeThreads, threadOrigins } from "#lib/review.svelte.ts";
+  import { fileUrl } from "#lib/forge.ts";
   import Codicon from "./Codicon.svelte";
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
@@ -194,14 +195,22 @@
     if ("why" in commentable) return commentable.why ?? "This diff can't take comments";
     if (side === "original" && (!commentable.oldSide || store.diffOptions.layout === "inline"))
       return "Comments on removed lines need the side-by-side diff of all the branch's changes";
-    if (!view?.nearChange(side, from, to)) return "Only lines in or near a change can take a comment";
+    if (side === "original" && outsideDiff(side, from, to))
+      return "Only removed lines in or near a change can take a comment";
     return null;
   }
 
-  /** Start a new comment on lines `from`–`to` of a side, under the last of them. */
-  function addComment(side: "original" | "modified", from: number, to: number) {
+  /**
+   * Lines the pull request's diff doesn't show, which the site won't take a comment on (GitHub answers "Line
+   * could not be resolved"). A comment on them goes on the file instead, starting with a link to them.
+   */
+  const outsideDiff = (side: "original" | "modified", from: number, to: number) => !view?.nearChange(side, from, to);
+
+  /** Start a new comment on lines `from`–`to` of a side, under the last of them (or on the file: `outsideDiff`). */
+  async function addComment(side: "original" | "modified", from: number, to: number) {
     const conv = session?.conv;
     if (!session || !conv || !file || commentBlock(side, from, to)) return;
+    if (outsideDiff(side, from, to)) return commentOnFileAbout(from, to);
     session.addDraft({
       path: file.path,
       side: side === "original" ? "old" : "new",
@@ -209,6 +218,23 @@
       startLine: from === to ? null : from,
       commit: conv.pullRequest.headSha,
     });
+  }
+
+  /** A comment on the file, starting with a link to lines `from`–`to` of the head (added to one being written). */
+  async function commentOnFileAbout(from: number, to: number) {
+    const s = session;
+    const conv = s?.conv;
+    if (!s || !conv || !file) return;
+    const path = file.path;
+    const head = conv.pullRequest.headSha;
+    const web = (await store.remoteWebs(s.repo)).find((w) => w.remote === s.remote);
+    const link = web && fileUrl(web, { sha: head }, path, false, [from, to]);
+    const id = s.addDraft({ path, side: "new", line: 0, startLine: null, commit: head, fileLevel: true });
+    const body = s.drafts.find((d) => d.id === id)?.body.trimEnd() ?? "";
+    // A bare link on its own line, which the site shows as the lines' code.
+    const about = link ?? (from === to ? `Line ${from}:` : `Lines ${from}–${to}:`);
+    s.setDraftBody(id, body ? `${body}\n\n${about}\n` : `${about}\n\n`);
+    setTimeout(() => view?.revealZone(id), 50);
   }
 
   /** "Comment on this file": a new comment on the whole file, at its top. */
@@ -244,6 +270,15 @@
     const [from, to] = e.lines;
     const why = commentBlock(e.side, from, to);
     if (why) return { ...base, disabled: true, title: why };
+    if (outsideDiff(e.side, from, to))
+      return {
+        ...base,
+        label:
+          from === to ? `Comment on this file about line ${from}` : `Comment on this file about lines ${from}–${to}`,
+        title:
+          "These lines aren't in the pull request's diff, so the site won't take a comment on them: this comments on the file, with a link to them",
+        action: () => commentOnFileAbout(from, to),
+      };
     return {
       ...base,
       label: from === to ? "Add review comment" : `Add review comment on lines ${from}–${to}`,
