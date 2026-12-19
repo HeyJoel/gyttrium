@@ -265,6 +265,23 @@ button.danger:hover:not(:disabled) {
 .toolbar.sub {
   height: calc(var(--bar-h) - 6px);
 }
+/* Its controls are a filter bar's size (FilterBar), so they have room in the shorter row. */
+.toolbar.sub button,
+.toolbar.sub .seg {
+  min-width: 24px;
+  height: 24px;
+}
+.toolbar.sub div.seg > button {
+  height: auto;
+}
+.toolbar.sub button > svg,
+.toolbar.sub .seg svg {
+  width: 14px;
+  height: 14px;
+}
+.toolbar.sub button .codicon-glyph {
+  font-size: 14px;
+}
 .toolbar .seg {
   align-items: stretch;
 }
