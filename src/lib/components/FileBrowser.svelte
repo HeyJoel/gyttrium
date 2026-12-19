@@ -120,6 +120,30 @@
     );
   });
 
+  // "Show in Files view" from elsewhere: open the folders down to the item (and a folder itself), select it and
+  // scroll to it. A filter could hide it, so it's cleared.
+  $effect(() => {
+    const r = view.revealTarget;
+    if (!r || !wt) return;
+    untrack(() => {
+      view.revealTarget = null;
+      filter = "";
+      cursor = r.path;
+      const parts = r.path.split("/");
+      const dirs = parts.slice(1).map((_, i) => parts.slice(0, i + 1).join("/"));
+      if (r.isDir) dirs.push(r.path);
+      for (const d of dirs) expanded[d] = true;
+      if (!r.isDir) store.view.previewFile(r.path);
+      Promise.all(["", ...dirs].map(load)).then(() =>
+        requestAnimationFrame(() => {
+          const k = rows.findIndex((x) => x.entry.path === r.path);
+          if (k >= 0 && list) scrollRowIntoView(list, k, ROW);
+          list?.focus();
+        }),
+      );
+    });
+  });
+
   // Files changed on disk: re-read every folder currently on screen.
   let lastTick = store.view.fsTick;
   $effect(() => {
@@ -440,6 +464,8 @@
     else if (ev.key === "ArrowUp") go(i - 1);
     else if (ev.key === "PageDown") go(i + page);
     else if (ev.key === "PageUp") go(i - page);
+    else if (ev.key === "Home") go(0);
+    else if (ev.key === "End") go(rows.length - 1);
     else if (ev.key === "ArrowRight" && row?.entry.isDir) {
       if (!isOpen(row.entry)) toggle(row.entry);
       else go(i + 1);

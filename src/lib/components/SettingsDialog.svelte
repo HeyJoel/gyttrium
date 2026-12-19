@@ -258,7 +258,7 @@
     {
       group: "Commit list",
       items: [
-        ["Move selection", "↑  ↓  PgUp  PgDn"],
+        ["Move selection", "↑  ↓  PgUp  PgDn  Home  End"],
         ["Extend selection", `${shift}↑  ${shift}↓  ·  ${shift}click`],
         ["Add / remove a commit", `${mod}click`],
         ["Commit actions", "Right-click"],
@@ -267,7 +267,7 @@
     {
       group: "Changed files",
       items: [
-        ["Move / extend selection", `↑  ↓  PgUp  PgDn  ·  ${shift}↑  ${shift}↓`],
+        ["Move / extend selection", `↑  ↓  PgUp  PgDn  Home  End  ·  ${shift}↑  ${shift}↓`],
         ["Add / remove a file", `${mod}click`],
         ["Tick / untick selected files", "Space"],
         ["Quick edit a file", `↩ or double-click  ·  ${mod}E`],
@@ -286,7 +286,7 @@
     {
       group: "File browser",
       items: [
-        ["Move", "↑  ↓  PgUp  PgDn"],
+        ["Move", "↑  ↓  PgUp  PgDn  Home  End"],
         ["Open / close folder", "→  ←  ·  ↩"],
         ["Quick edit a file", `↩ or double-click  ·  ${mod}E`],
         ["Rename", renameKey],

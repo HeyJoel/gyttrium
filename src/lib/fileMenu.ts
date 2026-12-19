@@ -18,6 +18,11 @@ type FileMenuOpts = {
   rev: string | null;
   /** How it can be quick-edited (see `editAccess`). Left out: as the working copy if it's on disk. */
   edit?: EditAccess;
+  /**
+   * It's a row of the changed-files list: it gets "Show in Files view", and a folder there stands for the changes
+   * in it, so it has no Rename or Delete, which would act on the whole folder.
+   */
+  inChanges?: boolean;
 };
 
 /**
@@ -178,7 +183,8 @@ export function openElsewhereItems(path: string, isDir: boolean): MenuItem[] {
  * `edit`: whether it can be quick-edited; `editRefusal`: why not (from `fileMenu`), which greys the item out.
  */
 function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): MenuItem[] {
-  const { path, isDir, canRevert, onDisk, edit, editRefusal } = opts;
+  const { path, isDir, canRevert, onDisk, edit, editRefusal, inChanges } = opts;
+  const manage = onDisk && !(inChanges && isDir);
   const name = path.split("/").pop() || path;
   const items: MenuItem[] = [];
   if (edit && !isDir) {
@@ -196,11 +202,18 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
   if (preview) {
     items.push({ label: "Preview…", hint: previewKey, action: () => (store.view.mdPreviewTarget = preview) });
   }
-  if (onDisk) {
+  if (manage) {
     items.push({ label: "Rename…", hint: renameKey, action: () => (store.view.renameTarget = { path, isDir }) });
   }
+  if (inChanges && onDisk) {
+    items.push({ label: "Show in Files view", separator: true, action: () => store.view.revealInFiles(path, isDir) });
+  }
   items.push(
-    { label: "Show history…", separator: true, action: () => (store.view.historyTarget = { path, isDir }) },
+    {
+      label: "Show history…",
+      separator: !(inChanges && onDisk),
+      action: () => (store.view.historyTarget = { path, isDir }),
+    },
     ...(isDir ? [] : [{ label: "Blame…", action: () => (store.view.blameTarget = { path }) }]),
     { label: "Copy relative path", separator: true, action: () => copyText(path, "Copied path") },
     { label: isDir ? "Copy folder name" : "Copy file name", action: () => copyText(name, "Copied name") },
@@ -214,7 +227,7 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
       action: () => store.view.requestRevert([path], isDir ? `${path}/` : path),
     });
   }
-  if (onDisk) {
+  if (manage) {
     items.push({
       label: "Delete…",
       hint: deleteKey,

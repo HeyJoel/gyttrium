@@ -105,6 +105,7 @@
           onDisk,
           rev,
           edit: editAccess(store.view.comparison, status, change?.oldPath),
+          inChanges: true,
         });
     menu = { x: e.clientX, y: e.clientY, items };
   }
@@ -179,7 +180,7 @@
 
   function keydown(e: KeyboardEvent) {
     const page = Math.max(1, Math.floor(listHeight / ROW) - 1);
-    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page, Home: -Infinity, End: Infinity }[e.key];
     if (step !== undefined) {
       e.preventDefault();
       store.view.moveFile(step, e.shiftKey);

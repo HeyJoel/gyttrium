@@ -256,7 +256,8 @@
 
   function keydown(e: KeyboardEvent) {
     const page = Math.max(1, Math.floor(height / ROW_H) - 1);
-    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];
+    // End goes to the last commit loaded, which loads the next page: pressing it again goes further.
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page, Home: -Infinity, End: Infinity }[e.key];
     if (step === undefined) return;
     e.preventDefault();
     store.view.moveSelection(step, e.shiftKey);

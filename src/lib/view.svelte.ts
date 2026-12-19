@@ -551,6 +551,15 @@ export class View {
   renameTarget = $state<{ path: string; isDir: boolean } | null>(null);
   /** The last rename or move made here, so the file browser can keep its place on the item. */
   lastRename = $state.raw<{ from: string; to: string } | null>(null);
+  /** A file or folder for the file browser to open its folders to, select and scroll to (`revealInFiles`). */
+  revealTarget = $state.raw<{ path: string; isDir: boolean } | null>(null);
+
+  /** Switch to the file browser with `path` (repo-relative) selected, its folders open, and a folder's contents shown. */
+  revealInFiles(path: string, isDir: boolean) {
+    if (this.viewRef || !this.selectedWorktree) return;
+    this.revealTarget = { path, isDir };
+    this.setMiddleMode("files");
+  }
 
   /** Load per-file uncommitted state; returns (and records) the count. */
   async loadDirty(): Promise<number> {
