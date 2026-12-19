@@ -648,6 +648,19 @@ export class Store {
    * isn't here (`openRequest`), `then`, the request to show in the new clone.
    */
   cloneDialog = $state.raw<{ url?: string; then?: OpenRequest } | null>(null);
+  /** Find pull request (`PullRequestDialog`), for a repo: from a remote's menu, or File › Find Pull Request. */
+  findingPullRequest = $state.raw<{ repo: string; initial?: string } | null>(null);
+  /** New worktree for a branch, when a dialog outside the sidebar goes on to make one (Find pull request). */
+  newWorktreeFor = $state.raw<{ repo: string; branch: string } | null>(null);
+
+  /** File › Find Pull Request: for the shown repo, if a remote of it publishes them. */
+  async findPullRequestHere() {
+    const repo = this.view.selectedRepo;
+    if (!repo) return this.showToast("Select a repository first");
+    const webs = (await this.remoteWebs(repo)).filter((w) => fetchesPullRequests(w.kind));
+    if (!webs.length) return this.showToast("None of this repository's remotes is on a site with pull requests");
+    this.findingPullRequest = { repo };
+  }
 
   toast = $state<string | null>(null);
   /** A button on the toast, e.g. Cancel on a fetch in progress. */

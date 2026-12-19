@@ -11,7 +11,7 @@
   import { compileGlobs, globToRegex } from "#lib/globs.ts";
   import { DEFAULT_WORKTREE_PATTERN, worktreeFolder } from "#lib/worktreePath.ts";
   import { tildify } from "#lib/paths.ts";
-  import { alt, mac, mod, shift, trashName, windows } from "#lib/shortcuts.ts";
+  import { alt, keys, mac, mod, shift, trashName, windows } from "#lib/shortcuts.ts";
   import { deleteKey, renameKey } from "#lib/fileMenu.ts";
   import Icon from "./Icon.svelte";
   import Dropdown, { type DropdownOption } from "./Dropdown.svelte";
@@ -238,6 +238,7 @@
         ["Settings", `${mod},`],
         ["Refresh everything (repos, history, files)", `${mod}R`],
         ["Reload interface", `${shift}${mod}R`],
+        ["Find a pull request by number", keys.findPullRequest],
         ["Show / hide sidebar", `${mod}B`],
         ["Review mode (hide sidebar and commit list)", `${shift}${mod}↩`],
         ["Close dialog", "Esc"],

@@ -26,6 +26,8 @@
   import RepoSettingsDialog from "#lib/components/manage/RepoSettingsDialog.svelte";
   import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
   import CloneDialog from "#lib/components/manage/CloneDialog.svelte";
+  import PullRequestDialog from "#lib/components/manage/PullRequestDialog.svelte";
+  import NewWorktreeDialog from "#lib/components/manage/NewWorktreeDialog.svelte";
   import PullDialog from "#lib/components/manage/PullDialog.svelte";
   import SquashCommitDialog from "#lib/components/manage/SquashCommitDialog.svelte";
   import BlameModal from "#lib/components/BlameModal.svelte";
@@ -143,6 +145,9 @@
         // Without tabs (or with none open), ⌘W closes the window as usual.
         if (store.prefs.tabs && store.views.length) store.closeTab();
         else getCurrentWindow().close();
+        break;
+      case "find_pull_request":
+        store.findPullRequestHere();
         break;
       case "reopen_tab":
         store.reopenClosedTab();
@@ -548,6 +553,25 @@
       repo={store.reviewSettingsFor}
       section="reviews"
       onclose={() => (store.reviewSettingsFor = null)}
+    />
+  {/if}
+  {#if store.findingPullRequest}
+    {@const find = store.findingPullRequest}
+    <PullRequestDialog
+      repo={find.repo}
+      initial={find.initial ?? ""}
+      onclose={() => (store.findingPullRequest = null)}
+      onworktree={(branch) => {
+        store.findingPullRequest = null;
+        store.newWorktreeFor = { repo: find.repo, branch };
+      }}
+    />
+  {/if}
+  {#if store.newWorktreeFor}
+    <NewWorktreeDialog
+      repo={store.newWorktreeFor.repo}
+      branch={store.newWorktreeFor.branch}
+      onclose={() => (store.newWorktreeFor = null)}
     />
   {/if}
   {#if store.cloneDialog}

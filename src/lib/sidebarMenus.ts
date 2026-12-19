@@ -3,6 +3,7 @@
 // headers' menus, which act on the sidebar's own view state, stay in Sidebar.svelte.
 
 import { store } from "./store.svelte";
+import { keys } from "./shortcuts";
 import { api } from "./api";
 import { copyText } from "./clipboard";
 import { openElsewhereItems } from "./fileMenu";
@@ -33,7 +34,6 @@ export type SidebarDialog =
   | { kind: "merge"; repo: string; into: string | null; from: string | null }
   | { kind: "newBranch"; repo: string; worktree: Worktree; start: string | null }
   | { kind: "settings"; repo: string; remote?: string }
-  | { kind: "pullRequest"; repo: string; initial?: string }
   | { kind: "cleanUp"; repo: string }
   | { kind: "cleanUpWorktrees"; repo: string };
 
@@ -228,12 +228,13 @@ export function repoMenuItems(ui: SidebarMenus, path: string, inList = true): Me
 }
 
 /** "Find pull request…" (or merge request, by the site). */
-export function pullRequestItem(ui: SidebarMenus, repo: string, kind: WebKind): MenuItem {
+export function pullRequestItem(repo: string, kind: WebKind): MenuItem {
   const name = pullRequestName(kind);
   return {
     label: `Find ${name}…`,
     title: `Find a ${name} by its number and fetch its branch (tip: type #123 in the branch filter and press Enter)`,
-    action: () => ui.open({ kind: "pullRequest", repo }),
+    hint: keys.findPullRequest,
+    action: () => (store.findingPullRequest = { repo }),
   };
 }
 
@@ -244,7 +245,7 @@ export function remoteGroupMenuItems(ui: SidebarMenus, repo: string, remote: str
     if (!w) return [];
     return [
       ...webItems(w.site, w.base),
-      ...(fetchesPullRequests(w.kind) ? [{ ...pullRequestItem(ui, repo, w.kind), separator: true }] : []),
+      ...(fetchesPullRequests(w.kind) ? [{ ...pullRequestItem(repo, w.kind), separator: true }] : []),
     ];
   });
   return [

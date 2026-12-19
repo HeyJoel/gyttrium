@@ -37,7 +37,7 @@
   import MergeDialog from "./manage/MergeDialog.svelte";
   import NewBranchDialog from "./manage/NewBranchDialog.svelte";
   import RepoSettingsDialog from "./manage/RepoSettingsDialog.svelte";
-  import PullRequestDialog, { foundText } from "./manage/PullRequestDialog.svelte";
+  import { foundText } from "./manage/PullRequestDialog.svelte";
   import CleanUpBranchesDialog from "./manage/CleanUpBranchesDialog.svelte";
   import CleanUpWorktreesDialog from "./manage/CleanUpWorktreesDialog.svelte";
   import { fetchesPullRequests, pullRequestName, pullRequestUrl } from "#lib/forge.ts";
@@ -286,7 +286,7 @@
     const groups = [...branchGroups.map((g) => g.label), "Tags"];
     const items: MenuItem[] = [];
     if (store.view.currentWorktree) items.push({ label: "New branch…", action: () => newBranch() });
-    if (prWebs.length) items.push(pullRequestItem(ui, repoPath, prWebKind(prWebs[0])));
+    if (prWebs.length) items.push(pullRequestItem(repoPath, prWebKind(prWebs[0])));
     items.push(
       {
         label: "Clean up branches…",
@@ -999,14 +999,6 @@
   <NewBranchDialog repo={dialog.repo} worktree={dialog.worktree} start={dialog.start} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "settings"}
   <RepoSettingsDialog repo={dialog.repo} editRemote={dialog.remote ?? null} onclose={() => (dialog = null)} />
-{:else if dialog?.kind === "pullRequest"}
-  {@const repo = dialog.repo}
-  <PullRequestDialog
-    {repo}
-    initial={dialog.initial ?? ""}
-    onclose={() => (dialog = null)}
-    onworktree={(branch) => (dialog = { kind: "newWorktree", repo, branch })}
-  />
 {:else if dialog?.kind === "removeWorktree"}
   <RemoveWorktreeDialog repo={dialog.repo} worktree={dialog.worktree} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === "cleanUp"}

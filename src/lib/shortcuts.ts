@@ -14,6 +14,7 @@ export const trashName = windows ? "Recycle Bin" : "Trash";
 export const keys = {
   sidebar: `${mod}B`,
   review: mac ? "⇧⌘↩" : "Ctrl+Shift+Enter",
+  findPullRequest: mac ? "⇧⌘O" : "Ctrl+Shift+O",
 };
 
 /** Second tooltip line pointing at review mode. */
