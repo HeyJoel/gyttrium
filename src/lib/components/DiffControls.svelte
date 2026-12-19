@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isProse, store, type DiffLayout } from "#lib/store.svelte.ts";
   import Codicon from "./Codicon.svelte";
+  import SegChoice from "./SegChoice.svelte";
 
   // A diff header's controls, shared by the Diff pane and the History dialog:
   // previous/next change, then the diff options (saved app-wide).
@@ -23,19 +24,6 @@
     { value: "file", icon: "file", title: "Whole file" },
   ];
   let fileView = $derived(store.diffOptions.layout === "file");
-
-  // The layout buttons are a radio group: arrow keys move the choice, as in any segmented control.
-  function layoutKey(e: KeyboardEvent) {
-    const step =
-      e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const i = LAYOUTS.findIndex((l) => l.value === store.diffOptions.layout);
-    const next = LAYOUTS[(i + step + LAYOUTS.length) % LAYOUTS.length];
-    store.setDiffOption("layout", next.value);
-    (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-layout="${next.value}"]`)?.focus();
-  }
 </script>
 
 <button title="Previous change (Shift+F7)" disabled={!showText} onclick={() => view?.navigate("previous")}>
@@ -70,19 +58,13 @@
 >
   <Codicon name="whitespace" />
 </button>
-<div class="seg" role="radiogroup" aria-label="Diff layout" tabindex="-1" onkeydown={layoutKey}>
-  {#each LAYOUTS as l}
-    {@const on = store.diffOptions.layout === l.value}
-    <button
-      role="radio"
-      aria-checked={on}
-      tabindex={on ? 0 : -1}
-      data-layout={l.value}
-      class:on
-      title={l.title}
-      onclick={() => store.setDiffOption("layout", l.value)}
-    >
-      <Codicon name={l.icon} />
-    </button>
-  {/each}
-</div>
+<SegChoice
+  label="Diff layout"
+  options={LAYOUTS}
+  value={store.diffOptions.layout}
+  onchange={(v) => store.setDiffOption("layout", v)}
+>
+  {#snippet item(l)}
+    <Codicon name={l.icon} />
+  {/snippet}
+</SegChoice>
