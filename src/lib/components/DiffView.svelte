@@ -422,6 +422,10 @@
     id: string;
     ed: MonacoEditor.ICodeEditor;
     zoneId: string;
+    /** The line it's after (0: the top). */
+    line: number;
+    /** What's laid over it. */
+    overlay: HTMLElement;
     stop: () => void;
   }
   let placed: Placed[] = [];
@@ -538,6 +542,8 @@
       id,
       ed,
       zoneId,
+      line: z.line,
+      overlay,
       stop: () => {
         ro.disconnect();
         layoutSub.dispose();
@@ -783,6 +789,43 @@
     else p.ed.revealLineInCenter(line);
   }
 
+  /** The zone last gone to with `navigateZones`, by key. */
+  let zoneAt: string | null = null;
+
+  /**
+   * Go to the next or previous zone, in the order they're shown, from the last one gone to if it's still on
+   * screen, else from the top (next) or bottom (previous) of the view. Wraps at the ends. Returns its key.
+   */
+  export function navigateZones(dir: "next" | "previous"): string | null {
+    // Monaco lines up a diff's two sides, so either side's positions put them in one order.
+    const at = placed
+      .map((p, i) => ({ p, i, top: p.line === 0 ? -1 : p.ed.getTopForLineNumber(p.line) }))
+      .sort((a, b) => a.top - b.top || a.i - b.i);
+    if (!at.length) return null;
+    const ed = at[0].p.ed;
+    const scroll = ed.getScrollTop();
+    const height = ed.getLayoutInfo().height;
+    const cur = at.findIndex((a) => zoneAt !== null && a.p.id.startsWith(zoneAt + "\n"));
+    const seen = cur >= 0 && at[cur].top >= scroll - 1 && at[cur].top <= scroll + height;
+    let next: number;
+    if (seen) next = (cur + (dir === "next" ? 1 : at.length - 1)) % at.length;
+    else if (dir === "next") {
+      next = at.findIndex((a) => a.top >= scroll - 1);
+      if (next < 0) next = 0;
+    } else {
+      next = at.findLastIndex((a) => a.top <= scroll + height);
+      if (next < 0) next = at.length - 1;
+    }
+    const { p, top } = at[next];
+    // Its line a little below the top, with the card under it.
+    p.ed.setScrollTop(top < 0 ? 0 : Math.max(0, top - height / 4));
+    for (const q of placed) q.overlay.classList.remove("gw-flash");
+    void p.overlay.offsetWidth; // restart the animation
+    p.overlay.classList.add("gw-flash");
+    zoneAt = p.id.split("\n")[0];
+    return zoneAt;
+  }
+
   // --- the whole-file view ---
 
   /** The first line of each change in the new version, in order (for a deletion, the line before it). */
@@ -904,6 +947,18 @@
     top: -100000px;
     /* Over the editor's layers, under the cover shown while a diff is worked out. */
     z-index: 60;
+  }
+  /* A zone just gone to, so the eye finds it. */
+  .monaco :global(.gw-zone-overlay.gw-flash .gw-zone > *) {
+    animation: gw-flash 1.2s ease-out;
+  }
+  @keyframes -global-gw-flash {
+    from {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+    to {
+      box-shadow: 0 0 0 2px transparent;
+    }
   }
   /* The + that starts a review comment on the line under the pointer. */
   .monaco :global(.gw-add-comment) {

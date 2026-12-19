@@ -97,8 +97,8 @@ export const DEFAULT_PREFS = {
   tabIcon: "detect" as TabIconDefault,
   /** Fetch the open repos every this many minutes; 0 is off (see Store.autoFetch). */
   autoFetchMinutes: 0,
-  /** Show pull request comment threads in diffs (the comment button in the diff header). */
-  reviewThreads: true,
+  /** Which pull request comment threads diffs show (the review strip under the diff header). */
+  reviewThreads: "all" as ReviewThreadsShown,
   /** Show the atom mascot at the right of the title strip (Mascot.svelte). */
   mascot: true,
   /** Ask before moving files to the trash (the confirm's "Don't ask again" turns it off). */
@@ -106,7 +106,17 @@ export const DEFAULT_PREFS = {
   /** Ask before moving a file or folder dragged in the file browser. */
   confirmMove: true,
 };
+export type ReviewThreadsShown = "all" | "unresolved" | "none";
 export type Prefs = typeof DEFAULT_PREFS;
+
+/** Saved prefs, with older forms of a setting brought up to date. */
+function loadPrefs(): Prefs {
+  const p = loadJson("gw.prefs", DEFAULT_PREFS);
+  // Comment threads in diffs were on or off.
+  const threads = p.reviewThreads as unknown;
+  if (typeof threads === "boolean") p.reviewThreads = threads ? "all" : "none";
+  return p;
+}
 
 /** Interface size: 70–160%, in steps of 5%. */
 export const clampUiScale = (v: number) => Math.round(Math.max(0.7, Math.min(1.6, v)) * 20) / 20;
@@ -555,7 +565,7 @@ export class Store {
   }
 
   // --- preferences ----------------------------------------------------------
-  prefs = $state(loadJson("gw.prefs", DEFAULT_PREFS));
+  prefs = $state(loadPrefs());
   showSettings = $state(false);
   showAbout = $state(false);
 

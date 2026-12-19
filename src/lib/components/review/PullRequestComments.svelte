@@ -7,6 +7,7 @@
   import type { Review, ReviewComment, ReviewThread } from "#lib/types.ts";
   import Icon from "../Icon.svelte";
   import Codicon from "../Codicon.svelte";
+  import SegChoice from "../SegChoice.svelte";
   import ReviewCommentView from "./ReviewCommentView.svelte";
   import ReviewThreadCard from "./ReviewThreadCard.svelte";
   import MarkdownView from "../MarkdownView.svelte";
@@ -101,10 +102,20 @@
   {#snippet icon()}<Codicon name="commentDiscussion" size={15} />{/snippet}
   {#snippet tools()}
     {#if resolvedThreads}
-      <button class="seg" title="Show or hide resolved threads" onclick={() => (hideResolved = !hideResolved)}>
-        <span class:on={!hideResolved}>All</span><span class:on={hideResolved}>Unresolved</span>
-      </button>
-      <span class="sep"></span>
+      <!-- Set apart by space alone: its border already marks it. -->
+      <span class="filter">
+        <SegChoice
+          label="Threads shown"
+          options={[
+            { value: "all", title: "Show every thread", text: `All (${openThreads + resolvedThreads})` },
+            { value: "unresolved", title: "Show only unresolved threads", text: `Unresolved (${openThreads})` },
+          ]}
+          value={hideResolved ? "unresolved" : "all"}
+          onchange={(v) => (hideResolved = v === "unresolved")}
+        >
+          {#snippet item(o)}<span class="choice">{o.text}</span>{/snippet}
+        </SegChoice>
+      </span>
     {/if}
     <button title="Reload" onclick={() => session.load()} disabled={session.loading}><Icon name="refresh" /></button>
     {#if conv}
@@ -257,6 +268,13 @@
 </Modal>
 
 <style>
+  .filter {
+    display: flex;
+    margin-right: 6px;
+  }
+  .choice {
+    padding: 0 3px;
+  }
   .pr-head {
     display: flex;
     flex-direction: column;

@@ -140,6 +140,12 @@ Svelte 5 frontend renders it.
   - Shared pieces so far:
     - `FilterBar`: the filter row under a pane or sidebar header, with the
       pane's view controls at its right end.
+    - `SegChoice`: a choice between views or modes in a header or filter
+      bar, a `div.seg` of buttons as a radio group (arrow keys move it),
+      each with its own tooltip and an `item` snippet for its icon or
+      short word (the diff layout, Commits / Files, the review strip's
+      All / Unresolved / hidden, the pull request dialog's All /
+      Unresolved).
     - `OptionsMenu`: the sliders button and popover of view options at the
       end of a `FilterBar`. Its content is `.group` blocks of `.label`, `.seg`,
       `.check` and `.hint` rows.
@@ -309,11 +315,10 @@ Svelte 5 frontend renders it.
     the `toolbar` class: `app.css` styles its buttons, icons, two-way toggles
     (a `button.seg` of two spans, which a click anywhere flips), choices
     between views or modes (a `div.seg` of buttons, as a radio group, each
-    with a tooltip naming its own choice, like the diff layout in
-    `DiffControls` and `ModeToggle`; also in a `FilterBar`), dividers between
+    with a tooltip naming its own choice: `SegChoice`; also in a `FilterBar`), dividers between
     groups of buttons (`.sep`) and colours, so a component only adds its own
     layout. Keep `button.seg` for an on/off-like pair whose one tooltip can
-    describe both halves (All / Unresolved).
+    describe both halves (an image diff's Side by side / Overlay).
   - A header reads: icon, bold `.title`, dim extras, `.spacer`, then actions.
     A dialog's title is the action ("History", "Push"), and what it's about
     (a path, a branch) is its `detail`, dim beside it, not a boxed `<code>`

@@ -279,6 +279,7 @@
       group: "Diff",
       items: [
         ["Next / previous change", `F7  ${shift}F7  ·  ${alt}↓  ${alt}↑`],
+        ["Next / previous pull request comment", `F8  ${shift}F8  ·  ${alt}${shift}↓  ${alt}${shift}↑`],
         ["Quick edit / preview the file", `${mod}E  ·  ${mod}P`],
         ["Rename / delete the file (uncommitted)", `${renameKey}  ·  ${deleteKey}`],
       ],

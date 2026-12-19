@@ -12,6 +12,7 @@
   import Codicon from "./Codicon.svelte";
   import ImageDiff from "./ImageDiff.svelte";
   import DiffControls from "./DiffControls.svelte";
+  import SegChoice from "./SegChoice.svelte";
   import ContextMenu, { type MenuEntry } from "./ContextMenu.svelte";
   import {
     diffLineItems,
@@ -89,6 +90,8 @@
       reveal: store.view.layout.middle !== "files" && revealMode(cmp, file.status),
     };
   });
+  const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
   // --- review threads, under their lines (lib/review.svelte.ts) ---
   /** The shown branch's pull request conversation, if the repo shows them and it has one. */
   let session = $derived(store.view.review?.session ?? null);
@@ -143,10 +146,10 @@
 
   // Threads and new comments apart, so typing a new comment doesn't place every thread again.
   // Threads on the whole file go at its top (after line 0), above any on its lines.
-  let threadZones = $derived.by<LineZone[]>(() => {
+  // Placed whether or not they're shown, so the review strip can count them (and show them again).
+  let placedThreads = $derived.by(() => {
     const conv = session?.conv;
-    if (!session || !conv || !file || !pair || !showText || !reviewAt || !store.prefs.reviewThreads) return [];
-    const s = session;
+    if (!conv || !file || !pair || !showText || !reviewAt) return [];
     const path = file.path;
     const onFile = conv.threads
       .filter((t) => t.fileLevel && t.path === path)
@@ -162,7 +165,14 @@
         baseShown,
         traced?.key === tracedKey ? traced.origins : null,
       ),
-    ].map((p) => ({
+    ];
+  });
+  let threadZones = $derived.by<LineZone[]>(() => {
+    const shown = store.prefs.reviewThreads;
+    if (!session || shown === "none") return [];
+    const s = session;
+    const list = shown === "unresolved" ? placedThreads.filter((p) => !p.thread.resolved) : placedThreads;
+    return list.map((p) => ({
       key: p.thread.id,
       side: p.side,
       line: p.line,
@@ -355,6 +365,12 @@
 
   function keydown(e: KeyboardEvent) {
     if (store.view.historyTarget) return; // the History dialog's diff has the keys
+    // F8 / Shift+F8 for comments, Alt+Shift+Up/Down as an alternative.
+    if (e.key === "F8" || (e.altKey && e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp"))) {
+      e.preventDefault();
+      view?.navigateZones(e.key === "ArrowUp" || (e.key === "F8" && e.shiftKey) ? "previous" : "next");
+      return;
+    }
     // F7 / Shift+F7 like VS Code; Alt+Up/Down as an alternative.
     if (e.key === "F7" || (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp"))) {
       e.preventDefault();
@@ -389,34 +405,60 @@
       </button>
       <span class="sep" role="separator"></span>
     {/if}
-    {#if session?.conv}
-      {@const s = session}
-      <button
-        class:on={store.prefs.reviewThreads}
-        aria-pressed={store.prefs.reviewThreads}
-        title={store.prefs.reviewThreads
-          ? "Hide the pull request's comments in diffs (your own new ones stay)"
-          : "Show the pull request's comments in diffs"}
-        onclick={() => store.setPref("reviewThreads", !store.prefs.reviewThreads)}
-      >
-        <Codicon name="comment" />
-      </button>
-      <span class="sep" role="separator"></span>
-    {/if}
     <DiffControls {view} {showText} {wrapPath} />
   </div>
 
-  {#if session?.conv && session.pending.length}
+  {#if session?.conv && (placedThreads.length || draftZones.length || session.pending.length)}
     {@const s = session}
-    <div class="review-strip" role="status">
-      <Codicon name="commentDiscussion" size={14} />
-      <span class="what">Review in progress</span>
-      <span class="dim">
-        {s.pending.length}
-        {s.pending.length === 1 ? "comment" : "comments"} pending on #{s.number}
-      </span>
+    {@const total = placedThreads.length}
+    {@const open = placedThreads.filter((p) => !p.thread.resolved).length}
+    {@const stops = threadZones.length + draftZones.length}
+    <div class="toolbar sub review-strip" role="group" aria-label="Pull request comments">
+      <button
+        class="pr"
+        title="Show the conversation on pull request #{s.number}"
+        onclick={() => (store.reviewShown = { repo: s.repo, remote: s.remote, number: s.number })}
+      >
+        <Codicon name="commentDiscussion" size={14} />
+        <span>#{s.number}</span>
+      </button>
+      {#if total}
+        <SegChoice
+          label="Pull request comments shown"
+          options={[
+            { value: "all", title: `Show all ${plural(total, "comment thread")} on this file`, text: `All (${total})` },
+            {
+              value: "unresolved",
+              title: `Show only the ${plural(open, "unresolved thread")} on this file`,
+              text: `Unresolved (${open})`,
+            },
+            { value: "none", title: "Hide the pull request's comments (your own new ones stay)", text: "" },
+          ]}
+          value={store.prefs.reviewThreads}
+          onchange={(v) => store.setPref("reviewThreads", v)}
+        >
+          {#snippet item(o)}
+            {#if o.text}<span class="choice">{o.text}</span>{:else}<Codicon name="eyeClosed" size={14} />{/if}
+          {/snippet}
+        </SegChoice>
+      {/if}
+      <button title="Previous comment (Shift+F8)" disabled={!stops} onclick={() => view?.navigateZones("previous")}>
+        <Codicon name="arrowUp" />
+      </button>
+      <button title="Next comment (F8)" disabled={!stops} onclick={() => view?.navigateZones("next")}>
+        <Codicon name="arrowDown" />
+      </button>
       <span class="spacer"></span>
-      <button class="primary" onclick={() => (store.finishingReview = s)}>Finish review…</button>
+      {#if s.pending.length}
+        <span
+          class="pending"
+          title="{plural(s.pending.length, 'comment')} in your review of #{s.number}, not yet posted"
+        >
+          <Codicon name="commentDraft" size={14} />
+          {s.pending.length} pending
+        </span>
+        <button class="primary" onclick={() => (store.finishingReview = s)}>Finish review…</button>
+      {/if}
     </div>
   {/if}
 
@@ -458,37 +500,40 @@
 
 <style>
   /* Leading pane icon, like the branch icon on the history header. */
-  /* A review in progress: a strip under the header, with its one action. */
+  /* The pull request's comments on this diff, and a review in progress: a strip under the header, tinted
+     (its own bar colour, so the header palette's hovers and borders follow). */
   .review-strip {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 8px 0 12px;
+    --bg-bar: color-mix(in srgb, var(--accent) 12%, var(--bg-pane));
+    border-bottom-color: color-mix(in srgb, var(--accent) 35%, var(--border));
     font-size: 12px;
-    background: color-mix(in srgb, var(--accent) 12%, var(--bg-pane));
-    border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-    color: var(--fg);
+    white-space: nowrap;
   }
-  .review-strip .what {
+  .review-strip button.pr {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     font-weight: 600;
   }
-  .review-strip .dim {
+  /* Set apart by space alone: its border already marks it. */
+  .review-strip > :global(.seg) {
+    margin: 0 6px;
+  }
+  .review-strip .choice {
+    padding: 0 3px;
+    font-size: 12px;
+  }
+  .review-strip .pending {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--fg-dim);
   }
-  .review-strip .spacer {
-    flex: 1;
-  }
-  .review-strip button {
-    height: 24px;
-    padding: 0 12px;
-    background: var(--accent);
-    border-color: var(--accent);
-    color: white;
-  }
-  .review-strip button:hover {
-    filter: brightness(1.1);
+  .review-strip button.primary {
+    height: 22px;
+    padding: 0 10px;
   }
   .lead {
     display: inline-flex;
