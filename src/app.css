@@ -292,8 +292,10 @@ button.danger:hover:not(:disabled) {
   background: var(--bg-sel);
   color: var(--accent);
 }
-/* Choices of three or more in a header: a .seg holding a button per choice, the current one lit. */
-.toolbar div.seg > button {
+/* Choices in a header or beside a filter: a .seg holding a button per choice, each with its own tooltip, the
+   current one lit. (Only the filter bar's own controls: a popover inside keeps its own.) */
+.toolbar div.seg > button,
+.filterbar .controls > div.seg > button {
   min-width: 24px;
   height: auto;
   padding: 0 4px;
@@ -301,7 +303,8 @@ button.danger:hover:not(:disabled) {
   border-radius: 4px;
   color: var(--fg-dim);
 }
-.toolbar div.seg > button.on {
+.toolbar div.seg > button.on,
+.filterbar .controls > div.seg > button.on {
   background: var(--bg-sel);
   color: var(--accent);
 }

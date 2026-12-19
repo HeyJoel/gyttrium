@@ -505,7 +505,7 @@
          between views; only History's list can collapse. -->
     <PullButton />
     <PushButton bind:this={pushButton} />
-    <button class="collapse" title="Only the commit list collapses (switch to History)" disabled>
+    <button class="collapse" title="Only the commit list collapses (switch to Commits)" disabled>
       <Icon name="up" />
     </button>
   </div>

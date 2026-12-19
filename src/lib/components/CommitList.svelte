@@ -310,7 +310,7 @@
 <section class="history" class:collapsed={store.view.layout.historyCollapsed}>
   <!-- Pane header pattern (shared with Files and Diff): pane icon, bold title,
        dim extras … then the History/Files toggle followed by the pane's actions. -->
-  <div class="toolbar" role="group" aria-label="History header" oncontextmenu={headMenu}>
+  <div class="toolbar" role="group" aria-label="Commits header" oncontextmenu={headMenu}>
     <span class="lead" title="Commit history"><Icon name="timeline" /></span>
     <!-- Ahead/behind lives in the tooltip to keep the header uncluttered. -->
     <span
@@ -319,7 +319,7 @@
         ? `${store.view.viewName}\n${info.ahead} commit${info.ahead === 1 ? "" : "s"} ahead of ${store.view.baseName}, ${info.behind} behind`
         : (store.view.viewName ?? "")}
     >
-      {store.view.viewName ?? "History"}
+      {store.view.viewName ?? "Commits"}
     </span>
     {#if store.view.viewRef}<span class="explore" title="Viewing this branch without a worktree — read-only">
         no worktree
@@ -434,7 +434,7 @@
       onmouseleave={hoverEnd}
       tabindex="0"
       role="listbox"
-      aria-label="History"
+      aria-label="Commits"
       aria-multiselectable="true"
       aria-activedescendant={activeRow}
     >

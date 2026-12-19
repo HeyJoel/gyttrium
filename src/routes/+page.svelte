@@ -490,7 +490,7 @@
               {:else}
                 <Splitter
                   direction="horizontal"
-                  label="History height (percent)"
+                  label="Commit list height (percent)"
                   value={history * 100}
                   min={15}
                   max={85}
@@ -502,7 +502,7 @@
             {/if}
           </div>
           <Splitter
-            label="History and changes width"
+            label="Commits and changes width"
             value={middle}
             min={360}
             max={window.innerWidth - left - 300}

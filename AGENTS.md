@@ -307,8 +307,13 @@ Svelte 5 frontend renders it.
   - Header bars are `--bar-h` tall, and their buttons are 26px with 15px
     icons. Give every header bar (pane, sidebar section, dialog title bar)
     the `toolbar` class: `app.css` styles its buttons, icons, two-way toggles
-    (a `button.seg` of two spans, which a click anywhere flips), choices of three or more (a
-    `div.seg` of buttons, as a radio group, like the diff layout in `DiffControls`), dividers between groups of buttons (`.sep`) and colours, so a component only adds its own layout.
+    (a `button.seg` of two spans, which a click anywhere flips), choices
+    between views or modes (a `div.seg` of buttons, as a radio group, each
+    with a tooltip naming its own choice, like the diff layout in
+    `DiffControls` and `ModeToggle`; also in a `FilterBar`), dividers between
+    groups of buttons (`.sep`) and colours, so a component only adds its own
+    layout. Keep `button.seg` for an on/off-like pair whose one tooltip can
+    describe both halves (All / Unresolved).
   - A header reads: icon, bold `.title`, dim extras, `.spacer`, then actions.
     A dialog's title is the action ("History", "Push"), and what it's about
     (a path, a branch) is its `detail`, dim beside it, not a boxed `<code>`
