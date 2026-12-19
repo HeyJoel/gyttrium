@@ -578,8 +578,9 @@ pub fn path_exists(worktree: &Path, path: &str) -> Result<bool, String> {
 
 /// Move files or folders (repo-relative) to the OS trash, so they can be
 /// restored from there. What the index holds for them that HEAD doesn't (a
-/// new file that was staged) is unstaged too, so it's gone rather than left
-/// as a staged file that's missing; a deleted tracked file shows as deleted.
+/// new file that was staged, or a tracked file's staged edits) is unstaged
+/// too, so a new file is gone rather than left as a staged file that's
+/// missing, and a deleted tracked file shows as deleted.
 /// Returns how many were moved.
 pub fn delete_paths(worktree: &Path, paths: &[String]) -> Result<usize, String> {
     delete_paths_with(worktree, paths, |abs| {
@@ -692,11 +693,21 @@ fn delete_paths_with(
         Default::default()
     };
     let fresh: Vec<&str> = staged.iter().filter(|p| !in_head.contains(*p)).map(String::as_str).collect();
+    // Tracked files with staged edits go back to HEAD's version in the index,
+    // or the next commit would bring the edited file back.
+    let edited =
+        if in_head.is_empty() { Default::default() } else { list(&["diff", "--cached", "--name-only", "-z", "HEAD"])? };
+    let edited: Vec<&str> = edited.iter().filter(|p| in_head.contains(*p)).map(String::as_str).collect();
 
     let abs: Vec<_> = rel.iter().map(|p| worktree.join(p)).collect();
     remove(&abs)?;
     for chunk in fresh.chunks(200) {
         let mut args = vec!["rm", "--cached", "-q", "--ignore-unmatch", "--"];
+        args.extend(chunk.iter().copied());
+        let _ = run_with(worktree, &args, &literal, None);
+    }
+    for chunk in edited.chunks(200) {
+        let mut args = vec!["reset", "-q", "HEAD", "--"];
         args.extend(chunk.iter().copied());
         let _ = run_with(worktree, &args, &literal, None);
     }
@@ -1109,6 +1120,13 @@ mod tests {
         let status = git(&root, &["status", "--porcelain"]);
         assert!(!status.contains("new.txt"), "{status}");
         assert!(status.contains(" D src/sub/b.txt"), "{status}");
+
+        // A tracked file's staged edits are unstaged, so it shows as deleted, not modified.
+        std::fs::write(root.join("i.txt"), "edited\n").unwrap();
+        git(&root, &["add", "i.txt"]);
+        assert_eq!(del(&["i.txt"]).unwrap(), 1);
+        let status = git(&root, &["status", "--porcelain"]);
+        assert!(status.contains(" D i.txt") && !status.contains("MD i.txt"), "{status}");
 
         // Missing paths are skipped among others, and an error alone.
         assert_eq!(del(&["src/a.txt", "nope.txt"]).unwrap(), 1);
