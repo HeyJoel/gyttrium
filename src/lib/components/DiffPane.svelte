@@ -349,9 +349,9 @@
       e.preventDefault();
       e.stopPropagation();
       previewMarkdown(shown);
-    } else if ((isRenameKey(e) || isDeleteKey(e)) && shown.onDisk && t !== document.body && !typing(t)) {
-      // Rename and delete, as the header's menu offers: only with the focus in the diff itself, as deleting is a
-      // bigger surprise than an editor opening, and not while writing a review comment.
+    } else if ((isRenameKey(e) || isDeleteKey(e)) && shown.onDisk && inDiffText(t)) {
+      // Rename and delete, as the header's menu offers: only with the focus in the diff's text itself, as deleting
+      // is a bigger surprise than an editor opening. Not in its find box, a review comment or a header button.
       e.preventDefault();
       e.stopPropagation();
       if (isRenameKey(e)) store.view.renameTarget = { path: shown.path, isDir: false };
@@ -359,12 +359,22 @@
     }
   }
 
-  /** Whether `t` is somewhere text is typed, where ⌘⌫ deletes text. Monaco's own input is a read-only diff's. */
-  const typing = (t: Node) =>
-    t instanceof HTMLElement && (t.isContentEditable || (t.matches("input, textarea") && !t.closest(".monaco-editor")));
+  /** Monaco's own input, which has the focus when the diff's text does: a textarea, or with the EditContext API a div. */
+  const MONACO_INPUT = ".monaco-editor textarea.inputarea, .monaco-editor .native-edit-context";
+
+  /** Whether `t` is this pane's diff text (read-only, so keys there don't type). */
+  const inDiffText = (t: Node) => t instanceof HTMLElement && t.matches(MONACO_INPUT) && !!section?.contains(t);
+
+  /** Whether `t` is somewhere text is typed, where arrows and function keys are the field's own. */
+  const typing = (t: EventTarget | null) =>
+    t instanceof HTMLElement &&
+    (t.isContentEditable || t.matches("input, textarea, [contenteditable]")) &&
+    !inDiffText(t);
 
   function keydown(e: KeyboardEvent) {
     if (store.view.historyTarget) return; // the History dialog's diff has the keys
+    // Not while typing (⌥⇧↑ selects text), nor behind a dialog, whose own editor may use them.
+    if (typing(e.target) || store.confirm || document.querySelector("[role='dialog'], [role='alertdialog']")) return;
     // F8 / Shift+F8 for comments, Alt+Shift+Up/Down as an alternative.
     if (e.key === "F8" || (e.altKey && e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp"))) {
       e.preventDefault();
