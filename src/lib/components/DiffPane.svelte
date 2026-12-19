@@ -432,6 +432,23 @@
         <Codicon name="commentDiscussion" size={14} />
         <span>#{s.number}</span>
       </button>
+      {#if s.pending.length}
+        <button
+          class="primary finish"
+          title="Finish your review of #{s.number}: {plural(s.pending.length, 'comment')} not yet posted"
+          onclick={() => (store.finishingReview = s)}
+        >
+          Finish review
+          <span class="count" aria-label="{s.pending.length} pending">{s.pending.length}</span>
+        </button>
+      {/if}
+      <span class="spacer"></span>
+      <button title="Previous comment (Shift+F8)" disabled={!stops} onclick={() => view?.navigateZones("previous")}>
+        <Codicon name="arrowUp" />
+      </button>
+      <button title="Next comment (F8)" disabled={!stops} onclick={() => view?.navigateZones("next")}>
+        <Codicon name="arrowDown" />
+      </button>
       {#if total}
         <SegChoice
           label="Pull request comments shown"
@@ -451,23 +468,6 @@
             {#if o.text}<span class="choice">{o.text}</span>{:else}<Codicon name="eyeClosed" size={14} />{/if}
           {/snippet}
         </SegChoice>
-      {/if}
-      <button title="Previous comment (Shift+F8)" disabled={!stops} onclick={() => view?.navigateZones("previous")}>
-        <Codicon name="arrowUp" />
-      </button>
-      <button title="Next comment (F8)" disabled={!stops} onclick={() => view?.navigateZones("next")}>
-        <Codicon name="arrowDown" />
-      </button>
-      <span class="spacer"></span>
-      {#if s.pending.length}
-        <span
-          class="pending"
-          title="{plural(s.pending.length, 'comment')} in your review of #{s.number}, not yet posted"
-        >
-          <Codicon name="commentDraft" size={14} />
-          {s.pending.length} pending
-        </span>
-        <button class="primary" onclick={() => (store.finishingReview = s)}>Finish review…</button>
       {/if}
     </div>
   {/if}
@@ -524,26 +524,32 @@
     gap: 4px;
     font-weight: 600;
   }
-  /* Set apart by space alone: its border already marks it. */
+  /* Last in the strip, as the layout choice is in the header; set apart by space alone: its border marks it. */
   .review-strip > :global(.seg) {
-    margin: 0 6px;
+    margin-left: 6px;
   }
   .review-strip .choice {
     padding: 0 3px;
     font-size: 12px;
   }
-  .review-strip .pending {
+  /* The review in progress, its pending count inside the button. */
+  .review-strip button.finish {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--fg-dim);
-  }
-  .review-strip button.primary {
+    gap: 6px;
     height: 22px;
-    padding: 0 10px;
+    margin-left: 6px;
+    padding: 0 4px 0 10px;
+  }
+  .review-strip .finish .count {
+    min-width: 16px;
+    padding: 0 5px;
+    border-radius: 8px;
+    background: color-mix(in srgb, currentColor 22%, transparent);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
   }
   .lead {
     display: inline-flex;
