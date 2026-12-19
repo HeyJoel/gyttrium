@@ -268,14 +268,6 @@
     >
       <Icon name="flask" size={13} />
     </button>
-    <button
-      class="seg"
-      title={store.fileView.tree ? "Folder tree — click for flat list" : "Flat list — click for folder tree"}
-      onclick={() => store.setFileTree(!store.fileView.tree)}
-    >
-      <span class:on={store.fileView.tree}><Icon name="tree" size={13} /></span>
-      <span class:on={!store.fileView.tree}><Icon name="list" size={13} /></span>
-    </button>
   </FilterBar>
 
   {#if store.view.details}
@@ -413,7 +405,7 @@
               class="file"
               class:sel={selSet.has(f.path)}
               class:current={store.view.selectedFile?.path === f.path}
-              style="padding-left:{8 + row.depth * INDENT + (store.fileView.tree ? 15 : 0)}px"
+              style="padding-left:{8 + row.depth * INDENT + 15}px"
               id={rowId(i)}
               role={isTree ? "treeitem" : "option"}
               aria-level={isTree ? row.depth + 1 : undefined}
@@ -445,7 +437,6 @@
               <StatusBadge status={f.status} />
               <span class="path">
                 <span class="fname">{row.name}</span>
-                {#if !store.fileView.tree && row.dir}<span class="dir">{row.dir}</span>{/if}
                 {#if f.oldPath}<span class="dir">← {f.oldPath}</span>{/if}
               </span>
               <span class="nums">

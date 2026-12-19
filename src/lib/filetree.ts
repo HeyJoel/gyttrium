@@ -15,7 +15,7 @@ export type FileRow =
       open: boolean;
       section: Section;
     }
-  | { kind: "file"; file: FileChange; name: string; dir: string; depth: number; section: Section }
+  | { kind: "file"; file: FileChange; name: string; depth: number; section: Section }
   | { kind: "section"; key: string; section: Section; count: number; open: boolean };
 
 interface Dir {
@@ -36,30 +36,19 @@ function baseName(path: string) {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-function dirName(path: string) {
-  const i = path.lastIndexOf("/");
-  return i === -1 ? "" : path.slice(0, i);
-}
-
 /**
- * Flatten changed files into display rows: either a plain list, or a folder
- * tree where single-child folder chains are compacted ("src/lib/utils").
+ * Flatten changed files into display rows: a folder tree where single-child
+ * folder chains are compacted ("src/lib/utils").
  * When a filter is active every folder is shown expanded.
  */
 export function buildFileRows(
   files: FileChange[],
-  opts: { tree: boolean; filter: string; collapsed: Record<string, boolean>; section?: Section },
+  opts: { filter: string; collapsed: Record<string, boolean>; section?: Section },
 ): FileRow[] {
   const section = opts.section ?? "main";
   const prefix = section === "main" ? "" : section + ":";
   const terms = searchTerms(opts.filter);
   const matching = files.filter((f) => fileMatches(f, terms));
-
-  if (!opts.tree) {
-    return [...matching]
-      .sort((a, b) => a.path.localeCompare(b.path))
-      .map((f) => ({ kind: "file", file: f, name: baseName(f.path), dir: dirName(f.path), depth: 0, section }));
-  }
 
   const root: Dir = { name: "", path: "", dirs: new Map(), files: [], count: 0 };
   for (const f of matching) {
@@ -103,7 +92,7 @@ export function buildFileRows(
       if (open) walk(d, depth + 1);
     }
     for (const f of [...dir.files].sort((a, b) => cmp(baseName(a.path), baseName(b.path)))) {
-      rows.push({ kind: "file", file: f, name: baseName(f.path), dir: dirName(f.path), depth, section });
+      rows.push({ kind: "file", file: f, name: baseName(f.path), depth, section });
     }
   };
   walk(root, 0);
@@ -117,7 +106,7 @@ export function buildFileRows(
 export function buildGroupedRows(
   files: FileChange[],
   isTest: (path: string) => boolean,
-  opts: { tree: boolean; filter: string; collapsed: Record<string, boolean> },
+  opts: { filter: string; collapsed: Record<string, boolean> },
 ): FileRow[] {
   const tests = files.filter((f) => isTest(f.path));
   if (!tests.length) return buildFileRows(files, opts);

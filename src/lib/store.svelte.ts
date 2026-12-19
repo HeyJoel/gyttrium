@@ -631,14 +631,6 @@ export class Store {
     this.setDiffOption(isProse(path) ? "wrapProse" : "wrapCode", !this.wrapsLines(path));
   }
 
-  /** Changed files as a tree or a flat list. */
-  fileView = $state<{ tree: boolean }>(loadJson("gw.files", { tree: true }));
-
-  setFileTree(tree: boolean) {
-    this.fileView.tree = tree;
-    saveJson("gw.files", this.fileView);
-  }
-
   // --- dialogs & toasts -----------------------------------------------------
   confirm = $state<Confirm | null>(null);
   /**

@@ -428,7 +428,7 @@ export class View {
   fileRows = $derived<FileRow[]>(this.buildFileRows());
   private buildFileRows() {
     const app = this.app;
-    const opts = { tree: app.fileView.tree, filter: this.fileFilter, collapsed: this.collapsedDirs };
+    const opts = { filter: this.fileFilter, collapsed: this.collapsedDirs };
     return app.prefs.groupTests
       ? buildGroupedRows(this.changes, app.isTestPath, opts)
       : buildFileRows(this.changes, opts);
