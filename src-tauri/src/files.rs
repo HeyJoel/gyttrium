@@ -587,6 +587,58 @@ pub fn delete_paths(worktree: &Path, paths: &[String]) -> Result<usize, String> 
     })
 }
 
+/// `path` (repo-relative) in a plain form, `a/b`, if it may be deleted or
+/// moved (`verb`): neither the worktree itself nor git's own data at any
+/// depth (a submodule's too), however it's spelled. Windows ignores trailing
+/// dots and spaces, reads `\` as a separator, `:` as the start of a stream
+/// and `GIT~1` as `.git`'s short name, so those are refused everywhere (`\`
+/// separates only on Windows).
+fn plain_path(path: &str, verb: &str) -> Result<String, String> {
+    check_rel(path)?;
+    let separators: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
+    let mut parts = Vec::new();
+    for part in path.split(separators) {
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        if part == ".." {
+            return Err(format!("invalid path: {path}"));
+        }
+        let git_data = part.split('\\').any(|name| {
+            let name = name.split(':').next().unwrap_or(name).trim_end_matches(['.', ' ']);
+            name.eq_ignore_ascii_case(".git") || name.eq_ignore_ascii_case("git~1")
+        });
+        if git_data {
+            return Err(format!("{path} is git's own data and can't be {verb} here"));
+        }
+        parts.push(part);
+    }
+    if parts.is_empty() {
+        return Err(format!("the whole worktree can't be {verb}"));
+    }
+    Ok(parts.join("/"))
+}
+
+/// The worktree's real path, for `check_folder_inside`.
+fn real_worktree(worktree: &Path) -> Result<std::path::PathBuf, String> {
+    worktree.canonicalize().map_err(|e| format!("Couldn't read the worktree: {e}"))
+}
+
+/// Refuse `rel` (a plain repo-relative path) if the folder it's in leads out
+/// of the worktree (`root`, its real path) through a symbolic link, as
+/// moving or trashing it would then change something outside. For a path
+/// whose folders don't exist yet, the nearest one that does is checked.
+fn check_folder_inside(worktree: &Path, root: &Path, rel: &str) -> Result<(), String> {
+    let mut dir = worktree.join(rel);
+    dir.pop();
+    while dir != worktree && dir.symlink_metadata().is_err() && dir.pop() {}
+    let real = dir.canonicalize().map_err(|e| format!("Couldn't read {rel}: {e}"))?;
+    if !real.starts_with(root) {
+        return Err(format!("{rel} is outside the worktree (through a symbolic link)"));
+    }
+    Ok(())
+}
+
 /// `delete_paths`, with `remove` doing the removing (tests delete outright,
 /// rather than filling the trash).
 fn delete_paths_with(
@@ -594,20 +646,23 @@ fn delete_paths_with(
     paths: &[String],
     remove: impl FnOnce(&[std::path::PathBuf]) -> Result<(), String>,
 ) -> Result<usize, String> {
-    let mut rel = Vec::new();
+    let mut rel: Vec<String> = Vec::new();
+    let mut root = None;
     for p in paths {
-        check_rel(p)?;
-        let p = p.trim_end_matches('/');
-        if p.is_empty() || p == "." {
-            return Err("can't delete the whole worktree".into());
+        let p = plain_path(p, "deleted")?;
+        if worktree.join(&p).symlink_metadata().is_err() {
+            continue;
         }
-        if p.split('/').next().is_some_and(|top| top.eq_ignore_ascii_case(".git")) {
-            return Err(format!("{p} is git's own data and can't be deleted here"));
-        }
-        if worktree.join(p).symlink_metadata().is_ok() {
-            rel.push(p);
-        }
+        // The trash resolves the folder a path is in, following links, so a
+        // symlinked folder on the way would send what it points at instead.
+        let root = match &root {
+            Some(r) => r,
+            None => root.insert(real_worktree(worktree)?),
+        };
+        check_folder_inside(worktree, root, &p)?;
+        rel.push(p);
     }
+    let rel: Vec<&str> = rel.iter().map(String::as_str).collect();
     if rel.is_empty() {
         return Err(if paths.len() == 1 {
             format!("{} no longer exists", paths[0])
@@ -658,8 +713,7 @@ fn delete_paths_with(
 /// else is moved on disk. A change of case only works on case-insensitive
 /// file systems too. Returns the new path.
 pub fn rename_path(worktree: &Path, path: &str, new_path: &str) -> Result<String, String> {
-    check_rel(path)?;
-    let path = path.trim_end_matches('/');
+    let path = &plain_path(path, "moved")?;
     // Either separator, as people type paths on Windows.
     let to = new_path.trim().replace('\\', "/");
     let to = to.trim_matches('/');
@@ -669,6 +723,7 @@ pub fn rename_path(worktree: &Path, path: &str, new_path: &str) -> Result<String
     if to.split('/').any(|s| s.is_empty() || s == "." || s == "..") || check_rel(to).is_err() {
         return Err(format!("“{to}” isn't a valid path inside the repository"));
     }
+    plain_path(to, "moved")?;
     if to == path {
         return Ok(to.to_string());
     }
@@ -679,6 +734,11 @@ pub fn rename_path(worktree: &Path, path: &str, new_path: &str) -> Result<String
     if src.symlink_metadata().is_err() {
         return Err(format!("{path} no longer exists"));
     }
+    // Neither end may be reached through a symbolic link that leads out of
+    // the worktree, or the move would take a file from outside, or put one there.
+    let root = real_worktree(worktree)?;
+    check_folder_inside(worktree, &root, path)?;
+    check_folder_inside(worktree, &root, to)?;
     let dest = worktree.join(to);
     let (to_dir, to_name) = to.rsplit_once('/').map_or(("", to), |(d, n)| (d, n));
     // On a case-insensitive file system the new path "exists" when only its
@@ -1058,7 +1118,48 @@ mod tests {
         assert!(del(&[".git"]).is_err());
         assert!(del(&[".git/config"]).is_err());
         assert!(del(&["../x"]).is_err());
+        for p in
+            [".", "./.", "./", ".//", "./.git", ".git\\config", ".git.", ".GIT ", ".git::$INDEX_ALLOCATION", "GIT~1"]
+        {
+            assert!(del(&[p]).is_err(), "{p}");
+        }
         assert!(root.join(".git").exists());
+        // A submodule's (or any nested) .git too.
+        std::fs::create_dir_all(root.join("sub/.git")).unwrap();
+        assert!(del(&["sub/.git"]).is_err());
+        assert!(del(&["sub/./.git/"]).is_err());
+        assert!(root.join("sub/.git").exists());
+        // Spelled loosely, a path still works.
+        std::fs::write(root.join("src/c.txt"), "c\n").unwrap();
+        assert_eq!(del(&["./src//c.txt"]).unwrap(), 1);
+        assert!(!root.join("src/c.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn delete_refuses_paths_through_symlinked_folders() {
+        let root = scratch_dir("delete-link");
+        init_repo(&root);
+        let outside = scratch_dir("delete-link-outside");
+        std::fs::write(outside.join("keep.txt"), "k\n").unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("shared")).unwrap();
+        std::fs::create_dir_all(root.join("dir")).unwrap();
+        std::fs::write(root.join("dir/f.txt"), "f\n").unwrap();
+        std::os::unix::fs::symlink(root.join("dir"), root.join("inside")).unwrap();
+        let remove = |abs: &[std::path::PathBuf]| -> Result<(), String> {
+            for p in abs {
+                std::fs::remove_file(p).unwrap();
+            }
+            Ok(())
+        };
+        let del = |p: &str| delete_paths_with(&root, &[p.to_string()], remove);
+
+        assert!(del("shared/keep.txt").unwrap_err().contains("outside the worktree"));
+        assert!(outside.join("keep.txt").exists());
+        // A link to a folder inside the repo is fine, and so is the link itself.
+        assert_eq!(del("inside/f.txt").unwrap(), 1);
+        assert_eq!(del("shared").unwrap(), 1);
+        assert!(outside.join("keep.txt").exists());
     }
 
     #[test]
@@ -1120,6 +1221,42 @@ mod tests {
         assert!(rename_path(&root, "c.md", "tight.txt/x/c.md").is_err());
         assert!(rename_path(&root, "nope", "made/here/nope").is_err());
         assert!(!root.join("made").exists());
+
+        // Never git's own data, either end, however it's spelled.
+        for p in [".git", "./.git", ".git/config", ".GIT.", "GIT~1", ".", "./."] {
+            assert!(rename_path(&root, p, "moved").is_err(), "{p}");
+        }
+        for p in [".git", ".git/x.md", "sub/.git", "sub\\.git\\x.md", ".git ", ".git::$INDEX_ALLOCATION"] {
+            assert!(rename_path(&root, "c.md", p).is_err(), "{p}");
+        }
+        assert!(root.join("c.md").exists() && root.join(".git/HEAD").exists());
+        // A loosely spelled source still works.
+        assert_eq!(rename_path(&root, "./c.md", "d.md").unwrap(), "d.md");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rename_refuses_paths_through_symlinked_folders() {
+        let root = scratch_dir("rename-link");
+        init_repo(&root);
+        let outside = scratch_dir("rename-link-outside");
+        std::fs::write(outside.join("theirs.txt"), "t\n").unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("shared")).unwrap();
+        std::fs::create_dir_all(root.join("dir")).unwrap();
+        std::os::unix::fs::symlink(root.join("dir"), root.join("inside")).unwrap();
+        std::fs::write(root.join("mine.txt"), "m\n").unwrap();
+
+        // Out of, or into, a folder outside through the link: refused, nothing moves.
+        assert!(rename_path(&root, "shared/theirs.txt", "theirs.txt").unwrap_err().contains("outside the worktree"));
+        assert!(rename_path(&root, "mine.txt", "shared/mine.txt").unwrap_err().contains("outside the worktree"));
+        assert!(rename_path(&root, "mine.txt", "shared/new/mine.txt").unwrap_err().contains("outside the worktree"));
+        assert!(outside.join("theirs.txt").exists() && root.join("mine.txt").exists());
+        assert!(!outside.join("mine.txt").exists() && !outside.join("new").exists());
+        // A link to a folder inside the repo is fine, and so is moving the link itself.
+        assert_eq!(rename_path(&root, "mine.txt", "inside/mine.txt").unwrap(), "inside/mine.txt");
+        assert!(root.join("dir/mine.txt").exists());
+        assert_eq!(rename_path(&root, "shared", "elsewhere").unwrap(), "elsewhere");
+        assert!(outside.join("theirs.txt").exists());
     }
 
     #[test]
