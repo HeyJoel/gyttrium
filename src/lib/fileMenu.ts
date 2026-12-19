@@ -100,8 +100,8 @@ export async function fileMenu(opts: FileMenuOpts): Promise<MenuEntry[]> {
   ]);
   const items: MenuEntry[] = fileMenuItems({ ...opts, edit, editRefusal, reveal });
   if (wt) {
-    // After the open items, before Revert.
-    const at = items.findIndex((i) => "label" in i && i.label.startsWith("Revert"));
+    // After the open items, before Revert and Delete.
+    const at = items.findIndex((i) => "label" in i && (i.label.startsWith("Revert") || i.label === "Delete…"));
     const web = lateWebItems(store.view.selectedRepo, fileWebItems(wt, opts.rev, opts.path, opts.isDir));
     items.splice(at < 0 ? items.length : at, 0, web);
   }
