@@ -17,6 +17,7 @@
     diffLineItems,
     editAccess,
     fileMenu,
+    inWorktree,
     isDeleteKey,
     isPreviewKey,
     isQuickEditKey,
@@ -84,6 +85,8 @@
       onDisk: store.view.showsWorkingFiles(cmp) && file.status !== "D",
       rev: webRev(cmp, file.status),
       edit: editAccess(cmp, file.status, file.oldPath),
+      // Not when the file browser is showing: the file shown is its selection.
+      reveal: inWorktree(cmp, file.status) && store.view.layout.middle !== "files",
     };
   });
   // --- review threads, under their lines (lib/review.svelte.ts) ---

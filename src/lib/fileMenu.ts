@@ -19,10 +19,12 @@ type FileMenuOpts = {
   /** How it can be quick-edited (see `editAccess`). Left out: as the working copy if it's on disk. */
   edit?: EditAccess;
   /**
-   * It's a row of the changed-files list: it gets "Show in Files view", and a folder there stands for the changes
-   * in it, so it has no Rename or Delete, which would act on the whole folder.
+   * It's a row of the changed-files list. A folder there stands for the changes in it, so it has no Rename or
+   * Delete, which would act on the whole folder.
    */
   inChanges?: boolean;
+  /** Offer "Show in Files view": it's in the worktree's files (see `inWorktree`), seen from outside the browser. */
+  reveal?: boolean;
 };
 
 /**
@@ -101,6 +103,16 @@ export async function fileMenu(opts: FileMenuOpts): Promise<MenuEntry[]> {
     items.splice(at < 0 ? items.length : at, 0, web);
   }
   return items;
+}
+
+/**
+ * Whether a path with status `status` in comparison `cmp` is among the worktree's files, so the file browser can
+ * show it: the comparison's newer side is the files on disk or the latest commit's, and it isn't a deletion. The
+ * same as where quick edit is offered.
+ */
+export function inWorktree(cmp: Comparison | null, status: string | undefined) {
+  const view = store.view;
+  return (view.showsWorkingFiles(cmp) || view.showsHeadCommit(cmp)) && status !== "D";
 }
 
 /** The quick-edit, preview, rename and delete shortcuts, as shown in menus. */
@@ -183,7 +195,7 @@ export function openElsewhereItems(path: string, isDir: boolean): MenuItem[] {
  * `edit`: whether it can be quick-edited; `editRefusal`: why not (from `fileMenu`), which greys the item out.
  */
 function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): MenuItem[] {
-  const { path, isDir, canRevert, onDisk, edit, editRefusal, inChanges } = opts;
+  const { path, isDir, canRevert, onDisk, edit, editRefusal, inChanges, reveal } = opts;
   const manage = onDisk && !(inChanges && isDir);
   const name = path.split("/").pop() || path;
   const items: MenuItem[] = [];
@@ -205,13 +217,13 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
   if (manage) {
     items.push({ label: "Rename…", hint: renameKey, action: () => (store.view.renameTarget = { path, isDir }) });
   }
-  if (inChanges && onDisk) {
+  if (reveal) {
     items.push({ label: "Show in Files view", separator: true, action: () => store.view.revealInFiles(path, isDir) });
   }
   items.push(
     {
       label: "Show history…",
-      separator: !(inChanges && onDisk),
+      separator: !reveal,
       action: () => (store.view.historyTarget = { path, isDir }),
     },
     ...(isDir ? [] : [{ label: "Blame…", action: () => (store.view.blameTarget = { path }) }]),

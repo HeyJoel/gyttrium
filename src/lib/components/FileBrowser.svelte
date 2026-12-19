@@ -83,19 +83,22 @@
   // New worktree (or the browser just opened): start from a fresh root and
   // load which files have uncommitted changes. Opened with this tab's saved
   // state: re-read the folders it had open instead.
+  // Only the worktree reruns it: what the rest reads (loadDirty reads the view's state) mustn't reset the tree.
   let restoring = !!saved;
   $effect(() => {
     wt;
-    store.view.loadDirty();
-    if (restoring) {
-      restoring = false;
-      for (const dir of ["", ...Object.keys(expanded).filter((d) => expanded[d])]) load(dir);
-      return;
-    }
-    children = {};
-    expanded = {};
-    cursor = null;
-    load("");
+    untrack(() => {
+      store.view.loadDirty();
+      if (restoring) {
+        restoring = false;
+        for (const dir of ["", ...Object.keys(expanded).filter((d) => expanded[d])]) load(dir);
+        return;
+      }
+      children = {};
+      expanded = {};
+      cursor = null;
+      load("");
+    });
   });
 
   // A rename or move here: keep the cursor and open folders on the item,
@@ -567,14 +570,14 @@
           <div
             style:top="{i * ROW}px"
             class:cursor={cursor === entry.path}
-            class:sel={!entry.isDir && store.view.previewPath === entry.path}
+            class:sel={cursor === entry.path}
             class="row {status && `changed ${statusKind(status)}`}"
             style="padding-left:{8 + depth * INDENT}px"
             id={rowId(i)}
             role="treeitem"
             aria-level={depth + 1}
             tabindex="-1"
-            aria-selected={store.view.previewPath === entry.path}
+            aria-selected={cursor === entry.path}
             aria-expanded={entry.isDir
               ? filtering
                 ? !filterCollapsed[entry.path]
@@ -706,10 +709,11 @@
   .row.sel {
     background: var(--bg-sel-inactive);
   }
-  .list:focus .row.sel {
+  /* focus-within: a click focuses the row itself. */
+  .list:focus-within .row.sel {
     background: var(--bg-sel);
   }
-  .list:focus .row.cursor {
+  .list:focus-within .row.cursor {
     box-shadow: inset 2px 0 0 var(--accent);
   }
   /* Dragging: the folder it would drop into (or the whole list, for the top folder), and the item dragged. */

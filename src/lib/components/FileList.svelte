@@ -7,6 +7,7 @@
   import {
     editAccess,
     fileMenu,
+    inWorktree,
     isDeleteKey,
     isPreviewKey,
     isQuickEditKey,
@@ -106,6 +107,7 @@
           rev,
           edit: editAccess(store.view.comparison, status, change?.oldPath),
           inChanges: true,
+          reveal: inWorktree(store.view.comparison, isDir ? undefined : status),
         });
     menu = { x: e.clientX, y: e.clientY, items };
   }
