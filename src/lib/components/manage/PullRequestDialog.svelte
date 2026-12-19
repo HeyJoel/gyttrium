@@ -57,7 +57,7 @@
       store.showToast(foundText(found.branch, found.fromFork, pullRequestName(kind, number)), 4000);
       if (worktree) onworktree(found.branch);
       else {
-        await store.view.selectBranch(repo, found.branch);
+        await store.view.showBranch(repo, found.branch);
         onclose();
       }
     } catch (e) {

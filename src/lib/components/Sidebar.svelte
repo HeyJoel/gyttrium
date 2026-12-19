@@ -145,7 +145,7 @@
     store.showToast(`Looking up ${what}…`, 0);
     try {
       const found = await store.findPullRequest(repo, n);
-      await store.view.selectBranch(repo, found.branch);
+      await store.view.showBranch(repo, found.branch);
       store.showToast(foundText(found.branch, found.fromFork, what), 4000);
     } catch (e) {
       store.showToast(String(e), 8000);
@@ -153,6 +153,32 @@
       lookingUp = false;
     }
   }
+  // A row to bring into view (View.sidebarReveal): once its section shows it, opening the branch's group (and
+  // its page) and clearing a filter that leaves it out.
+  $effect(() => {
+    const want = store.view.sidebarReveal;
+    if (!want) return;
+    if ("worktree" in want) {
+      if (panel !== "worktrees") return;
+      untrack(() => (store.view.sidebarReveal = null));
+      tick().then(() => rowFor(want.worktree)?.scrollIntoView({ block: "nearest" }));
+      return;
+    }
+    const name = want.branch;
+    if (panel !== "branches" || !store.view.branchRefs.some((b) => b.name === name)) return;
+    untrack(() => {
+      store.view.sidebarReveal = null;
+      const g = branchGroups.find((g) => g.refs.some((b) => b.name === name));
+      if (!g) return;
+      if (filtering && !g.items.some((b) => b.name === name)) branchFilter = "";
+      groupOpen[g.label] = true;
+      const at = g.refs.filter((b) => !hiddenReason(b)).findIndex((b) => b.name === name);
+      if (at >= (groupLimit[g.label] ?? PAGE)) groupLimit[g.label] = at + 1;
+    });
+    tick().then(() => rowFor(name)?.scrollIntoView({ block: "nearest" }));
+  });
+  const rowFor = (copy: string) => document.querySelector(`.wt[data-copy="${CSS.escape(copy)}"]`);
+
   /** A branch's "worktree" tag: show that worktree, and its row in the Worktrees section. */
   async function goToWorktree(e: MouseEvent, path: string) {
     e.stopPropagation();
@@ -161,7 +187,7 @@
     store.view.sidebarPanel = "worktrees";
     await store.view.selectWorktree(repo, path);
     await tick();
-    document.querySelector(`.wt[data-copy="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "nearest" });
+    rowFor(path)?.scrollIntoView({ block: "nearest" });
   }
 
   async function openPr(e: MouseEvent, pr: { n: number; remote: string }) {

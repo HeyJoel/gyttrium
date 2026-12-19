@@ -353,6 +353,11 @@ export class View {
   selectedWorktree = $state<string | null>(null);
   /** Which sidebar accordion section is open. */
   sidebarPanel = $state<SidebarPanel>("worktrees");
+  /**
+   * A row for the sidebar to bring into view once it shows it (`showBranch`): a worktree by its path, or a branch
+   * by its name. The sidebar clears it.
+   */
+  sidebarReveal = $state.raw<{ worktree: string } | { branch: string } | null>(null);
 
   // --- history --------------------------------------------------------------
   branchInfo = $state<BranchInfo | null>(null);
@@ -968,6 +973,46 @@ export class View {
     const remotes = this.selectedRepo ? this.app.knownRemotes(this.selectedRepo) : undefined;
     return { branch, upstream, oneRemote: remotes?.length === 1 ? remotes[0] : null };
   });
+
+  /**
+   * Show a branch chosen outside the sidebar (Find pull request), and its row in the sidebar: in Worktrees if
+   * it's checked out in one, else in Branches. A remote's branch that a local branch in a worktree tracks shows
+   * as that worktree (where the work on it is), even when it's ahead of or behind the remote.
+   */
+  async showBranch(repo: string, remoteRef: string) {
+    const ref = (await this.trackedInWorktree(repo, remoteRef)) ?? remoteRef;
+    await this.selectBranch(repo, ref);
+    const wt = (this.app.worktrees[repo] ?? []).find((w) => w.branch === ref);
+    if (wt) {
+      this.sidebarPanel = "worktrees";
+      this.sidebarReveal = { worktree: wt.path };
+    } else {
+      this.sidebarPanel = "branches";
+      this.sidebarReveal = { branch: ref };
+      // A pull request's branch may have just been fetched.
+      await this.loadBranches();
+    }
+    this.app.saveTabs();
+  }
+
+  /** The local branch checked out in a worktree that tracks `ref`, if `ref` is a remote's branch and there's one. */
+  private async trackedInWorktree(repo: string, ref: string): Promise<string | null> {
+    const main = this.app.mainWorktree(repo);
+    const wts = this.app.worktrees[repo] ?? [];
+    if (!main || wts.some((w) => w.branch === ref)) return null;
+    const refs = await api.listBranchRefs(main.path).catch(() => [] as BranchRef[]);
+    if (!refs.some((b) => b.remote && b.name === ref)) return null;
+    return (
+      refs.find(
+        (b) =>
+          !b.remote &&
+          b.upstreamRemote &&
+          b.upstreamRef === `refs/heads/${ref.slice(b.upstreamRemote.length + 1)}` &&
+          ref.startsWith(b.upstreamRemote + "/") &&
+          wts.some((w) => w.branch === b.name),
+      )?.name ?? null
+    );
+  }
 
   async loadBranches() {
     const repo = this.selectedRepo;
