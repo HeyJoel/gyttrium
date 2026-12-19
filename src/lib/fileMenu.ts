@@ -23,8 +23,11 @@ type FileMenuOpts = {
    * Delete, which would act on the whole folder.
    */
   inChanges?: boolean;
-  /** Offer "Show in Files view": it's in the worktree's files (see `inWorktree`), seen from outside the browser. */
-  reveal?: boolean;
+  /**
+   * Offer "Show in Files view", for a file or folder seen outside the browser (see `revealMode`): `true` if it's
+   * among the worktree's files, or `"check"` to look on disk when the menu opens.
+   */
+  reveal?: boolean | "check";
 };
 
 /**
@@ -84,18 +87,18 @@ export function mdPreviewSource(opts: { path: string; isDir: boolean; onDisk: bo
 /**
  * `fileMenuItems`, after asking the backend whether the file can be quick-edited, so a binary or
  * oversized file shows the item greyed out with the reason. The check reads only the file's start.
+ * With `reveal: "check"`, whether the path is on disk is asked at the same time (a stat, as quick).
  * The web links follow without being waited for.
  */
 export async function fileMenu(opts: FileMenuOpts): Promise<MenuEntry[]> {
   const wt = store.view.selectedWorktree;
   const edit = opts.isDir || !wt ? null : opts.edit !== undefined ? opts.edit : opts.onDisk ? { rev: null } : null;
   // If the check itself fails, offer the item; the editor reports the problem.
-  const editRefusal = !edit
-    ? null
-    : "refusal" in edit
-      ? edit.refusal
-      : await api.textEditRefusal(wt!, opts.path, edit.rev).catch(() => null);
-  const items: MenuEntry[] = fileMenuItems({ ...opts, edit, editRefusal });
+  const [editRefusal, reveal] = await Promise.all([
+    !edit ? null : "refusal" in edit ? edit.refusal : api.textEditRefusal(wt!, opts.path, edit.rev).catch(() => null),
+    opts.reveal === "check" ? !!wt && api.pathExists(wt, opts.path).catch(() => false) : !!opts.reveal,
+  ]);
+  const items: MenuEntry[] = fileMenuItems({ ...opts, edit, editRefusal, reveal });
   if (wt) {
     // After the open items, before Revert.
     const at = items.findIndex((i) => "label" in i && i.label.startsWith("Revert"));
@@ -113,6 +116,17 @@ export async function fileMenu(opts: FileMenuOpts): Promise<MenuEntry[]> {
 export function inWorktree(cmp: Comparison | null, status: string | undefined) {
   const view = store.view;
   return (view.showsWorkingFiles(cmp) || view.showsHeadCommit(cmp)) && status !== "D";
+}
+
+/**
+ * Whether a path in comparison `cmp` can be shown in the file browser (`FileMenuOpts.reveal`): at once if it's
+ * among the worktree's files (`inWorktree`); for an older commit's, or a deletion, if something is at that path
+ * on disk now (a file moved since isn't followed). Never for a branch explored without a worktree.
+ */
+export function revealMode(cmp: Comparison | null, status: string | undefined): boolean | "check" {
+  const view = store.view;
+  if (!cmp || view.viewRef || !view.selectedWorktree) return false;
+  return inWorktree(cmp, status) || "check";
 }
 
 /** The quick-edit, preview, rename and delete shortcuts, as shown in menus. */

@@ -564,6 +564,14 @@ pub fn revert_paths(worktree: &Path, paths: &[String]) -> Result<usize, String> 
     Ok(targets.len())
 }
 
+/// Whether something (a file, folder or link) is at `path` (repo-relative) in
+/// the worktree now, as when a file seen in an older commit is still there.
+pub fn path_exists(worktree: &Path, path: &str) -> Result<bool, String> {
+    check_rel(path)?;
+    let path = path.trim_end_matches('/');
+    Ok(!path.is_empty() && worktree.join(path).symlink_metadata().is_ok())
+}
+
 // ---------------------------------------------------------------------------
 // Delete
 // ---------------------------------------------------------------------------
@@ -990,6 +998,18 @@ mod tests {
         assert_eq!(icon, "data:image/png;base64,cG5nIQ=="); // app/ is nearer the root than web/public/
         std::fs::remove_file(root.join("app/Favicon.PNG")).unwrap();
         assert!(repo_icon(&root).unwrap().unwrap().starts_with("data:image/x-icon;base64,"));
+    }
+
+    #[test]
+    fn path_exists_in_worktree() {
+        let root = scratch_dir("path-exists");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/a.txt"), "a\n").unwrap();
+        assert!(path_exists(&root, "src/a.txt").unwrap());
+        assert!(path_exists(&root, "src/").unwrap());
+        assert!(!path_exists(&root, "src/gone.txt").unwrap());
+        assert!(!path_exists(&root, "").unwrap());
+        assert!(path_exists(&root, "../x").is_err());
     }
 
     #[test]

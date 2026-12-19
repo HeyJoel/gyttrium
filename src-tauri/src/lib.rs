@@ -572,6 +572,11 @@ async fn revert_paths(worktree: String, paths: Vec<String>) -> Result<usize, Str
 }
 
 #[tauri::command]
+async fn path_exists(worktree: String, path: String) -> Result<bool, String> {
+    blocking(move || files::path_exists(Path::new(&worktree), &path)).await
+}
+
+#[tauri::command]
 async fn delete_paths(worktree: String, paths: Vec<String>) -> Result<usize, String> {
     blocking(move || files::delete_paths(Path::new(&worktree), &paths)).await
 }
@@ -1415,6 +1420,7 @@ pub fn run() {
             path_history,
             revert_paths,
             delete_paths,
+            path_exists,
             rename_path,
             blame_file,
             line_origins,

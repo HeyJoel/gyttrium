@@ -208,6 +208,8 @@ export const api = {
   /** A text file as committed at `rev` (a Markdown preview of a file that isn't on disk). */
   readTextAt: (worktree: string, rev: string, path: string) => invoke<string>("read_text_at", { worktree, rev, path }),
   revertPaths: (worktree: string, paths: string[]) => invoke<number>("revert_paths", { worktree, paths }),
+  /** Whether something is at a repo-relative path in the worktree now. */
+  pathExists: (worktree: string, path: string) => invoke<boolean>("path_exists", { worktree, path }),
   /** Moves files or folders to the OS trash; returns how many. */
   deletePaths: (worktree: string, paths: string[]) => invoke<number>("delete_paths", { worktree, paths }),
   /** Rename or move a file or folder (repo-relative paths). Returns the new path. */

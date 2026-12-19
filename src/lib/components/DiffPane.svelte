@@ -17,7 +17,7 @@
     diffLineItems,
     editAccess,
     fileMenu,
-    inWorktree,
+    revealMode,
     isDeleteKey,
     isPreviewKey,
     isQuickEditKey,
@@ -86,7 +86,7 @@
       rev: webRev(cmp, file.status),
       edit: editAccess(cmp, file.status, file.oldPath),
       // Not when the file browser is showing: the file shown is its selection.
-      reveal: inWorktree(cmp, file.status) && store.view.layout.middle !== "files",
+      reveal: store.view.layout.middle !== "files" && revealMode(cmp, file.status),
     };
   });
   // --- review threads, under their lines (lib/review.svelte.ts) ---
