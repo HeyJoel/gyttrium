@@ -101,6 +101,10 @@ export const DEFAULT_PREFS = {
   reviewThreads: true,
   /** Show the atom mascot at the right of the title strip (Mascot.svelte). */
   mascot: true,
+  /** Ask before moving files to the trash (the confirm's "Don't ask again" turns it off). */
+  confirmDelete: true,
+  /** Ask before moving a file or folder dragged in the file browser. */
+  confirmMove: true,
 };
 export type Prefs = typeof DEFAULT_PREFS;
 

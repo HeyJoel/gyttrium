@@ -98,9 +98,12 @@ export async function fileMenu(opts: FileMenuOpts): Promise<MenuEntry[]> {
   return items;
 }
 
-/** The quick-edit and preview shortcuts, as shown in menus. */
+/** The quick-edit, preview, rename and delete shortcuts, as shown in menus. */
 export const quickEditKey = `${mod}E`;
 export const previewKey = `${mod}P`;
+export const renameKey = "F2";
+/** ⌘⌫ on macOS, as in Finder; plain Backspace would be too easy to press by mistake. */
+export const deleteKey = mac ? "⌘⌫" : "Delete";
 
 /** Whether a keydown is ⌘ (Ctrl elsewhere) with `key` and no other modifier. */
 function isCmdKey(e: KeyboardEvent, key: string) {
@@ -113,6 +116,14 @@ export const isQuickEditKey = (e: KeyboardEvent) => isCmdKey(e, "e");
 
 /** Whether a keydown is the Markdown preview shortcut (⌘P on macOS, Ctrl+P elsewhere). */
 export const isPreviewKey = (e: KeyboardEvent) => isCmdKey(e, "p");
+
+const noMods = (e: KeyboardEvent) => !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+/** Whether a keydown is the rename shortcut (F2). */
+export const isRenameKey = (e: KeyboardEvent) => e.key === "F2" && noMods(e);
+
+/** Whether a keydown is the delete shortcut (⌘⌫ on macOS, Delete elsewhere). */
+export const isDeleteKey = (e: KeyboardEvent) => (mac ? isCmdKey(e, "backspace") : e.key === "Delete" && noMods(e));
 
 /**
  * Opens a file (repo-relative) in the quick editor, as the menu item does, or says in a toast why it
@@ -185,7 +196,9 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
   if (preview) {
     items.push({ label: "Preview…", hint: previewKey, action: () => (store.view.mdPreviewTarget = preview) });
   }
-  if (onDisk) items.push({ label: "Rename…", action: () => (store.view.renameTarget = { path, isDir }) });
+  if (onDisk) {
+    items.push({ label: "Rename…", hint: renameKey, action: () => (store.view.renameTarget = { path, isDir }) });
+  }
   items.push(
     { label: "Show history…", separator: true, action: () => (store.view.historyTarget = { path, isDir }) },
     ...(isDir ? [] : [{ label: "Blame…", action: () => (store.view.blameTarget = { path }) }]),
@@ -201,11 +214,19 @@ function fileMenuItems(opts: FileMenuOpts & { editRefusal?: string | null }): Me
       action: () => store.view.requestRevert([path], isDir ? `${path}/` : path),
     });
   }
+  if (onDisk) {
+    items.push({
+      label: "Delete…",
+      hint: deleteKey,
+      separator: !canRevert,
+      action: () => store.view.requestDelete([path], isDir),
+    });
+  }
   return items;
 }
 
-/** Right-click menu for several selected files. */
-export function multiFileMenuItems(paths: string[], canRevert: boolean): MenuItem[] {
+/** Right-click menu for several selected files. `onDisk`: they're working files that can be deleted. */
+export function multiFileMenuItems(paths: string[], canRevert: boolean, onDisk = false): MenuItem[] {
   const names = paths.map((p) => p.split("/").pop() || p);
   const items: MenuItem[] = [
     { label: `Copy ${paths.length} relative paths`, action: () => copyText(paths.join("\n"), "Copied paths") },
@@ -220,6 +241,14 @@ export function multiFileMenuItems(paths: string[], canRevert: boolean): MenuIte
       label: `Revert ${paths.length} files…`,
       separator: true,
       action: () => store.view.requestRevert(paths, `${paths.length} files`),
+    });
+  }
+  if (onDisk) {
+    items.push({
+      label: `Delete ${paths.length} files…`,
+      hint: deleteKey,
+      separator: !canRevert,
+      action: () => store.view.requestDelete(paths),
     });
   }
   return items;

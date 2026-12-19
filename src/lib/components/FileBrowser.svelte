@@ -5,7 +5,17 @@
   import { matchesTerms, searchTerms } from "#lib/search.ts";
   import { keepScroll, scrollRowIntoView, visibleRange } from "#lib/virtualList.ts";
   import { store } from "#lib/store.svelte.ts";
-  import { fileMenu, isPreviewKey, isQuickEditKey, previewMarkdown, quickEdit, webRev } from "#lib/fileMenu.ts";
+  import {
+    fileMenu,
+    isDeleteKey,
+    isPreviewKey,
+    isQuickEditKey,
+    isRenameKey,
+    previewMarkdown,
+    quickEdit,
+    webRev,
+  } from "#lib/fileMenu.ts";
+  import { mac } from "#lib/shortcuts.ts";
   import { WORKTREE, type DirEntry } from "#lib/types.ts";
   import Icon from "./Icon.svelte";
   import Codicon from "./Codicon.svelte";
@@ -260,6 +270,127 @@
     else store.view.previewFile(e.path);
   }
 
+  /** Enter or a double-click: a file opens in the quick editor, a folder opens or closes. */
+  function open(e: DirEntry) {
+    cursor = e.path;
+    if (e.isDir) toggle(e);
+    else quickEdit(e.path);
+  }
+
+  // --- dragging a file or folder onto another folder moves it there ---
+  /** Pointer travel before a press becomes a drag. */
+  const DRAG_START = 5;
+  /** How long a drag rests on a closed folder before it opens. */
+  const HOVER_OPEN_MS = 700;
+  /** Distance from the list's top or bottom edge at which a drag scrolls it. */
+  const EDGE = 28;
+  type Drag = {
+    entry: DirEntry;
+    x: number;
+    y: number;
+    /** The folder it would go into ("" the top), or null: over nothing, or where it already is. */
+    target: string | null;
+  };
+  let press: { entry: DirEntry; x: number; y: number } | null = null;
+  let drag = $state<Drag | null>(null);
+  let hoverOpen: { path: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  let scrollFrame = 0;
+
+  const parentOf = (p: string) => p.split("/").slice(0, -1).join("/");
+
+  function rowDown(ev: PointerEvent, entry: DirEntry) {
+    if (ev.button !== 0 || (mac && ev.ctrlKey)) return;
+    cursor = entry.path;
+    // A file shows at once; a folder opens on release, so dragging one doesn't open it.
+    if (!entry.isDir) store.view.previewFile(entry.path);
+    press = { entry, x: ev.clientX, y: ev.clientY };
+    window.addEventListener("pointermove", dragMove);
+    window.addEventListener("pointerup", dragEnd);
+    window.addEventListener("pointercancel", dragCancel);
+    window.addEventListener("keydown", dragKey, true);
+  }
+
+  /** The folder a drag at (x, y) would drop into, or null. */
+  function dropTarget(entry: DirEntry, x: number, y: number): string | null {
+    const box = list.getBoundingClientRect();
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) return null;
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-path]");
+    // Below the last row: the top folder.
+    const dir = !row ? "" : row.dataset.dir ? row.dataset.path! : parentOf(row.dataset.path!);
+    // Not where it already is, nor into itself.
+    if (dir === parentOf(entry.path) || dir === entry.path || dir.startsWith(entry.path + "/")) return null;
+    return dir;
+  }
+
+  function dragMove(ev: PointerEvent) {
+    if (!press) return;
+    if (!drag) {
+      if (Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < DRAG_START) return;
+      drag = { entry: press.entry, x: ev.clientX, y: ev.clientY, target: null };
+      scrollFrame = requestAnimationFrame(edgeScroll);
+    }
+    drag.x = ev.clientX;
+    drag.y = ev.clientY;
+    drag.target = dropTarget(drag.entry, ev.clientX, ev.clientY);
+    // Resting on a closed folder opens it, to drop deeper.
+    const row = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-dir]");
+    const over = row && list.contains(row) ? row.dataset.path! : null;
+    if (hoverOpen?.path !== over) {
+      if (hoverOpen) clearTimeout(hoverOpen.timer);
+      hoverOpen = null;
+      const e = over ? rows.find((r) => r.entry.path === over)?.entry : undefined;
+      if (e && !isOpen(e) && over !== drag.entry.path) {
+        hoverOpen = { path: over!, timer: setTimeout(() => drag && !isOpen(e) && toggle(e), HOVER_OPEN_MS) };
+      }
+    }
+  }
+
+  /** While dragging near the list's top or bottom edge, scroll it. */
+  function edgeScroll() {
+    if (!drag) return;
+    const box = list.getBoundingClientRect();
+    const inside = drag.x >= box.left && drag.x <= box.right;
+    const step = drag.y < box.top + EDGE ? -1 : drag.y > box.bottom - EDGE ? 1 : 0;
+    if (inside && step) {
+      list.scrollTop += step * 8;
+      drag.target = dropTarget(drag.entry, drag.x, drag.y);
+    }
+    scrollFrame = requestAnimationFrame(edgeScroll);
+  }
+
+  function dragEnd() {
+    const p = press;
+    const d = drag;
+    stopDrag();
+    if (d) {
+      if (d.target !== null) view.requestMove(d.entry.path, d.target);
+    } else if (p?.entry.isDir) toggle(p.entry);
+  }
+
+  function dragCancel() {
+    stopDrag();
+  }
+
+  function dragKey(ev: KeyboardEvent) {
+    if (ev.key !== "Escape" || !drag) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    stopDrag();
+  }
+
+  function stopDrag() {
+    press = null;
+    drag = null;
+    cancelAnimationFrame(scrollFrame);
+    if (hoverOpen) clearTimeout(hoverOpen.timer);
+    hoverOpen = null;
+    window.removeEventListener("pointermove", dragMove);
+    window.removeEventListener("pointerup", dragEnd);
+    window.removeEventListener("pointercancel", dragCancel);
+    window.removeEventListener("keydown", dragKey, true);
+  }
+  onDestroy(stopDrag);
+
   function headMenu(e: MouseEvent) {
     e.preventDefault();
     menu = {
@@ -304,8 +435,11 @@
         scrollRowIntoView(list, k, ROW);
       });
     };
+    const page = Math.max(1, Math.floor(listHeight / ROW) - 1);
     if (ev.key === "ArrowDown") go(i + 1);
     else if (ev.key === "ArrowUp") go(i - 1);
+    else if (ev.key === "PageDown") go(i + page);
+    else if (ev.key === "PageUp") go(i - page);
     else if (ev.key === "ArrowRight" && row?.entry.isDir) {
       if (!isOpen(row.entry)) toggle(row.entry);
       else go(i + 1);
@@ -322,10 +456,12 @@
     } else if (isPreviewKey(ev) && row) {
       ev.preventDefault();
       previewMarkdown({ path: row.entry.path, isDir: row.entry.isDir, onDisk: true, rev: null });
-    } else if (ev.key === "F2" && row) {
+    } else if (isRenameKey(ev) && row) {
       store.view.renameTarget = { path: row.entry.path, isDir: row.entry.isDir };
+    } else if (isDeleteKey(ev) && row) {
+      store.view.requestDelete([row.entry.path], row.entry.isDir);
     } else if (ev.key === "Enter" && row) {
-      store.view.historyTarget = { path: row.entry.path, isDir: row.entry.isDir };
+      open(row.entry);
     } else return;
     ev.preventDefault();
   }
@@ -376,6 +512,7 @@
     role="tree"
     aria-label="Files"
     aria-activedescendant={activeRow}
+    class:drop={drag?.target === ""}
     data-copy={cursor ?? undefined}
     onkeydown={keydown}
   >
@@ -417,9 +554,13 @@
                 ? !filterCollapsed[entry.path]
                 : !!expanded[entry.path]
               : undefined}
-            title={entry.path}
-            onmousedown={(ev) => ev.button === 0 && activate(entry)}
-            ondblclick={() => !entry.isDir && (store.view.historyTarget = { path: entry.path, isDir: false })}
+            class:drop={drag?.target === entry.path}
+            class:dragged={drag?.entry.path === entry.path}
+            data-path={entry.path}
+            data-dir={entry.isDir || undefined}
+            title={drag ? undefined : entry.path}
+            onpointerdown={(ev) => rowDown(ev, entry)}
+            ondblclick={() => !entry.isDir && open(entry)}
             oncontextmenu={(ev) => openMenu(ev, entry)}
           >
             {#if depth}
@@ -455,6 +596,14 @@
     {/if}
   </div>
 </section>
+
+{#if drag}
+  <div class="drag-ghost" style:left="{drag.x + 12}px" style:top="{drag.y + 10}px">
+    <Icon name={drag.entry.isDir ? "folder" : "file"} size={13} />
+    {drag.entry.name}
+    {#if drag.target !== null}<span class="into">→ {drag.target || "top folder"}</span>{/if}
+  </div>
+{/if}
 
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
@@ -536,6 +685,39 @@
   }
   .list:focus .row.cursor {
     box-shadow: inset 2px 0 0 var(--accent);
+  }
+  /* Dragging: the folder it would drop into (or the whole list, for the top folder), and the item dragged. */
+  .row.drop,
+  .list.drop {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  .row.dragged {
+    opacity: 0.5;
+  }
+  .drag-ghost {
+    position: fixed;
+    z-index: 1000;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 360px;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: var(--bg-pane);
+    border: 1px solid var(--border-control);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .drag-ghost .into {
+    color: var(--fg-dim);
+    font-family: var(--mono);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .chev {
     display: inline-flex;

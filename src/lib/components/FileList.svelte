@@ -7,8 +7,10 @@
   import {
     editAccess,
     fileMenu,
+    isDeleteKey,
     isPreviewKey,
     isQuickEditKey,
+    isRenameKey,
     multiFileMenuItems,
     previewMarkdown,
     quickEdit,
@@ -91,7 +93,11 @@
     const onDisk = store.view.showsWorkingFiles(store.view.comparison) && status !== "D";
     const rev = webRev(store.view.comparison, isDir ? undefined : status);
     const items = multi
-      ? multiFileMenuItems(store.view.fileSel, canRevert)
+      ? multiFileMenuItems(
+          store.view.fileSel,
+          canRevert,
+          onDiskPaths(store.view.fileSel).length === store.view.fileSel.length,
+        )
       : await fileMenu({
           path,
           isDir,
@@ -101,6 +107,13 @@
           edit: editAccess(store.view.comparison, status, change?.oldPath),
         });
     menu = { x: e.clientX, y: e.clientY, items };
+  }
+
+  /** Which of `paths` are working files on disk (not deletions), which can be renamed and deleted. */
+  function onDiskPaths(paths: string[]) {
+    if (!store.view.showsWorkingFiles(store.view.comparison)) return [];
+    const deleted = new Set(store.view.changes.filter((f) => f.status === "D").map((f) => f.path));
+    return paths.filter((p) => !deleted.has(p));
   }
 
   // Header right-click: only what the header and filter bar don't already have buttons for.
@@ -157,10 +170,19 @@
 
   const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+  /** Opens the selected file in the quick editor, if it's on disk: a working change that isn't a deletion, or the latest commit's. */
+  function openSelected() {
+    const f = store.view.selectedFile;
+    const access = f && editAccess(store.view.comparison, f.status, f.oldPath);
+    if (f && access) quickEdit(f.path, undefined, access);
+  }
+
   function keydown(e: KeyboardEvent) {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const page = Math.max(1, Math.floor(listHeight / ROW) - 1);
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];
+    if (step !== undefined) {
       e.preventDefault();
-      store.view.moveFile(e.key === "ArrowDown" ? 1 : -1, e.shiftKey);
+      store.view.moveFile(step, e.shiftKey);
       requestAnimationFrame(() => ensureVisible(store.view.selectedFile?.path));
     } else if (e.key === " " && committing && store.view.selectedFile) {
       // Space toggles the checkboxes of the selected files (like TortoiseGit).
@@ -168,12 +190,20 @@
       const targets = store.view.checkTargets(store.view.selectedFile.path);
       const on = !targets.every((p) => store.view.commitChecked[p]);
       store.view.setChecked(targets, on);
-    } else if (isQuickEditKey(e)) {
-      // Only a file that's on disk: a working change that isn't a deletion, or the latest commit's.
+    } else if (isQuickEditKey(e) || (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey)) {
+      // Enter opens it, as in the file browser.
+      e.preventDefault();
+      openSelected();
+    } else if (isRenameKey(e)) {
       e.preventDefault();
       const f = store.view.selectedFile;
-      const access = f && editAccess(store.view.comparison, f.status, f.oldPath);
-      if (f && access) quickEdit(f.path, undefined, access);
+      if (f && onDiskPaths([f.path]).length) store.view.renameTarget = { path: f.path, isDir: false };
+    } else if (isDeleteKey(e)) {
+      // The selected files, if they're all on disk (a deletion can't be deleted again).
+      e.preventDefault();
+      const sel = store.view.fileSel;
+      const paths = onDiskPaths(sel);
+      if (paths.length && paths.length === sel.length) store.view.requestDelete(paths);
     } else if (isPreviewKey(e)) {
       e.preventDefault();
       const f = store.view.selectedFile;
@@ -392,6 +422,7 @@
                 if (e.shiftKey) e.preventDefault();
                 store.view.clickFile(f, e);
               }}
+              ondblclick={(e) => !e.shiftKey && !e.metaKey && !e.ctrlKey && openSelected()}
               oncontextmenu={(e) => openMenu(e, f.path, false)}
             >
               {#if committing}

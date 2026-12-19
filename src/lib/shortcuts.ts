@@ -7,6 +7,9 @@ export const mod = mac ? "⌘" : "Ctrl+";
 export const shift = mac ? "⇧" : "Shift+";
 export const alt = mac ? "⌥" : "Alt+";
 
+/** What the OS calls the place deleted files go. */
+export const trashName = windows ? "Recycle Bin" : "Trash";
+
 /** Platform-appropriate shortcut labels for tooltips. */
 export const keys = {
   sidebar: `${mod}B`,

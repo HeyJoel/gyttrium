@@ -572,6 +572,11 @@ async fn revert_paths(worktree: String, paths: Vec<String>) -> Result<usize, Str
 }
 
 #[tauri::command]
+async fn delete_paths(worktree: String, paths: Vec<String>) -> Result<usize, String> {
+    blocking(move || files::delete_paths(Path::new(&worktree), &paths)).await
+}
+
+#[tauri::command]
 async fn rename_path(worktree: String, path: String, new_path: String) -> Result<String, String> {
     blocking(move || files::rename_path(Path::new(&worktree), &path, &new_path)).await
 }
@@ -1409,6 +1414,7 @@ pub fn run() {
             repo_icon,
             path_history,
             revert_paths,
+            delete_paths,
             rename_path,
             blame_file,
             line_origins,

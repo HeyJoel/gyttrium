@@ -11,7 +11,8 @@
   import { compileGlobs, globToRegex } from "#lib/globs.ts";
   import { DEFAULT_WORKTREE_PATTERN, worktreeFolder } from "#lib/worktreePath.ts";
   import { tildify } from "#lib/paths.ts";
-  import { alt, mac, mod, shift, windows } from "#lib/shortcuts.ts";
+  import { alt, mac, mod, shift, trashName, windows } from "#lib/shortcuts.ts";
+  import { deleteKey, renameKey } from "#lib/fileMenu.ts";
   import Icon from "./Icon.svelte";
   import Dropdown, { type DropdownOption } from "./Dropdown.svelte";
   import ChoiceList, { type Choice } from "./ChoiceList.svelte";
@@ -266,21 +267,31 @@
     {
       group: "Changed files",
       items: [
-        ["Move / extend selection", `↑  ↓  ·  ${shift}↑  ${shift}↓`],
+        ["Move / extend selection", `↑  ↓  PgUp  PgDn  ·  ${shift}↑  ${shift}↓`],
         ["Add / remove a file", `${mod}click`],
         ["Tick / untick selected files", "Space"],
+        ["Quick edit a file", `↩ or double-click  ·  ${mod}E`],
+        ["Rename / delete uncommitted files", `${renameKey}  ·  ${deleteKey}`],
         ["Filter: jump to list / clear", "↓ or ↩  ·  Esc"],
       ],
     },
     {
       group: "Diff",
-      items: [["Next / previous change", `F7  ${shift}F7  ·  ${alt}↓  ${alt}↑`]],
+      items: [
+        ["Next / previous change", `F7  ${shift}F7  ·  ${alt}↓  ${alt}↑`],
+        ["Quick edit / preview the file", `${mod}E  ·  ${mod}P`],
+        ["Rename / delete the file (uncommitted)", `${renameKey}  ·  ${deleteKey}`],
+      ],
     },
     {
       group: "File browser",
       items: [
-        ["Open / close folder", "→  ←"],
-        ["File history", "↩ or double-click"],
+        ["Move", "↑  ↓  PgUp  PgDn"],
+        ["Open / close folder", "→  ←  ·  ↩"],
+        ["Quick edit a file", `↩ or double-click  ·  ${mod}E`],
+        ["Rename", renameKey],
+        ["Delete", deleteKey],
+        ["Move to another folder", "Drag onto the folder"],
       ],
     },
   ];
@@ -409,6 +420,18 @@
       </Field>
     </Section>
   {:else if category === "files"}
+    <Section title="Asking first" description="Choosing “Don't ask again” in one of these questions turns it off here.">
+      <SettingRow
+        label="Ask before deleting files"
+        description="Deleted files and folders go to the {trashName}, where you can restore them from."
+        bind:checked={p.confirmDelete}
+      />
+      <SettingRow
+        label="Ask before moving by dragging"
+        description="When a file or folder is dropped on another folder in the file browser."
+        bind:checked={p.confirmMove}
+      />
+    </Section>
     <Section title="Test files">
       <SettingRow label="Show tests in their own section" bind:checked={p.groupTests}>
         {#snippet description()}

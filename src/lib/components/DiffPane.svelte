@@ -17,8 +17,10 @@
     diffLineItems,
     editAccess,
     fileMenu,
+    isDeleteKey,
     isPreviewKey,
     isQuickEditKey,
+    isRenameKey,
     mdPreviewSource,
     previewMarkdown,
     quickEdit,
@@ -334,8 +336,19 @@
       e.preventDefault();
       e.stopPropagation();
       previewMarkdown(shown);
+    } else if ((isRenameKey(e) || isDeleteKey(e)) && shown.onDisk && t !== document.body && !typing(t)) {
+      // Rename and delete, as the header's menu offers: only with the focus in the diff itself, as deleting is a
+      // bigger surprise than an editor opening, and not while writing a review comment.
+      e.preventDefault();
+      e.stopPropagation();
+      if (isRenameKey(e)) store.view.renameTarget = { path: shown.path, isDir: false };
+      else store.view.requestDelete([shown.path]);
     }
   }
+
+  /** Whether `t` is somewhere text is typed, where ⌘⌫ deletes text. Monaco's own input is a read-only diff's. */
+  const typing = (t: Node) =>
+    t instanceof HTMLElement && (t.isContentEditable || (t.matches("input, textarea") && !t.closest(".monaco-editor")));
 
   function keydown(e: KeyboardEvent) {
     if (store.view.historyTarget) return; // the History dialog's diff has the keys

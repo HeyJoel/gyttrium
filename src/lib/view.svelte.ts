@@ -2,6 +2,7 @@ import { api } from "./api";
 import { buildFileRows, buildGroupedRows, type FileRow } from "./filetree";
 import { defaultBase, errMsg, saveJson, upstreamName } from "./helpers";
 import { code, msg } from "./richText";
+import { trashName } from "./shortcuts";
 import type { LabelContext } from "./historyFormat";
 import type { Store } from "./store.svelte";
 import type { EditMarks } from "./fileMenu";
@@ -601,6 +602,87 @@ export class View {
         await this.app.changed(wt, { git: true, files: true });
       },
     };
+  }
+
+  /**
+   * Move files or folders (repo-relative) to the OS trash, asking first unless the user said not to ask again
+   * (`prefs.confirmDelete`, back on in Settings › Files).
+   */
+  requestDelete(paths: string[], isDir = false) {
+    if (!paths.length) return;
+    if (!this.app.prefs.confirmDelete) {
+      this.deletePaths(paths).catch((e) => this.app.showToast(errMsg(e), 5000));
+      return;
+    }
+    const one = paths.length === 1;
+    const what = one ? (isDir ? "folder" : "file") : `${paths.length} items`;
+    let dontAsk = false;
+    this.app.confirm = {
+      title: `Delete ${what}?`,
+      message: one
+        ? isDir
+          ? `The folder and everything in it go to the ${trashName}, where you can restore them from.`
+          : `It goes to the ${trashName}, where you can restore it from.`
+        : `They go to the ${trashName}, where you can restore them from.`,
+      items: paths,
+      confirmLabel: `Move to ${trashName}`,
+      option: { label: "Don't ask again", get: () => dontAsk, set: (v) => (dontAsk = v) },
+      run: async () => {
+        await this.deletePaths(paths);
+        this.app.confirm = null;
+        if (dontAsk) this.dontAskAgain("confirmDelete");
+      },
+    };
+  }
+
+  /** Move files or folders to the trash (errors are thrown). */
+  async deletePaths(paths: string[]) {
+    const wt = this.selectedWorktree;
+    if (!wt) return;
+    const n = await api.deletePaths(wt, paths);
+    const gone = (p: string) => paths.some((d) => p === d || p.startsWith(d + "/"));
+    if (this.previewPath && gone(this.previewPath)) {
+      this.previewPath = null;
+      this.loadChanges(true);
+    }
+    const name = paths.length === 1 ? paths[0].split("/").pop() : `${n} items`;
+    this.app.showToast(`Moved ${name} to the ${trashName}`);
+    await this.app.changed(wt, { git: true, files: true });
+  }
+
+  /**
+   * Move a file or folder into folder `dir` ("" for the top), as dragging it there in the file browser does,
+   * asking first unless the user said not to ask again (`prefs.confirmMove`).
+   */
+  requestMove(path: string, dir: string) {
+    const name = path.split("/").pop()!;
+    const to = dir ? `${dir}/${name}` : name;
+    if (to === path || dir === path || dir.startsWith(path + "/")) return;
+    const move = () => this.renamePath(path, to);
+    if (!this.app.prefs.confirmMove) {
+      move().catch((e) => this.app.showToast(errMsg(e), 5000));
+      return;
+    }
+    let dontAsk = false;
+    this.app.confirm = {
+      title: "Move?",
+      message: msg`Move ${code(name)} into ${dir ? code(dir + "/") : "the top folder"}?`,
+      items: [],
+      confirmLabel: "Move",
+      safe: true,
+      option: { label: "Don't ask again", get: () => dontAsk, set: (v) => (dontAsk = v) },
+      run: async () => {
+        await move();
+        this.app.confirm = null;
+        if (dontAsk) this.dontAskAgain("confirmMove");
+      },
+    };
+  }
+
+  /** Stop asking before an action, saying where to turn the question back on. */
+  private dontAskAgain(pref: "confirmDelete" | "confirmMove") {
+    this.app.setPref(pref, false);
+    this.app.showToast("Won't ask again. Turn the question back on in Settings › Files.", 4000);
   }
 
   /** Rename or move a file or folder (errors are thrown for the dialog to show). */

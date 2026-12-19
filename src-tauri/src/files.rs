@@ -565,6 +565,82 @@ pub fn revert_paths(worktree: &Path, paths: &[String]) -> Result<usize, String> 
 }
 
 // ---------------------------------------------------------------------------
+// Delete
+// ---------------------------------------------------------------------------
+
+/// Move files or folders (repo-relative) to the OS trash, so they can be
+/// restored from there. What the index holds for them that HEAD doesn't (a
+/// new file that was staged) is unstaged too, so it's gone rather than left
+/// as a staged file that's missing; a deleted tracked file shows as deleted.
+/// Returns how many were moved.
+pub fn delete_paths(worktree: &Path, paths: &[String]) -> Result<usize, String> {
+    delete_paths_with(worktree, paths, |abs| {
+        trash::delete_all(abs).map_err(|e| format!("couldn't move to the trash: {e}"))
+    })
+}
+
+/// `delete_paths`, with `remove` doing the removing (tests delete outright,
+/// rather than filling the trash).
+fn delete_paths_with(
+    worktree: &Path,
+    paths: &[String],
+    remove: impl FnOnce(&[std::path::PathBuf]) -> Result<(), String>,
+) -> Result<usize, String> {
+    let mut rel = Vec::new();
+    for p in paths {
+        check_rel(p)?;
+        let p = p.trim_end_matches('/');
+        if p.is_empty() || p == "." {
+            return Err("can't delete the whole worktree".into());
+        }
+        if p.split('/').next().is_some_and(|top| top.eq_ignore_ascii_case(".git")) {
+            return Err(format!("{p} is git's own data and can't be deleted here"));
+        }
+        if worktree.join(p).symlink_metadata().is_ok() {
+            rel.push(p);
+        }
+    }
+    if rel.is_empty() {
+        return Err(if paths.len() == 1 {
+            format!("{} no longer exists", paths[0])
+        } else {
+            "they no longer exist".into()
+        });
+    }
+
+    // Read what the index has before the files go; unstage it after, so a
+    // failed move changes nothing.
+    let literal = [("GIT_LITERAL_PATHSPECS", "1")];
+    let list = |args: &[&str]| -> Result<std::collections::HashSet<String>, String> {
+        let mut found = std::collections::HashSet::new();
+        for chunk in rel.chunks(200) {
+            let mut a = args.to_vec();
+            a.push("--");
+            a.extend(chunk.iter().copied());
+            let out = run_with(worktree, &a, &literal, None)?;
+            found.extend(String::from_utf8_lossy(&out).split('\0').filter(|n| !n.is_empty()).map(String::from));
+        }
+        Ok(found)
+    };
+    let staged = list(&["ls-files", "-z"])?;
+    let in_head = if crate::git::has_head(worktree) {
+        list(&["ls-tree", "-r", "--name-only", "-z", "HEAD"])?
+    } else {
+        Default::default()
+    };
+    let fresh: Vec<&str> = staged.iter().filter(|p| !in_head.contains(*p)).map(String::as_str).collect();
+
+    let abs: Vec<_> = rel.iter().map(|p| worktree.join(p)).collect();
+    remove(&abs)?;
+    for chunk in fresh.chunks(200) {
+        let mut args = vec!["rm", "--cached", "-q", "--ignore-unmatch", "--"];
+        args.extend(chunk.iter().copied());
+        let _ = run_with(worktree, &args, &literal, None);
+    }
+    Ok(rel.len())
+}
+
+// ---------------------------------------------------------------------------
 // Rename
 // ---------------------------------------------------------------------------
 
@@ -914,6 +990,55 @@ mod tests {
         assert_eq!(icon, "data:image/png;base64,cG5nIQ=="); // app/ is nearer the root than web/public/
         std::fs::remove_file(root.join("app/Favicon.PNG")).unwrap();
         assert!(repo_icon(&root).unwrap().unwrap().starts_with("data:image/x-icon;base64,"));
+    }
+
+    #[test]
+    fn delete_files_and_folders() {
+        let root = scratch_dir("delete");
+        init_repo(&root);
+        std::fs::create_dir_all(root.join("src/sub")).unwrap();
+        std::fs::write(root.join("src/a.txt"), "a\n").unwrap();
+        std::fs::write(root.join("src/sub/b.txt"), "b\n").unwrap();
+        std::fs::write(root.join("[id].txt"), "id\n").unwrap();
+        std::fs::write(root.join("i.txt"), "i\n").unwrap();
+        git(&root, &["add", "."]);
+        git(&root, &["commit", "-qm", "init"]);
+        let remove = |abs: &[std::path::PathBuf]| -> Result<(), String> {
+            for p in abs {
+                if p.is_dir() {
+                    std::fs::remove_dir_all(p).unwrap();
+                } else {
+                    std::fs::remove_file(p).unwrap();
+                }
+            }
+            Ok(())
+        };
+        let del =
+            |paths: &[&str]| delete_paths_with(&root, &paths.iter().map(|p| p.to_string()).collect::<Vec<_>>(), remove);
+
+        // A tracked file is gone from disk and shows as deleted; a literal name leaves its look-alike.
+        assert_eq!(del(&["[id].txt"]).unwrap(), 1);
+        assert!(!root.join("[id].txt").exists() && root.join("i.txt").exists());
+        assert!(git(&root, &["status", "--porcelain"]).contains(" D [id].txt"));
+
+        // A staged new file is unstaged as well, so nothing is left of it.
+        std::fs::write(root.join("src/sub/new.txt"), "n\n").unwrap();
+        git(&root, &["add", "src/sub/new.txt"]);
+        assert_eq!(del(&["src/sub/"]).unwrap(), 1);
+        assert!(!root.join("src/sub").exists());
+        let status = git(&root, &["status", "--porcelain"]);
+        assert!(!status.contains("new.txt"), "{status}");
+        assert!(status.contains(" D src/sub/b.txt"), "{status}");
+
+        // Missing paths are skipped among others, and an error alone.
+        assert_eq!(del(&["src/a.txt", "nope.txt"]).unwrap(), 1);
+        assert!(del(&["nope.txt"]).unwrap_err().contains("no longer exists"));
+        // Never the worktree itself, git's data or anything outside.
+        assert!(del(&[""]).is_err());
+        assert!(del(&[".git"]).is_err());
+        assert!(del(&[".git/config"]).is_err());
+        assert!(del(&["../x"]).is_err());
+        assert!(root.join(".git").exists());
     }
 
     #[test]
