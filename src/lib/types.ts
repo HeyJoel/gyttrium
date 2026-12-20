@@ -6,6 +6,13 @@ export interface RepoInfo {
   root: string | null;
 }
 
+/** Somewhere to show: a repo (at its last-used worktree), one of its worktrees, or a branch or tag without one. */
+export interface Place {
+  repo: string;
+  worktree?: string;
+  ref?: string;
+}
+
 export interface BranchRef {
   name: string;
   remote: boolean;

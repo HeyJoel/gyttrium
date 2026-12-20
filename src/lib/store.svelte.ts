@@ -26,6 +26,7 @@ import type {
   FoundPullRequest,
   OpenRequest,
   OtherCopy,
+  Place,
   PullInfo,
   RemoteWeb,
   Remotes,
@@ -35,14 +36,17 @@ import type {
 } from "./types";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { code, msg, type Rich } from "./richText";
-import { fetchesPullRequests, mainWebOf } from "./forge";
+import { fetchesPullRequests, foundText, mainWebOf, pullRequestName } from "./forge";
 import { BranchReview, ReviewSession } from "./review.svelte";
 import { RepoMemo } from "./repoMemo.svelte";
+import { placeKey } from "./goTo";
 
 /** localStorage key for the folder new and cloned repos last went in. */
 const REPO_PARENT = "gw.cloneParent";
 /** How long a branch found without a pull request waits before it's looked up again. */
 const BRANCH_RECHECK_MS = 60_000;
+/** How many visited places Go to remembers. */
+const RECENT_PLACES = 30;
 
 export { shortSha, type HistoryRow } from "./view.svelte";
 
@@ -340,6 +344,59 @@ export class Store {
       active: this.views.includes(this.view) ? this.view.id : null,
       mru: this.mru.map((v) => v.id),
     });
+    this.noteVisit();
+  }
+
+  // --- go to (⌘P) -----------------------------------------------------------
+  /** Whether the Go to box is open. */
+  goToOpen = $state(false);
+  /** The places shown lately, the newest first, for Go to. Not reactive: the box reads it as it opens. */
+  recentPlaces: Place[] = loadJson<{ places: Place[] }>("gw.recent", { places: [] }).places;
+
+  private noteVisit() {
+    const place = this.view.place;
+    if (!place || (!place.worktree && !place.ref)) return;
+    const key = placeKey(place);
+    if (this.recentPlaces[0] && placeKey(this.recentPlaces[0]) === key) return;
+    this.recentPlaces = [place, ...this.recentPlaces.filter((p) => placeKey(p) !== key)].slice(0, RECENT_PLACES);
+    saveJson("gw.recent", { places: this.recentPlaces });
+  }
+
+  private goToRead = 0;
+  openGoTo() {
+    this.goToOpen = true;
+    // Only the shown repo is watched, so other repos' worktrees may have changed: the box updates as they're read.
+    if (Date.now() - this.goToRead < 30_000) return;
+    this.goToRead = Date.now();
+    for (const r of this.repos) if (r.path !== this.view.selectedRepo) this.refreshWorktrees(r.path, false);
+  }
+
+  /**
+   * Show a place in the window, and its row in the sidebar: in the tab that already shows it if there is one, else
+   * in the current tab, or a new one if asked.
+   */
+  async goTo(place: Place, newTab = false) {
+    const { repo } = place;
+    const ref = place.ref && ((await this.view.trackedInWorktree(repo, place.ref)) ?? place.ref);
+    const holder = ref && this.worktrees[repo]?.find((w) => usable(w) && w.branch === ref);
+    const target: Place = holder ? { repo, worktree: holder.path } : place;
+    if (newTab || !this.views.includes(this.view)) return this.openInNewTab(target);
+    const open = [this.view, ...this.mru].find((v) => v.shows(target));
+    if (open) await this.activate(open);
+    else {
+      if (repo !== this.view.selectedRepo) {
+        this.view.branchRefs = [];
+        // selectRepo re-reads the list itself.
+        if (target.worktree || target.ref) this.refreshWorktrees(repo);
+      }
+      await this.view.open(target);
+    }
+    const v = this.view;
+    if (!v.shows(target)) return; // moved on meanwhile
+    v.sidebarPanel = v.viewRef ? "branches" : "worktrees";
+    if (v.viewRef) v.sidebarReveal = { branch: v.viewRef };
+    else if (v.selectedWorktree) v.sidebarReveal = { worktree: v.selectedWorktree };
+    this.saveTabs();
   }
 
   /** Show this view (switch tab). */
@@ -377,7 +434,7 @@ export class Store {
    * Open a repo, worktree or branch in a new tab next to the current one.
    * Without tabs, this turns them on: this window becomes the first tab.
    */
-  openInNewTab(target: { repo: string; worktree?: string; ref?: string }) {
+  openInNewTab(target: Place) {
     const open = async () => {
       const v = new View(this);
       this.insertTab(v, this.slotAfter(this.views.includes(this.view) ? this.view : undefined));
@@ -1002,11 +1059,7 @@ export class Store {
       if (holder) [known, ref] = [holder, undefined];
     }
     // A view already showing what's asked for (a link opened twice): use it rather than open another.
-    const showing = (v: View) =>
-      v.selectedRepo === repo &&
-      (ref
-        ? v.viewRef === ref || (!v.viewRef && v.currentWorktree?.branch === ref)
-        : !v.viewRef && (!known || (!!v.selectedWorktree && samePath(v.selectedWorktree, known))));
+    const showing = (v: View) => v.shows({ repo, worktree: known, ref });
     const retry = !!view;
     let same = false;
     if (!view) {
@@ -1309,6 +1362,20 @@ export class Store {
     }
   }
 
+  /** Look pull request `n` up (`findPullRequest`) and `show` its branch, with toasts to say how it's going. */
+  async lookUpPullRequest(repo: string, n: number, show: (branch: string) => Promise<void>) {
+    const web = (await this.remoteWebs(repo)).find((w) => fetchesPullRequests(w.kind));
+    const what = pullRequestName(web?.kind ?? "github", n);
+    this.showToast(`Looking up ${what}…`, 0);
+    try {
+      const found = await this.findPullRequest(repo, n);
+      await show(found.branch);
+      this.showToast(foundText(found.branch, found.fromFork, what), 4000);
+    } catch (e) {
+      this.showToast(errMsg(e), 8000);
+    }
+  }
+
   // --- pull request comments (review/) ---------------------------------------
   /**
    * The remote whose pull request comments each repo shows (null: off), as last read. A repo turns them on
@@ -1486,9 +1553,9 @@ export class Store {
     }
   }
 
-  /** Stop a fetch or pull started through network(). */
+  /** Stop a fetch, pull or push started through network(). */
   cancelNetwork(key: string) {
-    api.cancelNetwork(key).catch(() => {});
+    (key.startsWith("push:") ? api.cancelPush() : api.cancelNetwork(key)).catch(() => {});
   }
 
   /** Fetch every remote; then, while the network's known to answer, list its pull requests. */
@@ -1746,6 +1813,25 @@ export class Store {
       delete this.busy[key];
       if (repo === this.view.selectedRepo) await this.view.afterRefsMoved();
     }
+  }
+
+  /**
+   * Push a branch at once, as the push dialog would with nothing changed (⌘-click on Push). False if the dialog
+   * should open instead: there's a choice to make (the remote has commits the branch doesn't), or where it
+   * would go can't be read, which the dialog explains.
+   */
+  async pushNow(repo: string, branch: string): Promise<boolean> {
+    const key = `push:${repo}#${branch}`;
+    if (this.busy[key]) return true;
+    const i = await api.pushInfo(repo, branch).catch(() => null);
+    if (!i || i.behind > 0) return false;
+    await this.network(
+      key,
+      `Pushing ${branch}`,
+      (key) => api.pushBranch(repo, branch, i.remote, i.ownName, false, false, i.tags, key),
+      repo,
+    );
+    return true;
   }
 
   /** Rename a local branch, keeping any view of it pointed at the new name. */

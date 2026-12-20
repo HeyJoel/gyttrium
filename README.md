@@ -12,6 +12,7 @@ A lightweight git GUI built for quick navigation and easy diffs across multiple 
 ### Navigate
 
 - Use the sidebar to navigate through repositories, worktrees and branches.
+- Press ⌘P (Ctrl+P on Windows and Linux) to jump to any repository or worktree, or to a branch or pull request (`#123`) in the current repository.
 - Identify active worktrees at a glance; park your inactive ones to hide them from view.
 - View commits in a simple single-branch view, focused on your changes.
 - Alternatively, use the file view to browse the working tree.

@@ -2,6 +2,7 @@ import { api } from "./api";
 import { buildFileRows, buildGroupedRows, type FileRow } from "./filetree";
 import { defaultBase, errMsg, saveJson, upstreamName } from "./helpers";
 import { code, msg } from "./richText";
+import { samePath } from "./paths";
 import { trashName } from "./shortcuts";
 import type { LabelContext } from "./historyFormat";
 import type { Store } from "./store.svelte";
@@ -12,6 +13,7 @@ import {
   WORKTREE,
   type BranchInfo,
   type BranchRef,
+  type Place,
   type Commit,
   type FoundCommit,
   type CommitDetails,
@@ -291,8 +293,22 @@ export class View {
     this.worktreeChanges.clear();
   }
 
-  /** Show a repo, worktree or branch (for "Open in New Tab"). */
-  async open(target: { repo: string; worktree?: string; ref?: string }) {
+  /** Where the view is, or null with no repo. */
+  get place(): Place | null {
+    if (!this.selectedRepo) return null;
+    if (this.viewRef) return { repo: this.selectedRepo, ref: this.viewRef };
+    return { repo: this.selectedRepo, worktree: this.selectedWorktree ?? undefined };
+  }
+
+  /** Whether the view already shows a place. A branch checked out in the worktree shown counts; a repo, at any worktree. */
+  shows({ repo, worktree, ref }: Place): boolean {
+    if (this.selectedRepo !== repo) return false;
+    if (ref) return this.viewRef === ref || (!this.viewRef && this.currentWorktree?.branch === ref);
+    return !this.viewRef && (!worktree || (!!this.selectedWorktree && samePath(this.selectedWorktree, worktree)));
+  }
+
+  /** Show a repo, worktree or branch (for "Open in New Tab" and Go to). */
+  async open(target: Place) {
     this.loaded = true;
     // Open the sidebar on what's shown (a new view starts on the repo list).
     this.sidebarPanel = target.ref ? "branches" : "worktrees";
@@ -1013,7 +1029,7 @@ export class View {
   }
 
   /** The local branch checked out in a worktree that tracks `ref`, if `ref` is a remote's branch and there's one. */
-  private async trackedInWorktree(repo: string, ref: string): Promise<string | null> {
+  async trackedInWorktree(repo: string, ref: string): Promise<string | null> {
     const main = this.app.mainWorktree(repo);
     const wts = this.app.worktrees[repo] ?? [];
     if (!main || wts.some((w) => w.branch === ref)) return null;

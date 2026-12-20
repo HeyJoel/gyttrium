@@ -131,22 +131,22 @@ export function revealMode(cmp: Comparison | null, status: string | undefined): 
 
 /** The quick-edit, preview, rename and delete shortcuts, as shown in menus. */
 export const quickEditKey = `${mod}E`;
-export const previewKey = `${mod}P`;
+export const previewKey = mac ? "⇧⌘V" : "Ctrl+Shift+V";
 export const renameKey = "F2";
 /** ⌘⌫ on macOS, as in Finder; plain Backspace would be too easy to press by mistake. */
 export const deleteKey = mac ? "⌘⌫" : "Delete";
 
-/** Whether a keydown is ⌘ (Ctrl elsewhere) with `key` and no other modifier. */
-function isCmdKey(e: KeyboardEvent, key: string) {
+/** Whether a keydown is ⌘ (Ctrl elsewhere) with `key`, with Shift only if `shift`, and no other modifier. */
+function isCmdKey(e: KeyboardEvent, key: string, shift = false) {
   const cmd = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  return cmd && !e.shiftKey && !e.altKey && e.key.toLowerCase() === key;
+  return cmd && e.shiftKey === shift && !e.altKey && e.key.toLowerCase() === key;
 }
 
 /** Whether a keydown is the quick-edit shortcut (⌘E on macOS, Ctrl+E elsewhere). */
 export const isQuickEditKey = (e: KeyboardEvent) => isCmdKey(e, "e");
 
-/** Whether a keydown is the Markdown preview shortcut (⌘P on macOS, Ctrl+P elsewhere). */
-export const isPreviewKey = (e: KeyboardEvent) => isCmdKey(e, "p");
+/** Whether a keydown is the Markdown preview shortcut (⇧⌘V on macOS, Ctrl+Shift+V elsewhere, as in VS Code). */
+export const isPreviewKey = (e: KeyboardEvent) => isCmdKey(e, "v", true);
 
 const noMods = (e: KeyboardEvent) => !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 

@@ -345,7 +345,8 @@
       e.preventDefault();
       e.stopPropagation();
       if (shown.edit) quickEdit(file.path, view?.cursorLine(), shown.edit);
-    } else if (isPreviewKey(e)) {
+    } else if (isPreviewKey(e) && !typing(t)) {
+      // In a comment box it pastes without formatting.
       e.preventDefault();
       e.stopPropagation();
       previewMarkdown(shown);

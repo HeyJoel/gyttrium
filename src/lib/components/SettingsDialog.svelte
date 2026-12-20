@@ -12,7 +12,7 @@
   import { DEFAULT_WORKTREE_PATTERN, worktreeFolder } from "#lib/worktreePath.ts";
   import { tildify } from "#lib/paths.ts";
   import { alt, keys, mac, mod, shift, trashName, windows } from "#lib/shortcuts.ts";
-  import { deleteKey, renameKey } from "#lib/fileMenu.ts";
+  import { deleteKey, previewKey, renameKey } from "#lib/fileMenu.ts";
   import Icon from "./Icon.svelte";
   import Dropdown, { type DropdownOption } from "./Dropdown.svelte";
   import ChoiceList, { type Choice } from "./ChoiceList.svelte";
@@ -238,6 +238,7 @@
         ["Settings", `${mod},`],
         ["Refresh everything (repos, history, files)", `${mod}R`],
         ["Reload interface", `${shift}${mod}R`],
+        ["Go to a repository, worktree, branch or pull request", keys.goTo],
         ["Find a pull request by number", keys.findPullRequest],
         ["Show / hide sidebar", `${mod}B`],
         ["Review mode (hide sidebar and commit list)", `${shift}${mod}↩`],
@@ -246,6 +247,7 @@
         ["Close dialog", "Esc"],
         ["Confirm dialog", `↩ · ${mod}↩ in a message box`],
         ["Commit", `${mod}↩`],
+        ["Push without the dialog", `${mod}click the Push button`],
         ["Copy selected item (SHA, path, branch name)", `${mod}C`],
       ],
     },
@@ -283,7 +285,7 @@
       items: [
         ["Next / previous change", `F7  ${shift}F7  ·  ${alt}↓  ${alt}↑`],
         ["Next / previous pull request comment", `F8  ${shift}F8  ·  ${alt}${shift}↓  ${alt}${shift}↑`],
-        ["Quick edit / preview the file", `${mod}E  ·  ${mod}P`],
+        ["Quick edit / preview the file", `${mod}E  ·  ${previewKey}`],
         ["Rename / delete the file (uncommitted)", `${renameKey}  ·  ${deleteKey}`],
       ],
     },

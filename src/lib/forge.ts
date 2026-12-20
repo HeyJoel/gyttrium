@@ -143,6 +143,11 @@ export function pullRequestName(kind: WebKind, n?: number): string {
   return n === undefined ? "pull request" : `pull request #${n}`;
 }
 
+/** The toast after finding a pull request (`what`, as `pullRequestName`): which branch it is. */
+export function foundText(branch: string, fromFork: boolean, what: string): string {
+  return fromFork ? `${what} is from a fork: fetched into ${branch}` : `${what} is ${branch}`;
+}
+
 /** Sites that publish pull requests as git refs, so they can be fetched by number (`forge::pull_request_ref`). */
 export const fetchesPullRequests = (kind: WebKind) => kind === "github" || kind === "gitlab" || kind === "gitea";
 

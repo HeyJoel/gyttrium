@@ -64,6 +64,7 @@ pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
             .item(&close_tab)
             .item(&item("close_window", "Close Window", "Cmd+Shift+W")?)
             .separator()
+            .item(&item("go_to", "Go to…", "CmdOrCtrl+P")?)
             .item(&item("find_pull_request", "Find Pull Request…", "CmdOrCtrl+Shift+O")?)
             .build()?;
         let window = SubmenuBuilder::new(app, "Window")

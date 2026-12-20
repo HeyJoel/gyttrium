@@ -1,14 +1,7 @@
-<script lang="ts" module>
-  /** The toast after finding one: which branch it is. */
-  export function foundText(branch: string, fromFork: boolean, what: string) {
-    return fromFork ? `${what} is from a fork: fetched into ${branch}` : `${what} is ${branch}`;
-  }
-</script>
-
 <script lang="ts">
   import { onMount } from "svelte";
   import { store } from "#lib/store.svelte.ts";
-  import { fetchesPullRequests, parsePullRequest, pullRequestName } from "#lib/forge.ts";
+  import { fetchesPullRequests, foundText, parsePullRequest, pullRequestName } from "#lib/forge.ts";
   import type { RemoteWeb } from "#lib/types.ts";
   import Modal from "./Modal.svelte";
   import Callout from "../form/Callout.svelte";

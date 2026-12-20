@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from "#lib/store.svelte.ts";
   import { api } from "#lib/api.ts";
+  import { mac } from "#lib/shortcuts.ts";
   import Icon from "./Icon.svelte";
   import PushDialog from "./manage/PushDialog.svelte";
 
@@ -31,7 +32,9 @@
   }
   let pushTitle = $derived(
     pushBranch
-      ? `Push ${pushBranch}…` + (pushState?.branch === pushBranch ? `\n${pushState.text}` : "")
+      ? `Push ${pushBranch}…` +
+          (pushState?.branch === pushBranch ? `\n${pushState.text}` : "") +
+          `\n${mac ? "⌘-click" : "Ctrl+click"} to push without the dialog`
       : store.view.viewRef
         ? "Push: open the branch's worktree to push it"
         : "Push: the worktree isn't on a branch (detached HEAD)",
@@ -41,10 +44,18 @@
   export function push() {
     if (store.view.selectedRepo && pushBranch) pushing = { repo: store.view.selectedRepo, branch: pushBranch };
   }
+
+  /** ⌘-click (Ctrl+click elsewhere) pushes at once, unless there's something to decide in the dialog. */
+  async function onclick(e: MouseEvent) {
+    const repo = store.view.selectedRepo;
+    const branch = pushBranch;
+    if (!(mac ? e.metaKey : e.ctrlKey) || !repo || !branch) return push();
+    if (!(await store.pushNow(repo, branch))) pushing = { repo, branch };
+  }
 </script>
 
 <!-- The header's Push button (History and Files). -->
-<button title={pushTitle} disabled={!pushBranch} onmouseenter={loadPushState} onclick={push}>
+<button title={pushTitle} disabled={!pushBranch} onmouseenter={loadPushState} {onclick}>
   <Icon name="upload" />
 </button>
 

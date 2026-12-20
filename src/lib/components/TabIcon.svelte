@@ -20,33 +20,36 @@
   // repo's own icon (a favicon found in it, see Store.repoIcons), falling
   // back to its initials on a neutral tile. Nothing for "none". Like a browser's favicon, it sits closer
   // to the tab's edge than the text would, with a wider gap before the text.
-  import { store } from "#lib/store.svelte.ts";
   import type { View } from "#lib/view.svelte.ts";
+  import RepoIcon from "./RepoIcon.svelte";
 
   let { view }: { view: View } = $props();
 
-  let repo = $derived(view.icon === "detect" ? view.selectedRepo : null);
-  // undefined while it's still being looked for, null if there's none.
-  let detected = $derived(repo ? store.repoIcons.known(repo) : undefined);
+  let repo = $derived(view.selectedRepo);
+  let color = $derived(
+    view.icon === "none" || view.icon === "detect"
+      ? undefined
+      : {
+          tile: `var(--tab-${view.icon})`,
+          letters: view.icon === "yellow" ? "var(--tab-letters-on-yellow)" : "var(--tab-letters)",
+        },
+  );
 </script>
 
-{#if repo && detected}
-  <img class="tab-icon" src={detected} alt="" draggable="false" />
-{:else if repo && detected === null}
-  <span class="tab-icon letters">{initials(store.repoName(repo))}</span>
-{:else if view.icon !== "none" && view.icon !== "detect"}
-  <span
-    class="tab-icon letters colored"
-    style:--c={`var(--tab-${view.icon})`}
-    style:color={view.icon === "yellow" ? "var(--tab-letters-on-yellow)" : "var(--tab-letters)"}
-  >
-    {view.selectedRepo ? initials(store.repoName(view.selectedRepo)) : ""}
-  </span>
+{#if view.icon === "detect" && repo}
+  <span class="tab-icon"><RepoIcon {repo} /></span>
+{:else if color && repo}
+  <span class="tab-icon"><RepoIcon {repo} {color} /></span>
+{:else if color}
+  <!-- A coloured tab showing no repo yet: the colour alone. -->
+  <span class="tab-icon blank" style:background={color.tile}></span>
 {/if}
 
 <style>
+  /* Like a browser's favicon, closer to the tab's edge than the text would be, with a wider gap before the text. */
   .tab-icon {
     flex: none;
+    display: inline-flex;
     width: 16px;
     height: 16px;
     margin-right: 4px;
@@ -54,25 +57,7 @@
   .tab-icon:first-child {
     margin-left: -3px;
   }
-  img.tab-icon {
-    object-fit: contain;
-  }
-  /* Initials on a small tile: neutral when the repo has no icon of its
-     own, or in the tab's colour (.colored). */
-  .letters {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+  .blank {
     border-radius: 4px;
-    background: color-mix(in srgb, var(--fg) 20%, transparent);
-    color: var(--fg);
-    font-size: 8.5px;
-    font-weight: 700;
-    letter-spacing: -0.2px;
-    line-height: 1;
-  }
-  /* A colour: the initials on it. */
-  .letters.colored {
-    background: var(--c);
   }
 </style>

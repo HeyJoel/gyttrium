@@ -37,7 +37,6 @@
   import MergeDialog from "./manage/MergeDialog.svelte";
   import NewBranchDialog from "./manage/NewBranchDialog.svelte";
   import RepoSettingsDialog from "./manage/RepoSettingsDialog.svelte";
-  import { foundText } from "./manage/PullRequestDialog.svelte";
   import CleanUpBranchesDialog from "./manage/CleanUpBranchesDialog.svelte";
   import CleanUpWorktreesDialog from "./manage/CleanUpWorktreesDialog.svelte";
   import { fetchesPullRequests, pullRequestName, pullRequestUrl } from "#lib/forge.ts";
@@ -141,17 +140,8 @@
     const n = filterPr;
     if (!repo || n === null || !prWebs.length || lookingUp) return;
     lookingUp = true;
-    const what = pullRequestName(prWebKind(prWebs[0]), n);
-    store.showToast(`Looking up ${what}…`, 0);
-    try {
-      const found = await store.findPullRequest(repo, n);
-      await store.view.showBranch(repo, found.branch);
-      store.showToast(foundText(found.branch, found.fromFork, what), 4000);
-    } catch (e) {
-      store.showToast(String(e), 8000);
-    } finally {
-      lookingUp = false;
-    }
+    await store.lookUpPullRequest(repo, n, (branch) => store.view.showBranch(repo, branch));
+    lookingUp = false;
   }
   // A row to bring into view (View.sidebarReveal): once its section shows it, opening the branch's group (and
   // its page) and clearing a filter that leaves it out.

@@ -4,7 +4,6 @@
   import type { PushInfo } from "#lib/types.ts";
   import { store } from "#lib/store.svelte.ts";
   import { GitRun } from "#lib/gitRun.svelte.ts";
-  import { mod } from "#lib/shortcuts.ts";
   import Modal from "./Modal.svelte";
   import RunProgress from "./RunProgress.svelte";
   import Callout from "../form/Callout.svelte";
@@ -175,9 +174,6 @@
   {/if}
   {#if loadError}<Callout kind="error">{loadError}</Callout>{/if}
 
-  {#snippet footer()}
-    {#if !running && !done}{mod}↩ to push · Esc to cancel{/if}
-  {/snippet}
   {#snippet actions()}
     {#if running}
       <button onclick={() => api.cancelPush()}>Stop</button>

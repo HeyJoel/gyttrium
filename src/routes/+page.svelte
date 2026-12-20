@@ -19,6 +19,7 @@
   import SettingsDialog from "#lib/components/SettingsDialog.svelte";
   import AboutDialog from "#lib/components/AboutDialog.svelte";
   import { openMenuFromKeyboard } from "#lib/components/ContextMenu.svelte";
+  import GoToDialog from "#lib/components/GoToDialog.svelte";
   import FileBrowser from "#lib/components/FileBrowser.svelte";
   import HistoryModal from "#lib/components/HistoryModal.svelte";
   import PullRequestComments from "#lib/components/review/PullRequestComments.svelte";
@@ -44,7 +45,6 @@
   import TabIcon from "#lib/components/TabIcon.svelte";
   import type { View } from "#lib/view.svelte.ts";
   import { commandFor } from "#lib/appMenu.ts";
-  import { isPreviewKey } from "#lib/fileMenu.ts";
   import CrashScreen from "#lib/components/CrashScreen.svelte";
   import { logError } from "#lib/crash.ts";
 
@@ -152,6 +152,11 @@
         if (store.prefs.tabs && store.views.length) store.closeTab();
         else getCurrentWindow().close();
         break;
+      case "go_to":
+        // Not over another dialog: it would change what's behind it.
+        if (store.goToOpen) store.goToOpen = false;
+        else if (!dialogOpen()) store.openGoTo();
+        break;
       case "find_pull_request":
         store.findPullRequestHere();
         break;
@@ -228,10 +233,6 @@
   }
   const onTabKeyUp = (e: KeyboardEvent) => e.key === "Control" && finishSwitch();
 
-  // ⌘P / Ctrl+P is the Markdown preview key in the file lists. Anywhere else it would reach the web
-  // view, which opens a print dialog on Windows. Capture phase, so a handler that stops the key can't
-  // let it through; the file lists don't check defaultPrevented.
-  const noPrint = (e: KeyboardEvent) => isPreviewKey(e) && e.preventDefault();
   /** Shift+F10 or the menu key opens the focused thing's right-click menu (see ContextMenu). */
   const onMenuOpenKey = (e: KeyboardEvent) => openMenuFromKeyboard(e);
 
@@ -386,7 +387,6 @@
     if (!mac) window.addEventListener("keydown", onMenuKey, { capture: true });
     window.addEventListener("keydown", onTabKey, { capture: true });
     window.addEventListener("keyup", onTabKeyUp, { capture: true });
-    window.addEventListener("keydown", noPrint, { capture: true });
     window.addEventListener("keydown", onMenuOpenKey);
     window.addEventListener("blur", finishSwitch);
     window.addEventListener("mousedown", onHeaderMouseDown);
@@ -426,7 +426,6 @@
       window.removeEventListener("keydown", onMenuKey, { capture: true });
       window.removeEventListener("keydown", onTabKey, { capture: true });
       window.removeEventListener("keyup", onTabKeyUp, { capture: true });
-      window.removeEventListener("keydown", noPrint, { capture: true });
       window.removeEventListener("keydown", onMenuOpenKey);
       window.removeEventListener("blur", finishSwitch);
       window.removeEventListener("mousedown", onHeaderMouseDown);
@@ -537,6 +536,7 @@
     </div>
   {/if}
 
+  {#if store.goToOpen}<GoToDialog onclose={() => (store.goToOpen = false)} />{/if}
   {#if store.showSettings}<SettingsDialog />{/if}
   {#if store.showAbout}<AboutDialog onclose={() => (store.showAbout = false)} />{/if}
   {#if store.view.historyTarget}
