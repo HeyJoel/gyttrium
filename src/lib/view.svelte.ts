@@ -566,6 +566,23 @@ export class View {
     this.setMiddleMode("files");
   }
 
+  /**
+   * Set by `searchFiles` for the "Filter files" box on screen to take the focus: the changed files' under
+   * Commits, the file browser's in Files. The one that takes it clears this.
+   */
+  searchFilesRequest = $state(false);
+
+  /** Focus the "Filter files" box of the view shown (⌘; / Ctrl+;), its text selected so typing replaces it. */
+  searchFiles() {
+    if (this.selectedRepo) this.searchFilesRequest = true;
+  }
+
+  /** Switch the middle pane between Commits and Files (⇧⌘E / Ctrl+Shift+E). */
+  toggleMiddleMode() {
+    if (this.layout.middle === "files") this.setMiddleMode("history");
+    else if (!this.viewRef && this.selectedWorktree) this.setMiddleMode("files");
+  }
+
   /** Load per-file uncommitted state; returns (and records) the count. */
   async loadDirty(): Promise<number> {
     const wt = this.selectedWorktree;

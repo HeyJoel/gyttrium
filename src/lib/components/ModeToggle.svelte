@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from "#lib/store.svelte.ts";
+  import { keys } from "#lib/shortcuts.ts";
   import Icon from "./Icon.svelte";
   import SegChoice from "./SegChoice.svelte";
 
@@ -10,11 +11,11 @@
   let current = $derived<Mode>(files ? "files" : "history");
   const noFiles = "Browsing files needs a worktree (this branch is being viewed without one)";
   let modes = $derived([
-    { value: "history" as Mode, icon: "timeline", title: "Commits", disabled: false },
+    { value: "history" as Mode, icon: "timeline", title: `Commits (${keys.toggleFiles})`, disabled: false },
     {
       value: "files" as Mode,
       icon: "folder",
-      title: store.view.viewRef ? noFiles : "Files",
+      title: store.view.viewRef ? noFiles : `Files (${keys.toggleFiles})`,
       disabled: !!store.view.viewRef,
     },
   ]);

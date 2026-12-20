@@ -14,6 +14,8 @@ export const trashName = windows ? "Recycle Bin" : "Trash";
 export const keys = {
   sidebar: `${mod}B`,
   review: mac ? "⇧⌘↩" : "Ctrl+Shift+Enter",
+  searchFiles: `${mod};`,
+  toggleFiles: mac ? "⇧⌘E" : "Ctrl+Shift+E",
   findPullRequest: mac ? "⇧⌘O" : "Ctrl+Shift+O",
 };
 

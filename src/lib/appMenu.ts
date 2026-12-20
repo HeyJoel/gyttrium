@@ -39,6 +39,8 @@ export const APP_MENU: AppCommand[] = [
   { id: "reload", label: "Reload Interface", shortcut: { key: "r", shift: true } },
   { id: "toggle_sidebar", label: "Toggle Sidebar", shortcut: { key: "b" }, separator: true },
   { id: "review_mode", label: "Review Mode", shortcut: { key: "enter", shift: true } },
+  { id: "toggle_files", label: "Show Commits / Files", shortcut: { key: "e", shift: true } },
+  { id: "search_files", label: "Search Files", shortcut: { key: ";" } },
   { id: "ui_zoom_in", label: "Larger Text", shortcut: { key: "=" }, separator: true },
   { id: "ui_zoom_out", label: "Smaller Text", shortcut: { key: "-" } },
   { id: "ui_zoom_reset", label: "Actual Text Size", shortcut: { key: "0" } },

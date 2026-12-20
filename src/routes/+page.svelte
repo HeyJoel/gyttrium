@@ -102,6 +102,12 @@
       case "review_mode":
         store.view.toggleReviewMode();
         break;
+      case "search_files":
+        if (!dialogOpen()) store.view.searchFiles();
+        break;
+      case "toggle_files":
+        if (!dialogOpen()) store.view.toggleMiddleMode();
+        break;
       case "ui_zoom_in":
         store.setUiScale(p.uiScale + 0.1, true);
         break;

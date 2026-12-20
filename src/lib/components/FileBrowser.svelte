@@ -45,6 +45,7 @@
   let error = $state<string | null>(null);
   let cursor = $state<string | null>(saved?.cursor ?? null);
   let list: HTMLDivElement;
+  let filterInput = $state<HTMLInputElement>();
   let menu = $state<{ x: number; y: number; items: MenuEntry[] } | null>(null);
 
   let wt = $derived(view.selectedWorktree);
@@ -144,6 +145,19 @@
           list?.focus();
         }),
       );
+    });
+  });
+
+  // Search Files (⌘; / Ctrl+;): focus the filter, its text selected so typing replaces it. FileList does the
+  // same under Commits.
+  $effect(() => {
+    if (!view.searchFilesRequest) return;
+    untrack(() => {
+      view.searchFilesRequest = false;
+      requestAnimationFrame(() => {
+        filterInput?.focus();
+        filterInput?.select();
+      });
     });
   });
 
@@ -513,6 +527,7 @@
   <!-- Filter, then the view toggle (same place as in History). -->
   <FilterBar
     bind:value={filter}
+    bind:input={filterInput}
     placeholder="Filter files"
     note={filtering && allFiles ? `${matches.length.toLocaleString()} file${matches.length === 1 ? "" : "s"}` : null}
     oninput={() => (filterCollapsed = {})}

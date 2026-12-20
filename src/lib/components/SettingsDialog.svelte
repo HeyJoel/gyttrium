@@ -241,6 +241,8 @@
         ["Find a pull request by number", keys.findPullRequest],
         ["Show / hide sidebar", `${mod}B`],
         ["Review mode (hide sidebar and commit list)", `${shift}${mod}↩`],
+        ["Show commits / files", keys.toggleFiles],
+        ["Filter files (changed files, or the file browser)", keys.searchFiles],
         ["Close dialog", "Esc"],
         ["Confirm dialog", `↩ · ${mod}↩ in a message box`],
         ["Commit", `${mod}↩`],
@@ -702,7 +704,14 @@
 
   {#snippet footer()}
     {#if PAGE_PREFS[category].length}
-      <button class="reset-page" disabled={pageIsDefault} onclick={resetPage}>Reset this page</button>
+      <button
+        class="reset-page"
+        disabled={pageIsDefault}
+        onclick={resetPage}
+        title="Put this page's settings back to their defaults. Nothing changes until Apply or Save."
+      >
+        Restore defaults
+      </button>
     {/if}
   {/snippet}
   {#snippet actions()}

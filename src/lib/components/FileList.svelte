@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { store } from "#lib/store.svelte.ts";
   import Icon from "./Icon.svelte";
   import SelectionMark from "./SelectionMark.svelte";
@@ -139,6 +140,20 @@
 
   let showBody = $state(false);
   let list: HTMLDivElement;
+  let filterInput = $state<HTMLInputElement>();
+
+  // Search Files (⌘; / Ctrl+;): focus the filter, its text selected so typing replaces it. FileBrowser does the
+  // same in the Files view.
+  $effect(() => {
+    if (!view.searchFilesRequest) return;
+    untrack(() => {
+      view.searchFilesRequest = false;
+      requestAnimationFrame(() => {
+        filterInput?.focus();
+        filterInput?.select();
+      });
+    });
+  });
 
   const INDENT = 14;
   // Escape (clear) is FilterBar's; these move into the list.
@@ -238,6 +253,7 @@
 
   <FilterBar
     bind:value={store.view.fileFilter}
+    bind:input={filterInput}
     placeholder="Filter files"
     note={store.view.fileFilter && store.view.changes.length
       ? `${store.view.visibleFiles.length}/${store.view.changes.length}`
