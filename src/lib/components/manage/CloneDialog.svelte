@@ -66,13 +66,13 @@
     // Cloned: the dialog's done, so anything that goes wrong from here is a toast, not an error in it.
     store.rememberRepoParent(parent);
     store.showToast(`Cloned ${name}`);
+    // Started before closing: closing clears what the dialog was opened with, which the props still read from.
+    const own = !oncloned;
+    const adding = oncloned ? oncloned(path) : store.addRepo(path);
     onclose();
     try {
-      if (oncloned) await oncloned(path);
-      else {
-        await store.addRepo(path);
-        store.view.sidebarPanel = "worktrees";
-      }
+      await adding;
+      if (own) store.view.sidebarPanel = "worktrees";
     } catch (e) {
       store.showToast(errMsg(e), 8000);
     }
