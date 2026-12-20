@@ -148,7 +148,7 @@
     });
   });
 
-  // Search Files (⌘; / Ctrl+;): focus the filter, its text selected so typing replaces it. FileList does the
+  // Filter Files (⌘; / Ctrl+;): focus the filter, its text selected so typing replaces it. FileList does the
   // same under Commits.
   $effect(() => {
     if (!view.searchFilesRequest) return;

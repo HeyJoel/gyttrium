@@ -1364,8 +1364,9 @@ export class Store {
 
   /** Look pull request `n` up (`findPullRequest`) and `show` its branch, with toasts to say how it's going. */
   async lookUpPullRequest(repo: string, n: number, show: (branch: string) => Promise<void>) {
-    const web = (await this.remoteWebs(repo)).find((w) => fetchesPullRequests(w.kind));
-    const what = pullRequestName(web?.kind ?? "github", n);
+    // Never throws: the remotes failing to read only costs the site's own word for a pull request.
+    const webs = await this.remoteWebs(repo).catch(() => []);
+    const what = pullRequestName(webs.find((w) => fetchesPullRequests(w.kind))?.kind ?? "github", n);
     this.showToast(`Looking up ${what}…`, 0);
     try {
       const found = await this.findPullRequest(repo, n);
@@ -1794,6 +1795,15 @@ export class Store {
     };
   }
 
+  /**
+   * The push under way, as "Pushing <branch>", or null. One push at a time: the backend keeps one to cancel, so a
+   * second would leave the first's Cancel stopping the wrong one.
+   */
+  private runningPush(): string | null {
+    const key = Object.keys(this.busy).find((k) => k.startsWith("push:"));
+    return key ? this.busy[key] : null;
+  }
+
   /** Push a branch (errors are thrown so the push dialog can show them). */
   async pushBranch(
     repo: string,
@@ -1804,6 +1814,8 @@ export class Store {
     noVerify: boolean,
     tags: string[] = [],
   ): Promise<string> {
+    const running = this.runningPush();
+    if (running) throw new Error(`${running} is still under way: wait for it to finish`);
     const key = `push:${repo}#${branch}`;
     this.busy[key] = `Pushing ${branch}`;
     try {
@@ -1821,12 +1833,18 @@ export class Store {
    * would go can't be read, which the dialog explains.
    */
   async pushNow(repo: string, branch: string): Promise<boolean> {
-    const key = `push:${repo}#${branch}`;
-    if (this.busy[key]) return true;
+    // Checked again after reading where it goes, in case a push started meanwhile.
+    const refuse = () => {
+      const running = this.runningPush();
+      if (running) this.showToast(`${running} is still under way: wait for it to finish`, 4000);
+      return !!running;
+    };
+    if (refuse()) return true;
     const i = await api.pushInfo(repo, branch).catch(() => null);
     if (!i || i.behind > 0) return false;
+    if (refuse()) return true;
     await this.network(
-      key,
+      `push:${repo}#${branch}`,
       `Pushing ${branch}`,
       (key) => api.pushBranch(repo, branch, i.remote, i.ownName, false, false, i.tags, key),
       repo,

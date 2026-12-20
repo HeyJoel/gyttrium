@@ -31,7 +31,7 @@ pub fn install<R: Runtime>(app: &mut App<R>) -> tauri::Result<()> {
         .item(&item("toggle_sidebar", "Toggle Sidebar", "CmdOrCtrl+B")?)
         .item(&item("review_mode", "Review Mode", "CmdOrCtrl+Shift+Enter")?)
         .item(&item("toggle_files", "Show Commits / Files", "CmdOrCtrl+Shift+E")?)
-        .item(&item("search_files", "Search Files", "CmdOrCtrl+Semicolon")?)
+        .item(&item("search_files", "Filter Files", "CmdOrCtrl+Semicolon")?)
         .separator()
         .item(&item("ui_zoom_in", "Larger Text", "CmdOrCtrl+=")?)
         .item(&item("ui_zoom_out", "Smaller Text", "CmdOrCtrl+-")?)

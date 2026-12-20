@@ -142,7 +142,7 @@
   let list: HTMLDivElement;
   let filterInput = $state<HTMLInputElement>();
 
-  // Search Files (⌘; / Ctrl+;): focus the filter, its text selected so typing replaces it. FileBrowser does the
+  // Filter Files (⌘; / Ctrl+;): focus the filter, its text selected so typing replaces it. FileBrowser does the
   // same in the Files view.
   $effect(() => {
     if (!view.searchFilesRequest) return;
