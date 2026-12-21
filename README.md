@@ -56,12 +56,22 @@ Download the latest release from the
 
 ## Command line
 
-Open a repository in Gyttrium from a terminal, optionally on a branch or commit:
+Open a repository in Gyttrium from a terminal, optionally on a branch, commit
+or pull request:
 
 ```sh
 gyttrium .                       # the repository you're in
 gyttrium ~/dev/app --branch main --commit 3f2a9c1
+gyttrium . --pr 42               # fetch pull request 42 and show its branch
+gyttrium https://github.com/owner/app/pull/42   # the same, in whichever clone of it you have
+gyttrium . --pr 42 --comments    # and open its comments
 ```
+
+Other apps can open the same things with a link:
+`gyttrium://open?remote=https://github.com/owner/app&pr=42` (or `branch=`,
+`commit=`, or `path=` for a folder on this computer). A pull request's own
+page works as the `remote`, too. Add `&comments` to open the pull request's
+comments as well, such as a review left for you to finish.
 
 To add it to your PATH:
 

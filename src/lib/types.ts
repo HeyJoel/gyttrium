@@ -153,6 +153,10 @@ export interface OpenRequest {
   remote: string | null;
   branch: string | null;
   commit: string | null;
+  /** A pull request's number: its branch is fetched and shown. */
+  pr: number | null;
+  /** Open the pull request's conversation too (its comments). */
+  comments: boolean;
   /** Set instead when the link or command line made no sense. */
   error: string | null;
 }

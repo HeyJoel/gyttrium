@@ -1038,7 +1038,20 @@ export class Store {
    * Open a request's repo in a new tab (with tabs on) or the window, then its branch and commit, as far as they
    * exist. `view` is the view to retry in, after the toast's Fetch.
    */
-  private async showRequest(repo: string, worktree: string | null, req: OpenRequest, view: View | null = null) {
+  private async showRequest(
+    repo: string,
+    worktree: string | null,
+    req: OpenRequest,
+    view: View | null = null,
+  ): Promise<void> {
+    // A pull request: fetched (it may be new, or have changed), then shown as its branch, and its conversation
+    // if asked for.
+    const pr = req.pr;
+    if (pr)
+      return this.lookUpPullRequest(repo, pr, async (branch, found) => {
+        await this.showRequest(repo, worktree, { ...req, pr: null, comments: false, branch }, view);
+        if (req.comments) await this.showPullRequestComments(repo, branch, { n: pr, remote: found.remote });
+      });
     const name = this.repoName(repo);
     const notes: string[] = [];
     let missing = false;
@@ -1087,6 +1100,12 @@ export class Store {
           `${short} isn't in ${view.viewName ? `${view.viewName}'s` : "this"} history, so it's shown on its own`,
         );
       }
+    }
+    // The shown branch's pull request conversation, asked for without a pull request's number.
+    if (req.comments && !missing) {
+      const branch = view.siteBranch;
+      if (branch) await this.showPullRequestComments(repo, branch);
+      else notes.push("There's no branch shown to find a pull request for");
     }
     if (!notes.length) return;
     const text = notes.join(". ");
@@ -1363,14 +1382,14 @@ export class Store {
   }
 
   /** Look pull request `n` up (`findPullRequest`) and `show` its branch, with toasts to say how it's going. */
-  async lookUpPullRequest(repo: string, n: number, show: (branch: string) => Promise<void>) {
+  async lookUpPullRequest(repo: string, n: number, show: (branch: string, found: FoundPullRequest) => Promise<void>) {
     // Never throws: the remotes failing to read only costs the site's own word for a pull request.
     const webs = await this.remoteWebs(repo).catch(() => []);
     const what = pullRequestName(webs.find((w) => fetchesPullRequests(w.kind))?.kind ?? "github", n);
     this.showToast(`Looking up ${what}…`, 0);
     try {
       const found = await this.findPullRequest(repo, n);
-      await show(found.branch);
+      await show(found.branch, found);
       this.showToast(foundText(found.branch, found.fromFork, what), 4000);
     } catch (e) {
       this.showToast(errMsg(e), 8000);

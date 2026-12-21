@@ -1,17 +1,24 @@
-//! Opening Gyttrium on a repo, branch or commit from another app: a
-//! `gyttrium://open?…` link, or the command line (`gyttrium [path] [--branch
-//! name] [--commit sha]`).
+//! Opening Gyttrium on a repo, branch, commit or pull request from another
+//! app: a `gyttrium://open?…` link, or the command line (`gyttrium [path]
+//! [--branch name] [--commit sha] [--pr n] [--comments]`).
 //!
 //! A link's parameters (all optional, but it needs `path` or `remote`):
 //!
 //! - `path`: an absolute path in the repo or one of its worktrees, or one from
 //!   the home folder (`~/…`). Network paths are refused (see [`on_network`]).
-//! - `remote`: a remote URL, to find a clone of it (or offer to clone it).
+//! - `remote`: a remote URL, to find a clone of it (or offer to clone it). A
+//!   pull request's web page (`…/pull/12`, `…/-/merge_requests/12` and the
+//!   like) stands for its repo and `pr`.
 //! - `branch`: a branch (local or a remote's) or a tag to show.
 //! - `commit`: a commit to select in the history.
+//! - `pr`: a pull request (its number) whose branch to show, fetched first
+//!   so it's as on the site.
+//! - `comments`: also open the pull request's conversation (`pr`'s, or the
+//!   shown branch's). Any value but `0` or `false`, or none, turns it on.
 //!
 //! Any web page can open a link, so a request only ever changes what the
-//! window shows. Anything else (adding a repo, cloning) asks first.
+//! window shows, and fetches what it names (a pull request). Anything else
+//! (adding a repo, cloning) asks first.
 //!
 //! How a request gets here differs per OS. macOS hands a running app its links
 //! (`RunEvent::Opened`, through the deep-link plugin), and the command line
@@ -36,6 +43,10 @@ pub struct OpenRequest {
     pub remote: Option<String>,
     pub branch: Option<String>,
     pub commit: Option<String>,
+    /// A pull request's number.
+    pub pr: Option<u64>,
+    /// Open the pull request's conversation too.
+    pub comments: bool,
     pub error: Option<String>,
 }
 
@@ -66,9 +77,12 @@ pub fn from_url(link: &str) -> Result<OpenRequest, String> {
             "remote" => req.remote = value,
             "branch" => req.branch = value,
             "commit" => req.commit = value,
+            "pr" => req.pr = value.map(|v| pr_number(&v)).transpose()?,
+            "comments" => req.comments = !matches!(value.as_deref(), Some("0" | "false")),
             _ => {} // a newer app's parameters: open what this one knows
         }
     }
+    split_pull_url(&mut req);
     if let Some(p) = &req.path {
         // Looking a network path up connects to its server (on Windows, signing in to it as the user), and a
         // web page mustn't be able to make the app do that.
@@ -82,6 +96,40 @@ pub fn from_url(link: &str) -> Result<OpenRequest, String> {
         req.path = Some(expanded.to_string_lossy().into_owned());
     }
     check(req)
+}
+
+/// A pull request's number, as a link or command line gives it (`12` or `#12`).
+fn pr_number(v: &str) -> Result<u64, String> {
+    v.trim_start_matches('#')
+        .parse()
+        .ok()
+        .filter(|&n| n > 0)
+        .ok_or_else(|| format!("Not a pull request: {}", shorten(v)))
+}
+
+/// A remote that's a pull request's web page, as its repo and the pull request: GitHub's and Gitea's
+/// (`/pull/12`, `/pulls/12`), GitLab's (`/-/merge_requests/12`), Bitbucket's (`/pull-requests/12`) and Azure
+/// DevOps's (`/pullrequest/12`), with anything after the number (`/files`) left off.
+fn split_pull_url(req: &mut OpenRequest) {
+    let Some(remote) = &req.remote else { return };
+    if !remote.starts_with("https://") && !remote.starts_with("http://") {
+        return;
+    }
+    let bare = remote.split(['?', '#']).next().unwrap_or(remote);
+    let parts: Vec<&str> = bare.split('/').collect();
+    // After the scheme and host, and leaving the repo at least one part.
+    let found = (4..parts.len().saturating_sub(1)).rev().find_map(|i| {
+        let kind = matches!(parts[i], "pull" | "pulls" | "merge_requests" | "pull-requests" | "pullrequest");
+        let n = parts[i + 1].parse::<u64>().ok().filter(|&n| n > 0)?;
+        kind.then_some((i, n))
+    });
+    let Some((at, n)) = found else { return };
+    let mut repo = &parts[..at];
+    if repo.last() == Some(&"-") {
+        repo = &repo[..repo.len() - 1];
+    }
+    req.remote = Some(repo.join("/"));
+    req.pr.get_or_insert(n);
 }
 
 /// A path on another computer: a UNC path (`\\server\share`, `//server/share`), a `\\?\` or `\\.\` device path
@@ -120,6 +168,18 @@ pub fn from_args<I: IntoIterator<Item = String>>(args: I, cwd: &Path) -> Option<
             Some((n, v)) if n.starts_with("--") => (n.to_string(), Some(v.to_string())),
             _ => (arg.clone(), None),
         };
+        if name == "--comments" {
+            req.comments = true;
+            continue;
+        }
+        if name == "--pr" {
+            match inline.or_else(|| args.next()).map(|v| pr_number(&v)) {
+                Some(Ok(n)) => req.pr = Some(n),
+                Some(Err(e)) => return Some(Err(e)),
+                None => return Some(Err("--pr needs a value".into())),
+            }
+            continue;
+        }
         let slot = match name.as_str() {
             "--branch" | "-b" => &mut req.branch,
             "--commit" | "-c" => &mut req.commit,
@@ -136,12 +196,15 @@ pub fn from_args<I: IntoIterator<Item = String>>(args: I, cwd: &Path) -> Option<
             None => return Some(Err(format!("{name} needs a value"))),
         }
     }
-    if target.is_none() && req.branch.is_none() && req.commit.is_none() {
+    if target.is_none() && req.branch.is_none() && req.commit.is_none() && req.pr.is_none() && !req.comments {
         return None;
     }
     match target {
         // A remote URL, unless it's a folder that happens to look like one.
-        Some(t) if looks_remote(&t) && !cwd.join(&t).exists() => req.remote = Some(t),
+        Some(t) if looks_remote(&t) && !cwd.join(&t).exists() => {
+            req.remote = Some(t);
+            split_pull_url(&mut req);
+        }
         t => {
             let p = crate::manage::expand_home(t.as_deref().unwrap_or("."));
             req.path = Some(canonical(&cwd.join(p)).to_string_lossy().into_owned());
@@ -208,6 +271,12 @@ pub fn to_url(req: &OpenRequest) -> String {
             if let Some(v) = value {
                 q.append_pair(key, v);
             }
+        }
+        if let Some(n) = req.pr {
+            q.append_pair("pr", &n.to_string());
+        }
+        if req.comments {
+            q.append_pair("comments", "1");
         }
     }
     url.to_string()
@@ -327,6 +396,40 @@ mod tests {
     }
 
     #[test]
+    fn reads_pull_request_links() {
+        let req = from_url("gyttrium://open?remote=https%3A%2F%2Fgithub.com%2Fo%2Fr&pr=12").unwrap();
+        assert_eq!((req.remote.as_deref(), req.pr), (Some("https://github.com/o/r"), Some(12)));
+        assert_eq!(from_url(&to_url(&req)).unwrap(), req, "round trip");
+        assert_eq!(from_url("gyttrium://open?remote=x%40h%3Ao%2Fr&pr=%2312").unwrap().pr, Some(12));
+        // A pull request's page stands for its repo and number.
+        let page = |url: &str| {
+            let req = from_url(&format!("gyttrium://open?remote={}", url.replace('/', "%2F"))).unwrap();
+            (req.remote.unwrap(), req.pr)
+        };
+        assert_eq!(page("https://github.com/o/r/pull/7/files"), ("https://github.com/o/r".into(), Some(7)));
+        assert_eq!(page("https://gitea.io/o/r/pulls/7"), ("https://gitea.io/o/r".into(), Some(7)));
+        assert_eq!(page("https://gitlab.com/g/s/r/-/merge_requests/7"), ("https://gitlab.com/g/s/r".into(), Some(7)));
+        assert_eq!(page("https://bitbucket.org/w/r/pull-requests/7"), ("https://bitbucket.org/w/r".into(), Some(7)));
+        assert_eq!(
+            page("https://dev.azure.com/o/p/_git/r/pullrequest/7?_a=files"),
+            ("https://dev.azure.com/o/p/_git/r".into(), Some(7))
+        );
+        // A repo named like one, or a host with nothing before it, isn't.
+        assert_eq!(page("https://github.com/o/pull"), ("https://github.com/o/pull".into(), None));
+        assert_eq!(page("https://github.com/pull/7"), ("https://github.com/pull/7".into(), None));
+        // A number given as well wins.
+        assert_eq!(from_url("gyttrium://open?remote=https://github.com/o/r/pull/7&pr=8").unwrap().pr, Some(8));
+        // Its conversation too.
+        let req = from_url("gyttrium://open?remote=https://github.com/o/r/pull/7&comments").unwrap();
+        assert!(req.comments);
+        assert_eq!(from_url(&to_url(&req)).unwrap(), req, "round trip");
+        assert!(!from_url("gyttrium://open?remote=https://github.com/o/r&pr=7&comments=0").unwrap().comments);
+        assert!(!from_url("gyttrium://open?remote=https://github.com/o/r&pr=7").unwrap().comments);
+        assert!(from_url("gyttrium://open?remote=https://github.com/o/r&pr=0").is_err());
+        assert!(from_url("gyttrium://open?remote=https://github.com/o/r&pr=abc").is_err());
+    }
+
+    #[test]
     fn refuses_bad_links() {
         assert!(from_url("https://open?path=/x").is_err());
         assert!(from_url("gyttrium://delete?path=/x").is_err());
@@ -373,6 +476,14 @@ mod tests {
 
         let req = from_args(args(&[&format!("gyttrium://open?path={ROOT}/x")]), &cwd).unwrap().unwrap();
         assert_eq!(req.path, Some(format!("{ROOT}/x")));
+
+        let req = from_args(args(&["https://github.com/o/r/pull/9"]), &cwd).unwrap().unwrap();
+        assert_eq!((req.remote.as_deref(), req.pr), (Some("https://github.com/o/r"), Some(9)));
+        let req = from_args(args(&["--pr", "4"]), &cwd).unwrap().unwrap();
+        assert_eq!((req.path, req.pr), (Some(cwd.to_string_lossy().into_owned()), Some(4)));
+        assert!(from_args(args(&["--pr=x"]), &cwd).unwrap().is_err());
+        let req = from_args(args(&["--comments"]), &cwd).unwrap().unwrap();
+        assert!(req.comments && req.path.is_some());
 
         assert!(from_args(args(&["--branch"]), &cwd).unwrap().is_err());
         std::fs::remove_dir_all(&cwd).unwrap();
