@@ -839,12 +839,22 @@ async fn review_submit(
     repo: String,
     remote: String,
     pr: String,
+    pending: Option<String>,
     commit: String,
     verdict: String,
     summary: String,
     threads: Vec<review::NewThread>,
 ) -> Result<(), String> {
-    blocking(move || review::submit(Path::new(&repo), &remote, &pr, &commit, &verdict, &summary, &threads)).await
+    blocking(move || {
+        review::submit(Path::new(&repo), &remote, &pr, pending.as_deref(), &commit, &verdict, &summary, &threads)
+    })
+    .await
+}
+
+/// Delete a comment, or a review not submitted yet (`kind`: comment, thread_comment or review).
+#[tauri::command]
+async fn review_delete(repo: String, remote: String, kind: String, subject: String) -> Result<(), String> {
+    blocking(move || review::delete(Path::new(&repo), &remote, &kind, &subject)).await
 }
 
 /// Change a comment's, review's or the pull request's text (`kind`: comment, thread_comment, review or
@@ -1464,6 +1474,7 @@ pub fn run() {
             review_set_resolved,
             review_comment,
             review_edit,
+            review_delete,
             review_submit,
             review_image,
             review_react,

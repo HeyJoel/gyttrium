@@ -472,6 +472,10 @@ export interface ReviewComment {
   reactions: Reaction[];
   /** The signed-in user may change its text. */
   canEdit: boolean;
+  /** The signed-in user may delete it. */
+  canDelete: boolean;
+  /** In your review that isn't submitted yet: only you can see it. */
+  pending: boolean;
 }
 
 /** A thread of comments on some lines of a file, or on the whole file. */
@@ -514,6 +518,8 @@ export interface Review {
   reactions: Reaction[];
   /** The signed-in user may change its summary. */
   canEdit: boolean;
+  /** The commit it's on: a pending review's new comments must be written on it. */
+  commit: string | null;
 }
 
 /** Everything said on a pull request (`review_conversation`). */

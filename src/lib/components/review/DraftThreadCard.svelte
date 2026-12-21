@@ -15,7 +15,7 @@
 
   let d = $derived(session.drafts.find((x) => x.id === draftId) ?? null);
   /** A review is in progress: this comment is added to it, rather than starting one or being posted alone. */
-  let started = $derived(session.pending.some((x) => x.id !== draftId));
+  let started = $derived(session.pending.some((x) => x.id !== draftId) || !!session.siteReview);
   // svelte-ignore state_referenced_locally
   let editing = $state(!d?.inReview);
   let folded = $state(false);

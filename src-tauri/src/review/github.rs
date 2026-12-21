@@ -193,6 +193,11 @@ struct GhComment {
     reaction_groups: Option<Vec<GhReactionGroup>>,
     #[serde(default)]
     viewer_can_update: bool,
+    #[serde(default)]
+    viewer_can_delete: bool,
+    /// A review comment's: "PENDING" while its review isn't submitted.
+    #[serde(default)]
+    state: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -244,6 +249,8 @@ impl GhComment {
             url: self.url,
             reactions: reactions(self.reaction_groups),
             can_edit: self.viewer_can_update,
+            can_delete: self.viewer_can_delete,
+            pending: self.state.as_deref() == Some("PENDING"),
         }
     }
 }
@@ -332,6 +339,8 @@ struct GhReview {
     reaction_groups: Option<Vec<GhReactionGroup>>,
     #[serde(default)]
     viewer_can_update: bool,
+    #[serde(default)]
+    commit: Option<Oid>,
 }
 
 #[derive(Deserialize)]
@@ -392,10 +401,10 @@ fn can_write(permission: &str) -> bool {
     matches!(permission, "ADMIN" | "MAINTAIN" | "WRITE" | "TRIAGE")
 }
 
-const COMMENT: &str = "fragment C on PullRequestReviewComment { id author { login } body createdAt url diffHunk commit { oid } originalCommit { oid } pullRequestReview { id } viewerCanUpdate reactionGroups { content viewerHasReacted reactors { totalCount } } }";
+const COMMENT: &str = "fragment C on PullRequestReviewComment { id author { login } body createdAt url diffHunk commit { oid } originalCommit { oid } pullRequestReview { id } state viewerCanUpdate viewerCanDelete reactionGroups { content viewerHasReacted reactors { totalCount } } }";
 const THREAD: &str = "fragment T on PullRequestReviewThread { id isResolved isOutdated path line startLine originalLine originalStartLine diffSide startDiffSide subjectType viewerCanReply viewerCanResolve viewerCanUnresolve resolvedBy { login } comments(first: 100) { nodes { ...C } } }";
-const ISSUE_COMMENT: &str = "fragment I on IssueComment { id author { login } body createdAt url viewerCanUpdate reactionGroups { content viewerHasReacted reactors { totalCount } } }";
-const REVIEW: &str = "fragment R on PullRequestReview { id author { login } body state submittedAt url viewerCanUpdate reactionGroups { content viewerHasReacted reactors { totalCount } } }";
+const ISSUE_COMMENT: &str = "fragment I on IssueComment { id author { login } body createdAt url viewerCanUpdate viewerCanDelete reactionGroups { content viewerHasReacted reactors { totalCount } } }";
+const REVIEW: &str = "fragment R on PullRequestReview { id author { login } body state submittedAt url commit { oid } viewerCanUpdate reactionGroups { content viewerHasReacted reactors { totalCount } } }";
 const PAGE: &str = "pageInfo { hasNextPage endCursor }";
 
 /// One of a pull request's lists, from `after` on (the first page comes with the pull request).
@@ -471,6 +480,34 @@ struct GhPullRequestRest {
     threads: Page<GhThread>,
     comments: Page<GhComment>,
     reviews: Page<GhReview>,
+}
+
+/// Add a comment on some lines or a file to a pending review (`review`, by id); the new comment's id.
+fn add_thread(t: &Target, review: &str, th: &NewThread) -> Result<Option<String>, String> {
+    let mut input = if th.file_level {
+        json!({ "path": th.path, "body": th.body, "subjectType": "FILE" })
+    } else {
+        draft_thread(th)
+    };
+    input["pullRequestReviewId"] = json!(review);
+    let q = "mutation($input: AddPullRequestReviewThreadInput!) { addPullRequestReviewThread(input: $input) { thread { id comments(first: 1) { nodes { id } } } } }";
+    let data = graphql(t, q, json!({ "input": input }))?;
+    // GitHub answers a line it can't place (one outside the diff) with no thread, rather than an error.
+    let thread = data.pointer("/addPullRequestReviewThread/thread").filter(|v| !v.is_null()).ok_or_else(|| {
+        format!("GitHub couldn't put a comment on {}: its lines may not be in the pull request's changes.", th.path)
+    })?;
+    Ok(thread.pointer("/comments/nodes/0/id").and_then(Value::as_str).map(str::to_string))
+}
+
+/// Submit a pending review (`review`, by id) as `event`, with `body` as its summary.
+fn submit_review(t: &Target, review: &str, event: &str, body: &str) -> Result<(), String> {
+    let q = "mutation($id: ID!, $event: PullRequestReviewEvent!, $body: String) { submitPullRequestReview(input: { pullRequestReviewId: $id, event: $event, body: $body }) { pullRequestReview { id } } }";
+    graphql(t, q, json!({ "id": review, "event": event, "body": body })).map(|_| ())
+}
+
+fn delete_review_comment(t: &Target, id: &str) -> Result<(), String> {
+    let q = "mutation($id: ID!) { deletePullRequestReviewComment(input: { id: $id }) { clientMutationId } }";
+    graphql(t, q, json!({ "id": id })).map(|_| ())
 }
 
 impl Provider for GitHub {
@@ -554,6 +591,7 @@ impl Provider for GitHub {
                 url: r.url,
                 reactions: reactions(r.reaction_groups),
                 can_edit: r.viewer_can_update,
+                commit: r.commit.map(|c| c.oid),
             })
             .collect();
         Ok(c)
@@ -579,10 +617,13 @@ impl Provider for GitHub {
 
     /// A review is posted in one go, unless it has comments on whole files: GitHub takes those only on a pending
     /// review, so then it's started as one, they're added, and it's submitted (or, if that fails, deleted).
+    /// Added to a pending review that was there already, the comments are taken out again if it fails, and the
+    /// review is left as it was.
     fn submit(
         &self,
         t: &Target,
         pr: &str,
+        pending: Option<&str>,
         commit: &str,
         verdict: Verdict,
         body: &str,
@@ -593,6 +634,19 @@ impl Provider for GitHub {
             Verdict::Approve => "APPROVE",
             Verdict::RequestChanges => "REQUEST_CHANGES",
         };
+        if let Some(review) = pending {
+            let mut added = Vec::new();
+            let result = threads
+                .iter()
+                .try_for_each(|th| add_thread(t, review, th).map(|c| added.extend(c)))
+                .and_then(|()| submit_review(t, review, event, body));
+            if result.is_err() {
+                for c in &added {
+                    let _ = delete_review_comment(t, c);
+                }
+            }
+            return result;
+        }
         let (files, lines): (Vec<&NewThread>, Vec<&NewThread>) = threads.iter().partition(|th| th.file_level);
         let q = "mutation($input: AddPullRequestReviewInput!) { addPullRequestReview(input: $input) { pullRequestReview { id } } }";
         let mut input = json!({
@@ -611,21 +665,25 @@ impl Provider for GitHub {
         if files.is_empty() {
             return Ok(());
         }
-        let finish = || -> Result<(), String> {
-            let q = "mutation($input: AddPullRequestReviewThreadInput!) { addPullRequestReviewThread(input: $input) { thread { id } } }";
-            for th in &files {
-                let input =
-                    json!({ "pullRequestReviewId": id, "path": th.path, "body": th.body, "subjectType": "FILE" });
-                graphql(t, q, json!({ "input": input }))?;
-            }
-            let q = "mutation($id: ID!, $event: PullRequestReviewEvent!, $body: String) { submitPullRequestReview(input: { pullRequestReviewId: $id, event: $event, body: $body }) { pullRequestReview { id } } }";
-            graphql(t, q, json!({ "id": id, "event": event, "body": body }))?;
-            Ok(())
+        files
+            .iter()
+            .try_for_each(|th| add_thread(t, id, th).map(|_| ()))
+            .and_then(|()| submit_review(t, id, event, body))
+            .inspect_err(|_| {
+                let q = "mutation($id: ID!) { deletePullRequestReview(input: { pullRequestReviewId: $id }) { clientMutationId } }";
+                let _ = graphql(t, q, json!({ "id": id }));
+            })
+    }
+
+    fn delete(&self, t: &Target, kind: Editable, subject: &str) -> Result<(), String> {
+        let (mutation, id) = match kind {
+            Editable::Comment => ("deleteIssueComment", "id"),
+            Editable::ThreadComment => return delete_review_comment(t, subject),
+            Editable::Review => ("deletePullRequestReview", "pullRequestReviewId"),
+            Editable::PullRequest => return Err("A pull request can't be deleted.".into()),
         };
-        finish().inspect_err(|_| {
-            let q = "mutation($id: ID!) { deletePullRequestReview(input: { pullRequestReviewId: $id }) { clientMutationId } }";
-            let _ = graphql(t, q, json!({ "id": id }));
-        })
+        let q = format!("mutation($id: ID!) {{ {mutation}(input: {{ {id}: $id }}) {{ clientMutationId }} }}");
+        graphql(t, &q, json!({ "id": subject })).map(|_| ())
     }
 
     fn comment(&self, t: &Target, pr: &str, body: &str) -> Result<ReviewComment, String> {
@@ -693,6 +751,7 @@ mod tests {
                       "originalLine": 113, "originalStartLine": null, "diffSide": "RIGHT", "subjectType": "LINE",
                       "viewerCanReply": true, "viewerCanResolve": true, "viewerCanUnresolve": false, "resolvedBy": null,
                       "comments": { "nodes": [ { "id": "C1", "author": { "login": "x" }, "body": "b", "createdAt": "t", "pullRequestReview": { "id": "R1" },
+                        "state": "PENDING", "viewerCanDelete": true,
                         "url": "cu", "diffHunk": "@@ -1 +1 @@\n+x", "commit": { "oid": "c1" }, "originalCommit": { "oid": "c0" } } ] } },
                     { "id": "T2", "isResolved": true, "isOutdated": false, "path": "a.md", "line": 1, "startLine": null,
                       "originalLine": 1, "originalStartLine": null, "diffSide": "RIGHT", "subjectType": "FILE",
@@ -716,9 +775,11 @@ mod tests {
         assert_eq!(t.start_side, "new", "a thread without a start side starts on its own side");
         assert_eq!((t.commit.as_deref(), t.original_commit.as_deref()), (Some("c1"), Some("c0")));
         assert_eq!(t.review.as_deref(), Some("R1"));
+        assert!(t.comments[0].pending && t.comments[0].can_delete);
         let f = &threads[1];
         assert_eq!(f.review, None);
         assert!(f.file_level && f.resolved);
+        assert!(!f.comments[0].pending && !f.comments[0].can_delete);
         assert_eq!((f.line, f.diff_hunk.as_deref(), f.resolved_by.as_deref()), (None, None, Some("me")));
     }
 

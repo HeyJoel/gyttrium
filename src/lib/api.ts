@@ -170,16 +170,23 @@ export const api = {
    */
   reviewImage: (repo: string, remote: string, url: string, from?: string, data = false) =>
     invoke<string>("review_image", { repo, remote, url, from: from ?? null, data }),
-  /** Post a review at `commit` (the pull request's head): a summary and comments on lines. */
+  /**
+   * Post a review at `commit` (the pull request's head): a summary and comments on lines. With `pending` (your
+   * review not submitted yet, by id), the comments are added to it and it's submitted.
+   */
   reviewSubmit: (
     repo: string,
     remote: string,
     pr: string,
+    pending: string | null,
     commit: string,
     verdict: ReviewVerdict,
     summary: string,
     threads: NewThread[],
-  ) => invoke<void>("review_submit", { repo, remote, pr, commit, verdict, summary, threads }),
+  ) => invoke<void>("review_submit", { repo, remote, pr, pending, commit, verdict, summary, threads }),
+  /** Delete a comment, or your review not submitted yet (`subject`, its id). */
+  reviewDelete: (repo: string, remote: string, kind: Exclude<ReviewEditable, "pull_request">, subject: string) =>
+    invoke<void>("review_delete", { repo, remote, kind, subject }),
 
   // --- working files: browse, blame, revert, commit ---
   listDir: (worktree: string, dir: string) => invoke<DirEntry[]>("list_dir", { worktree, dir }),

@@ -12,8 +12,10 @@
   let { session, threadId, inline = false }: { session: ReviewSession; threadId: string; inline?: boolean } = $props();
 
   let t = $derived(session.conv?.threads.find((x) => x.id === threadId) ?? null);
-  /** The reply box is open (it opens from the Reply button, and stays while there's a reply written). */
-  let replying = $state(false);
+  /** The reply box is open (on the session, so it stays open in a card shown again, as on another file). */
+  let replying = $derived(!!session.replying[threadId]);
+  /** A reply written and then put away (Cancel or Esc): kept for the next Reply, until it's sent. */
+  let kept = $derived(session.draft(threadId));
   /** Folded or not by a click on the header; until then (and after resolving), folded when resolved. */
   let chosen = $state<boolean | null>(null);
   let folded = $derived(chosen ?? !!t?.resolved);
@@ -181,22 +183,25 @@
         {/each}
         {#if t.canReply && canWrite}
           <div class="reply">
-            {#if replying || session.draft(t.id)}
+            {#if replying}
               <ReviewBox
                 value={session.draft(t.id)}
                 oninput={(text) => session.setDraft(t!.id, text)}
-                onsend={() => session.reply(t!).then(() => (replying = !!session.draft(t!.id)))}
-                oncancel={() => {
-                  session.setDraft(t!.id, "");
-                  replying = false;
-                }}
+                onsend={() => session.reply(t!)}
+                oncancel={() => delete session.replying[threadId]}
                 placeholder="Reply… (Markdown)"
                 label="Reply"
                 sending={!!session.sending[t.id]}
                 autofocus
               />
             {:else}
-              <button class="start-reply" onclick={() => (replying = true)}>Reply…</button>
+              <button
+                class="start-reply"
+                title={kept ? `Your reply so far: ${kept.trim().split("\n")[0]}` : undefined}
+                onclick={() => (session.replying[threadId] = true)}
+              >
+                {kept.trim() ? "Continue reply…" : "Reply…"}
+              </button>
             {/if}
           </div>
         {/if}

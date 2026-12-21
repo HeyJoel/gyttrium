@@ -105,6 +105,10 @@ pub struct ReviewComment {
     pub reactions: Vec<Reaction>,
     /// The signed-in user may change its text.
     pub can_edit: bool,
+    /// The signed-in user may delete it.
+    pub can_delete: bool,
+    /// In the signed-in user's review that isn't submitted yet: only they can see it.
+    pub pending: bool,
 }
 
 /// The kinds of reaction, as the app names them: GitHub's set, which the other sites' can be mapped onto.
@@ -172,6 +176,8 @@ pub struct Review {
     pub reactions: Vec<Reaction>,
     /// The signed-in user may change its summary.
     pub can_edit: bool,
+    /// The commit it's on: a pending review's new comments must be written on it.
+    pub commit: Option<String>,
 }
 
 /// Everything said on a pull request.
@@ -243,7 +249,7 @@ impl Editable {
             "thread_comment" => Ok(Editable::ThreadComment),
             "review" => Ok(Editable::Review),
             "pull_request" => Ok(Editable::PullRequest),
-            _ => Err(format!("“{s}” isn't something that can be edited.")),
+            _ => Err(format!("“{s}” isn't something that can be changed.")),
         }
     }
 }
@@ -263,15 +269,21 @@ trait Provider {
     /// Change the text of `subject` (by id), a thing of kind `kind`, and return its text as the site keeps it.
     fn edit(&self, t: &Target, kind: Editable, subject: &str, body: &str) -> Result<String, String>;
     /// Post a review of the pull request at `commit` (its head): a summary (may be empty) and comments on lines.
+    /// With `pending` (the signed-in user's review that isn't submitted yet, by id), the comments are added to it
+    /// and it's submitted, since the sites allow only one such review each.
+    #[allow(clippy::too_many_arguments)]
     fn submit(
         &self,
         t: &Target,
         pr: &str,
+        pending: Option<&str>,
         commit: &str,
         verdict: Verdict,
         body: &str,
         threads: &[NewThread],
     ) -> Result<(), String>;
+    /// Delete `subject` (by id), a thing of kind `kind`: a comment, or a review that isn't submitted yet.
+    fn delete(&self, t: &Target, kind: Editable, subject: &str) -> Result<(), String>;
     /// Add (`on`) or take back the signed-in user's reaction to `subject` (a comment, review or pull request,
     /// by id), and return its reactions after.
     fn react(&self, t: &Target, subject: &str, content: &str, on: bool) -> Result<Vec<Reaction>, String>;
@@ -412,11 +424,14 @@ pub fn edit(repo: &Path, remote: &str, kind: &str, subject: &str, text: &str) ->
     p.edit(&t, kind, subject, text)
 }
 
-/// Post a review: comments on lines, with an optional summary, as of `commit`.
+/// Post a review: comments on lines, with an optional summary, as of `commit`. With `pending`, they're added to
+/// that review (the signed-in user's, not submitted yet), which is then submitted.
+#[allow(clippy::too_many_arguments)]
 pub fn submit(
     repo: &Path,
     remote: &str,
     pr: &str,
+    pending: Option<&str>,
     commit: &str,
     verdict: &str,
     summary: &str,
@@ -424,7 +439,8 @@ pub fn submit(
 ) -> Result<(), String> {
     let verdict = Verdict::parse(verdict)?;
     match verdict {
-        Verdict::Comment if threads.is_empty() && summary.trim().is_empty() => {
+        // A pending review may have comments of its own.
+        Verdict::Comment if pending.is_none() && threads.is_empty() && summary.trim().is_empty() => {
             return Err("The review has no comments.".into());
         }
         Verdict::RequestChanges if summary.trim().is_empty() => {
@@ -448,7 +464,17 @@ pub fn submit(
         return Err("The review isn't on a commit.".into());
     }
     let (p, t) = target(repo, remote)?;
-    p.submit(&t, pr, commit, verdict, summary.trim_end(), threads)
+    p.submit(&t, pr, pending, commit, verdict, summary.trim_end(), threads)
+}
+
+/// Delete a comment, or a review that isn't submitted yet (`kind`, as [`Editable::parse`] reads it).
+pub fn delete(repo: &Path, remote: &str, kind: &str, subject: &str) -> Result<(), String> {
+    let kind = Editable::parse(kind)?;
+    if kind == Editable::PullRequest {
+        return Err("A pull request can't be deleted here.".into());
+    }
+    let (p, t) = target(repo, remote)?;
+    p.delete(&t, kind, subject)
 }
 
 /// React to a comment, review or pull request (`subject`, its id), or take the reaction back.
@@ -617,23 +643,38 @@ mod tests {
         };
         let sha = "0123456789abcdef0123456789abcdef01234567";
         let c = "comment";
-        assert!(submit(&dir, "origin", "PR_1", sha, c, " ", &[]).unwrap_err().contains("no comments"));
-        assert!(submit(&dir, "origin", "PR_1", sha, "request_changes", " ", &[]).unwrap_err().contains("change"));
-        assert!(submit(&dir, "origin", "PR_1", sha, "merge", "x", &[]).unwrap_err().contains("kind of review"));
-        assert!(submit(&dir, "origin", "PR_1", sha, c, "", &[th(" ", 3, None)]).unwrap_err().contains("empty"));
-        assert!(submit(&dir, "origin", "PR_1", sha, c, "", &[th("x", 3, Some(5))]).unwrap_err().contains("lines"));
-        assert!(submit(&dir, "origin", "PR_1", "HEAD", c, "", &[th("x", 3, None)]).unwrap_err().contains("commit"));
+        assert!(submit(&dir, "origin", "PR_1", None, sha, c, " ", &[]).unwrap_err().contains("no comments"));
+        assert!(submit(&dir, "origin", "PR_1", None, sha, "request_changes", " ", &[]).unwrap_err().contains("change"));
+        assert!(submit(&dir, "origin", "PR_1", None, sha, "merge", "x", &[]).unwrap_err().contains("kind of review"));
+        assert!(submit(&dir, "origin", "PR_1", None, sha, c, "", &[th(" ", 3, None)]).unwrap_err().contains("empty"));
+        assert!(
+            submit(&dir, "origin", "PR_1", None, sha, c, "", &[th("x", 3, Some(5))]).unwrap_err().contains("lines")
+        );
+        assert!(
+            submit(&dir, "origin", "PR_1", None, "HEAD", c, "", &[th("x", 3, None)]).unwrap_err().contains("commit")
+        );
         // A comment on a file has no lines to check.
         let mut file = th("x", 0, None);
         file.file_level = true;
         // Checked, then: this repo has no such remote.
         assert!(
-            submit(&dir, "origin", "PR_1", sha, c, "", &[th("x", 3, Some(2)), file])
+            submit(&dir, "origin", "PR_1", None, sha, c, "", &[th("x", 3, Some(2)), file])
                 .unwrap_err()
                 .contains("no web page")
         );
+        // A pending review may be submitted with no new comments: it has its own.
+        assert!(submit(&dir, "origin", "PR_1", Some("R"), sha, c, "", &[]).unwrap_err().contains("no web page"));
         // Approving needs no comment.
-        assert!(submit(&dir, "origin", "PR_1", sha, "approve", "", &[]).unwrap_err().contains("no web page"));
+        assert!(submit(&dir, "origin", "PR_1", None, sha, "approve", "", &[]).unwrap_err().contains("no web page"));
+    }
+
+    #[test]
+    fn a_pull_request_isnt_deleted() {
+        let dir = scratch_dir("review-delete");
+        init_repo(&dir);
+        assert!(delete(&dir, "origin", "pull_request", "PR_1").unwrap_err().contains("can't be deleted"));
+        assert!(delete(&dir, "origin", "issue", "X").unwrap_err().contains("can be changed"));
+        assert!(delete(&dir, "origin", "thread_comment", "C1").unwrap_err().contains("no web page"));
     }
 
     #[test]

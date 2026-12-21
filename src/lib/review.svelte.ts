@@ -14,6 +14,8 @@ import type {
   PullRequestSummary,
   Reaction,
   ReactionContent,
+  Review,
+  ReviewComment,
   ReviewEditable,
   ReviewThread,
   ReviewVerdict,
@@ -205,6 +207,12 @@ export class ReviewSession {
     if (this.conv) this.conv = { ...this.conv, threads: this.conv.threads.map((t) => (t.id === id ? change(t) : t)) };
   }
 
+  /**
+   * Threads (by id) whose reply box is open. Closing it (Cancel, Esc) keeps what was written, in the drafts, for
+   * the next Reply; sending it clears both.
+   */
+  replying = $state<Record<string, boolean>>({});
+
   async reply(t: ReviewThread) {
     const body = this.draft(t.id);
     if (!body.trim() || this.sending[t.id]) return;
@@ -213,6 +221,7 @@ export class ReviewSession {
       const c = await api.reviewReply(this.repo, this.remote, t.id, body);
       this.updateThread(t.id, (x) => ({ ...x, comments: [...x.comments, c] }));
       this.setDraft(t.id, "");
+      delete this.replying[t.id];
     } catch (e) {
       this.host.showToast(`Couldn't reply: ${errMsg(e)}`, 8000);
     } finally {
@@ -353,6 +362,68 @@ export class ReviewSession {
     }
   }
 
+  // --- deleting ---
+
+  isDeleting(id: string): boolean {
+    return !!this.sending[`delete\n${id}`];
+  }
+
+  /** Delete a comment of yours (`kind`: on the pull request, or in a thread); a thread left empty goes too. */
+  async deleteComment(kind: "comment" | "thread_comment", id: string) {
+    const key = `delete\n${id}`;
+    if (this.sending[key]) return;
+    this.sending[key] = true;
+    try {
+      await api.reviewDelete(this.repo, this.remote, kind, id);
+      const c = this.conv;
+      if (c)
+        this.conv = {
+          ...c,
+          comments: c.comments.filter((x) => x.id !== id),
+          threads: c.threads
+            .map((t) =>
+              t.comments.some((x) => x.id === id) ? { ...t, comments: t.comments.filter((x) => x.id !== id) } : t,
+            )
+            .filter((t) => t.comments.length),
+        };
+      this.cancelEdit(id);
+    } catch (e) {
+      this.host.showToast(`Couldn't delete the comment: ${errMsg(e)}`, 8000);
+    } finally {
+      delete this.sending[key];
+    }
+  }
+
+  // --- your review on the site, not submitted yet ---
+
+  /**
+   * Your review that's on the site but not submitted yet: started there, or by another tool (a script, or an
+   * assistant reviewing on your behalf). The site allows one at a time, so new comments are added to it, and
+   * it's what Finish review submits. Only you can see it.
+   */
+  get siteReview(): Review | null {
+    const c = this.conv;
+    return c?.reviews.find((r) => r.state === "pending" && r.author === c.viewer) ?? null;
+  }
+
+  /** The comments in `siteReview`, with their threads: new threads, and replies to others. */
+  get siteComments(): { thread: ReviewThread; comment: ReviewComment }[] {
+    if (!this.siteReview) return [];
+    return (this.conv?.threads ?? []).flatMap((thread) =>
+      thread.comments.filter((c) => c.pending).map((comment) => ({ thread, comment })),
+    );
+  }
+
+  /** How many comments your review in progress has: written here, and on the site. */
+  get pendingCount(): number {
+    return this.pending.length + this.siteComments.length;
+  }
+
+  /** The commit new comments in the review must have been written on: the site review's, else the head. */
+  private get reviewCommit(): string | null {
+    return this.siteReview?.commit ?? this.conv?.pullRequest.headSha ?? null;
+  }
+
   // --- new comments (a review in progress) ---
 
   /** New comments written here, not posted yet. */
@@ -398,19 +469,36 @@ export class ReviewSession {
   removeDraft(id: string) {
     this.setDrafts(this.drafts.filter((d) => d.id !== id));
   }
-  /** Drop the review in progress: its comments and its summary. */
-  discardReview() {
+  /** Drop the review in progress: its comments and its summary, and your review on the site if there is one. */
+  async discardReview(): Promise<boolean> {
+    const site = this.siteReview;
+    if (site) {
+      this.submitting = "discard";
+      try {
+        await api.reviewDelete(this.repo, this.remote, "review", site.id);
+      } catch (e) {
+        this.host.showToast(`Couldn't delete your review: ${errMsg(e)}`, 8000);
+        return false;
+      } finally {
+        this.submitting = null;
+      }
+    }
     this.setDrafts(this.drafts.filter((d) => !d.inReview));
     this.setDraft(SUMMARY_BOX, "");
+    if (site) await this.load();
+    return true;
   }
 
-  /** The review being submitted, or the one comment posted on its own (its id). */
+  /** The review being submitted ("review") or discarded ("discard"), or the one comment posted on its own (its id). */
   submitting = $state<string | null>(null);
 
-  /** Comments in the review that were written on an older head than the pull request's now. */
+  /**
+   * Comments in the review that were written on another version of the pull request than the review's: an older
+   * head than the pull request's now, or, adding to your review on the site, another than the one it's on.
+   */
   get stale(): DraftThread[] {
-    const head = this.conv?.pullRequest.headSha;
-    return head ? this.pending.filter((d) => d.commit !== head) : [];
+    const at = this.reviewCommit;
+    return at ? this.pending.filter((d) => d.commit !== at) : [];
   }
 
   /**
@@ -426,11 +514,21 @@ export class ReviewSession {
       : this.pending.filter((d) => d.body.trim());
     const summary = only ? "" : this.draft(SUMMARY_BOX);
     if (only && !posting.length) return false;
+    const site = this.siteReview;
+    if (only && site) {
+      this.host.showToast("You have a review in progress on the site: add the comment to it instead.", 8000);
+      return false;
+    }
     const head = conv.pullRequest.headSha;
-    const stale = posting.filter((d) => d.commit !== head);
+    const at = this.reviewCommit ?? head;
+    const stale = posting.filter((d) => d.commit !== at);
     if (stale.length) {
+      const what = stale.length === 1 ? "that comment was" : `${stale.length} of these comments were`;
+      const them = stale.length === 1 ? "it" : "them";
       this.host.showToast(
-        `The pull request has changed since ${stale.length === 1 ? "that comment was" : `${stale.length} of these comments were`} written. Look at the code again, then write ${stale.length === 1 ? "it" : "them"} again or remove ${stale.length === 1 ? "it" : "them"}.`,
+        site && at !== head
+          ? `Your review on the site is on an older version of the pull request than ${what} written on, so ${them} could land on the wrong lines. Remove ${them}, or submit the review and comment again.`
+          : `The pull request has changed since ${what} written. Look at the code again, then write ${them} again or remove ${them}.`,
         9000,
       );
       return false;
@@ -445,7 +543,16 @@ export class ReviewSession {
         body,
         fileLevel: !!fileLevel,
       }));
-      await api.reviewSubmit(this.repo, this.remote, conv.pullRequest.id, head, verdict, summary, threads);
+      await api.reviewSubmit(
+        this.repo,
+        this.remote,
+        conv.pullRequest.id,
+        site?.id ?? null,
+        head,
+        verdict,
+        summary,
+        threads,
+      );
       const sent = new Set(posting.map((d) => d.id));
       this.setDrafts(this.drafts.filter((d) => !sent.has(d.id)));
       if (!only) this.setDraft(SUMMARY_BOX, "");

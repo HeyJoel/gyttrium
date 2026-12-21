@@ -50,10 +50,17 @@
     const list: Item[] = [
       ...conv.comments.map((c) => ({ kind: "comment" as const, at: secs(c.created), comment: c })),
       // A review with nothing of its own and no threads (as a reply makes) isn't listed: its comment is in a thread.
+      // Your review not submitted yet goes last, where it's finished.
       ...conv.reviews
-        .map((r) => ({ kind: "review" as const, at: secs(r.submitted), review: r, threads: byReview.get(r.id) ?? [] }))
+        .map((r) => ({
+          kind: "review" as const,
+          at: r.id === siteReview?.id ? Infinity : secs(r.submitted),
+          review: r,
+          threads: byReview.get(r.id) ?? [],
+        }))
         .filter(
           (i) =>
+            i.review.id === siteReview?.id ||
             i.threads.length ||
             i.review.body.trim() ||
             i.review.state === "approved" ||
@@ -67,6 +74,9 @@
   });
   /** Your review in progress: its comments are in the diffs, and it's finished in its own dialog. */
   let pending = $derived(session.pending);
+  /** Your review on the site that isn't submitted yet (one an assistant started for you, say). */
+  let siteReview = $derived(session.siteReview);
+  let pendingCount = $derived(session.pendingCount);
 
   /** Reviews folded or unfolded by hand; until then, one whose threads are all resolved starts folded. */
   let foldedReviews = $state<Record<string, boolean>>({});
@@ -82,7 +92,7 @@
     changes_requested: "requested changes",
     commented: "reviewed",
     dismissed: "reviewed (dismissed)",
-    pending: "has a review in progress",
+    pending: "started a review, not submitted yet",
   };
 
   let stateLabel = $derived(
@@ -97,6 +107,20 @@
           : "Closed",
   );
 </script>
+
+{#snippet finishBar()}
+  <div class="finish-bar">
+    <span class="label">Your review</span>
+    <span class="dim">
+      {pendingCount}
+      {pendingCount === 1 ? "comment" : "comments"}, not submitted yet{siteReview
+        ? ": edit or delete them, add more in the diffs, then submit"
+        : ""}
+    </span>
+    <span class="spacer"></span>
+    <button class="primary" onclick={() => (store.finishingReview = session)}>Finish review…</button>
+  </div>
+{/snippet}
 
 <Modal title="Pull request" detail="#{number}" size="full" onclose={close}>
   {#snippet icon()}<Codicon name="commentDiscussion" size={15} />{/snippet}
@@ -181,7 +205,7 @@
           {@const r = item.review}
           {@const folded = isFolded(r, item.threads)}
           {@const open = item.threads.filter((t) => !t.resolved).length}
-          <div class="card review {r.state}">
+          <div class="card review state-{r.state}">
             <button
               class="review-head"
               aria-expanded={!folded}
@@ -233,22 +257,17 @@
                 </div>
               {/if}
             {/if}
+            {#if r.id === siteReview?.id && conv.canWrite}
+              {@render finishBar()}
+            {/if}
           </div>
         {:else}
           <ReviewThreadCard {session} threadId={item.thread.id} />
         {/if}
       {/each}
 
-      {#if conv.canWrite && pending.length}
-        <div class="card pending">
-          <span class="label">Your review</span>
-          <span class="dim">
-            {pending.length}
-            {pending.length === 1 ? "comment" : "comments"}, not posted yet
-          </span>
-          <span class="spacer"></span>
-          <button class="primary" onclick={() => (store.finishingReview = session)}>Finish review…</button>
-        </div>
+      {#if conv.canWrite && pending.length && !siteReview}
+        <div class="card">{@render finishBar()}</div>
       {/if}
 
       {#if conv.canWrite}
@@ -349,21 +368,26 @@
     background: var(--bg-pane);
     overflow: hidden;
   }
-  .pending {
+  .finish-bar {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 6px 8px 6px 12px;
-    border-color: var(--accent);
     font-size: 12px;
   }
-  .pending .label {
+  .card:has(> .finish-bar) {
+    border-color: var(--accent);
+  }
+  .card.review > .finish-bar {
+    border-top: 1px solid var(--border);
+  }
+  .finish-bar .label {
     font-weight: 600;
   }
-  .pending .spacer {
+  .finish-bar .spacer {
     flex: 1;
   }
-  .pending button {
+  .finish-bar button {
     height: 26px;
     padding: 0 12px;
   }
@@ -432,10 +456,10 @@
     border-top: 1px solid var(--border);
     background: var(--bg);
   }
-  .card.review.approved {
+  .card.review.state-approved {
     border-left: 3px solid var(--add);
   }
-  .card.review.changes_requested {
+  .card.review.state-changes_requested {
     border-left: 3px solid var(--del);
   }
 </style>

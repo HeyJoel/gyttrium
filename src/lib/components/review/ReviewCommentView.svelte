@@ -21,7 +21,7 @@
     emptyText = "",
   }: {
     comment: Pick<ReviewComment, "author" | "body" | "created" | "url"> &
-      Partial<Pick<ReviewComment, "id" | "reactions" | "canEdit">>;
+      Partial<Pick<ReviewComment, "id" | "reactions" | "canEdit" | "canDelete" | "pending">>;
     session: ReviewSession;
     mine?: boolean;
     extra?: string;
@@ -33,6 +33,26 @@
 
   let editable = $derived(!!(kind && comment.id && comment.canEdit));
   let editing = $derived(comment.id ? session.editing[comment.id] : undefined);
+  /** Comments can be deleted (a review's summary or the description can't, only emptied). */
+  let deletable = $derived(!!(comment.id && comment.canDelete && (kind === "comment" || kind === "thread_comment")));
+
+  function confirmDelete() {
+    const id = comment.id;
+    if (!id || (kind !== "comment" && kind !== "thread_comment")) return;
+    const k = kind;
+    store.confirm = {
+      title: "Delete comment?",
+      message: comment.pending
+        ? "It's taken out of your review, which isn't submitted yet."
+        : "It's deleted from the pull request, for everyone.",
+      items: [],
+      confirmLabel: "Delete",
+      run: async () => {
+        store.confirm = null;
+        await session.deleteComment(k, id);
+      },
+    };
+  }
 
   const secs = (iso: string) => Date.parse(iso) / 1000;
 </script>
@@ -40,6 +60,9 @@
 <div class="comment" class:mine>
   <div class="byline">
     <span class="author">{comment.author}</span>
+    {#if comment.pending}
+      <span class="tag" title="In your review, which isn't submitted yet: only you can see it">Pending</span>
+    {/if}
     {#if extra}<span class="dim">{extra}</span>{/if}
     {#if comment.created}
       <span class="dim" title={fullDate(secs(comment.created))}>{compactDate(secs(comment.created))}</span>
@@ -48,6 +71,11 @@
     {#if editable && editing === undefined}
       <button class="open" title="Edit" onclick={() => session.startEdit(comment.id!, comment.body)}>
         <Codicon name="edit" size={13} />
+      </button>
+    {/if}
+    {#if deletable && editing === undefined}
+      <button class="open" title="Delete" disabled={session.isDeleting(comment.id!)} onclick={confirmDelete}>
+        <Codicon name="trash" size={13} />
       </button>
     {/if}
     {#if comment.url}
@@ -109,6 +137,14 @@
   }
   .spacer {
     flex: 1;
+  }
+  .tag {
+    flex: none;
+    font-size: 10.5px;
+    padding: 0 6px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+    color: var(--accent);
   }
   /* The box takes the comment's own padding. */
   .editing {

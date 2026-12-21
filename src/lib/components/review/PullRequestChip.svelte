@@ -8,9 +8,8 @@
   let review = $derived(store.view.review);
   let pr = $derived(review?.pr ?? null);
   let conv = $derived(review?.session?.conv ?? null);
-  /** New comments written but not posted. */
-  /** Comments in your review in progress. */
-  let drafts = $derived(review?.session?.pending.length ?? 0);
+  /** Comments in your review in progress (written here, or on the site). */
+  let drafts = $derived(review?.session?.pendingCount ?? 0);
   let open = $derived(conv?.threads.filter((t) => !t.resolved).length ?? null);
   /** The branch has moved on from the pull request (unpushed commits), so the "since" diff has no threads. */
   let moved = $derived(!!pr && !!store.view.headSha && store.view.headSha !== pr.headSha);

@@ -419,7 +419,7 @@
     <DiffControls {view} {showText} {wrapPath} />
   </div>
 
-  {#if session?.conv && (placedThreads.length || draftZones.length || session.pending.length)}
+  {#if session?.conv && (placedThreads.length || draftZones.length || session.pendingCount)}
     {@const s = session}
     {@const total = placedThreads.length}
     {@const open = placedThreads.filter((p) => !p.thread.resolved).length}
@@ -433,14 +433,14 @@
         <Codicon name="commentDiscussion" size={14} />
         <span>#{s.number}</span>
       </button>
-      {#if s.pending.length}
+      {#if s.pendingCount}
         <button
           class="primary finish"
-          title="Finish your review of #{s.number}: {plural(s.pending.length, 'comment')} not yet posted"
+          title="Finish your review of #{s.number}: {plural(s.pendingCount, 'comment')} not yet posted"
           onclick={() => (store.finishingReview = s)}
         >
           Finish review
-          <span class="count" aria-label="{s.pending.length} pending">{s.pending.length}</span>
+          <span class="count" aria-label="{s.pendingCount} pending">{s.pendingCount}</span>
         </button>
       {/if}
       <span class="spacer"></span>
