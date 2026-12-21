@@ -1046,14 +1046,29 @@ export class Store {
   ): Promise<void> {
     // A pull request: fetched (it may be new, or have changed), then shown as its branch, and its conversation
     // if asked for.
+    // If it can't be looked up (a site that doesn't publish them as refs, or the lookup failed, which has its own
+    // toast), the repo is shown as if it hadn't been asked for.
     const pr = req.pr;
-    if (pr)
-      return this.lookUpPullRequest(repo, pr, async (branch, found) => {
-        await this.showRequest(repo, worktree, { ...req, pr: null, comments: false, branch }, view);
-        if (req.comments) await this.showPullRequestComments(repo, branch, { n: pr, remote: found.remote });
-      });
-    const name = this.repoName(repo);
     const notes: string[] = [];
+    if (pr) {
+      const webs = await this.remoteWebs(repo).catch(() => []);
+      if (webs.some((w) => fetchesPullRequests(w.kind))) {
+        const shown = await this.lookUpPullRequest(repo, pr, async (branch, found) => {
+          await this.showRequest(repo, worktree, { ...req, pr: null, comments: false, branch }, view);
+          if (req.comments) await this.showPullRequestComments(repo, branch, { n: pr, remote: found.remote });
+        });
+        if (shown) return;
+      } else {
+        const site = mainWebOf(webs)?.site;
+        notes.push(
+          site
+            ? `Gyttrium can't open pull requests from ${site}, so it opened the repository instead`
+            : `${this.repoName(repo)} has no remote on a site with pull requests, so it opened the repository instead`,
+        );
+      }
+      req = { ...req, pr: null, comments: false };
+    }
+    const name = this.repoName(repo);
     let missing = false;
     let ref: string | undefined;
     if (req.branch) {
@@ -1103,6 +1118,8 @@ export class Store {
     }
     // The shown branch's pull request conversation, asked for without a pull request's number.
     if (req.comments && !missing) {
+      // A repo just opened may not have its branch list yet, which siteBranch needs to name a branch as the site does.
+      await view.loadBranches();
       const branch = view.siteBranch;
       if (branch) await this.showPullRequestComments(repo, branch);
       else notes.push("There's no branch shown to find a pull request for");
@@ -1381,8 +1398,15 @@ export class Store {
     }
   }
 
-  /** Look pull request `n` up (`findPullRequest`) and `show` its branch, with toasts to say how it's going. */
-  async lookUpPullRequest(repo: string, n: number, show: (branch: string, found: FoundPullRequest) => Promise<void>) {
+  /**
+   * Look pull request `n` up (`findPullRequest`) and `show` its branch, with toasts to say how it's going. False if
+   * it wasn't found (or `show` failed).
+   */
+  async lookUpPullRequest(
+    repo: string,
+    n: number,
+    show: (branch: string, found: FoundPullRequest) => Promise<void>,
+  ): Promise<boolean> {
     // Never throws: the remotes failing to read only costs the site's own word for a pull request.
     const webs = await this.remoteWebs(repo).catch(() => []);
     const what = pullRequestName(webs.find((w) => fetchesPullRequests(w.kind))?.kind ?? "github", n);
@@ -1391,8 +1415,10 @@ export class Store {
       const found = await this.findPullRequest(repo, n);
       await show(found.branch, found);
       this.showToast(foundText(found.branch, found.fromFork, what), 4000);
+      return true;
     } catch (e) {
       this.showToast(errMsg(e), 8000);
+      return false;
     }
   }
 
